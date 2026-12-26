@@ -1,7 +1,9 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { ArkBootIntro, ArkTransitionCurtain } from './components/ArkMotion';
 import { BattleScreen } from './components/BattleScreen';
 import { CampScreen } from './components/CampScreen';
 import { CharacterSelectScreen } from './components/CharacterSelectScreen';
+import { CheckpointScreen } from './components/CheckpointScreen';
 import { DeckModal } from './components/DeckModal';
 import { EventScreen } from './components/EventScreen';
 import { HomeScreen } from './components/HomeScreen';
@@ -17,20 +19,27 @@ import {
   buyShopRelic,
   campRest,
   campUpgradeCard,
+  chooseCheckpointOption,
   chooseEventOption,
   claimRewardRelic,
   clearSave,
   createInitialRun,
   enterMapNode,
+  finalizeBattleIfEnded,
   finishRewardToMap,
   loadRun,
   openTreasureChest,
+  pickBossRewardRelic,
   pickRewardCard,
   purgeShopCard,
   rerollRewardCards,
   returnToMap,
+  runBeginEndTurn,
   runEndTurn,
+  runFinishEnemyPhaseToNextTurn,
   runPlayCard,
+  runResolvePendingHandChoice,
+  runStepEnemyTurn,
   saveRun,
   skipRewardCards,
 } from './engine/run';
@@ -90,6 +99,7 @@ export default function App() {
     );
   }
   const [devSandbox] = useState<RunState | null>(() => buildDevSandboxRun());
+  const [showBootIntro, setShowBootIntro] = useState<boolean>(() => !devSandbox);
   const [savedRun, setSavedRun] = useState<RunState | null>(() => loadRun());
   const [phase, setPhase] = useState<'home' | 'select' | 'knowledge' | 'run'>(() =>
     devSandbox ? 'run' : 'home'
@@ -100,8 +110,25 @@ export default function App() {
   const [showMapSettings, setShowMapSettings] = useState(false);
   const [showHomeSettings, setShowHomeSettings] = useState(false);
 
+  // Trigger Arknights diagonal shutter transition whenever major view changes!
+  const activeViewKey = phase === 'run' && run ? run.phase : phase;
+  const prevViewKeyRef = useRef<string>(activeViewKey);
+  const [transitionState, setTransitionState] = useState<{ id: number; key: string }>({
+    id: 0,
+    key: activeViewKey,
+  });
+
+  useEffect(() => {
+    if (prevViewKeyRef.current !== activeViewKey) {
+      prevViewKeyRef.current = activeViewKey;
+      setTransitionState((prev) => ({ id: prev.id + 1, key: activeViewKey }));
+    }
+  }, [activeViewKey]);
+
   useEffect(() => {
     if (run && !devSandbox) {
+      // Avoid persisting a transient victory/defeat battle frame before death-shatter finishes
+      if (run.phase === 'battle' && run.battle && run.battle.status !== 'ongoing') return;
       saveRun(run);
       if (run.phase === 'victory' || run.phase === 'defeat') {
         setSavedRun(null);
@@ -118,176 +145,213 @@ export default function App() {
     setPhase('run');
   };
 
-  if (phase === 'home') {
-    return (
-      <>
-        <HomeScreen
-          hasSave={Boolean(savedRun)}
-          onStartNew={() => setPhase('select')}
-          onContinue={() => {
-            if (savedRun) {
-              setRun(savedRun);
-              setPhase('run');
-            }
-          }}
-          onOpenKnowledge={() => setPhase('knowledge')}
-          onOpenSettings={() => setShowHomeSettings(true)}
-        />
-        {showHomeSettings && (
-          <SettingsModal
-            hasSave={Boolean(savedRun)}
-            onClose={() => setShowHomeSettings(false)}
-          />
-        )}
-      </>
-    );
-  }
-
-  if (phase === 'knowledge') {
-    return <KnowledgeBaseScreen onBack={() => setPhase('home')} />;
-  }
-
-  if (phase === 'select' || !run) {
-    return (
-      <CharacterSelectScreen
-        selectedId={selectedChar}
-        onSelect={setSelectedChar}
-        onBack={() => setPhase('home')}
-        onStartRun={startNewRun}
-      />
-    );
-  }
-
   const updateRun = (updater: (prev: RunState) => RunState) => {
     setRun((prev) => (prev ? updater(prev) : prev));
   };
 
-  if (run.phase === 'battle' && run.battle) {
-    return (
-      <BattleScreen
-        run={run}
-        battle={run.battle}
-        fullDeck={run.deck}
-        floor={run.floor}
-        gold={run.gold}
-        onPlayCard={(cardUid, targetUid) => updateRun((r) => runPlayCard(r, cardUid, targetUid))}
-        onEndTurn={() => updateRun((r) => runEndTurn(r))}
-        onReturnHome={() => setPhase('home')}
-        onRestartRun={() => {
-          clearSave();
-          setSavedRun(null);
-          setRun(null);
-          setPhase('select');
-        }}
-      />
-    );
-  }
+  const renderScreen = () => {
+    if (phase === 'home') {
+      return (
+        <>
+          <HomeScreen
+            hasSave={Boolean(savedRun)}
+            onStartNew={() => setPhase('select')}
+            onContinue={() => {
+              if (savedRun) {
+                setRun(savedRun);
+                setPhase('run');
+              }
+            }}
+            onOpenKnowledge={() => setPhase('knowledge')}
+            onOpenSettings={() => setShowHomeSettings(true)}
+          />
+          {showHomeSettings && (
+            <SettingsModal
+              hasSave={Boolean(savedRun)}
+              onClose={() => setShowHomeSettings(false)}
+            />
+          )}
+        </>
+      );
+    }
 
-  if (run.phase === 'reward' && run.reward) {
-    return (
-      <RewardModal
-        reward={run.reward}
-        gold={run.gold}
-        onPickCard={(defId) => updateRun((r) => pickRewardCard(r, defId))}
-        onSkipCards={() => updateRun((r) => skipRewardCards(r))}
-        onReroll={() => updateRun((r) => rerollRewardCards(r))}
-        onClaimRelic={() => updateRun((r) => claimRewardRelic(r))}
-        onContinue={() => updateRun((r) => finishRewardToMap(r))}
-      />
-    );
-  }
+    if (phase === 'knowledge') {
+      return <KnowledgeBaseScreen onBack={() => setPhase('home')} />;
+    }
 
-  if (run.phase === 'camp') {
-    return (
-      <CampScreen
-        run={run}
-        onRest={() => updateRun((r) => campRest(r))}
-        onUpgrade={(uid) => updateRun((r) => campUpgradeCard(r, uid))}
-        onLeave={() => updateRun((r) => returnToMap(r))}
-      />
-    );
-  }
-
-  if (run.phase === 'event') {
-    return (
-      <EventScreen
-        run={run}
-        onChoose={(id) => updateRun((r) => chooseEventOption(r, id))}
-        onLeave={() => updateRun((r) => returnToMap(r))}
-      />
-    );
-  }
-
-  if (run.phase === 'shop') {
-    return (
-      <ShopScreen
-        run={run}
-        onBuyCard={(id) => updateRun((r) => buyShopCard(r, id))}
-        onBuyRelic={(id) => updateRun((r) => buyShopRelic(r, id))}
-        onPurgeCard={(uid) => updateRun((r) => purgeShopCard(r, uid))}
-        onLeave={() => updateRun((r) => returnToMap(r))}
-      />
-    );
-  }
-
-  if (run.phase === 'treasure') {
-    return (
-      <TreasureScreen
-        run={run}
-        onOpenChest={() => updateRun((r) => openTreasureChest(r))}
-        onLeave={() => updateRun((r) => returnToMap(r))}
-      />
-    );
-  }
-
-  if (run.phase === 'victory' || run.phase === 'defeat') {
-    return (
-      <RunEndScreen
-        run={run}
-        onRestart={() => {
-          setRun(null);
-          setPhase('select');
-        }}
-        onHome={() => {
-          setRun(null);
-          setPhase('home');
-        }}
-      />
-    );
-  }
-
-  return (
-    <>
-      <MapScreen
-        run={run}
-        onEnterNode={(nodeId) => updateRun((r) => enterMapNode(r, nodeId))}
-        onOpenDeck={() => setShowDeck(true)}
-        onGoHome={() => setPhase('home')}
-        onOpenSettings={() => setShowMapSettings(true)}
-      />
-      {showDeck && (
-        <DeckModal
-          cards={run.deck}
-          onClose={() => setShowDeck(false)}
+    if (phase === 'select' || !run) {
+      return (
+        <CharacterSelectScreen
+          selectedId={selectedChar}
+          onSelect={setSelectedChar}
+          onBack={() => setPhase('home')}
+          onStartRun={startNewRun}
         />
-      )}
-      {showMapSettings && (
-        <SettingsModal
+      );
+    }
+
+    if (run.phase === 'battle' && run.battle) {
+      return (
+        <BattleScreen
           run={run}
-          onClose={() => setShowMapSettings(false)}
-          onReturnHome={() => {
-            setShowMapSettings(false);
-            setPhase('home');
-          }}
+          battle={run.battle}
+          fullDeck={run.deck}
+          floor={run.floor}
+          gold={run.gold}
+          onPlayCard={(cardUid, targetUid) =>
+            updateRun((r) => runPlayCard(r, cardUid, targetUid, true))
+          }
+          onResolveHandChoice={(uids) =>
+            updateRun((r) => runResolvePendingHandChoice(r, uids, true))
+          }
+          onEndTurn={() => updateRun((r) => runEndTurn(r))}
+          onBeginEndTurn={() => updateRun((r) => runBeginEndTurn(r, true))}
+          onStepEnemyTurn={(enemyUid) =>
+            updateRun((r) => runStepEnemyTurn(r, enemyUid, true))
+          }
+          onFinishEnemyPhase={() => updateRun((r) => runFinishEnemyPhaseToNextTurn(r))}
+          onFinalizeBattle={() => updateRun((r) => finalizeBattleIfEnded(r))}
+          onReturnHome={() => setPhase('home')}
           onRestartRun={() => {
-            setShowMapSettings(false);
             clearSave();
             setSavedRun(null);
             setRun(null);
             setPhase('select');
           }}
         />
-      )}
+      );
+    }
+
+    if (run.phase === 'reward' && run.reward) {
+      return (
+        <RewardModal
+          reward={run.reward}
+          gold={run.gold}
+          freeReroll={
+            run.relics.includes('free_reroll_chip') ||
+            (run.blessings ?? []).some((b) => b.id === 'open_crowdfund')
+          }
+          noSkipGold={(run.blessings ?? []).some((b) => b.id === 'open_crowdfund')}
+          onPickCard={(defId) => updateRun((r) => pickRewardCard(r, defId))}
+          onSkipCards={() => updateRun((r) => skipRewardCards(r))}
+          onReroll={() => updateRun((r) => rerollRewardCards(r))}
+          onClaimRelic={() => updateRun((r) => claimRewardRelic(r))}
+          onPickBossRelic={(relicId) => updateRun((r) => pickBossRewardRelic(r, relicId))}
+          onContinue={() => updateRun((r) => finishRewardToMap(r))}
+        />
+      );
+    }
+
+    if (run.phase === 'checkpoint') {
+      return (
+        <CheckpointScreen
+          run={run}
+          onChoose={(id) => updateRun((r) => chooseCheckpointOption(r, id))}
+          onLeave={() => updateRun((r) => returnToMap(r))}
+        />
+      );
+    }
+
+    if (run.phase === 'camp') {
+      return (
+        <CampScreen
+          run={run}
+          onRest={() => updateRun((r) => campRest(r))}
+          onUpgrade={(uid) => updateRun((r) => campUpgradeCard(r, uid))}
+          onLeave={() => updateRun((r) => returnToMap(r))}
+        />
+      );
+    }
+
+    if (run.phase === 'event') {
+      return (
+        <EventScreen
+          run={run}
+          onChoose={(id) => updateRun((r) => chooseEventOption(r, id))}
+          onLeave={() => updateRun((r) => returnToMap(r))}
+        />
+      );
+    }
+
+    if (run.phase === 'shop') {
+      return (
+        <ShopScreen
+          run={run}
+          onBuyCard={(id) => updateRun((r) => buyShopCard(r, id))}
+          onBuyRelic={(id) => updateRun((r) => buyShopRelic(r, id))}
+          onPurgeCard={(uid) => updateRun((r) => purgeShopCard(r, uid))}
+          onLeave={() => updateRun((r) => returnToMap(r))}
+        />
+      );
+    }
+
+    if (run.phase === 'treasure') {
+      return (
+        <TreasureScreen
+          run={run}
+          onOpenChest={() => updateRun((r) => openTreasureChest(r))}
+          onLeave={() => updateRun((r) => returnToMap(r))}
+        />
+      );
+    }
+
+    if (run.phase === 'victory' || run.phase === 'defeat') {
+      return (
+        <RunEndScreen
+          run={run}
+          onRestart={() => {
+            setRun(null);
+            setPhase('select');
+          }}
+          onHome={() => {
+            setRun(null);
+            setPhase('home');
+          }}
+        />
+      );
+    }
+
+    return (
+      <>
+        <MapScreen
+          run={run}
+          onEnterNode={(nodeId) => updateRun((r) => enterMapNode(r, nodeId))}
+          onOpenDeck={() => setShowDeck(true)}
+          onGoHome={() => setPhase('home')}
+          onOpenSettings={() => setShowMapSettings(true)}
+        />
+        {showDeck && <DeckModal cards={run.deck} onClose={() => setShowDeck(false)} />}
+        {showMapSettings && (
+          <SettingsModal
+            run={run}
+            onClose={() => setShowMapSettings(false)}
+            onReturnHome={() => {
+              setShowMapSettings(false);
+              setPhase('home');
+            }}
+            onRestartRun={() => {
+              setShowMapSettings(false);
+              clearSave();
+              setSavedRun(null);
+              setRun(null);
+              setPhase('select');
+            }}
+          />
+        )}
+      </>
+    );
+  };
+
+  return (
+    <>
+      <div key={activeViewKey} className="ark-enter-screen min-h-screen w-full">
+        {renderScreen()}
+      </div>
+      <ArkTransitionCurtain
+        transitionId={transitionState.id}
+        viewKey={transitionState.key}
+      />
+      {showBootIntro && <ArkBootIntro onDone={() => setShowBootIntro(false)} />}
     </>
   );
 }

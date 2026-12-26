@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { extractReferencedCards, resolveCard } from '../engine/data/cards';
+import { CUSTOM_CARD_ART_IDS } from '../engine/data/customCardArt';
 import { extractCardKeywords, tokenizeDescription } from '../engine/data/keywords';
 import type { ArtMotif, CardInstance, CardKind, CardRarity, ResolvedCard } from '../engine/types';
 import { useI18n } from '../i18n';
@@ -53,7 +54,7 @@ const KIND_META: Record<
     outerStrokePts: '14,2 226,2 238,14 238,342 226,354 14,354 2,342 2,14',
     accentPoly: '216,356 240,332 240,342 226,356',
   },
-  // 能力：冠顶双切角 + 圆形核心视窗 + 暖金常驻标识（一眼区分！）
+  // 能力：与攻击/技能统一的大幅面矩形画框 + 顶部双切冠角与黑金能力徽章
   power: {
     label: '能力',
     en: 'POWER',
@@ -61,9 +62,9 @@ const KIND_META: Record<
     pillText: '#F0BE00',
     cardTint: '#FFFBF0',
     outerClip:
-      'polygon(30px 0, 210px 0, 240px 26px, 240px 334px, 218px 356px, 22px 356px, 0 334px, 0 26px)',
-    outerStrokePts: '30,2 210,2 238,27 238,333 217,354 23,354 2,333 2,27',
-    accentPoly: '202,356 240,318 240,334 218,356',
+      'polygon(18px 0, 222px 0, 240px 16px, 240px 340px, 224px 356px, 16px 356px, 0 340px, 0 16px)',
+    outerStrokePts: '18,2 222,2 238,17 238,339 223,354 17,354 2,339 2,17',
+    accentPoly: '212,356 240,328 240,340 224,356',
   },
   // 干扰：警戒故障框
   status: {
@@ -93,15 +94,27 @@ const RARITY_THEME: Record<
     shadow: string;
   }
 > = {
+  basic: {
+    label: '基础',
+    enLabel: 'BASIC',
+    borderColor: '#78716C',
+    costBg: '#44403C',
+    costText: '#FAF5EE',
+    titleColor: '#292524',
+    titleUpgraded: '#1D4ED8',
+    badgeText: '#78716C',
+    cornerFill: '#A8A29E',
+    shadow: 'drop-shadow(0 7px 14px rgba(24,26,31,0.16))',
+  },
   common: {
     label: '普通',
     enLabel: 'COMMON',
-    borderColor: '#64748B',
+    borderColor: '#475569',
     costBg: '#525C6B',
     costText: '#FFFFFF',
     titleColor: '#181A1F',
     titleUpgraded: '#2563EB',
-    badgeText: '#64748B',
+    badgeText: '#475569',
     cornerFill: '#94A3B8',
     shadow: 'drop-shadow(0 8px 16px rgba(24,26,31,0.18))',
   },
@@ -140,6 +153,18 @@ const RARITY_THEME: Record<
     badgeText: '#EA580C',
     cornerFill: '#F59E0B',
     shadow: 'drop-shadow(0 12px 24px rgba(234,88,12,0.28))',
+  },
+  mythic: {
+    label: '神话',
+    enLabel: 'MYTHIC',
+    borderColor: '#BE123C',
+    costBg: '#9F1239',
+    costText: '#FDE047',
+    titleColor: '#881337',
+    titleUpgraded: '#B45309',
+    badgeText: '#BE123C',
+    cornerFill: '#F59E0B',
+    shadow: 'drop-shadow(0 0 14px rgba(245,158,11,0.42)) drop-shadow(0 12px 26px rgba(190,18,60,0.34))',
   },
   status: {
     label: '干扰',
@@ -493,6 +518,14 @@ export function CardView({
   const theme = RARITY_THEME[resolved.rarity] ?? RARITY_THEME.common;
   const kindMeta = KIND_META[resolved.kind] ?? KIND_META.skill;
   const artFile = ART_FILE_MAP[resolved.artMotif] ?? 'whale_tail';
+  const [customArtFailed, setCustomArtFailed] = useState(false);
+  useEffect(() => {
+    setCustomArtFailed(false);
+  }, [resolved.defId]);
+  const artSrc =
+    CUSTOM_CARD_ART_IDS.has(resolved.defId) && !customArtFailed
+      ? `/assets/cards/art/${resolved.defId}.webp`
+      : `/assets/cards/${artFile}.webp`;
 
   const displayCost = effectiveCost !== undefined ? effectiveCost : resolved.cost;
   const isDiscounted = displayCost < resolved.baseCost;
@@ -660,6 +693,15 @@ export function CardView({
           }}
         >
           {/* Subtle type-specific background texture */}
+          {resolved.rarity === 'mythic' && (
+            <div
+              className="pointer-events-none absolute inset-0"
+              style={{
+                background:
+                  'linear-gradient(140deg, rgba(254,243,199,0.55) 0%, rgba(255,253,248,0.2) 38%, rgba(255,228,230,0.48) 100%)',
+              }}
+            />
+          )}
           {resolved.kind === 'attack' && (
             <div
               className="pointer-events-none absolute inset-x-0 top-0 h-[58px]"
@@ -718,15 +760,20 @@ export function CardView({
               <div
                 className="truncate font-black tracking-[0.02em]"
                 style={{
-                  fontSize: isEn
-                    ? resolved.name.length >= 16
-                      ? '14.5px'
-                      : resolved.name.length >= 12
-                        ? '16px'
-                        : '18px'
-                    : resolved.name.length >= 6
-                      ? '17px'
-                      : '20px',
+                  fontSize:
+                    resolved.name.length >= 22
+                      ? '11.5px'
+                      : resolved.name.length >= 20
+                        ? '12.5px'
+                        : resolved.name.length >= 15
+                          ? '14px'
+                          : isEn
+                            ? resolved.name.length >= 12
+                              ? '16px'
+                              : '18px'
+                            : resolved.name.length >= 6
+                              ? '17px'
+                              : '20px',
                   lineHeight: 1.15,
                   color: resolved.upgraded ? theme.titleUpgraded : theme.titleColor,
                 }}
@@ -744,75 +791,46 @@ export function CardView({
             </div>
           </div>
 
-          {/* ART WINDOW: DRAMATICALLY DISTINCT GEOMETRY PER CARD TYPE! */}
-          {resolved.kind === 'power' ? (
-            /* POWER: Iconic Circular Core Window with Orbital Telemetry Ring + Horizontal Alignment Rails */
-            <div
-              className="absolute flex items-center justify-center"
-              style={{ left: '10px', top: '62px', width: '220px', height: '148px' }}
-            >
-              {/* Horizontal blueprint guide lines behind circle */}
-              <div className="pointer-events-none absolute inset-x-2 top-1/2 h-[1.5px] -translate-y-1/2 bg-[#181A1F]/16" />
-              <div className="pointer-events-none absolute inset-x-6 top-1/2 h-[6px] -translate-y-1/2 border-x-[2px] border-[#F0BE00]" />
-              {/* Dashed industrial orbit ring */}
-              <svg
-                viewBox="0 0 156 156"
-                className="pointer-events-none absolute h-[146px] w-[146px]"
-                fill="none"
-              >
-                <circle
-                  cx="78"
-                  cy="78"
-                  r="74"
-                  stroke={theme.borderColor}
-                  strokeWidth="1.6"
-                  strokeDasharray="10 6"
-                  strokeOpacity="0.65"
-                />
-                <circle cx="78" cy="78" r="67" stroke="#181A1F" strokeWidth="2.2" />
-              </svg>
-              <div className="relative h-[130px] w-[130px] overflow-hidden rounded-full bg-[#EDE7D9]">
-                <img
-                  src={`/assets/cards/${artFile}.webp`}
-                  alt={resolved.name}
-                  draggable={false}
-                  className="h-full w-full object-cover"
-                />
-              </div>
-            </div>
-          ) : (
-            /* ATTACK (Aggressive Slanted Blade Frame) vs SKILL (Symmetric Octagonal Frame) vs STATUS */
-            <div
-              className="absolute overflow-hidden"
-              style={{
-                left: '11px',
-                top: '64px',
-                width: '218px',
-                height: '142px',
-                clipPath:
-                  resolved.kind === 'attack'
-                    ? 'polygon(0 0, 218px 0, 218px 114px, 190px 142px, 0 142px)'
-                    : resolved.kind === 'skill'
-                      ? 'polygon(12px 0, 206px 0, 218px 12px, 218px 130px, 206px 142px, 12px 142px, 0 130px, 0 12px)'
+          {/* ART WINDOW: Unified spacious 218×142 frame across Attack / Skill / Power / Status with subtle type chamfers */}
+          <div
+            className="absolute overflow-hidden"
+            style={{
+              left: '11px',
+              top: '64px',
+              width: '218px',
+              height: '142px',
+              clipPath:
+                resolved.kind === 'attack'
+                  ? 'polygon(0 0, 218px 0, 218px 114px, 190px 142px, 0 142px)'
+                  : resolved.kind === 'skill'
+                    ? 'polygon(12px 0, 206px 0, 218px 12px, 218px 130px, 206px 142px, 12px 142px, 0 130px, 0 12px)'
+                    : resolved.kind === 'power'
+                      ? 'polygon(16px 0, 202px 0, 218px 14px, 218px 142px, 0 142px, 0 14px)'
                       : 'polygon(0 0, 218px 0, 218px 142px, 0 142px)',
-                backgroundColor: '#EDE7D9',
+              backgroundColor: '#EDE7D9',
+            }}
+          >
+            <img
+              src={artSrc}
+              alt={resolved.name}
+              draggable={false}
+              onError={() => {
+                if (!customArtFailed) setCustomArtFailed(true);
               }}
-            >
-              <img
-                src={`/assets/cards/${artFile}.webp`}
-                alt={resolved.name}
-                draggable={false}
-                className="h-full w-full object-cover"
+              className="h-full w-full object-cover"
+            />
+            {/* Attack subtle diagonal crimson edge flash */}
+            {resolved.kind === 'attack' && (
+              <span
+                className="pointer-events-none absolute bottom-0 right-0 h-[34px] w-[34px] bg-[#E04832]/85"
+                style={{ clipPath: 'polygon(100% 0, 100% 100%, 0 100%)' }}
               />
-              {/* Attack subtle diagonal crimson edge flash */}
-              {resolved.kind === 'attack' && (
-                <span
-                  className="pointer-events-none absolute bottom-0 right-0 h-[34px] w-[34px] bg-[#E04832]/85"
-                  style={{ clipPath: 'polygon(100% 0, 100% 100%, 0 100%)' }}
-                />
-              )}
-            </div>
-          )}
+            )}
+            {/* Power subtle golden crown hairline across top rim */}
+            {resolved.kind === 'power' && (
+              <span className="pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-[#F0BE00]/90" />
+            )}
+          </div>
 
           {/* PROMINENT CENTER TYPE BANNER DIVIDER (Instant Glance Recognition: ⚔ 攻击 | 🛡 技能 | ◎ 能力) */}
           <div
@@ -899,9 +917,9 @@ export function CardView({
             </p>
           </div>
 
-          {/* Bottom micro-decor: rarity dashes + tag */}
+          {/* Bottom micro-decor: rarity dashes + tag (inset cleanly away from bottom-right diagonal accent) */}
           <div
-            className="pointer-events-none absolute inset-x-4 bottom-2 flex items-center justify-between font-mono-ui text-[8.5px] font-bold tracking-[0.14em]"
+            className="pointer-events-none absolute bottom-2 left-5 right-7 flex items-center justify-between font-mono-ui text-[8.5px] font-bold tracking-[0.14em]"
             style={{ color: 'rgba(24,26,31,0.52)' }}
           >
             <span className="flex items-center gap-1">
@@ -919,11 +937,19 @@ export function CardView({
               />
             </span>
             <span>
-              {resolved.exhaust
-                ? localizedKeywords.find((k) => k.id === 'archive')?.term ?? 'Archive'
-                : resolved.retain
+              {[
+                resolved.innate
+                  ? localizedKeywords.find((k) => k.id === 'system_innate')?.term ?? 'System'
+                  : '',
+                resolved.exhaust
+                  ? localizedKeywords.find((k) => k.id === 'archive')?.term ?? 'Archive'
+                  : '',
+                resolved.retain
                   ? localizedKeywords.find((k) => k.id === 'pinned')?.term ?? 'Pinned'
-                  : ui.rarities[resolved.rarity]}
+                  : '',
+              ]
+                .filter(Boolean)
+                .join(' · ') || ui.rarities[resolved.rarity]}
             </span>
           </div>
 
@@ -933,19 +959,55 @@ export function CardView({
             className="pointer-events-none absolute inset-0 h-full w-full"
             fill="none"
           >
-            <polygon points={kindMeta.accentPoly} fill={theme.borderColor} fillOpacity="0.88" />
+            {resolved.rarity === 'mythic' && (
+              <defs>
+                <linearGradient id="mythicRimGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#F59E0B" />
+                  <stop offset="45%" stopColor="#BE123C" />
+                  <stop offset="78%" stopColor="#E11D48" />
+                  <stop offset="100%" stopColor="#FBBF24" />
+                </linearGradient>
+              </defs>
+            )}
+            <polygon
+              points={kindMeta.accentPoly}
+              fill={resolved.rarity === 'mythic' ? '#F59E0B' : theme.borderColor}
+              fillOpacity="0.92"
+            />
+            {/* Mythic subtle double gold-crimson crown trim (clean, never blocks art center!) */}
+            {resolved.rarity === 'mythic' && (
+              <>
+                <rect x="44" y="2" width="152" height="4.5" fill="#F59E0B" />
+                <polygon points="0,318 0,342 24,356 42,356" fill="#BE123C" fillOpacity="0.88" />
+                <polygon points="218,0 240,22 240,34 206,0" fill="#F59E0B" fillOpacity="0.92" />
+              </>
+            )}
             {/* Power top crown yellow accent bar */}
-            {resolved.kind === 'power' && (
+            {resolved.kind === 'power' && resolved.rarity !== 'mythic' && (
               <rect x="62" y="2" width="116" height="4.5" fill="#F0BE00" />
             )}
             {/* Attack bold top-right crimson blade slash */}
-            {resolved.kind === 'attack' && (
+            {resolved.kind === 'attack' && resolved.rarity !== 'mythic' && (
               <polygon points="212,0 240,28 240,36 204,0" fill="#E04832" fillOpacity="0.9" />
             )}
             <polygon
               points={kindMeta.outerStrokePts}
-              stroke={strokeColor}
-              strokeWidth={selected ? '5' : resolved.rarity === 'legendary' ? '4.5' : '3.8'}
+              stroke={
+                selected || resolved.openSourced || thinkReady
+                  ? strokeColor
+                  : resolved.rarity === 'mythic'
+                    ? 'url(#mythicRimGrad)'
+                    : strokeColor
+              }
+              strokeWidth={
+                selected
+                  ? '5'
+                  : resolved.rarity === 'mythic'
+                    ? '5.2'
+                    : resolved.rarity === 'legendary'
+                      ? '4.5'
+                      : '3.8'
+              }
               strokeLinejoin="miter"
             />
           </svg>

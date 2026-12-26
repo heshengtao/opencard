@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ArrowRight, Trash2 } from 'lucide-react';
+import { RELIC_RARITY_COLOR } from '../engine/data/relics';
 import type { RunState } from '../engine/types';
 import { useI18n } from '../i18n';
 import { ArkFrame } from './ArkShapes';
@@ -29,10 +30,12 @@ export function ShopScreen({
   onPurgeCard: (cardUid: string) => void;
   onLeave: () => void;
 }) {
-  const { ui, tCharacter, tRelic } = useI18n();
+  const { locale, ui, tCharacter, tRelic } = useI18n();
   const [purging, setPurging] = useState(false);
   if (!run.shop) return null;
   const char = tCharacter(run.characterId);
+  const cardsLockedByAxiom = (run.blessings ?? []).some((b) => b.id === 'turing_axiom_draft');
+  const displayPurgePrice = run.freeShopPurgeAvailable ? 0 : run.shop.purgePrice;
 
   return (
     <div className="ark-surface relative flex min-h-screen w-full flex-col overflow-hidden select-none">
@@ -81,7 +84,7 @@ export function ShopScreen({
       <main className="relative z-20 mx-auto flex w-full max-w-[1380px] flex-1 items-center px-4 py-5 md:px-7">
         <div className="grid w-full grid-cols-1 items-end gap-5 xl:grid-cols-12">
           {/* LEFT 3 COLS: Operator Portrait + Supply Gallery Stencil */}
-          <div className="hidden flex-col items-center justify-end xl:col-span-3 xl:flex">
+          <div className="ark-enter-left hidden flex-col items-center justify-end xl:col-span-3 xl:flex">
             <div className="mb-2 self-start pl-2">
               <div className="flex items-center gap-1.5">
                 <span className="h-[5px] w-10 bg-[#F0BE00]" style={{ transform: 'skewX(-24deg)' }} />
@@ -115,7 +118,7 @@ export function ShopScreen({
           </div>
 
           {/* RIGHT 9 COLS: Card Showcase Shelf + Split Plugin Modules & Purge Station */}
-          <div className="flex flex-col gap-5 xl:col-span-9">
+          <div className="ark-enter-up ark-delay-1 flex flex-col gap-5 xl:col-span-9">
             {/* UPPER SHELF: 5 Prompt Cards with Slanted Obsidian/Gold Price Tags */}
             <ArkFrame
               chamfer={{ tl: 14, tr: 0, br: 14, bl: 0 }}
@@ -142,8 +145,15 @@ export function ShopScreen({
                 </div>
 
                 <div className="flex flex-wrap items-end justify-center gap-4 lg:justify-between">
+                  {cardsLockedByAxiom && (
+                    <div className="w-full border border-[#B45309] bg-[#FEF3C7] px-3.5 py-2 text-xs font-bold text-[#92400E]">
+                      {locale === 'en'
+                        ? 'Axiom Draft Contract active: Card purchases are locked in Open Market.'
+                        : '已签「极简公理契约」：开源集市卡牌采购已锁定，请通过战后选牌获取精炼卡牌。'}
+                    </div>
+                  )}
                   {run.shop.cards.map((item) => {
-                    const affordable = run.gold >= item.price && !item.sold;
+                    const affordable = !cardsLockedByAxiom && run.gold >= item.price && !item.sold;
                     return (
                       <div key={item.id} className="flex flex-col items-center gap-2.5">
                         <div
@@ -211,9 +221,10 @@ export function ShopScreen({
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                     {run.shop.relics.map((item) => {
                       const r = tRelic(item.relicId);
+                      const pal = RELIC_RARITY_COLOR[r.rarity];
                       const affordable = run.gold >= item.price && !item.sold;
                       return (
                         <button
@@ -225,23 +236,30 @@ export function ShopScreen({
                           <ArkFrame
                             chamfer={{ tl: 10, tr: 10, br: 10, bl: 10 }}
                             fill={item.sold ? '#ECE7DA' : '#FAF6EC'}
-                            stroke="rgba(24,26,31,0.34)"
-                            strokeWidth={1.3}
+                            stroke={r.rarity === 'boss' && !item.sold ? '#E04832' : 'rgba(24,26,31,0.34)'}
+                            strokeWidth={r.rarity === 'boss' && !item.sold ? 1.6 : 1.3}
                             className="h-full w-full"
                           >
-                            <div className="flex h-full w-full flex-col justify-between gap-2.5 p-3.5">
-                              <div className="flex items-start gap-3">
-                                <RelicBadge relicId={r.id} size={52} showTooltip={false} />
+                            <div className="flex h-full w-full flex-col justify-between gap-2.5 p-3">
+                              <div className="flex items-start gap-2.5">
+                                <RelicBadge relicId={r.id} size={46} showTooltip={false} />
                                 <div className="min-w-0 flex-1">
-                                  <div className="flex items-center justify-between gap-2">
-                                    <span className="truncate text-[14.5px] font-black text-[#181A1F]">
+                                  <div className="flex flex-wrap items-center justify-between gap-1">
+                                    <span className="truncate text-[13.5px] font-black text-[#181A1F]">
                                       {r.name}
                                     </span>
-                                    <span className="bg-[#181A1F] px-1.5 py-0.5 font-mono-ui text-[8.5px] font-bold text-[#F0BE00]">
-                                      {ui.shop.pluginBadge}
+                                    <span
+                                      className="border px-1.5 py-[1px] font-mono-ui text-[8.5px] font-black"
+                                      style={{
+                                        backgroundColor: pal.bg,
+                                        color: pal.text,
+                                        borderColor: pal.border,
+                                      }}
+                                    >
+                                      {ui.relicRarities[r.rarity]}
                                     </span>
                                   </div>
-                                  <p className="mt-1 text-[11.5px] leading-[1.48] text-[#4A4F5A]">
+                                  <p className="mt-1 text-[11px] leading-[1.45] text-[#4A4F5A]">
                                     {r.description}
                                   </p>
                                 </div>
@@ -296,7 +314,12 @@ export function ShopScreen({
 
                   <button
                     onClick={() => setPurging(true)}
-                    disabled={run.shop.purgeUsed || run.gold < run.shop.purgePrice || run.deck.length <= 4}
+                    disabled={
+                      run.shop.purgeUsed ||
+                      run.relics.includes('async_context_box') ||
+                      run.gold < displayPurgePrice ||
+                      run.deck.length <= 4
+                    }
                     className="mt-4 flex w-full cursor-pointer items-center justify-between border-[1.6px] border-[#181A1F] bg-[#FFF1F0] px-4 py-3 text-left transition-all hover:bg-[#E04832] hover:text-[#FFFDF8] disabled:cursor-not-allowed disabled:opacity-45"
                   >
                     <div className="flex items-center gap-2.5">
@@ -304,9 +327,15 @@ export function ShopScreen({
                       <div>
                         <div className="text-[13.5px] font-black">{ui.shop.purgeBtnTitle}</div>
                         <div className="font-mono-ui text-[10px] font-bold opacity-75">
-                          {run.shop.purgeUsed
-                            ? ui.shop.purgeUsedSub
-                            : ui.shop.purgeDeckSub(run.deck.length)}
+                          {run.relics.includes('async_context_box')
+                            ? ui.shop.purgeLockedByBox
+                            : run.shop.purgeUsed
+                              ? ui.shop.purgeUsedSub
+                              : run.freeShopPurgeAvailable
+                                ? locale === 'en'
+                                  ? 'FREE purge token ready!'
+                                  : '天使轮特权：本次清理免费！'
+                                : ui.shop.purgeDeckSub(run.deck.length)}
                         </div>
                       </div>
                     </div>
@@ -315,7 +344,7 @@ export function ShopScreen({
                       style={{ clipPath: 'polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%)' }}
                     >
                       <ShardIcon size={13} />
-                      {run.shop.purgeUsed ? ui.shop.purgeUsedBadge : run.shop.purgePrice}
+                      {run.shop.purgeUsed ? ui.shop.purgeUsedBadge : displayPurgePrice}
                     </span>
                   </button>
                 </div>

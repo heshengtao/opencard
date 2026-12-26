@@ -72,6 +72,8 @@ const INTENT_TYPES: Array<{ value: EnemyIntent['type']; label: string }> = [
   { value: 'overclock', label: '过载强化' },
   { value: 'throttle', label: '繁忙干扰' },
   { value: 'inject_status', label: '塞入干扰牌' },
+  { value: 'summon', label: '召唤增殖分片' },
+  { value: 'sleep', label: '休眠 / 过热散热' },
 ];
 
 const TIER_BADGE: Record<EnemyDef['tier'], { label: string; bg: string; color: string }> = {

@@ -1,21 +1,42 @@
-import { getCardDef, resolveCard } from './data/cards';
+import { getActDef } from './data/acts';
+import { getCardDef, resolveCard, RICE_TOKEN_IDS } from './data/cards';
 import { getCharacterDef } from './data/characters';
-import { ENEMIES, resolveStageBackground } from './data/enemies';
+import { getEnemyDef, resolveStageBackground } from './data/enemies';
 import { pickOneDeterministic, shuffleDeterministic } from './rng';
 import type {
+  ActNumber,
   BattleState,
   CardEffect,
   CardInstance,
+  CardKind,
+  CardTransferEvent,
   CombatEvent,
+  EnemyExamMode,
   EnemyIntent,
   EnemyState,
   PlayableCharacterId,
   PlayerState,
   ResolvedCard,
+  RunBlessingState,
 } from './types';
 
 export const MAX_HAND_SIZE = 10;
 export const DEFAULT_DRAW_COUNT = 5;
+
+export function getMaxHandSize(player: PlayerState): number {
+  const base = Math.max(MAX_HAND_SIZE, player.powers.infiniteContextHandMax || 0);
+  return Math.max(4, base - (player.handLimitPenalty || 0));
+}
+
+export function getEffectiveThinkReq(player: PlayerState, req: number): number {
+  const afterCrystal = player.relics.includes('think_crystal') ? Math.max(1, req - 1) : req;
+  return Math.max(0, afterCrystal - player.powers.thinkThresholdReduce);
+}
+
+/** Effective Deep Thought play count = this turn's plays + any plays carried over from the previous turn (2-turn window). */
+export function getEffectiveThinkPlayCount(player: PlayerState): number {
+  return player.cardsPlayedThisTurn + (player.carriedThinkPlaysFromPrevTurn ?? 0);
+}
 
 function addEvent(
   battle: BattleState,
@@ -31,32 +52,76 @@ function addEvent(
   });
 }
 
+function addCardTransfer(
+  battle: BattleState,
+  from: string,
+  to: CardTransferEvent['to'],
+  cardDefId: string,
+  style: CardTransferEvent['style'] = 'normal',
+  upgraded?: boolean
+): void {
+  battle.cardTransfers.push({
+    id: battle.nextEventId++,
+    from,
+    to,
+    cardDefId,
+    style,
+    upgraded,
+  });
+}
+
 function makeUid(battle: BattleState, prefix: string): string {
   return `${prefix}_${battle.nextUid++}`;
 }
 
 export function getCardEffectiveCost(player: PlayerState, card: ResolvedCard): number {
   if (card.unplayable) return card.cost;
-  if (player.nextCardFree) return 0;
-  if (player.zeroCostOnesThisTurn && card.cost === 1) return 0;
-  return card.cost;
+  if (player.nextCardFree || player.allCardsZeroThisTurn) return 0;
+  let cost = card.cost;
+  if (player.zeroCostOnesThisTurn && cost === 1) {
+    cost = 0;
+  }
+  if (
+    !player.highHeatDiscountUsedThisTurn &&
+    card.baseCost >= 1 &&
+    player.blessings.some((b) => b.id === 'high_heat_attention')
+  ) {
+    return 0;
+  }
+  if (player.powers.heavyCardsCostOne && card.baseCost >= 2) {
+    cost = Math.min(cost, 1);
+  }
+  for (const eff of card.effects) {
+    if (eff.type === 'think_self_discount') {
+      const needed =
+        eff.thinkReq !== undefined ? getEffectiveThinkReq(player, eff.thinkReq) : 0;
+      if (getEffectiveThinkPlayCount(player) >= needed) {
+        cost = Math.max(0, cost - eff.value);
+      }
+    }
+  }
+  return cost;
 }
 
 /**
- * Returns true if at least one `慢思考(X)` conditional effect on this card is currently ready
- * based on `player.cardsPlayedThisTurn` (after subtracting `powers.thinkThresholdReduce`).
+ * Returns true if at least one `深思(X)` conditional effect on this card is currently ready
+ * based on `getEffectiveThinkPlayCount(player)` (after subtracting `thinkThresholdReduce` & `think_crystal`).
  */
 export function isCardThinkReady(player: PlayerState, card: ResolvedCard): boolean {
   const reqs = card.effects
     .map((e) => e.thinkReq)
     .filter((n): n is number => n !== undefined);
   if (reqs.length === 0) return false;
-  return reqs.some(
-    (req) => player.cardsPlayedThisTurn >= Math.max(0, req - player.powers.thinkThresholdReduce)
-  );
+  const effectivePlays = getEffectiveThinkPlayCount(player);
+  return reqs.some((req) => effectivePlays >= getEffectiveThinkReq(player, req));
 }
 
-export function getIntentPreviewDamage(enemy: EnemyState, player?: PlayerState): number {
+export function getIntentPreviewDamage(
+  enemy: EnemyState,
+  player?: PlayerState,
+  allEnemies?: EnemyState[]
+): number {
+  if (enemy.stunned) return 0;
   const intent = enemy.currentIntent;
   if (
     intent.type !== 'attack' &&
@@ -68,8 +133,20 @@ export function getIntentPreviewDamage(enemy: EnemyState, player?: PlayerState):
     return 0;
   }
   const base = intent.type === 'throttle' ? intent.secondaryValue ?? 0 : intent.value;
-  let dmg = base + enemy.overclock;
+  let clusterBonus = 0;
+  const clusterTrait = enemy.traits.find((t) => t.id === 'cluster_sync');
+  if (clusterTrait && allEnemies) {
+    const others = allEnemies.filter((e) => e.alive && e.uid !== enemy.uid).length;
+    clusterBonus = others * (clusterTrait.value ?? 2);
+  }
+  let dmg = base + enemy.overclock + clusterBonus;
+  if (enemy.examMode && enemy.examPassed) {
+    if (enemy.examMode === 'speed') dmg = Math.floor(dmg * 0.5);
+    if (enemy.examMode === 'burst') dmg = Math.max(0, dmg - 10);
+    if (enemy.examMode === 'defense') return 0;
+  }
   if (player) {
+    if (player.immuneToAttacksThisTurn) return 0;
     if (player.halveDamageTurns > 0) {
       dmg = Math.floor(dmg * 0.5);
     }
@@ -81,38 +158,83 @@ export function getIntentPreviewDamage(enemy: EnemyState, player?: PlayerState):
 }
 
 /**
- * Computes live total direct damage preview (including any currently-satisfied 慢思考(X) bonus hits!).
+ * Computes live total direct damage preview (including any currently-satisfied 深思(X) bonus hits,
+ * Zero-Shot double preview, plugin bonuses, and target vulnerability / shard mitigation).
  */
 export function previewCardDamage(
   player: PlayerState,
   card: ResolvedCard,
-  _targetEnemy?: EnemyState
+  targetEnemy?: EnemyState,
+  allEnemies?: EnemyState[]
 ): number | null {
   let total = 0;
   let hasDmg = false;
   let pendingBusy = 0;
+  let pendingRice = 0;
   const zeroBonus = !card.unplayable && getCardEffectiveCost(player, card) === 0 ? 1 : 0;
   const thinkBonus = isCardThinkReady(player, card) ? 1 : 0;
 
   for (const eff of card.effects) {
     if (eff.thinkReq !== undefined) {
-      const needed = Math.max(0, eff.thinkReq - player.powers.thinkThresholdReduce);
-      if (player.cardsPlayedThisTurn < needed) continue;
+      const needed = getEffectiveThinkReq(player, eff.thinkReq);
+      if (getEffectiveThinkPlayCount(player) < needed) continue;
     }
 
     switch (eff.type) {
       case 'busy_top':
         pendingBusy += eff.value;
         break;
+      case 'generate_rice':
+        pendingRice += eff.value;
+        break;
       case 'damage':
       case 'damage_all':
-      case 'damage_all_kill_refund':
+      case 'damage_random':
         hasDmg = true;
         total += eff.value * (eff.times ?? 1);
         break;
+      case 'damage_zero_shot':
+        hasDmg = true;
+        total += targetEnemy && targetEnemy.damageTakenThisTurn === 0 ? eff.value * 2 : eff.value;
+        break;
+      case 'damage_all_kill_refund':
+        hasDmg = true;
+        total += eff.value;
+        break;
+      case 'damage_all_per_relic':
+        hasDmg = true;
+        total += (eff.value + player.relics.length * (eff.secondaryValue ?? 3)) * (eff.times ?? 2);
+        break;
+      case 'damage_all_per_zero_in_hand': {
+        hasDmg = true;
+        const otherHandCount = player.hand.filter((c) => c.uid !== card.uid).length;
+        const room = Math.max(0, getMaxHandSize(player) - otherHandCount);
+        const zeros =
+          player.hand.filter((c) => {
+            if (c.uid === card.uid) return false;
+            const r = resolveCard(c);
+            return !r.unplayable && getCardEffectiveCost(player, r) === 0;
+          }).length + Math.min(pendingRice, room);
+        total += zeros * eff.value;
+        break;
+      }
+      case 'archive_all_zero_hand_dmg': {
+        hasDmg = true;
+        const zeros = player.hand.filter((c) => {
+          if (c.uid === card.uid) return false;
+          const r = resolveCard(c);
+          return !r.unplayable && getCardEffectiveCost(player, r) === 0;
+        }).length;
+        total += zeros * eff.value;
+        break;
+      }
       case 'damage_per_think_battle':
         hasDmg = true;
         total += eff.value + (player.thinkTriggersBattle + thinkBonus) * (eff.secondaryValue ?? 5);
+        break;
+      case 'damage_double_per_think_turn':
+        hasDmg = true;
+        total += eff.value * Math.pow(2, Math.min(player.thinkTriggersTurn, 8));
         break;
       case 'damage_per_cards_turn':
       case 'damage_all_per_cards_turn':
@@ -145,6 +267,10 @@ export function previewCardDamage(
         hasDmg = true;
         total += eff.value + player.openSourceCount * (eff.secondaryValue ?? 4);
         break;
+      case 'damage_all_per_open_source':
+        hasDmg = true;
+        total += eff.value + player.openSourceCount * (eff.secondaryValue ?? 2);
+        break;
       case 'damage_per_discount_turn':
         hasDmg = true;
         total += eff.value + player.discountsThisTurn * (eff.secondaryValue ?? 6);
@@ -156,10 +282,42 @@ export function previewCardDamage(
             ? eff.value + (eff.secondaryValue ?? 12)
             : eff.value;
         break;
+      case 'damage_draw_per_busy_turn':
+        hasDmg = true;
+        total += eff.value + player.busyConsumedThisTurn * (eff.secondaryValue ?? 8);
+        break;
       case 'damage_per_busy_battle':
         hasDmg = true;
         total += eff.value + (player.busyGeneratedCount + pendingBusy) * (eff.secondaryValue ?? 8);
         break;
+    }
+  }
+
+  if (hasDmg && card.kind === 'attack') {
+    if (player.relics.includes('reviewer_approval') && !player.firstAttackUsedBattle) {
+      total += 10;
+    }
+    if (
+      player.relics.includes('warmup_script') &&
+      player.counters.isTurnOne &&
+      !player.firstAttackUsedTurn1
+    ) {
+      total += 8;
+    }
+  }
+
+  if (hasDmg && card.kind === 'attack' && player.gradientBonusDmg > 0) {
+    total += player.gradientBonusDmg;
+  }
+  if (hasDmg && targetEnemy) {
+    if (
+      targetEnemy.defId === 'hallucination_weaver' &&
+      allEnemies?.some((e) => e.alive && e.defId === 'hallucination_shard')
+    ) {
+      total = Math.floor(total * 0.5);
+    }
+    if (targetEnemy.exposeBonus > 0) {
+      total += targetEnemy.exposeBonus;
     }
   }
 
@@ -169,43 +327,132 @@ export function previewCardDamage(
 function cloneBattle(battle: BattleState): BattleState {
   return {
     ...battle,
+    pendingHandChoice: battle.pendingHandChoice ? { ...battle.pendingHandChoice } : null,
     players: battle.players.map((p) => ({
       ...p,
       relics: [...p.relics],
+      exhaustedRelics: [...(p.exhaustedRelics ?? [])],
       powers: { ...p.powers },
+      blessings: (p.blessings ?? []).map((b) => ({ ...b })),
       counters: { ...p.counters },
       drawPile: p.drawPile.map((c) => ({ ...c })),
       hand: p.hand.map((c) => ({ ...c })),
       discardPile: p.discardPile.map((c) => ({ ...c })),
       exhaustPile: p.exhaustPile.map((c) => ({ ...c })),
     })),
-    enemies: battle.enemies.map((e) => ({ ...e, currentIntent: { ...e.currentIntent } })),
+    enemies: battle.enemies.map((e) => ({
+      ...e,
+      traits: (e.traits ?? []).map((t) => ({ ...t })),
+      currentIntent: { ...e.currentIntent },
+    })),
     log: [...battle.log],
     events: [],
+    cardTransfers: [],
   };
+}
+
+function triggerEnemyPhaseShiftMut(battle: BattleState, enemy: EnemyState): void {
+  if (enemy.phase !== 1 || !enemy.alive) return;
+  if (enemy.hp > Math.floor(enemy.maxHp * 0.5)) return;
+
+  if (enemy.traits.some((t) => t.id === 'qps_limiter')) {
+    enemy.phase = 2;
+    enemy.block += 10;
+    addEvent(battle, enemy.uid, 'spark', '二阶段·晚高峰！');
+    battle.log.push(`【${enemy.name}】进入二阶段「晚高峰态」：限流阈值收紧至 5，熔断塞入的繁忙自带开源！`);
+    return;
+  }
+
+  if (enemy.traits.some((t) => t.id === 'rlhf_dual_phase')) {
+    const def = getEnemyDef(enemy.defId);
+    enemy.phase = 2;
+    enemy.negateHits = 0;
+    enemy.thorns = 0;
+    enemy.block += 20;
+    enemy.exposeBonus = 3;
+    enemy.intentIndex = 0;
+    if (def.phase2Intents && def.phase2Intents.length > 0) {
+      enemy.currentIntent = scaleIntentForAct(def.phase2Intents[0], battle.act ?? 1);
+    }
+    addEvent(battle, enemy.uid, 'spark', '二阶段·奖励黑客失控！');
+    battle.log.push(`【${enemy.name}】切换至二阶段「奖励黑客失控态」：护栏反击清零，陷入暴露(3)，全面狂攻！`);
+  }
 }
 
 function dealDamageToEnemyMut(
   battle: BattleState,
   enemy: EnemyState,
-  amount: number
+  amount: number,
+  opts?: { ignoreBlock?: boolean; isDirectCardHit?: boolean }
 ): { hpLoss: number; killed: boolean } {
   if (!enemy.alive || amount <= 0) return { hpLoss: 0, killed: false };
-  const absorbed = Math.min(enemy.block, amount);
+
+  // RLHF-Ω Phase 1 Guardrail
+  if (enemy.negateHits > 0) {
+    enemy.negateHits -= 1;
+    addEvent(battle, enemy.uid, 'spark', '敌方护栏抵消！');
+    battle.log.push(`【${enemy.name}】的护栏抵消了本次伤害！`);
+    return { hpLoss: 0, killed: false };
+  }
+
+  let finalAmt = amount + (battle.players[0]?.counters.activeGradientDmg ?? 0);
+  // Hallucination Weaver shard damage mitigation
+  if (
+    enemy.defId === 'hallucination_weaver' &&
+    battle.enemies.some((e) => e.alive && e.defId === 'hallucination_shard')
+  ) {
+    finalAmt = Math.floor(finalAmt * 0.5);
+    if (finalAmt <= 0) return { hpLoss: 0, killed: false };
+  }
+  // Overheat expose / RLHF Phase 2 flat bonus damage
+  if (enemy.exposeBonus > 0) {
+    finalAmt += enemy.exposeBonus;
+  }
+
+  const prevBlock = enemy.block;
+  const absorbed = opts?.ignoreBlock ? 0 : Math.min(enemy.block, finalAmt);
   enemy.block = Math.max(0, enemy.block - absorbed);
-  const hpLoss = Math.max(0, amount - absorbed);
+  const hpLoss = Math.max(0, finalAmt - absorbed);
 
   enemy.hp = Math.max(0, enemy.hp - hpLoss);
+  enemy.damageTakenThisTurn += hpLoss;
+  enemy.maxSingleHitThisTurn = Math.max(enemy.maxSingleHitThisTurn, hpLoss);
+
   if (hpLoss > 0) {
     addEvent(battle, enemy.uid, 'damage', `-${hpLoss}`);
   } else if (absorbed > 0) {
     addEvent(battle, enemy.uid, 'block', `护甲抵消 ${absorbed}`);
   }
+
+  // Armor-break reactive traits: captcha_shield & oom_sleep
+  if (prevBlock > 0 && enemy.block === 0 && enemy.alive) {
+    if (enemy.traits.some((t) => t.id === 'captcha_shield') && !enemy.stunned) {
+      enemy.stunned = true;
+      addEvent(battle, enemy.uid, 'spark', '校验破盾·眩晕！');
+      battle.log.push(`击破【${enemy.name}】的人机校验盾，本回合陷入眩晕跳过行动！`);
+    }
+    if (enemy.traits.some((t) => t.id === 'oom_sleep') && enemy.traitCounter > 0) {
+      const def = getEnemyDef(enemy.defId);
+      enemy.traitCounter = 0;
+      enemy.intentIndex = 1;
+      enemy.currentIntent = { ...(def.intents[1] ?? def.intents[0]) };
+      addEvent(battle, enemy.uid, 'spark', '破盾强行唤醒！');
+      battle.log.push(`击破护甲惊醒了【${enemy.name}】！`);
+    }
+  }
+
   let killed = false;
   if (enemy.hp <= 0) {
     enemy.alive = false;
     killed = true;
     battle.log.push(`${enemy.name} 已被瓦解。`);
+    if (enemy.stolenGold > 0) {
+      battle.bonusGoldEarned += enemy.stolenGold;
+      addEvent(battle, 'player', 'spark', `追回金币 +${enemy.stolenGold}`);
+      enemy.stolenGold = 0;
+    }
+  } else {
+    triggerEnemyPhaseShiftMut(battle, enemy);
   }
   return { hpLoss, killed };
 }
@@ -218,7 +465,11 @@ function dealDamageToRandomEnemyMut(battle: BattleState, amount: number): number
   return dealDamageToEnemyMut(battle, pick.item, amount).hpLoss;
 }
 
-function triggerArchiveEchoMut(battle: BattleState, player: PlayerState): number {
+function triggerArchiveEchoMut(
+  battle: BattleState,
+  player: PlayerState,
+  archivedDefId?: string
+): number {
   let dmg = 0;
   if (player.powers.archiveEchoBlock > 0) {
     player.block += player.powers.archiveEchoBlock;
@@ -226,6 +477,28 @@ function triggerArchiveEchoMut(battle: BattleState, player: PlayerState): number
   }
   if (player.powers.archiveEchoDmg > 0) {
     dmg += dealDamageToRandomEnemyMut(battle, player.powers.archiveEchoDmg);
+  }
+  if (player.powers.gradientPerTrigger > 0) {
+    player.gradientBonusDmg += player.powers.gradientPerTrigger;
+    addEvent(battle, 'player', 'buff', `梯度 +${player.powers.gradientPerTrigger}攻`);
+  }
+  if (player.relics.includes('archive_capacitor')) {
+    player.block += 3;
+    addEvent(battle, 'player', 'block', '冷存电容 +3护甲');
+  }
+  if (
+    archivedDefId &&
+    getCardDef(archivedDefId).kind === 'status' &&
+    player.relics.includes('error_debugger') &&
+    !player.counters.errorDebuggerUsedTurn
+  ) {
+    player.counters.errorDebuggerUsedTurn = 1;
+    drawCardsMut(battle, player, 1);
+    for (const e of battle.enemies) {
+      if (!e.alive) continue;
+      dmg += dealDamageToEnemyMut(battle, e, 5).hpLoss;
+    }
+    addEvent(battle, 'player', 'spark', '热插拔调试 全5伤/+1抽');
   }
   return dmg;
 }
@@ -242,9 +515,19 @@ function drawCardsMut(
 
   while (pending > 0) {
     pending--;
-    if (player.hand.length >= MAX_HAND_SIZE) break;
+    if (player.hand.length >= getMaxHandSize(player)) break;
     if (player.drawPile.length === 0) {
       if (player.discardPile.length === 0) break;
+      const shuffledCount = Math.min(4, player.discardPile.length);
+      for (let si = 0; si < shuffledCount; si++) {
+        addCardTransfer(
+          battle,
+          'discard',
+          'draw',
+          player.discardPile[si]?.defId ?? 'ds_whale_leap',
+          'shuffle'
+        );
+      }
       const shuffled = shuffleDeterministic(player.discardPile, battle.rngState);
       battle.rngState = shuffled.state;
       player.drawPile = shuffled.items;
@@ -254,11 +537,32 @@ function drawCardsMut(
     const top = player.drawPile.shift();
     if (!top) break;
 
+    if (player.relics.includes('overclock_bus') && getCardDef(top.defId).kind !== 'status') {
+      const randCost = pickOneDeterministic([0, 1, 2], battle.rngState);
+      battle.rngState = randCost.state;
+      top.tempCostOverride = randCost.item;
+    }
+
     if (player.drawCostReduceThisTurn > 0) {
       const cur = resolveCard(top).cost;
       if (cur > 0) {
         top.tempCostOverride = Math.max(0, cur - player.drawCostReduceThisTurn);
         player.discountsThisTurn += 1;
+      }
+    }
+
+    if (
+      !player.heavyDrawDiscountUsedThisTurn &&
+      resolveCard(top).baseCost >= 2 &&
+      getCardDef(top.defId).kind !== 'status' &&
+      player.blessings.some((b) => b.id === 'scaling_heavy_discount')
+    ) {
+      const cur = resolveCard(top).cost;
+      if (cur > 0) {
+        top.tempCostOverride = Math.max(0, cur - 1);
+        player.heavyDrawDiscountUsedThisTurn = true;
+        player.discountsThisTurn += 1;
+        addEvent(battle, 'player', 'system', `配比减费 ${getCardDef(top.defId).name}-1费`);
       }
     }
 
@@ -277,19 +581,69 @@ function drawCardsMut(
   return { drawn, drewBusy, busyCount };
 }
 
-function addBusyToDrawTopMut(battle: BattleState, player: PlayerState, count: number): void {
+function addWhiteRiceTokensMut(
+  battle: BattleState,
+  player: PlayerState,
+  count: number,
+  opts?: { upgraded?: boolean; openSourced?: boolean }
+): number {
+  if (count <= 0) return 0;
+  const finalUpgraded = Boolean(
+    opts?.upgraded ||
+      player.powers.riceAllUpgradedOpen ||
+      player.relics.includes('peak_hour_cluster')
+  );
+  const finalOpen = Boolean(
+    opts?.openSourced || player.powers.riceAllUpgradedOpen || player.powers.allCardsOpenSourced
+  );
+  const finalPermOpen = Boolean(player.powers.allCardsOpenSourced);
+  let created = 0;
+  for (let i = 0; i < count; i++) {
+    if (player.hand.length >= getMaxHandSize(player)) break;
+    const picked = pickOneDeterministic(RICE_TOKEN_IDS, battle.rngState);
+    battle.rngState = picked.state;
+    player.hand.push({
+      uid: makeUid(battle, 'rice'),
+      defId: picked.item,
+      upgraded: finalUpgraded,
+      openSourced: finalOpen || undefined,
+      permanentOpenSourced: finalPermOpen || undefined,
+    });
+    if (finalOpen) player.openSourceCount += 1;
+    created++;
+  }
+  if (created > 0) {
+    addEvent(battle, 'player', 'spark', `白饭 +${created}`);
+  }
+  return created;
+}
+
+function addBusyToDrawTopMut(
+  battle: BattleState,
+  player: PlayerState,
+  count: number,
+  source: string = 'player',
+  opts?: { openSourced?: boolean }
+): void {
   if (count <= 0) return;
   const autoOpenStatus = player.powers.allStatusCardsOpenSourced;
+  const forceOpen = Boolean(autoOpenStatus || opts?.openSourced);
   for (let i = 0; i < count; i++) {
     player.drawPile.unshift({
       uid: makeUid(battle, 'busy'),
       defId: 'ds_busy_token',
       upgraded: false,
-      openSourced: autoOpenStatus || undefined,
+      openSourced: forceOpen || undefined,
       permanentOpenSourced: autoOpenStatus || undefined,
     });
     player.busyGeneratedCount += 1;
-    if (autoOpenStatus) player.openSourceCount += 1;
+    if (forceOpen) player.openSourceCount += 1;
+    addCardTransfer(battle, source, 'draw', 'ds_busy_token', 'busy');
+    if (player.relics.includes('busy_cushion')) {
+      player.block += 3;
+      dealDamageToRandomEnemyMut(battle, 4);
+      addEvent(battle, 'player', 'spark', '疯狂重试 4伤/+3甲');
+    }
   }
   addEvent(battle, 'player', 'debuff', `繁忙 +${count}`);
   battle.log.push(`【繁忙】向抽牌堆顶置入 ${count} 张「服务器繁忙」。`);
@@ -320,12 +674,53 @@ function dealDamageToPlayerMut(
 ): number {
   if (rawAmount <= 0) return 0;
 
+  if (player.turingReflectAttacksThisTurn) {
+    if (attacker && attacker.alive) {
+      dealDamageToEnemyMut(battle, attacker, rawAmount, { ignoreBlock: true });
+      addEvent(battle, attacker.uid, 'spark', `停机反噬 -${rawAmount}`);
+      battle.log.push(`【图灵机停机令】将 ${rawAmount} 点攻击伤害直接反噬给 ${attacker.name}！`);
+    } else {
+      addEvent(battle, 'player', 'spark', `停机拦截 ${rawAmount}`);
+    }
+    return 0;
+  }
+
+  if (player.immuneToAttacksThisTurn) {
+    player.turingAbsorbedDmg += rawAmount;
+    addEvent(battle, 'player', 'spark', `停机吸收 +${rawAmount}`);
+    battle.log.push(`【图灵机停机令】免疫了 ${rawAmount} 点攻击伤害，下回合将转化为护甲！`);
+    return 0;
+  }
+
   if (player.negateHits > 0) {
     player.negateHits -= 1;
     addEvent(battle, 'player', 'spark', '护栏抵消！');
     battle.log.push('触发【护栏】，完全抵消了本次敌方伤害！');
-    if (attacker && attacker.alive && player.thornsThisTurn > 0) {
-      dealDamageToEnemyMut(battle, attacker, player.thornsThisTurn);
+    if (player.powers.mctsGuardrailAoE > 0) {
+      for (const e of battle.enemies) {
+        if (!e.alive) continue;
+        dealDamageToEnemyMut(battle, e, player.powers.mctsGuardrailAoE);
+      }
+      addEvent(battle, 'player', 'spark', `蒙特卡洛反击 全${player.powers.mctsGuardrailAoE}伤`);
+    }
+    if (player.relics.includes('guardrail_pack')) {
+      player.block += 6;
+      drawCardsMut(battle, player, 1);
+      addEvent(battle, 'player', 'spark', '护栏模组 +6护甲/+1抽');
+    }
+    if (
+      attacker &&
+      player.koCounterDrawsThisTurn < 2 &&
+      player.blessings.some((b) => b.id === 'ko_counter')
+    ) {
+      player.koCounterDrawsThisTurn += 1;
+      drawCardsMut(battle, player, 1);
+      addEvent(battle, 'player', 'buff', '劫争反制 +1抽');
+    }
+    const reflectDmg =
+      player.thornsThisTurn + (player.relics.includes('reflect_mirror') ? 3 : 0);
+    if (attacker && attacker.alive && reflectDmg > 0) {
+      dealDamageToEnemyMut(battle, attacker, reflectDmg);
     }
     return 0;
   }
@@ -344,44 +739,165 @@ function dealDamageToPlayerMut(
   const hpLoss = Math.max(0, amount - absorbed);
   player.hp = Math.max(0, player.hp - hpLoss);
 
-  if (hpLoss > 0) {
-    addEvent(battle, 'player', 'damage', `-${hpLoss}`);
-  } else if (absorbed > 0) {
-    addEvent(battle, 'player', 'block', `护甲抵消 ${absorbed}`);
+  // Salvaged Heatsink emergency trigger: first time HP drops below 50% in battle
+  if (
+    hpLoss > 0 &&
+    player.hp > 0 &&
+    player.hp < Math.ceil(player.maxHp * 0.5) &&
+    player.relics.includes('salvaged_heatsink') &&
+    !player.counters.heatsinkTriggeredBattle
+  ) {
+    player.counters.heatsinkTriggeredBattle = 1;
+    player.block += 15;
+    player.energy += 1;
+    addEvent(battle, 'player', 'spark', '散热片救急 +15甲/+1算力');
   }
 
-  if (attacker && attacker.alive && player.thornsThisTurn > 0) {
-    dealDamageToEnemyMut(battle, attacker, player.thornsThisTurn);
-    addEvent(battle, attacker.uid, 'spark', `反击 -${player.thornsThisTurn}`);
+  // UPS Backup Battery: ONCE PER ENTIRE RUN (persisted via exhaustedRelics!)
+  if (
+    player.hp <= 0 &&
+    player.relics.includes('backup_battery') &&
+    !player.exhaustedRelics.includes('backup_battery')
+  ) {
+    player.exhaustedRelics.push('backup_battery');
+    player.hp = Math.max(1, Math.round(player.maxHp * 0.4));
+    player.negateHits += 1;
+    addEvent(battle, 'player', 'spark', 'UPS 备用电源触发！');
+    battle.log.push('插件【UPS 备用电源】生效（整局已耗尽）：恢复至 40% 最大生命并获得 1 层护栏！');
+  } else if (hpLoss > 0) {
+    player.totalHpLostBattle += hpLoss;
+    addEvent(battle, 'player', 'damage', `-${hpLoss}`);
+    if (player.powers.gradientPerTrigger > 0) {
+      player.gradientBonusDmg += player.powers.gradientPerTrigger;
+      addEvent(battle, 'player', 'buff', `梯度 +${player.powers.gradientPerTrigger}攻`);
+    }
+  } else if (absorbed > 0) {
+    addEvent(battle, 'player', 'block', `护甲抵消 ${absorbed}`);
+    if (
+      attacker &&
+      player.koCounterDrawsThisTurn < 2 &&
+      player.blessings.some((b) => b.id === 'ko_counter')
+    ) {
+      player.koCounterDrawsThisTurn += 1;
+      drawCardsMut(battle, player, 1);
+      addEvent(battle, 'player', 'buff', '劫争反制 +1抽');
+    }
+  }
+
+  // Enemy on-hit reactive traits (only when player actually loses HP)
+  if (hpLoss > 0 && attacker && attacker.alive) {
+    const siphonTrait = attacker.traits.find((t) => t.id === 'token_siphon');
+    if (siphonTrait) {
+      const steal = siphonTrait.value ?? 12;
+      attacker.stolenGold += steal;
+      battle.bonusGoldEarned -= steal;
+      player.counters.siphonCostTax = (player.counters.siphonCostTax ?? 0) + 1;
+      addEvent(battle, 'player', 'debuff', `被盗 ${steal} 金`);
+      battle.log.push(`【Token 暗刺】盗取了 ${steal} 金币（击杀可追回），下回合将令 1 张手牌费用 +1！`);
+    }
+    const riftTrait = attacker.traits.find((t) => t.id === 'injection_rift');
+    if (riftTrait) {
+      const autoOpenStatus = player.powers.allStatusCardsOpenSourced;
+      player.discardPile.push({
+        uid: makeUid(battle, 'rift'),
+        defId: 'hallucination_noise',
+        upgraded: false,
+        openSourced: autoOpenStatus || undefined,
+        permanentOpenSourced: autoOpenStatus || undefined,
+      });
+      addCardTransfer(battle, attacker.uid, 'discard', 'hallucination_noise', 'status');
+      addEvent(battle, 'player', 'debuff', '注入裂口 +乱码');
+    }
+  }
+
+  const totalReflect =
+    player.thornsThisTurn + (player.relics.includes('reflect_mirror') ? 3 : 0);
+  if (attacker && attacker.alive && totalReflect > 0) {
+    dealDamageToEnemyMut(battle, attacker, totalReflect);
+    addEvent(
+      battle,
+      attacker.uid,
+      'spark',
+      player.thornsThisTurn > 0 ? `反击 -${totalReflect}` : `反射 -${totalReflect}`
+    );
   }
 
   return hpLoss;
+}
+
+function evaluateBenchmarkExamMut(_battle: BattleState, player: PlayerState, boss: EnemyState): void {
+  if (!boss.alive || !boss.examMode) return;
+  if (boss.examMode === 'speed') {
+    boss.examPassed = player.cardsPlayedThisTurn >= 4;
+  } else if (boss.examMode === 'burst') {
+    boss.examPassed = boss.maxSingleHitThisTurn >= 16 || boss.damageTakenThisTurn >= 28;
+  } else if (boss.examMode === 'defense') {
+    boss.examPassed =
+      player.block >= 12 ||
+      player.negateHits > 0 ||
+      player.halveDamageTurns > 0 ||
+      player.immuneToAttacksThisTurn;
+  }
 }
 
 function checkBattleStatusMut(battle: BattleState): void {
   const player = battle.players[0];
   if (player.hp <= 0) {
     battle.status = 'defeat';
+    battle.pendingHandChoice = null;
     battle.log.push('生命耗尽，本次推演中止。');
     return;
   }
   if (battle.enemies.every((e) => !e.alive)) {
     battle.status = 'victory';
+    battle.pendingHandChoice = null;
     battle.log.push('战场肃清！');
   }
 }
 
-function createEnemyInstance(defId: string, uid: string): EnemyState {
-  const def = ENEMIES[defId] ?? ENEMIES.semantic_grimoire;
-  const firstIntent: EnemyIntent = { ...def.intents[0] };
+function scaleIntentForAct(intent: EnemyIntent, act: ActNumber): EnemyIntent {
+  const actDef = getActDef(act);
+  if (actDef.dmgBonus === 0 && actDef.multiHitDmgBonus === 0) return { ...intent };
+  if (intent.type === 'multi_attack') {
+    return { ...intent, value: intent.value + actDef.multiHitDmgBonus };
+  }
+  if (
+    intent.type === 'attack' ||
+    intent.type === 'attack_defend' ||
+    intent.type === 'inject_status'
+  ) {
+    return { ...intent, value: intent.value > 0 ? intent.value + actDef.dmgBonus : 0 };
+  }
+  if (intent.type === 'throttle' && intent.secondaryValue && intent.secondaryValue > 0) {
+    return { ...intent, secondaryValue: intent.secondaryValue + actDef.dmgBonus };
+  }
+  return { ...intent };
+}
+
+function createEnemyInstance(defId: string, uid: string, act: ActNumber = 1): EnemyState {
+  const def = getEnemyDef(defId);
+  const actDef = getActDef(act);
+  const hpScale =
+    def.tier === 'boss'
+      ? actDef.bossHpScale
+      : def.tier === 'elite'
+        ? actDef.eliteHpScale
+        : actDef.normalHpScale;
+  const scaledMaxHp = Math.max(1, Math.round(def.maxHp * hpScale));
+  const scaledBlock = def.startingBlock ? Math.round(def.startingBlock * hpScale) : 0;
+  const firstIntent: EnemyIntent = scaleIntentForAct(def.intents[0], act);
+  const traits = (def.traits ?? []).map((t) => ({ ...t }));
+  const oomTrait = traits.find((t) => t.id === 'oom_sleep');
+  const isRlhf = traits.some((t) => t.id === 'rlhf_dual_phase');
+  const isExam = traits.some((t) => t.id === 'benchmark_exam');
   return {
     uid,
     defId: def.id,
     name: def.name,
     title: def.title,
-    hp: def.maxHp,
-    maxHp: def.maxHp,
-    block: 0,
+    hp: scaledMaxHp,
+    maxHp: scaledMaxHp,
+    block: scaledBlock,
     overclock: 0,
     intentIndex: 0,
     currentIntent: firstIntent,
@@ -389,12 +905,26 @@ function createEnemyInstance(defId: string, uid: string): EnemyState {
     motif: def.motif,
     tier: def.tier,
     alive: true,
+    traits,
+    traitCounter: oomTrait ? (oomTrait.value ?? 2) : 0,
+    phase: 1,
+    stunned: false,
+    exposeBonus: 0,
+    attentionStacks: 0,
+    negateHits: isRlhf ? 1 : 0,
+    thorns: isRlhf ? 4 : 0,
+    damageTakenThisTurn: 0,
+    maxSingleHitThisTurn: 0,
+    stolenGold: 0,
+    examMode: isExam ? 'speed' : undefined,
+    examPassed: isExam ? false : undefined,
   };
 }
 
 export interface StartBattleParams {
   seed: number;
   rngState: number;
+  act?: ActNumber;
   floor?: number;
   nodeType: 'battle' | 'elite' | 'boss';
   characterId: PlayableCharacterId;
@@ -403,12 +933,26 @@ export interface StartBattleParams {
   baseEnergy: number;
   deck: CardInstance[];
   relics: string[];
+  exhaustedRelics?: string[];
+  blessings?: RunBlessingState[];
+  applyOneHpOpener?: boolean;
   enemyDefIds: string[];
 }
 
 export function startBattle(params: StartBattleParams): BattleState {
   const char = getCharacterDef(params.characterId);
-  const maxEnergy = params.baseEnergy + (params.relics.includes('quant_core') ? 1 : 0);
+  const act: ActNumber = params.act ?? 1;
+  const blessings = params.blessings ?? [];
+  const energyBonus =
+    (params.relics.includes('quant_core') ? 1 : 0) +
+    (params.relics.includes('peak_hour_cluster') ? 1 : 0) +
+    (params.relics.includes('async_context_box') ? 1 : 0) +
+    (blessings.some((b) => b.id === 'scaling_law_pact') ? 1 : 0);
+  const maxEnergy = params.baseEnergy + energyBonus;
+  const initGuardrail =
+    (params.relics.includes('sandbox_fuse') ? 1 : 0) +
+    (blessings.some((b) => b.id === 'joseki_guard') ? 1 : 0) +
+    (blessings.some((b) => b.id === 'fortress_contract') ? 2 : 0);
   const deckCopies = params.deck.map((c) => ({
     ...c,
     tempCostOverride: undefined,
@@ -416,6 +960,10 @@ export function startBattle(params: StartBattleParams): BattleState {
     permanentOpenSourced: false,
   }));
   const shuffled = shuffleDeterministic(deckCopies, params.rngState);
+  // 关键词【系统】(innate)：每场战斗开始时自动置入抽牌堆顶，确保进入起手手牌！
+  const innateCards = shuffled.items.filter((c) => resolveCard(c).innate);
+  const nonInnateCards = shuffled.items.filter((c) => !resolveCard(c).innate);
+  const orderedDrawPile = [...innateCards, ...nonInnateCards];
 
   const player: PlayerState = {
     id: 'p1',
@@ -423,10 +971,13 @@ export function startBattle(params: StartBattleParams): BattleState {
     name: char.name,
     hp: params.hp,
     maxHp: params.maxHp,
-    block: params.relics.includes('kv_cache') ? 7 : 0,
+    block:
+      (params.relics.includes('kv_cache') ? 8 : 0) +
+      (blessings.some((b) => b.id === 'joseki_guard') ? 6 : 0),
     energy: maxEnergy,
     maxEnergy,
     relics: [...params.relics],
+    exhaustedRelics: [...(params.exhaustedRelics ?? [])],
     powers: {
       thinkEndTurnAllDmg: 0,
       thinkThresholdReduce: 0,
@@ -435,6 +986,7 @@ export function startBattle(params: StartBattleParams): BattleState {
       zeroCostDmg: 0,
       zeroCostBlock: 0,
       zeroCostDrawEvery2: 0,
+      firstZeroDouble: 0,
       openSourceBlock: 0,
       openSourceAllDmg: 0,
       turnStartOpenSource: 0,
@@ -449,44 +1001,111 @@ export function startBattle(params: StartBattleParams): BattleState {
       archiveEchoBlock: 0,
       cardPlayPingDmg: 0,
       retainBlockMax: 0,
+      retainBlockPercent: 0,
+      infiniteContextHandMax: 0,
+      persistThinkProgress: false,
+      riceTurnStartCount: 0,
+      riceAllUpgradedOpen: false,
+      turnStartEnergyBonus: 0,
+      turnStartDrawBonus: 0,
+      firstAnyCardDouble: 0,
+      godelAlternatingLimit: 0,
+      agiSingularityThreshold: 0,
+      forkOpenSourceDouble: 0,
+      mctsTurnGuardrail: 0,
+      mctsCounter: 0,
+      mctsGuardrailAoE: 0,
+      firstHeavyDouble: 0,
+      godelAlternatingDouble: false,
+      agiFirstCardMirrors: 0,
+      forkFirstOpenMirror: 0,
+      gradientPerTrigger: blessings.some((b) => b.id === 'backprop_rage') ? 2 : 0,
+      endTurnBlockToRandomDmg: false,
+      heavyCardsCostOne: false,
     },
     cardsPlayedThisTurn: 0,
+    carriedThinkPlaysFromPrevTurn: 0,
     thinkTriggersTurn: 0,
     thinkTriggersBattle: 0,
     zeroCostPlayedThisTurn: 0,
     zeroCostPlayedBattle: 0,
     openSourceCount: 0,
     busyGeneratedCount: 0,
-    negateHits: params.relics.includes('sandbox_fuse') ? 1 : 0,
+    negateHits: initGuardrail,
     damageCapThisTurn: null,
     halveDamageTurns: 0,
-    thornsThisTurn: 0,
+    thornsThisTurn: blessings.some((b) => b.id === 'ko_counter') ? 5 : 0,
     discountsThisTurn: 0,
     busyPlayedThisTurn: 0,
+    busyConsumedThisTurn: 0,
     zeroCostOnesThisTurn: false,
+    allCardsZeroThisTurn: false,
     drawCostReduceThisTurn: 0,
     hotReloadDrawThisTurn: 0,
     nextCardDouble: 0,
     nextCardFree: false,
     openSourceTurnDmg: 0,
+    openSourceAllHandDiscountTurn: false,
+    openSourceNoConsumeTurn: false,
+    ricePlayedThisTurn: 0,
+    reflectionBouncedThisTurn: false,
     retainHandThisTurn: false,
     playedCardRecordsThisTurn: [],
     firstCardCost2ThisTurn: false,
     firstBusyThisTurn: false,
     firstThinkTriggerThisTurn: false,
-    counters: {},
-    drawPile: shuffled.items,
+    firstZeroDoubledThisTurn: false,
+    firstAnyCardDoubledThisTurn: false,
+    lastCardKindThisTurn: null,
+    lastCardBaseCostThisTurn: null,
+    prevTurnFirstCardKind: null,
+    firstCardKindThisTurn: null,
+    immuneToAttacksThisTurn: false,
+    turingAbsorbedDmg: 0,
+    pendingNextTurnBlock: 0,
+    handLimitPenalty: 0,
+    billingBusyThisTurn: false,
+    billingPaidCountThisTurn: 0,
+    godelTriggersThisTurn: 0,
+    agiTriggeredThisTurn: false,
+    forkOpenDoubledThisTurn: false,
+    nonBasicDiscountsUsedT1: 0,
+    highHeatDiscountUsedThisTurn: false,
+    firstHeavyDoubledThisTurn: false,
+    heavyDrawDiscountUsedThisTurn: false,
+    backpropTookHpDmgThisTurn: false,
+    koCounterDrawsThisTurn: 0,
+    turingReflectAttacksThisTurn: false,
+    freeTicketHpBillActive: false,
+    agiMirroredThisTurn: false,
+    gradientBonusDmg: 0,
+    totalHpLostBattle: 0,
+    playedCardHistoryBattle: [],
+    firstAttackUsedBattle: false,
+    firstAttackUsedTurn1: false,
+    blessings: blessings.map((b) => ({ ...b })),
+    counters: { isTurnOne: 1 },
+    drawPile: orderedDrawPile,
     hand: [],
-    discardPile: [],
+    discardPile: blessings.some((b) => b.id === 'scaling_law_pact')
+      ? [{ uid: 'slp_blk_0', defId: 'rate_limit_block', upgraded: false }]
+      : [],
     exhaustPile: [],
   };
 
   let nextUid = 1;
-  const enemies = params.enemyDefIds.map((id) => createEnemyInstance(id, `e_${nextUid++}`));
+  const enemies = params.enemyDefIds.map((id) => {
+    const e = createEnemyInstance(id, `e_${nextUid++}`, act);
+    if (params.applyOneHpOpener) {
+      e.hp = 1;
+    }
+    return e;
+  });
 
   const battle: BattleState = {
     seed: params.seed,
     rngState: shuffled.state,
+    act,
     turn: 1,
     nodeType: params.nodeType,
     stageBg: resolveStageBackground(
@@ -498,22 +1117,51 @@ export function startBattle(params: StartBattleParams): BattleState {
     players: [player],
     enemies,
     status: 'ongoing',
+    pendingHandChoice: null,
     log: [`遭遇 ${enemies.map((e) => e.name).join('、')}，第 1 回合开始。`],
     events: [],
+    cardTransfers: [],
     bonusGoldEarned: 0,
     nextUid,
     nextEventId: 1,
   };
 
   let drawCount = DEFAULT_DRAW_COUNT;
-  if (player.relics.includes('deep_weights')) {
-    player.energy += 1;
-    battle.log.push('插件【开源权重】生效：首回合 +1 算力并开源 1 张手牌。');
-    addEvent(battle, 'player', 'buff', '开源权重 +1算力');
-  }
   if (player.relics.includes('batch_bus')) {
     drawCount += 2;
-    battle.log.push('插件【批处理总线】生效：首回合额外抽 2 张牌。');
+    battle.log.push('插件【并发加速包】生效：首回合额外抽 2 张牌。');
+  }
+  if (player.relics.includes('overclock_bus')) {
+    drawCount += 2;
+    battle.log.push('插件【玄学温度 = 2.0】生效：每回合多抽 2 张牌并随机重采样费用（0~2）。');
+  }
+  if (player.relics.includes('truncated_sampler')) {
+    drawCount = Math.max(1, drawCount - 1);
+  }
+  if (player.blessings.some((b) => b.id === 'focus_retain')) {
+    drawCount = Math.max(1, drawCount - 1);
+  }
+  if (player.blessings.some((b) => b.id === 'multihead_preload')) {
+    drawCount += 1;
+    for (const e of battle.enemies) {
+      if (e.alive) e.attentionStacks += 3;
+    }
+    battle.log.push('检查点祝福【多头注意力预载】生效：首回合对所有敌人施加注意力(3)并额外抽 1 张牌。');
+  }
+  if (player.blessings.some((b) => b.id === 'fortress_contract')) {
+    drawCount = Math.max(1, drawCount - 1);
+    battle.log.push('检查点契约【收官铁壁】生效：首回合少抽 1 张牌，获得 2 层护栏与至少 50% 护甲留存。');
+  }
+  if (player.blessings.some((b) => b.id === 'scaling_law_pact')) {
+    const bonusDraw = Math.floor(params.deck.length / 12);
+    if (bonusDraw > 0) drawCount += bonusDraw;
+    battle.log.push(`检查点契约【缩放定律】生效：最大算力 +1，首回合额外抽 ${bonusDraw} 张牌，弃牌堆塞入 1 张限流阻塞。`);
+  }
+  if (params.applyOneHpOpener) {
+    for (const e of battle.enemies) {
+      addEvent(battle, e.uid, 'debuff', '冷启动 1 HP！');
+    }
+    battle.log.push('检查点契约【停机冷启动】生效：本场所有敌人初始生命压低至 1 点！');
   }
   if (player.block > 0) {
     addEvent(battle, 'player', 'block', `护甲 +${player.block}`);
@@ -522,17 +1170,70 @@ export function startBattle(params: StartBattleParams): BattleState {
     addEvent(battle, 'player', 'buff', `护栏 ×${player.negateHits}`);
   }
 
-  drawCardsMut(battle, player, drawCount);
+  // System Prompt Pin (`context_bookmark`): fetch 1 random Power (fallback: highest-cost non-status card) into opening hand at -1 cost!
+  if (player.relics.includes('context_bookmark') && player.drawPile.length > 0) {
+    const powerCards = player.drawPile.filter((c) => getCardDef(c.defId).kind === 'power');
+    let pickedCard: CardInstance | undefined;
+    if (powerCards.length > 0) {
+      const p = pickOneDeterministic(powerCards, battle.rngState);
+      battle.rngState = p.state;
+      pickedCard = p.item;
+    } else {
+      const nonStatus = player.drawPile.filter((c) => getCardDef(c.defId).kind !== 'status');
+      if (nonStatus.length > 0) {
+        const maxC = Math.max(...nonStatus.map((c) => resolveCard(c).cost));
+        const topCands = nonStatus.filter((c) => resolveCard(c).cost === maxC);
+        const p = pickOneDeterministic(topCands, battle.rngState);
+        battle.rngState = p.state;
+        pickedCard = p.item;
+      }
+    }
+    if (pickedCard) {
+      player.drawPile = player.drawPile.filter((c) => c.uid !== pickedCard!.uid);
+      const curCost = resolveCard(pickedCard).cost;
+      pickedCard.tempCostOverride = Math.max(0, curCost - 1);
+      player.discountsThisTurn += 1;
+      player.hand.push(pickedCard);
+      addEvent(battle, 'player', 'spark', `置顶 ${getCardDef(pickedCard.defId).name}`);
+    }
+  }
 
-  if (player.relics.includes('deep_weights')) {
+  const openingDraw = Math.max(
+    0,
+    Math.max(drawCount, Math.min(MAX_HAND_SIZE, innateCards.length)) - player.hand.length
+  );
+  drawCardsMut(battle, player, openingDraw);
+
+  if (player.relics.includes('r1_full_weights')) {
+    openSourceHandMut(battle, player, 1);
+    addWhiteRiceTokensMut(battle, player, 1, { upgraded: true });
+    battle.log.push('插件【满血 R1 权重】生效：首回合获得精炼白饭+并开源 1 张手牌。');
+  } else if (player.relics.includes('deep_weights')) {
+    openSourceHandMut(battle, player, 1);
+    addWhiteRiceTokensMut(battle, player, 1);
+    battle.log.push('插件【开源权重】生效：首回合开源 1 张手牌并获得 1 张白饭牌。');
+  }
+
+  if (player.relics.includes('async_context_box')) {
     openSourceHandMut(battle, player, 1);
   }
+
+  if (player.blessings.some((b) => b.id === 'foss_class_gift')) {
+    openSourceHandMut(battle, player, 2);
+    battle.log.push('检查点祝福【开源权重馈赠】生效：首回合自动开源 2 张手牌。');
+  }
+
+  player.turnStartSnapshot = {
+    hp: player.hp,
+    energy: player.energy,
+    hand: player.hand.map((c) => ({ ...c })),
+  };
 
   return battle;
 }
 
 export function canPlayCard(battle: BattleState, cardUid: string): boolean {
-  if (battle.status !== 'ongoing') return false;
+  if (battle.status !== 'ongoing' || battle.pendingHandChoice) return false;
   const player = battle.players[0];
   const inst = player.hand.find((c) => c.uid === cardUid);
   if (!inst) return false;
@@ -555,9 +1256,9 @@ function executeEffectsPassMut(
   let triggeredThink = false;
 
   for (const eff of effects) {
-    // ===== 慢思考(X) 判定：本回合在此前已打出至少 X 张牌（减去能力阈值减免） =====
+    // ===== 深思(X) 判定：本回合在此前已打出至少 X 张牌（减去 R1 推演晶核 & 能力阈值减免） =====
     if (eff.thinkReq !== undefined) {
-      const effectiveReq = Math.max(0, eff.thinkReq - player.powers.thinkThresholdReduce);
+      const effectiveReq = getEffectiveThinkReq(player, eff.thinkReq);
       if (cardsPlayedBefore < effectiveReq) {
         continue;
       }
@@ -565,14 +1266,16 @@ function executeEffectsPassMut(
     }
 
     switch (eff.type) {
-      case 'damage': {
+    case 'damage': {
         const times = eff.times ?? 1;
         for (let i = 0; i < times; i++) {
           if (!targetEnemy || !targetEnemy.alive) {
             targetEnemy = next.enemies.find((e) => e.alive);
             if (!targetEnemy) break;
           }
-          dmgDealt += dealDamageToEnemyMut(next, targetEnemy, eff.value).hpLoss;
+          dmgDealt += dealDamageToEnemyMut(next, targetEnemy, eff.value, {
+            ignoreBlock: Boolean(player.counters.reviewerPierceActive),
+          }).hpLoss;
         }
         break;
       }
@@ -581,6 +1284,17 @@ function executeEffectsPassMut(
           if (!e.alive) continue;
           dmgDealt += dealDamageToEnemyMut(next, e, eff.value).hpLoss;
         }
+        break;
+      }
+      case 'damage_random': {
+        const times = eff.times ?? 1;
+        for (let i = 0; i < times; i++) {
+          dmgDealt += dealDamageToRandomEnemyMut(next, eff.value);
+        }
+        break;
+      }
+      case 'think_self_discount': {
+        // Dynamic cost reduction handled live in getCardEffectiveCost(); reaching here counts toward 深思 trigger!
         break;
       }
       case 'block': {
@@ -616,6 +1330,17 @@ function executeEffectsPassMut(
         if (!targetEnemy) break;
         const dmg = eff.value + player.thinkTriggersBattle * (eff.secondaryValue ?? 5);
         dmgDealt += dealDamageToEnemyMut(next, targetEnemy, dmg).hpLoss;
+        break;
+      }
+      case 'damage_double_per_think_turn': {
+        if (!targetEnemy || !targetEnemy.alive) targetEnemy = next.enemies.find((e) => e.alive);
+        if (!targetEnemy) break;
+        const mult = Math.pow(2, Math.min(player.thinkTriggersTurn, 8));
+        const dmg = eff.value * mult;
+        dmgDealt += dealDamageToEnemyMut(next, targetEnemy, dmg).hpLoss;
+        if (mult > 1) {
+          addEvent(next, 'player', 'spark', `深思翻倍 ×${mult}！`);
+        }
         break;
       }
       case 'damage_per_cards_turn': {
@@ -666,6 +1391,20 @@ function executeEffectsPassMut(
         dmgDealt += dealDamageToEnemyMut(next, targetEnemy, dmg).hpLoss;
         break;
       }
+      case 'damage_all_per_zero_in_hand': {
+        const zeros = player.hand.filter((c) => {
+          const r = resolveCard(c);
+          return !r.unplayable && getCardEffectiveCost(player, r) === 0;
+        }).length;
+        const dmg = zeros * eff.value;
+        if (dmg > 0) {
+          for (const e of next.enemies) {
+            if (!e.alive) continue;
+            dmgDealt += dealDamageToEnemyMut(next, e, dmg).hpLoss;
+          }
+        }
+        break;
+      }
       case 'block_per_zero_turn': {
         const blk = eff.value + player.zeroCostPlayedThisTurn * (eff.secondaryValue ?? 3);
         player.block += blk;
@@ -679,7 +1418,7 @@ function executeEffectsPassMut(
           const r = resolveCard(c);
           if (
             pulled < eff.value &&
-            player.hand.length < MAX_HAND_SIZE &&
+            player.hand.length < getMaxHandSize(player) &&
             !r.unplayable &&
             r.cost === 0
           ) {
@@ -704,7 +1443,7 @@ function executeEffectsPassMut(
           const r = resolveCard(c);
           if (
             pulled < eff.value &&
-            player.hand.length < MAX_HAND_SIZE &&
+            player.hand.length < getMaxHandSize(player) &&
             !r.unplayable &&
             r.cost === 0
           ) {
@@ -776,6 +1515,27 @@ function executeEffectsPassMut(
         if (count > 0) addEvent(next, 'player', 'buff', `0 费牌开源 ×${count}`);
         break;
       }
+      case 'open_source_rice_in_hand': {
+        let count = 0;
+        for (const c of player.hand) {
+          if (!c.openSourced && RICE_TOKEN_IDS.includes(c.defId)) {
+            c.openSourced = true;
+            player.openSourceCount += 1;
+            count++;
+          }
+        }
+        if (count > 0) addEvent(next, 'player', 'buff', `白饭开源 ×${count}`);
+        break;
+      }
+      case 'transform_busy_to_rice': {
+        const busyCount = player.hand.filter((c) => c.defId === 'ds_busy_token').length;
+        if (busyCount > 0) {
+          player.hand = player.hand.filter((c) => c.defId !== 'ds_busy_token');
+          addWhiteRiceTokensMut(next, player, busyCount, { upgraded: eff.secondaryValue === 1 });
+          next.log.push(`【${card.name}】将 ${busyCount} 张「服务器繁忙」转化为白饭牌！`);
+        }
+        break;
+      }
       case 'open_source_deck_all': {
         let count = 0;
         player.powers.allCardsOpenSourced = true;
@@ -843,6 +1603,23 @@ function executeEffectsPassMut(
         dmgDealt += dealDamageToEnemyMut(next, targetEnemy, dmg).hpLoss;
         break;
       }
+      case 'damage_all_per_open_source': {
+        const dmg = eff.value + player.openSourceCount * (eff.secondaryValue ?? 2);
+        for (const e of next.enemies) {
+          if (!e.alive) continue;
+          dmgDealt += dealDamageToEnemyMut(next, e, dmg).hpLoss;
+        }
+        break;
+      }
+      case 'block_per_busy_in_hand': {
+        const busyInHand = player.hand.filter((c) => c.defId === 'ds_busy_token').length;
+        const blk = busyInHand * eff.value;
+        if (blk > 0) {
+          player.block += blk;
+          addEvent(next, 'player', 'block', `护甲 +${blk}`);
+        }
+        break;
+      }
       case 'damage_per_discount_turn': {
         if (!targetEnemy || !targetEnemy.alive) targetEnemy = next.enemies.find((e) => e.alive);
         if (!targetEnemy) break;
@@ -889,6 +1666,19 @@ function executeEffectsPassMut(
         }
         break;
       }
+      case 'draw_energy_per_two_zeros_hand': {
+        drawCardsMut(next, player, eff.value);
+        const zeros = player.hand.filter((c) => {
+          const r = resolveCard(c);
+          return !r.unplayable && getCardEffectiveCost(player, r) === 0;
+        }).length;
+        const eGain = Math.floor(zeros / 2) * (eff.secondaryValue ?? 1);
+        if (eGain > 0) {
+          player.energy += eGain;
+          addEvent(next, 'player', 'spark', `摇人凑算力 +${eGain}算力`);
+        }
+        break;
+      }
       case 'damage_bonus_if_busy_played': {
         if (!targetEnemy || !targetEnemy.alive) targetEnemy = next.enemies.find((e) => e.alive);
         if (!targetEnemy) break;
@@ -901,13 +1691,26 @@ function executeEffectsPassMut(
         }
         break;
       }
+      case 'damage_draw_per_busy_turn': {
+        if (!targetEnemy || !targetEnemy.alive) targetEnemy = next.enemies.find((e) => e.alive);
+        if (!targetEnemy) break;
+        const cnt = player.busyConsumedThisTurn;
+        const dmg = eff.value + cnt * (eff.secondaryValue ?? 8);
+        dmgDealt += dealDamageToEnemyMut(next, targetEnemy, dmg).hpLoss;
+        if (cnt > 0 && (eff.times ?? 1) > 0) {
+          drawCardsMut(next, player, cnt * (eff.times ?? 1));
+          addEvent(next, 'player', 'spark', `卡顿反杀 ×${cnt}！`);
+        }
+        break;
+      }
       case 'prune_busy_hand': {
         const busyCards = player.hand.filter((c) => c.defId === 'ds_busy_token');
         if (busyCards.length > 0) {
           player.hand = player.hand.filter((c) => c.defId !== 'ds_busy_token');
           for (const bc of busyCards) {
             player.exhaustPile.push({ ...bc, tempCostOverride: undefined });
-            dmgDealt += triggerArchiveEchoMut(next, player);
+            player.busyConsumedThisTurn += 1;
+            dmgDealt += triggerArchiveEchoMut(next, player, bc.defId);
           }
           const totalDmg = busyCards.length * eff.value;
           const totalBlk = busyCards.length * (eff.secondaryValue ?? 6);
@@ -1006,7 +1809,8 @@ function executeEffectsPassMut(
           player.hand = player.hand.filter((c) => getCardDef(c.defId).kind !== 'status');
           for (const sc of statuses) {
             player.exhaustPile.push({ ...sc, tempCostOverride: undefined });
-            dmgDealt += triggerArchiveEchoMut(next, player);
+            if (sc.defId === 'ds_busy_token') player.busyConsumedThisTurn += 1;
+            dmgDealt += triggerArchiveEchoMut(next, player, sc.defId);
           }
           addEvent(next, 'player', 'buff', `清理 ${statuses.length} 张干扰`);
         }
@@ -1074,6 +1878,29 @@ function executeEffectsPassMut(
         addEvent(next, 'player', 'buff', `反击 +${eff.value}`);
         break;
       }
+      case 'gain_thorns_from_block_half': {
+        const amt = Math.floor(player.block / 2);
+        if (amt > 0) {
+          player.thornsThisTurn += amt;
+          addEvent(next, 'player', 'buff', `反击 +${amt}`);
+        }
+        break;
+      }
+      case 'convert_block_to_guardrail': {
+        const spent = player.block;
+        player.block = 0;
+        const stacks = Math.max(1, Math.floor(spent / Math.max(1, eff.value)));
+        player.negateHits += stacks;
+        addEvent(next, 'player', 'spark', `护甲转护栏 +${stacks}`);
+        next.log.push(`【${card.name}】消耗 ${spent} 点护甲，转化为 ${stacks} 层护栏！`);
+        break;
+      }
+      case 'gain_thorns_per_rice_turn': {
+        const amt = eff.value + player.ricePlayedThisTurn * (eff.secondaryValue ?? 4);
+        player.thornsThisTurn += amt;
+        addEvent(next, 'player', 'buff', `反击 +${amt}`);
+        break;
+      }
 
       // ===== 爆发引擎开关 =====
       case 'set_ones_zero_turn': {
@@ -1088,7 +1915,7 @@ function executeEffectsPassMut(
       }
       case 'enable_hot_reload_turn': {
         player.hotReloadDrawThisTurn += eff.value;
-        addEvent(next, 'player', 'spark', '热重载连抽就绪！');
+        addEvent(next, 'player', 'spark', '疯狂续写就绪！');
         break;
       }
       case 'gain_next_card_double': {
@@ -1106,6 +1933,80 @@ function executeEffectsPassMut(
         addEvent(next, 'player', 'spark', `开源奇点 +${eff.value}/开源`);
         break;
       }
+      case 'gain_open_source_singularity_turn': {
+        player.openSourceAllHandDiscountTurn = true;
+        player.openSourceNoConsumeTurn = true;
+        addEvent(next, 'player', 'spark', '开源奇点激活！');
+        break;
+      }
+      case 'bounce_self_zero_once_turn': {
+        // Handled cleanly at card settlement in playCard() so the card returns to hand at 0 cost!
+        break;
+      }
+      case 'archive_all_zero_hand_dmg': {
+        const zeros: CardInstance[] = [];
+        const kept: CardInstance[] = [];
+        for (const c of player.hand) {
+          const r = resolveCard(c);
+          if (!r.unplayable && getCardEffectiveCost(player, r) === 0) {
+            zeros.push(c);
+          } else {
+            kept.push(c);
+          }
+        }
+        player.hand = kept;
+        if (zeros.length > 0) {
+          addEvent(next, 'player', 'spark', `归零坍缩 ×${zeros.length}！`);
+          for (const z of zeros) {
+            player.exhaustPile.push({ ...z, tempCostOverride: undefined });
+            if (z.defId === 'ds_busy_token') player.busyConsumedThisTurn += 1;
+            dmgDealt += triggerArchiveEchoMut(next, player, z.defId);
+            dmgDealt += dealDamageToRandomEnemyMut(next, eff.value);
+          }
+          next.log.push(`【${card.name}】归档了 ${zeros.length} 张 0 费牌，倾泻 ${zeros.length * eff.value} 点伤害！`);
+        } else {
+          addEvent(next, 'player', 'system', '手牌无 0 费牌');
+        }
+        break;
+      }
+      case 'power_infinite_context': {
+        player.powers.infiniteContextHandMax = Math.max(
+          player.powers.infiniteContextHandMax,
+          eff.value
+        );
+        addEvent(next, 'player', 'spark', `记忆固化 · 上限${player.powers.infiniteContextHandMax}`);
+        break;
+      }
+      case 'power_persist_think_count': {
+        player.powers.persistThinkProgress = true;
+        addEvent(next, 'player', 'spark', '深思计数持续 2 回合！');
+        break;
+      }
+      case 'duplicate_rice_in_hand': {
+        const riceCards = player.hand.filter((c) => RICE_TOKEN_IDS.includes(c.defId));
+        let duped = 0;
+        for (const rc of riceCards) {
+          if (player.hand.length >= getMaxHandSize(player)) break;
+          const forceUp = Boolean(rc.upgraded || player.powers.riceAllUpgradedOpen);
+          const forceOpen = Boolean(
+            rc.openSourced || player.powers.riceAllUpgradedOpen || player.powers.allCardsOpenSourced
+          );
+          const permOpen = Boolean(rc.permanentOpenSourced || player.powers.allCardsOpenSourced);
+          player.hand.push({
+            ...rc,
+            uid: makeUid(next, 'rice_dup'),
+            upgraded: forceUp,
+            openSourced: forceOpen || undefined,
+            permanentOpenSourced: permOpen || undefined,
+          });
+          if (forceOpen) player.openSourceCount += 1;
+          duped++;
+        }
+        if (duped > 0) {
+          addEvent(next, 'player', 'spark', `白饭翻倍 +${duped}！`);
+        }
+        break;
+      }
       case 'retain_hand_this_turn': {
         player.retainHandThisTurn = true;
         addEvent(next, 'player', 'buff', '全手牌本回合常驻');
@@ -1115,7 +2016,7 @@ function executeEffectsPassMut(
       // ===== 能力牌持续被动 =====
       case 'power_think_end_dmg': {
         player.powers.thinkEndTurnAllDmg += eff.value;
-        addEvent(next, 'player', 'buff', `后台集群 +${eff.value}`);
+        addEvent(next, 'player', 'buff', `深夜偷跑 +${eff.value}`);
         break;
       }
       case 'power_think_emergent': {
@@ -1127,17 +2028,28 @@ function executeEffectsPassMut(
       }
       case 'power_zero_dmg': {
         player.powers.zeroCostDmg += eff.value;
-        addEvent(next, 'player', 'buff', `零成本推理 +${eff.value}`);
+        addEvent(next, 'player', 'buff', `免费狂轰 +${eff.value}`);
         break;
       }
       case 'power_zero_block': {
         player.powers.zeroCostBlock += eff.value;
-        addEvent(next, 'player', 'buff', `免费壁垒 +${eff.value}`);
+        addEvent(next, 'player', 'buff', `白嫖护体 +${eff.value}`);
         break;
       }
       case 'power_zero_draw': {
         player.powers.zeroCostDrawEvery2 += eff.value;
-        addEvent(next, 'player', 'buff', '极速零费流就绪');
+        addEvent(next, 'player', 'buff', '白嫖永动机就绪');
+        break;
+      }
+      case 'power_first_zero_double': {
+        player.powers.firstZeroDouble += eff.value;
+        addEvent(next, 'player', 'spark', '深海共鸣就绪！');
+        break;
+      }
+      case 'power_rice_buffet': {
+        player.powers.riceTurnStartCount += eff.value;
+        player.powers.riceAllUpgradedOpen = true;
+        addEvent(next, 'player', 'spark', '无限续饭激活！');
         break;
       }
       case 'power_open_block': {
@@ -1148,18 +2060,18 @@ function executeEffectsPassMut(
       case 'power_open_all_dmg': {
         player.powers.openSourceAllDmg += eff.value;
         player.powers.turnStartOpenSource += eff.secondaryValue ?? 1;
-        addEvent(next, 'player', 'buff', `开源生态 +${eff.value}`);
+        addEvent(next, 'player', 'buff', `满星护体 +${eff.value}`);
         break;
       }
       case 'power_busy_draw': {
         player.powers.busyDrawBonus += eff.value;
-        addEvent(next, 'player', 'buff', `自动重试 +${eff.value}`);
+        addEvent(next, 'player', 'buff', `疯狂重试 +${eff.value}`);
         break;
       }
       case 'power_busy_storm': {
         player.powers.busyStormBlock += eff.value;
         player.powers.busyStormDmg += eff.secondaryValue ?? 8;
-        addEvent(next, 'player', 'buff', '高并发风暴就绪');
+        addEvent(next, 'player', 'buff', '宕机警告就绪');
         break;
       }
       case 'power_busy_ping': {
@@ -1180,8 +2092,15 @@ function executeEffectsPassMut(
         break;
       }
       case 'power_retain_block': {
-        player.powers.retainBlockMax += eff.value;
-        addEvent(next, 'player', 'buff', `护甲留存 ≤${player.powers.retainBlockMax}`);
+        player.powers.retainBlockPercent = Math.max(player.powers.retainBlockPercent, eff.value);
+        addEvent(
+          next,
+          'player',
+          'buff',
+          player.powers.retainBlockPercent >= 100
+            ? '护甲全部留存'
+            : `护甲留存 ${player.powers.retainBlockPercent}%`
+        );
         break;
       }
       case 'generate_card': {
@@ -1191,7 +2110,7 @@ function executeEffectsPassMut(
           (player.powers.allCardsOpenSourced && genDef.kind !== 'status') ||
           (player.powers.allStatusCardsOpenSourced && genDef.kind === 'status');
         for (let i = 0; i < eff.value; i++) {
-          if (player.hand.length >= MAX_HAND_SIZE) break;
+          if (player.hand.length >= getMaxHandSize(player)) break;
           player.hand.push({
             uid: makeUid(next, 'gen'),
             defId: eff.cardId,
@@ -1200,9 +2119,522 @@ function executeEffectsPassMut(
             permanentOpenSourced: autoOpen || undefined,
           });
           if (autoOpen) player.openSourceCount += 1;
-          if (autoOpen) player.openSourceCount += 1;
         }
         addEvent(next, 'player', 'buff', `生成 ${genDef.name} ×${eff.value}`);
+        break;
+      }
+      case 'generate_rice': {
+        addWhiteRiceTokensMut(next, player, eff.value, {
+          upgraded: eff.secondaryValue === 1,
+          openSourced: eff.extra === 1,
+        });
+        break;
+      }
+      case 'spend_all_energy_for_rice': {
+        const spent = Math.max(0, player.energy);
+        player.energy = 0;
+        if (spent > 0) {
+          const created = addWhiteRiceTokensMut(next, player, spent * eff.value);
+          next.log.push(`【${card.name}】消耗 ${spent} 点算力，获得 ${created} 张白饭牌。`);
+        } else {
+          addEvent(next, 'player', 'system', '无剩余算力');
+        }
+        break;
+      }
+      case 'archive_choice_for_reward': {
+        if (player.hand.length > 0) {
+          const maxPick = eff.value > 0 ? Math.min(eff.value, player.hand.length) : player.hand.length;
+          next.pendingHandChoice = {
+            kind: 'archive_any',
+            sourceCardName: card.name,
+            min: 0,
+            max: maxPick,
+            reward: eff.extra === 1 ? 'block_per_archived' : 'rice_and_open_per_archived',
+            rewardValue: eff.secondaryValue ?? 1,
+            upgradedRice: eff.times === 1,
+          };
+        }
+        break;
+      }
+      case 'copy_hand_then_archive_choice': {
+        const originals = [...player.hand];
+        for (const orig of originals) {
+          const copied: CardInstance = {
+            ...orig,
+            uid: makeUid(next, 'copy'),
+          };
+          player.hand.push(copied);
+        }
+        if (originals.length > 0) {
+          addEvent(next, 'player', 'spark', `复制手牌 ×${originals.length}`);
+          next.log.push(`【${card.name}】复制了全部 ${originals.length} 张手牌。`);
+        }
+        if (player.hand.length > 0) {
+          next.pendingHandChoice = {
+            kind: 'archive_any',
+            sourceCardName: card.name,
+            min: 0,
+            max: player.hand.length,
+            reward: 'none',
+          };
+        }
+        break;
+      }
+
+      // ===== Mythic 超模卡专属效果（8 张重铸版 + 旧兼容） =====
+      case 'turing_halt_immunity': {
+        player.immuneToAttacksThisTurn = true;
+        addEvent(next, 'player', 'spark', '图灵停机·免疫攻击！');
+        next.log.push('【图灵机停机令】生效：本回合免疫全部攻击伤害，受击总额将在下回合转化为护甲！');
+        break;
+      }
+      case 'damage_zero_shot': {
+        if (!targetEnemy || !targetEnemy.alive) targetEnemy = next.enemies.find((e) => e.alive);
+        if (!targetEnemy) break;
+        const isFresh = targetEnemy.damageTakenThisTurn === 0;
+        const dmg = isFresh ? eff.value * 2 : eff.value;
+        dmgDealt += dealDamageToEnemyMut(next, targetEnemy, dmg).hpLoss;
+        if (isFresh) {
+          addEvent(next, 'player', 'spark', '零样本暴击 ×2！');
+          const discPool = player.hand.filter((c) => {
+            const r = resolveCard(c);
+            return !r.unplayable && getCardEffectiveCost(player, r) > 0;
+          });
+          let left = eff.secondaryValue ?? 2;
+          while (left > 0 && discPool.length > 0) {
+            const picked = pickOneDeterministic(discPool, next.rngState);
+            next.rngState = picked.state;
+            picked.item.tempCostOverride = 0;
+            player.discountsThisTurn += 1;
+            const idx = discPool.findIndex((c) => c.uid === picked.item.uid);
+            if (idx >= 0) discPool.splice(idx, 1);
+            left--;
+          }
+          if ((eff.times ?? 1) > 0) {
+            drawCardsMut(next, player, eff.times ?? 1);
+          }
+        }
+        break;
+      }
+      case 'power_godel_alternating': {
+        player.powers.godelAlternatingLimit = Math.max(
+          player.powers.godelAlternatingLimit,
+          eff.value
+        );
+        addEvent(next, 'player', 'spark', `哥德尔定理激活 (${eff.value}/T)`);
+        break;
+      }
+      case 'draw_zero_open_multihead': {
+        const beforeLen = player.hand.length;
+        drawCardsMut(next, player, eff.value);
+        const drawnKinds = new Set<CardKind>();
+        let buffed = 0;
+        for (let i = beforeLen; i < player.hand.length; i++) {
+          const c = player.hand[i];
+          const r = resolveCard(c);
+          drawnKinds.add(r.kind);
+          if (r.unplayable) continue;
+          c.tempCostOverride = 0;
+          player.discountsThisTurn += 1;
+          if (!c.openSourced) {
+            c.openSourced = true;
+            player.openSourceCount += 1;
+          }
+          buffed++;
+        }
+        if (drawnKinds.size >= 2) {
+          drawCardsMut(next, player, 1);
+          addEvent(next, 'player', 'spark', '多头异构 +1抽！');
+        }
+        if (buffed > 0) {
+          addEvent(next, 'player', 'spark', `注意力爆发 ×${buffed}！`);
+        }
+        break;
+      }
+      case 'set_all_cards_zero_billing': {
+        player.allCardsZeroThisTurn = true;
+        player.billingBusyThisTurn = true;
+        addEvent(next, 'player', 'spark', '无限额度：全牌 0 费！');
+        break;
+      }
+      case 'power_agi_singularity_burst': {
+        if (
+          player.powers.agiSingularityThreshold === 0 ||
+          eff.value < player.powers.agiSingularityThreshold
+        ) {
+          player.powers.agiSingularityThreshold = eff.value;
+        }
+        addEvent(next, 'player', 'spark', `AGI 奇点 (${player.powers.agiSingularityThreshold}牌触发)`);
+        break;
+      }
+      case 'retrieve_discard_and_exhaust_zero': {
+        const maxPull = eff.value;
+        let pulledCount = 0;
+        const fromDiscard: number[] = [];
+        for (let i = player.discardPile.length - 1; i >= 0 && pulledCount < maxPull; i--) {
+          if (player.hand.length >= getMaxHandSize(player)) break;
+          const c = player.discardPile[i];
+          if (getCardDef(c.defId).kind === 'status') continue;
+          fromDiscard.push(i);
+          c.tempCostOverride = 0;
+          player.discountsThisTurn += 1;
+          player.hand.push(c);
+          addCardTransfer(next, 'discard', 'hand', c.defId, 'normal', c.upgraded);
+          pulledCount++;
+        }
+        if (fromDiscard.length > 0) {
+          const rm = new Set(fromDiscard);
+          player.discardPile = player.discardPile.filter((_, i) => !rm.has(i));
+        }
+        const fromExhaust: number[] = [];
+        for (let i = player.exhaustPile.length - 1; i >= 0 && pulledCount < maxPull; i--) {
+          if (player.hand.length >= getMaxHandSize(player)) break;
+          const c = player.exhaustPile[i];
+          if (getCardDef(c.defId).kind === 'status') continue;
+          if (c.defId === 'myth_time_rollback') continue; // avoid infinite self-loop
+          fromExhaust.push(i);
+          c.tempCostOverride = 0;
+          player.discountsThisTurn += 1;
+          player.hand.push(c);
+          addCardTransfer(next, 'player', 'hand', c.defId, 'normal', c.upgraded);
+          pulledCount++;
+        }
+        if (fromExhaust.length > 0) {
+          const rm = new Set(fromExhaust);
+          player.exhaustPile = player.exhaustPile.filter((_, i) => !rm.has(i));
+        }
+        if (pulledCount > 0) {
+          addEvent(next, 'player', 'spark', `时光回滚 0费×${pulledCount}`);
+        }
+        break;
+      }
+      case 'power_fork_open_source': {
+        player.powers.forkOpenSourceDouble += eff.value;
+        addEvent(next, 'player', 'spark', '开源分叉宇宙激活！');
+        break;
+      }
+      case 'damage_missing_hp_scale': {
+        const missingHp = Math.max(0, player.maxHp - player.hp);
+        const cap = eff.secondaryValue ?? 40;
+        const dmg = eff.value + Math.min(cap, missingHp);
+        const target =
+          targetEnemy && targetEnemy.alive ? targetEnemy : next.enemies.find((e) => e.alive);
+        if (target) {
+          const hit = dealDamageToEnemyMut(next, target, dmg, {
+            ignoreBlock: Boolean(player.counters.reviewerPierceActive),
+          });
+          dmgDealt += hit.hpLoss;
+          if (hit.killed) {
+            const healAmt = eff.extra ?? 10;
+            player.hp = Math.min(player.maxHp, player.hp + healAmt);
+            addEvent(next, 'player', 'heal', `梯度爆炸回血 +${healAmt}`);
+          }
+        }
+        break;
+      }
+      case 'backprop_hand_rewrite': {
+        const discarded = player.hand.length;
+        for (const hc of player.hand) {
+          player.discardPile.push(hc);
+          addCardTransfer(next, 'hand', 'discard', hc.defId, 'normal', hc.upgraded);
+        }
+        player.hand = [];
+        const drawN = discarded + eff.value;
+        const beforeIdx = player.hand.length;
+        drawCardsMut(next, player, drawN);
+        for (let i = beforeIdx; i < player.hand.length; i++) {
+          const c = player.hand[i];
+          if (resolveCard(c).unplayable) continue;
+          const cur = resolveCard(c).cost;
+          if (cur > 0) {
+            c.tempCostOverride = Math.max(0, cur - 1);
+            player.discountsThisTurn += 1;
+          }
+          if (!c.openSourced) {
+            c.openSourced = true;
+            player.openSourceCount += 1;
+          }
+        }
+        addEvent(next, 'player', 'spark', `反向重写 抽${player.hand.length - beforeIdx}！`);
+        break;
+      }
+      case 'move_37_strike': {
+        const target =
+          targetEnemy && targetEnemy.alive ? targetEnemy : next.enemies.find((e) => e.alive);
+        player.block += eff.value;
+        addEvent(next, 'player', 'block', `护甲 +${eff.value}`);
+        if (target) {
+          const it = target.currentIntent;
+          const isAttacking =
+            it.type === 'attack' ||
+            it.type === 'multi_attack' ||
+            it.type === 'attack_defend' ||
+            (it.type === 'inject_status' && it.value > 0) ||
+            (it.type === 'throttle' && (it.secondaryValue ?? 0) > 0);
+          const hit = dealDamageToEnemyMut(next, target, eff.value, {
+            ignoreBlock: Boolean(player.counters.reviewerPierceActive),
+          });
+          dmgDealt += hit.hpLoss;
+          if (target.alive && isAttacking) {
+            target.stunned = true;
+            target.exposeBonus += eff.secondaryValue ?? 6;
+            addEvent(next, target.uid, 'debuff', `神之一手·眩晕/暴露+${eff.secondaryValue ?? 6}`);
+          }
+        }
+        break;
+      }
+      case 'power_mcts_foresight': {
+        player.powers.mctsTurnGuardrail += 1;
+        player.powers.mctsCounter += eff.secondaryValue ?? 6;
+        player.powers.mctsGuardrailAoE += eff.value;
+        player.negateHits += 1;
+        player.thornsThisTurn += eff.secondaryValue ?? 6;
+        addEvent(next, 'player', 'spark', '蒙特卡洛推演激活！');
+        break;
+      }
+      case 'deck_size_aoe_expose': {
+        const totalCards =
+          player.hand.length +
+          player.drawPile.length +
+          player.discardPile.length +
+          player.exhaustPile.length +
+          1;
+        const aoeDmg = totalCards * eff.value;
+        const expVal = eff.secondaryValue ?? 4;
+        for (const e of next.enemies) {
+          if (!e.alive) continue;
+          const hit = dealDamageToEnemyMut(next, e, aoeDmg, {
+            ignoreBlock: Boolean(player.counters.reviewerPierceActive),
+          });
+          dmgDealt += hit.hpLoss;
+          if (e.alive) e.exposeBonus += expVal;
+        }
+        if (eff.times && eff.times > 0) {
+          drawCardsMut(next, player, eff.times);
+        }
+        addEvent(next, 'player', 'spark', `涌现临界 全${aoeDmg}伤+暴露${expVal}`);
+        break;
+      }
+      case 'power_heavy_card_double': {
+        player.powers.firstHeavyDouble += eff.value;
+        addEvent(next, 'player', 'spark', '万亿参数过载激活！');
+        break;
+      }
+      case 'turing_reflect_attacks_turn': {
+        player.turingReflectAttacksThisTurn = true;
+        addEvent(next, 'player', 'spark', '停机反噬激活！');
+        break;
+      }
+      case 'zero_shot_halve_hp': {
+        const target =
+          targetEnemy && targetEnemy.alive ? targetEnemy : next.enemies.find((e) => e.alive);
+        if (target) {
+          const rawHalf = Math.floor(target.hp * 0.5);
+          const cap = target.tier === 'boss' ? (eff.secondaryValue ?? 60) : 9999;
+          const cut = Math.max(1, Math.min(cap, rawHalf));
+          dmgDealt += dealDamageToEnemyMut(next, target, cut, { ignoreBlock: true }).hpLoss;
+          addEvent(next, target.uid, 'spark', `零样本折半 -${cut}`);
+        }
+        break;
+      }
+      case 'power_godel_alternating_double': {
+        player.powers.godelAlternatingDouble = true;
+        addEvent(next, 'player', 'spark', '哥德尔交错双发激活！');
+        break;
+      }
+      case 'attention_all_and_draw': {
+        for (const e of next.enemies) {
+          if (!e.alive) continue;
+          e.attentionStacks += eff.value;
+          addEvent(next, e.uid, 'debuff', `注意力 +${eff.value}`);
+        }
+        if (eff.secondaryValue && eff.secondaryValue > 0) {
+          drawCardsMut(next, player, eff.secondaryValue);
+        }
+        break;
+      }
+      case 'set_all_cards_zero_hp_bill': {
+        player.allCardsZeroThisTurn = true;
+        player.freeTicketHpBillActive = true;
+        addEvent(next, 'player', 'spark', '无限额度 · 全0费！');
+        break;
+      }
+      case 'power_agi_first_card_mirrors': {
+        player.powers.agiFirstCardMirrors += eff.value;
+        addEvent(next, 'player', 'spark', 'AGI 镜像奇点激活！');
+        break;
+      }
+      case 'git_reset_turn_start': {
+        const snap = player.turnStartSnapshot;
+        if (snap) {
+          player.hp = snap.hp;
+          player.energy = snap.energy;
+          player.hand = snap.hand
+            .filter((c) => c.defId !== 'myth_time_rollback')
+            .map((c) => ({ ...c, uid: makeUid(next, 'git') }));
+          addEvent(next, 'player', 'spark', 'Git Reset 回滚完成！');
+        }
+        break;
+      }
+      case 'power_fork_first_open_mirror': {
+        player.powers.forkFirstOpenMirror += eff.value;
+        addEvent(next, 'player', 'spark', '开源分叉镜像激活！');
+        break;
+      }
+      case 'gradient_and_lost_hp_nuke': {
+        player.powers.gradientPerTrigger += eff.value;
+        addEvent(next, 'player', 'buff', `获得梯度(${eff.value})`);
+        const target =
+          targetEnemy && targetEnemy.alive ? targetEnemy : next.enemies.find((e) => e.alive);
+        const nuke = player.totalHpLostBattle * (eff.secondaryValue ?? 2);
+        if (target && nuke > 0) {
+          dmgDealt += dealDamageToEnemyMut(next, target, nuke, {
+            ignoreBlock: Boolean(player.counters.reviewerPierceActive),
+          }).hpLoss;
+          addEvent(next, target.uid, 'spark', `梯度爆炸 -${nuke}`);
+        }
+        break;
+      }
+      case 'backprop_mirror_last_played': {
+        const recent = player.playedCardHistoryBattle.slice(-eff.value);
+        let spawned = 0;
+        for (const rec of recent) {
+          if (player.hand.length >= getMaxHandSize(player)) break;
+          player.hand.push({
+            uid: makeUid(next, 'bpm'),
+            defId: rec.defId,
+            upgraded: rec.upgraded,
+            tempCostOverride: 0,
+            tempExhaust: true,
+          });
+          spawned++;
+        }
+        addEvent(next, 'player', 'spark', `反向镜像 ×${spawned}`);
+        break;
+      }
+      case 'move_37_steal_armor_stun': {
+        const target =
+          targetEnemy && targetEnemy.alive ? targetEnemy : next.enemies.find((e) => e.alive);
+        if (target) {
+          const stolen = target.block;
+          if (stolen > 0) {
+            player.block += stolen;
+            target.block = 0;
+            addEvent(next, 'player', 'block', `夺甲 +${stolen}`);
+          }
+          target.stunned = true;
+          if (eff.secondaryValue) {
+            target.exposeBonus += eff.secondaryValue;
+          }
+          addEvent(
+            next,
+            target.uid,
+            'spark',
+            eff.secondaryValue ? `神之一手·眩晕/暴露${eff.secondaryValue}` : '神之一手·眩晕！'
+          );
+        }
+        break;
+      }
+      case 'power_end_turn_block_to_dmg': {
+        player.powers.endTurnBlockToRandomDmg = true;
+        addEvent(next, 'player', 'spark', '蒙特卡洛转化激活！');
+        break;
+      }
+      case 'spend_all_energy_aoe_attention': {
+        const spent = player.energy;
+        player.energy = 0;
+        if (spent > 0) {
+          const dmg = spent * eff.value;
+          const attn = spent * (eff.secondaryValue ?? 2);
+          for (const e of next.enemies) {
+            if (!e.alive) continue;
+            dmgDealt += dealDamageToEnemyMut(next, e, dmg, {
+              ignoreBlock: Boolean(player.counters.reviewerPierceActive),
+            }).hpLoss;
+            if (e.alive) e.attentionStacks += attn;
+          }
+          addEvent(next, 'player', 'spark', `涌现 全${dmg}伤/注意+${attn}`);
+        }
+        break;
+      }
+      case 'power_heavy_cards_cost_one': {
+        player.powers.heavyCardsCostOne = true;
+        addEvent(next, 'player', 'spark', '高费全降 1 费！');
+        break;
+      }
+      case 'power_turn_start_energy_draw': {
+        player.powers.turnStartEnergyBonus += eff.value;
+        player.powers.turnStartDrawBonus += eff.secondaryValue ?? 1;
+        addEvent(next, 'player', 'spark', 'AGI 奇点激活！');
+        break;
+      }
+      case 'draw_zero_open_all': {
+        const beforeLen = player.hand.length;
+        drawCardsMut(next, player, eff.value);
+        let buffed = 0;
+        for (let i = beforeLen; i < player.hand.length; i++) {
+          const c = player.hand[i];
+          if (resolveCard(c).unplayable) continue;
+          c.tempCostOverride = 0;
+          player.discountsThisTurn += 1;
+          if (!c.openSourced) {
+            c.openSourced = true;
+            player.openSourceCount += 1;
+          }
+          buffed++;
+        }
+        if (buffed > 0) {
+          addEvent(next, 'player', 'spark', `注意力爆发 ×${buffed}！`);
+        }
+        break;
+      }
+      case 'retrieve_discard_zero': {
+        const maxPull = eff.value;
+        const pulledIndices = new Set<number>();
+        const pulled: CardInstance[] = [];
+        // Prefer playable non-status cards first (from most recent), then any remaining
+        for (let pass = 0; pass < 2 && pulled.length < maxPull; pass++) {
+          for (let i = player.discardPile.length - 1; i >= 0 && pulled.length < maxPull; i--) {
+            if (pulledIndices.has(i)) continue;
+            if (player.hand.length + pulled.length >= getMaxHandSize(player)) break;
+            const c = player.discardPile[i];
+            const isPlayable = !resolveCard(c).unplayable;
+            if (pass === 0 && !isPlayable) continue;
+            pulledIndices.add(i);
+            pulled.push(c);
+          }
+        }
+        if (pulled.length > 0) {
+          player.discardPile = player.discardPile.filter((_, i) => !pulledIndices.has(i));
+          for (const c of pulled) {
+            c.tempCostOverride = 0;
+            player.discountsThisTurn += 1;
+            player.hand.push(c);
+            addCardTransfer(next, 'discard', 'hand', c.defId, 'normal', c.upgraded);
+          }
+          addEvent(next, 'player', 'spark', `时光回滚 0费×${pulled.length}`);
+        }
+        break;
+      }
+      case 'damage_all_per_relic': {
+        const hits = eff.times ?? 2;
+        const perHit = eff.value + player.relics.length * (eff.secondaryValue ?? 3);
+        for (let i = 0; i < hits; i++) {
+          for (const e of next.enemies) {
+            if (!e.alive) continue;
+            dmgDealt += dealDamageToEnemyMut(next, e, perHit).hpLoss;
+          }
+        }
+        break;
+      }
+      case 'set_all_cards_zero_turn': {
+        player.allCardsZeroThisTurn = true;
+        addEvent(next, 'player', 'spark', '无限额度：全牌 0 费！');
+        break;
+      }
+      case 'power_first_card_double_any': {
+        player.powers.firstAnyCardDouble += eff.value;
+        addEvent(next, 'player', 'spark', '开源分叉宇宙激活！');
         break;
       }
     }
@@ -1235,40 +2667,124 @@ export function playCard(
     return { battle, damageDealt: 0, played: false };
   }
 
-  // Record how many cards were ALREADY played this turn BEFORE this card (exact 慢思考(X) threshold!)
-  const cardsPlayedBefore = player.cardsPlayedThisTurn;
+  // Record effective Deep Thought play count BEFORE this card (includes previous turn carry-over if 「等等，我再想想」 is active!)
+  const cardsPlayedBefore = getEffectiveThinkPlayCount(player);
 
   // Pay effective cost
   const effCost = getCardEffectiveCost(player, card);
-  const wasZeroViaOneRule = !player.nextCardFree && player.zeroCostOnesThisTurn && card.cost === 1;
+  const wasDiscountedAtPlay = !player.nextCardFree && effCost < card.cost;
+  const usedHighHeat =
+    !player.nextCardFree &&
+    !player.allCardsZeroThisTurn &&
+    !player.highHeatDiscountUsedThisTurn &&
+    card.baseCost >= 1 &&
+    player.blessings.some((b) => b.id === 'high_heat_attention');
+  if (usedHighHeat) {
+    player.highHeatDiscountUsedThisTurn = true;
+  }
+  const usedMultiheadDiscount =
+    !player.nextCardFree &&
+    !player.allCardsZeroThisTurn &&
+    !usedHighHeat &&
+    player.nonBasicDiscountsUsedT1 < 2 &&
+    player.counters.isTurnOne &&
+    card.rarity !== 'basic' &&
+    card.rarity !== 'status' &&
+    player.blessings.some((b) => b.id === 'multihead_preload');
+  if (usedMultiheadDiscount) {
+    player.nonBasicDiscountsUsedT1 += 1;
+  }
+
   if (player.nextCardFree) {
     player.nextCardFree = false;
     player.discountsThisTurn += 1;
   } else {
     player.energy -= effCost;
-    if (wasZeroViaOneRule) player.discountsThisTurn += 1;
+    if (wasDiscountedAtPlay) player.discountsThisTurn += 1;
+  }
+
+  const prevKindThisTurn = player.lastCardKindThisTurn;
+  const prevBaseCostThisTurn = player.lastCardBaseCostThisTurn;
+  if (player.firstCardKindThisTurn === null && card.kind !== 'status') {
+    player.firstCardKindThisTurn = card.kind;
   }
 
   player.hand.splice(handIdx, 1);
   player.cardsPlayedThisTurn += 1;
 
-  // Track 0-cost card plays (includes natural 0-cost, 服务器繁忙, 微调补丁, and cards discounted to 0 via 开源/部署!)
+  // Low-Temp Sampler (`零温锁定仪`): first card each turn matching previous turn's first card kind!
+  if (
+    player.cardsPlayedThisTurn === 1 &&
+    next.turn >= 2 &&
+    player.prevTurnFirstCardKind !== null &&
+    card.kind === player.prevTurnFirstCardKind &&
+    player.relics.includes('low_temp_sampler')
+  ) {
+    player.block += 6;
+    drawCardsMut(next, player, 1);
+    addEvent(next, 'player', 'spark', '零温锁定 +6甲/+1抽');
+  }
+
+  // Track 0-cost card plays (includes natural 0-cost, 服务器繁忙, 白饭, and cards discounted to 0 via 开源/部署!)
   const playedAsZeroCost = effCost === 0;
   if (playedAsZeroCost) {
     player.zeroCostPlayedThisTurn += 1;
     player.zeroCostPlayedBattle += 1;
   }
+  const playedWhiteRice = RICE_TOKEN_IDS.includes(card.defId);
+  if (playedWhiteRice) {
+    player.ricePlayedThisTurn += 1;
+    player.counters.ricePlayedBattle = (player.counters.ricePlayedBattle ?? 0) + 1;
+  }
+  const hotReloadAlreadyActive = player.hotReloadDrawThisTurn;
 
-  const shouldDouble = player.nextCardDouble > 0 && card.kind !== 'status';
-  if (shouldDouble) {
+  const usedNextDouble = player.nextCardDouble > 0 && card.kind !== 'status';
+  if (usedNextDouble) {
     player.nextCardDouble -= 1;
   }
+  const usedFirstZeroDouble =
+    playedAsZeroCost &&
+    player.powers.firstZeroDouble > 0 &&
+    !player.firstZeroDoubledThisTurn &&
+    card.kind !== 'status';
+  if (usedFirstZeroDouble) {
+    player.firstZeroDoubledThisTurn = true;
+  }
+  const usedFirstAnyDouble =
+    player.powers.firstAnyCardDouble > 0 &&
+    !player.firstAnyCardDoubledThisTurn &&
+    card.kind !== 'status';
+  if (card.kind !== 'status') {
+    player.firstAnyCardDoubledThisTurn = true;
+  }
+  const usedForkOpenDouble =
+    card.openSourced &&
+    player.powers.forkOpenSourceDouble > 0 &&
+    !player.forkOpenDoubledThisTurn &&
+    card.kind !== 'status';
+  if (usedForkOpenDouble) {
+    player.forkOpenDoubledThisTurn = true;
+  }
+  const usedFirstHeavyDouble =
+    card.baseCost >= 2 &&
+    player.powers.firstHeavyDouble > 0 &&
+    !player.firstHeavyDoubledThisTurn &&
+    card.kind !== 'status';
+  if (usedFirstHeavyDouble) {
+    player.firstHeavyDoubledThisTurn = true;
+  }
+  const shouldDouble =
+    usedNextDouble ||
+    usedFirstZeroDouble ||
+    usedFirstAnyDouble ||
+    usedForkOpenDouble ||
+    usedFirstHeavyDouble;
 
   let totalDamageDealt = 0;
   const willTriggerThink = card.effects.some(
     (e) =>
       e.thinkReq !== undefined &&
-      cardsPlayedBefore >= Math.max(0, e.thinkReq - player.powers.thinkThresholdReduce)
+      cardsPlayedBefore >= getEffectiveThinkReq(player, e.thinkReq)
   );
   if (willTriggerThink) {
     player.thinkTriggersTurn += 1;
@@ -1278,10 +2794,58 @@ export function playCard(
   let anyThinkTriggered = willTriggerThink;
   next.log.push(`打出「${card.name}」`);
 
-  const passes = shouldDouble ? 2 : 1;
+  // Reviewer #2 (`审稿人二号的认可`): FIRST attack of battle ignores enemy Armor & deals +10 dmg (+2 Max HP on kill!)
+  const isFirstAttackBattle = card.kind === 'attack' && !player.firstAttackUsedBattle;
+  const isFirstAttackTurn1 =
+    card.kind === 'attack' && player.counters.isTurnOne === 1 && !player.firstAttackUsedTurn1;
+  const reviewerActive = isFirstAttackBattle && player.relics.includes('reviewer_approval');
+  if (card.kind === 'attack') {
+    player.firstAttackUsedBattle = true;
+    if (player.counters.isTurnOne === 1) player.firstAttackUsedTurn1 = true;
+  }
+  if (reviewerActive) {
+    player.counters.reviewerPierceActive = 1;
+  }
+
+  const usedGodelDouble =
+    player.powers.godelAlternatingDouble &&
+    prevBaseCostThisTurn !== null &&
+    card.baseCost !== prevBaseCostThisTurn &&
+    card.kind !== 'status';
+  const passes =
+    1 +
+    (usedNextDouble ? 1 : 0) +
+    (usedFirstZeroDouble ? 1 : 0) +
+    (usedFirstAnyDouble ? 1 : 0) +
+    (usedForkOpenDouble ? 1 : 0) +
+    (usedFirstHeavyDouble ? 1 : 0) +
+    (usedGodelDouble ? 1 : 0);
+  if (usedGodelDouble) {
+    addEvent(next, 'player', 'spark', `哥德尔双发「${card.name}」！`);
+  }
+  if (usedFirstHeavyDouble) {
+    player.energy += 1;
+    drawCardsMut(next, player, 1);
+    addEvent(next, 'player', 'spark', '参数过载 +1算力/+1抽');
+  }
   if (shouldDouble) {
     addEvent(next, 'player', 'spark', `双发「${card.name}」！`);
   }
+  if (usedForkOpenDouble) {
+    player.drawPile.unshift({
+      uid: makeUid(next, 'fork'),
+      defId: card.defId,
+      upgraded: card.upgraded,
+      tempCostOverride: 0,
+      openSourced: false,
+      tempExhaust: true,
+    });
+    addCardTransfer(next, 'player', 'draw', card.defId, 'normal', card.upgraded);
+    addEvent(next, 'player', 'spark', '分叉副本置入牌顶！');
+  }
+
+  const preAttentions = next.enemies.map((e) => ({ uid: e.uid, val: e.alive ? e.attentionStacks : 0 }));
+  player.counters.activeGradientDmg = card.kind === 'attack' ? player.gradientBonusDmg : 0;
   for (let p = 0; p < passes; p++) {
     const res = executeEffectsPassMut(
       next,
@@ -1293,6 +2857,88 @@ export function playCard(
     );
     totalDamageDealt += res.dmgDealt;
     if (res.triggeredThink) anyThinkTriggered = true;
+  }
+  player.counters.activeGradientDmg = 0;
+  player.counters.reviewerPierceActive = 0;
+
+  // Attention Resonance: each card played deals enemy's current Attention stacks as bonus damage!
+  for (const snap of preAttentions) {
+    if (snap.val <= 0) continue;
+    const en = next.enemies.find((e) => e.uid === snap.uid);
+    if (en && en.alive) {
+      totalDamageDealt += dealDamageToEnemyMut(next, en, snap.val).hpLoss;
+      addEvent(next, en.uid, 'spark', `注意力 -${snap.val}`);
+    }
+  }
+
+  if (usedHighHeat) {
+    drawCardsMut(next, player, 1);
+    addEvent(next, 'player', 'spark', '高热协议 +1抽');
+  }
+
+  // ===== 审稿人二号的认可 / 首包极速响应 / 大铁盆饭勺 / 强行圆场凭证 / Token 节拍器 =====
+  if (reviewerActive) {
+    const bonusTarget =
+      targetEnemy && targetEnemy.alive ? targetEnemy : next.enemies.find((e) => e.alive);
+    if (bonusTarget) {
+      const rHit = dealDamageToEnemyMut(next, bonusTarget, 10, { ignoreBlock: true });
+      totalDamageDealt += rHit.hpLoss;
+      addEvent(next, 'player', 'spark', '审稿人认可 破甲+10伤');
+      if (rHit.killed) {
+        player.counters.reviewerMaxHpBonus = (player.counters.reviewerMaxHpBonus ?? 0) + 2;
+        addEvent(next, 'player', 'buff', '最大生命 +2');
+      }
+    }
+  }
+  if (isFirstAttackTurn1 && player.relics.includes('warmup_script')) {
+    const bonusTarget =
+      targetEnemy && targetEnemy.alive ? targetEnemy : next.enemies.find((e) => e.alive);
+    if (bonusTarget) {
+      const wHit = dealDamageToEnemyMut(next, bonusTarget, 8, { ignoreBlock: reviewerActive });
+      totalDamageDealt += wHit.hpLoss;
+      if (reviewerActive && wHit.killed) {
+        player.counters.reviewerMaxHpBonus = (player.counters.reviewerMaxHpBonus ?? 0) + 2;
+        addEvent(next, 'player', 'buff', '最大生命 +2');
+      }
+      addEvent(next, 'player', 'spark', '首包极速 +8伤');
+    }
+  }
+  if (
+    playedWhiteRice &&
+    player.relics.includes('rice_ladle') &&
+    (player.counters.ricePlayedBattle ?? 0) % 2 === 0
+  ) {
+    drawCardsMut(next, player, 1);
+    addEvent(next, 'player', 'buff', '大铁盆饭勺 +1抽');
+  }
+  if (card.kind === 'power' && player.relics.includes('golden_citation')) {
+    player.block += 6;
+    drawCardsMut(next, player, 1);
+    addEvent(next, 'player', 'spark', '强行圆场 +6护甲/+1抽');
+  }
+  if (player.cardsPlayedThisTurn === 4 && player.blessings.some((b) => b.id === 'residual_link')) {
+    player.hp = Math.min(player.maxHp, player.hp + 2);
+    player.block += 6;
+    addEvent(next, 'player', 'heal', '残差跳连 +2血/+6甲');
+  }
+  if (player.cardsPlayedThisTurn === 5 && player.relics.includes('prompt_metronome')) {
+    player.energy += 1;
+    drawCardsMut(next, player, 1);
+    addEvent(next, 'player', 'spark', '节拍器 +1算力/+1抽');
+  }
+  if (
+    card.kind === 'status' &&
+    !card.exhaust &&
+    player.relics.includes('error_debugger') &&
+    !player.counters.errorDebuggerUsedTurn
+  ) {
+    player.counters.errorDebuggerUsedTurn = 1;
+    drawCardsMut(next, player, 1);
+    for (const e of next.enemies) {
+      if (!e.alive) continue;
+      totalDamageDealt += dealDamageToEnemyMut(next, e, 5).hpLoss;
+    }
+    addEvent(next, 'player', 'spark', '热插拔调试 全5伤/+1抽');
   }
 
   // ===== 深思(X) 触发联动 =====
@@ -1308,9 +2954,8 @@ export function playCard(
     }
     if (player.relics.includes('think_crystal') && !player.firstThinkTriggerThisTurn) {
       player.firstThinkTriggerThisTurn = true;
-      player.energy += 1;
       drawCardsMut(next, player, 1);
-      addEvent(next, 'player', 'spark', '推演晶核 +1算力/+1抽');
+      addEvent(next, 'player', 'spark', '推演晶核 +1抽');
     }
   }
 
@@ -1340,6 +2985,7 @@ export function playCard(
   // ===== 「服务器繁忙」触发联动 =====
   if (card.defId === 'ds_busy_token') {
     player.busyPlayedThisTurn += 1;
+    player.busyConsumedThisTurn += 1;
     if (player.relics.includes('retry_router') && !player.firstBusyThisTurn) {
       player.firstBusyThisTurn = true;
       player.block += 4;
@@ -1374,19 +3020,28 @@ export function playCard(
       return !r.unplayable && getCardEffectiveCost(player, r) > 0;
     });
     if (discountable.length > 0) {
-      const picked = pickOneDeterministic(discountable, next.rngState);
-      next.rngState = picked.state;
-      const curCost = resolveCard(picked.item).cost;
-      picked.item.tempCostOverride = Math.max(0, curCost - 1);
-      player.discountsThisTurn += 1;
-      addEvent(next, 'player', 'system', `开源减费 ${getCardDef(picked.item.defId).name}`);
+      if (player.openSourceAllHandDiscountTurn) {
+        for (const item of discountable) {
+          const curCost = resolveCard(item).cost;
+          item.tempCostOverride = Math.max(0, curCost - 1);
+          player.discountsThisTurn += 1;
+        }
+        addEvent(next, 'player', 'spark', `全手牌减费 (${discountable.length})！`);
+      } else {
+        const picked = pickOneDeterministic(discountable, next.rngState);
+        next.rngState = picked.state;
+        const curCost = resolveCard(picked.item).cost;
+        picked.item.tempCostOverride = Math.max(0, curCost - 1);
+        player.discountsThisTurn += 1;
+        addEvent(next, 'player', 'system', `开源减费 ${getCardDef(picked.item.defId).name}`);
+      }
 
-      if (player.relics.includes('mit_scroll') && player.discountsThisTurn === 1) {
+      if (player.relics.includes('mit_scroll')) {
         for (const e of next.enemies) {
           if (!e.alive) continue;
-          totalDamageDealt += dealDamageToEnemyMut(next, e, 5).hpLoss;
+          totalDamageDealt += dealDamageToEnemyMut(next, e, 3).hpLoss;
         }
-        addEvent(next, 'player', 'spark', '开源卷轴 全5伤');
+        addEvent(next, 'player', 'spark', '开源卷轴 全3伤');
       }
     }
     if (player.powers.openSourceBlock > 0) {
@@ -1408,17 +3063,176 @@ export function playCard(
   if (player.powers.cardPlayPingDmg > 0) {
     totalDamageDealt += dealDamageToRandomEnemyMut(next, player.powers.cardPlayPingDmg);
   }
-  if (player.hotReloadDrawThisTurn > 0 && player.cardsPlayedThisTurn >= 3) {
-    drawCardsMut(next, player, player.hotReloadDrawThisTurn);
+  if (hotReloadAlreadyActive > 0) {
+    drawCardsMut(next, player, hotReloadAlreadyActive);
   }
   if (
     player.relics.includes('tokenizer_quill') &&
     !player.firstCardCost2ThisTurn &&
-    card.cost >= 2
+    card.baseCost >= 2
   ) {
     player.firstCardCost2ThisTurn = true;
+    const beforeLen = player.hand.length;
     drawCardsMut(next, player, 1);
-    next.log.push('插件【分词羽笔】生效：额外抽 1 张牌。');
+    if (player.hand.length > beforeLen) {
+      const drawnCard = player.hand[player.hand.length - 1];
+      const curCost = resolveCard(drawnCard).cost;
+      if (curCost > 0) {
+        drawnCard.tempCostOverride = Math.max(0, curCost - 1);
+        player.discountsThisTurn += 1;
+      }
+    }
+    next.log.push('插件【重炮吞吐器】生效：抽 1 张牌并令其本回合费用 -1。');
+  }
+
+  // Mythic: 无限额度内部码账单回执 (every 2 cards played with baseCost >= 1 pushes 1 Server Busy!)
+  if (player.billingBusyThisTurn && card.baseCost >= 1 && card.defId !== 'myth_free_compute_ticket') {
+    player.billingPaidCountThisTurn += 1;
+    if (player.billingPaidCountThisTurn % 2 === 0) {
+      addBusyToDrawTopMut(next, player, 1, 'player');
+      addEvent(next, 'player', 'debuff', '额度账单 · 繁忙+1');
+    }
+  }
+
+  // Mythic: 哥德尔不完备定理 (alternating baseCost!)
+  if (
+    player.powers.godelAlternatingLimit > 0 &&
+    prevBaseCostThisTurn !== null &&
+    card.baseCost !== prevBaseCostThisTurn &&
+    player.godelTriggersThisTurn < player.powers.godelAlternatingLimit
+  ) {
+    player.godelTriggersThisTurn += 1;
+    player.energy += 1;
+    drawCardsMut(next, player, 1);
+    addEvent(next, 'player', 'spark', '哥德尔交错 +1算力/+1抽');
+  }
+  player.lastCardBaseCostThisTurn = card.baseCost;
+
+  // Mythic: AGI 奇点时刻 (burst on Xth card played each turn!)
+  if (
+    player.powers.agiSingularityThreshold > 0 &&
+    !player.agiTriggeredThisTurn &&
+    player.cardsPlayedThisTurn === player.powers.agiSingularityThreshold
+  ) {
+    player.agiTriggeredThisTurn = true;
+    player.energy += 1;
+    drawCardsMut(next, player, 2);
+    if (player.hand.length < getMaxHandSize(player) && card.kind !== 'status') {
+      player.hand.push({
+        uid: makeUid(next, 'agi'),
+        defId: card.defId,
+        upgraded: card.upgraded,
+        tempCostOverride: 0,
+        tempExhaust: true,
+      });
+    }
+    addEvent(next, 'player', 'spark', 'AGI 奇点涌现！');
+  }
+
+  // ===== Enemy Reactive On-Card-Play Traits =====
+  for (const e of next.enemies) {
+    if (!e.alive) continue;
+    const overfit = e.traits.find((t) => t.id === 'overfit_memory');
+    if (overfit && prevKindThisTurn !== null && prevKindThisTurn === card.kind) {
+      const blk = overfit.value ?? 4;
+      e.block += blk;
+      addEvent(next, e.uid, 'block', `过拟合 +${blk}护甲`);
+    }
+    const zeroAudit = e.traits.find((t) => t.id === 'zero_audit');
+    if (zeroAudit && playedAsZeroCost) {
+      const blk = zeroAudit.value ?? 3;
+      const every = zeroAudit.secondaryValue ?? 4;
+      e.block += blk;
+      e.traitCounter += 1;
+      addEvent(next, e.uid, 'block', `审计 +${blk}护甲`);
+      if (e.traitCounter % every === 0) {
+        e.overclock += 1;
+        addEvent(next, e.uid, 'buff', '白嫖审计 过载+1');
+      }
+    }
+    const qps = e.traits.find((t) => t.id === 'qps_limiter');
+    if (qps) {
+      const limit = e.phase === 2 ? (qps.secondaryValue ?? 5) : (qps.value ?? 6);
+      e.traitCounter += 1;
+      if (e.traitCounter >= limit) {
+        e.traitCounter = 0;
+        e.block += 14;
+        e.overclock += 2;
+        addBusyToDrawTopMut(next, player, 1, e.uid, { openSourced: e.phase === 2 });
+        addEvent(next, e.uid, 'spark', '429 限流熔断！');
+        next.log.push(`【${e.name}】触发 QPS 熔断：获 14 护甲、过载 +2，并塞入 1 张${e.phase === 2 ? '开源' : ''}繁忙！`);
+      }
+    }
+    if (e.thorns > 0 && card.kind === 'attack') {
+      dealDamageToPlayerMut(next, player, e.thorns, e);
+      addEvent(next, 'player', 'debuff', `反击 -${e.thorns}`);
+    }
+    evaluateBenchmarkExamMut(next, player, e);
+  }
+  if (card.kind !== 'status') {
+    player.lastCardKindThisTurn = card.kind;
+  }
+
+  // Mythic: AGI 奇点时刻 (1st non-status card played each turn spawns Mirrors in hand!)
+  if (
+    player.powers.agiFirstCardMirrors > 0 &&
+    !player.agiMirroredThisTurn &&
+    card.kind !== 'status'
+  ) {
+    player.agiMirroredThisTurn = true;
+    let spawned = 0;
+    for (let i = 0; i < player.powers.agiFirstCardMirrors; i++) {
+      if (player.hand.length >= getMaxHandSize(player)) break;
+      player.hand.push({
+        uid: makeUid(next, 'agim'),
+        defId: card.defId,
+        upgraded: card.upgraded,
+        tempCostOverride: 0,
+        tempExhaust: true,
+      });
+      spawned++;
+    }
+    if (spawned > 0) {
+      addEvent(next, 'player', 'spark', `AGI 镜像 ×${spawned}`);
+    }
+  }
+
+  // Mythic: 开源分叉宇宙 (1st non-status card played each turn triggers Open-Source & shuffles 1 Mirror into draw!)
+  if (
+    player.powers.forkFirstOpenMirror > 0 &&
+    !player.forkOpenDoubledThisTurn &&
+    card.kind !== 'status'
+  ) {
+    player.forkOpenDoubledThisTurn = true;
+    if (!card.openSourced) {
+      const otherDiscountable = player.hand.filter((c) => !resolveCard(c).unplayable);
+      if (otherDiscountable.length > 0) {
+        const picked = pickOneDeterministic(otherDiscountable, next.rngState);
+        next.rngState = picked.state;
+        const cur = resolveCard(picked.item).cost;
+        if (cur > 0) {
+          picked.item.tempCostOverride = Math.max(0, cur - 1);
+          player.discountsThisTurn += 1;
+        }
+      }
+      player.openSourceCount += 1;
+    }
+    const mirrorCopy: CardInstance = {
+      uid: makeUid(next, 'frkm'),
+      defId: card.defId,
+      upgraded: card.upgraded,
+      tempCostOverride: 0,
+      tempExhaust: true,
+    };
+    const insertIdx = Math.floor(next.rngState % (player.drawPile.length + 1));
+    player.drawPile.splice(insertIdx, 0, mirrorCopy);
+    addCardTransfer(next, 'player', 'draw', card.defId, 'normal', card.upgraded);
+    addEvent(next, 'player', 'spark', '分叉洗入镜像！');
+  }
+
+  // Record played card for 反向传播重写 (excluding itself to prevent self-mirror loops)
+  if (card.defId !== 'myth_backprop_rewrite' && card.kind !== 'status') {
+    player.playedCardHistoryBattle.push({ defId: card.defId, upgraded: card.upgraded });
   }
 
   // Record played card for 万字长文输出 random replay (excluding itself to prevent infinite loops)
@@ -1430,22 +3244,35 @@ export function playCard(
     });
   }
 
-  // Settle played card: single-use 开源 disappears after use UNLESS explicitly permanent for this battle (e.g. 开源宣言)
+  // Settle played card: single-use 开源 disappears after use UNLESS permanent (e.g. 开源宣言) or 开源奇点 active this turn!
   const keepOpen = Boolean(
     inst.permanentOpenSourced ||
-      (player.powers.allCardsOpenSourced && card.kind !== 'status')
+      (player.powers.allCardsOpenSourced && card.kind !== 'status') ||
+      (card.openSourced && player.openSourceNoConsumeTurn)
   );
   const settledCard: CardInstance = {
     ...inst,
     tempCostOverride: undefined,
     openSourced: keepOpen,
-    permanentOpenSourced: keepOpen ? true : undefined,
+    permanentOpenSourced: inst.permanentOpenSourced || (player.powers.allCardsOpenSourced && card.kind !== 'status') ? true : undefined,
   };
-  if (card.kind === 'power') {
+  const shouldBounceZero =
+    !player.reflectionBouncedThisTurn &&
+    card.effects.some(
+      (e) =>
+        e.type === 'bounce_self_zero_once_turn' &&
+        (e.thinkReq === undefined ||
+          cardsPlayedBefore >= getEffectiveThinkReq(player, e.thinkReq))
+    );
+  if (shouldBounceZero && player.hand.length < getMaxHandSize(player)) {
+    player.reflectionBouncedThisTurn = true;
+    player.hand.push({ ...settledCard, tempCostOverride: 0 });
+    addEvent(next, 'player', 'spark', `反思回手 0费！`);
+  } else if (card.kind === 'power') {
     player.exhaustPile.push(settledCard);
   } else if (card.exhaust) {
     player.exhaustPile.push(settledCard);
-    totalDamageDealt += triggerArchiveEchoMut(next, player);
+    totalDamageDealt += triggerArchiveEchoMut(next, player, card.defId);
   } else {
     player.discardPile.push(settledCard);
   }
@@ -1454,30 +3281,106 @@ export function playCard(
   return { battle: next, damageDealt: totalDamageDealt, played: true };
 }
 
-export function endPlayerTurn(battle: BattleState): BattleState {
-  if (battle.status !== 'ongoing') return battle;
+export function resolvePendingHandChoice(
+  battle: BattleState,
+  selectedUids: string[]
+): { battle: BattleState; damageDealt: number } {
+  if (battle.status !== 'ongoing' || !battle.pendingHandChoice) {
+    return { battle, damageDealt: 0 };
+  }
+  const next = cloneBattle(battle);
+  const player = next.players[0];
+  const choice = next.pendingHandChoice!;
+  next.pendingHandChoice = null;
+
+  let dmgDealt = 0;
+  if (choice.kind === 'archive_any') {
+    const cappedUids = choice.max > 0 ? selectedUids.slice(0, choice.max) : selectedUids;
+    const pickedSet = new Set(cappedUids);
+    const kept: CardInstance[] = [];
+    let archived = 0;
+    for (const c of player.hand) {
+      if (pickedSet.has(c.uid)) {
+        player.exhaustPile.push({ ...c, tempCostOverride: undefined });
+        if (c.defId === 'ds_busy_token') player.busyConsumedThisTurn += 1;
+        dmgDealt += triggerArchiveEchoMut(next, player, c.defId);
+        archived++;
+      } else {
+        kept.push(c);
+      }
+    }
+    player.hand = kept;
+    if (archived > 0) {
+      addEvent(next, 'player', 'buff', `归档 ${archived} 张手牌`);
+      next.log.push(`【${choice.sourceCardName}】归档了选中的 ${archived} 张手牌。`);
+      if (choice.reward === 'block_per_archived') {
+        const blk = archived * (choice.rewardValue ?? 4);
+        player.block += blk;
+        addEvent(next, 'player', 'block', `护甲 +${blk}`);
+      } else if (choice.reward === 'rice_and_open_per_archived') {
+        addWhiteRiceTokensMut(next, player, archived * (choice.rewardValue ?? 1), {
+          upgraded: choice.upgradedRice,
+        });
+        openSourceHandMut(next, player, archived);
+      }
+    } else {
+      next.log.push(`【${choice.sourceCardName}】未归档任何手牌。`);
+    }
+  }
+
+  checkBattleStatusMut(next);
+  return { battle: next, damageDealt: dmgDealt };
+}
+
+/**
+ * Step 1 of End Turn: resolves end-of-turn player powers, discards non-retained hand cards,
+ * and triggers end-of-turn defense plugins (`low_temp_sampler`, `checkpoint_anchor`).
+ */
+export function beginEndPlayerTurnPhase(battle: BattleState): BattleState {
+  if (battle.status !== 'ongoing' || battle.pendingHandChoice) return battle;
   const next = cloneBattle(battle);
   const player = next.players[0];
 
-  // Power: 后台推理集群 — sustained AoE damage at end of turn per 慢思考 trigger!
+  // Power: 深夜偷跑算力 — sustained AoE damage at end of turn per 深思 trigger!
   if (player.powers.thinkEndTurnAllDmg > 0 && player.thinkTriggersTurn > 0) {
     const dotDmg = player.thinkTriggersTurn * player.powers.thinkEndTurnAllDmg;
     for (const e of next.enemies) {
       if (!e.alive) continue;
       dealDamageToEnemyMut(next, e, dotDmg);
     }
-    addEvent(next, 'player', 'spark', `后台集群 全-${dotDmg}！`);
-    next.log.push(`【后台推理集群】持续输出：对所有敌人造成 ${dotDmg} 点伤害！`);
+    addEvent(next, 'player', 'spark', `深夜偷跑 全-${dotDmg}！`);
+    next.log.push(`【深夜偷跑算力】持续输出：对所有敌人造成 ${dotDmg} 点伤害！`);
   }
 
   checkBattleStatusMut(next);
   if (next.status !== 'ongoing') return next;
 
-  // Discard non-pinned hand cards
+  // Discard non-pinned hand cards (unless 百万上下文记忆, retainHandThisTurn, or 1M 超长上下文盘 truncated_sampler is active!)
+  const retainAllHand =
+    player.retainHandThisTurn ||
+    player.powers.infiniteContextHandMax > 0 ||
+    player.relics.includes('truncated_sampler');
+  let focusKeepUid: string | null = null;
+  if (!retainAllHand && player.blessings.some((b) => b.id === 'focus_retain')) {
+    const candidates = player.hand.filter(
+      (c) => getCardDef(c.defId).kind !== 'status' && !resolveCard(c).retain
+    );
+    if (candidates.length > 0) {
+      const maxCost = Math.max(...candidates.map((c) => resolveCard(c).cost));
+      const topCards = candidates.filter((c) => resolveCard(c).cost === maxCost);
+      const picked = pickOneDeterministic(topCards, next.rngState);
+      next.rngState = picked.state;
+      focusKeepUid = picked.item.uid;
+    }
+  }
   const retained: CardInstance[] = [];
   for (const c of player.hand) {
     const resolved = resolveCard(c);
-    if (player.retainHandThisTurn || resolved.retain) {
+    if (c.uid === focusKeepUid) {
+      const nextCost = Math.max(0, resolved.cost - 1);
+      retained.push({ ...c, tempCostOverride: nextCost });
+      addEvent(next, 'player', 'spark', `焦点锁存 ${getCardDef(c.defId).name}`);
+    } else if (retainAllHand || resolved.retain) {
       retained.push({ ...c, tempCostOverride: undefined });
     } else {
       player.discardPile.push({ ...c, tempCostOverride: undefined });
@@ -1485,117 +3388,468 @@ export function endPlayerTurn(battle: BattleState): BattleState {
   }
   player.hand = retained;
 
-  // ===== ENEMY PHASE =====
-  for (const enemy of next.enemies) {
-    if (!enemy.alive) continue;
-    enemy.block = 0;
-
-    const intent = enemy.currentIntent;
-    const hitPlayer = (rawBase: number) => {
-      dealDamageToPlayerMut(next, player, rawBase + enemy.overclock, enemy);
-    };
-
-    switch (intent.type) {
-      case 'attack': {
-        hitPlayer(intent.value);
-        next.log.push(`${enemy.name} 施展「${intent.label}」。`);
-        break;
-      }
-      case 'multi_attack': {
-        const times = intent.times ?? 2;
-        for (let i = 0; i < times; i++) {
-          hitPlayer(intent.value);
-          if (player.hp <= 0) break;
-        }
-        next.log.push(`${enemy.name} 施展「${intent.label}」（${times} 段）。`);
-        break;
-      }
-      case 'defend': {
-        enemy.block += intent.value;
-        addEvent(next, enemy.uid, 'block', `护甲 +${intent.value}`);
-        break;
-      }
-      case 'attack_defend': {
-        hitPlayer(intent.value);
-        if (intent.secondaryValue) {
-          enemy.block += intent.secondaryValue;
-          addEvent(next, enemy.uid, 'block', `护甲 +${intent.secondaryValue}`);
-        }
-        break;
-      }
-      case 'overclock': {
-        enemy.overclock += intent.value;
-        addEvent(next, enemy.uid, 'buff', `过载 +${intent.value}`);
-        if (intent.secondaryValue) {
-          enemy.block += intent.secondaryValue;
-          addEvent(next, enemy.uid, 'block', `护甲 +${intent.secondaryValue}`);
-        }
-        break;
-      }
-      case 'throttle': {
-        addBusyToDrawTopMut(next, player, intent.value);
-        if (intent.secondaryValue) {
-          hitPlayer(intent.secondaryValue);
-        }
-        break;
-      }
-      case 'inject_status': {
-        hitPlayer(intent.value);
-        const statusId = intent.statusCardId ?? 'hallucination_noise';
-        const autoOpenStatus = player.powers.allStatusCardsOpenSourced;
-        player.discardPile.push({
-          uid: makeUid(next, 'st'),
-          defId: statusId,
-          upgraded: false,
-          openSourced: autoOpenStatus || undefined,
-          permanentOpenSourced: autoOpenStatus || undefined,
-        });
-        if (autoOpenStatus) player.openSourceCount += 1;
-        addEvent(next, 'player', 'debuff', `塞入 ${getCardDef(statusId).name}`);
-        break;
-      }
-    }
-
-    const eDef = ENEMIES[enemy.defId] ?? ENEMIES.semantic_grimoire;
-    enemy.intentIndex = (enemy.intentIndex + 1) % eDef.intents.length;
-    enemy.currentIntent = { ...eDef.intents[enemy.intentIndex] };
-
-    if (player.hp <= 0) break;
+  // Peak-Hour Cluster (`晚高峰满载集群`) tradeoff: if >= 3 cards remain in hand at end of turn, push 1 Rate-Limit Block!
+  if (player.relics.includes('peak_hour_cluster') && player.hand.length >= 3) {
+    player.drawPile.unshift({
+      uid: makeUid(next, 'pkb'),
+      defId: 'rate_limit_block',
+      upgraded: false,
+    });
+    addCardTransfer(next, 'player', 'draw', 'rate_limit_block', 'status');
+    addEvent(next, 'player', 'debuff', '晚高峰限流 +阻塞');
   }
 
+  // Re-evaluate SOTA-0 exam status right before enemy phase
+  for (const e of next.enemies) {
+    if (e.alive && e.examMode) {
+      evaluateBenchmarkExamMut(next, player, e);
+    }
+  }
+
+  if (player.powers.endTurnBlockToRandomDmg && player.block > 0) {
+    const dmg = player.block;
+    dealDamageToRandomEnemyMut(next, dmg);
+    addEvent(next, 'player', 'spark', `蒙特卡洛 护甲轰击 -${dmg}`);
+  }
+
+  if (player.freeTicketHpBillActive && player.cardsPlayedThisTurn > 0) {
+    const bill = player.cardsPlayedThisTurn;
+    player.hp = Math.max(0, player.hp - bill);
+    player.totalHpLostBattle += bill;
+    if (player.powers.gradientPerTrigger > 0) {
+      player.gradientBonusDmg += player.powers.gradientPerTrigger;
+    }
+    if (
+      player.hp <= 0 &&
+      player.relics.includes('backup_battery') &&
+      !player.exhaustedRelics.includes('backup_battery')
+    ) {
+      player.exhaustedRelics.push('backup_battery');
+      player.hp = Math.max(1, Math.round(player.maxHp * 0.4));
+      player.negateHits += 1;
+      addEvent(next, 'player', 'spark', 'UPS 备用电源触发！');
+    } else {
+      addEvent(next, 'player', 'damage', `额度账单 -${bill}`);
+    }
+  }
+
+  if (player.blessings.some((b) => b.id === 'high_heat_attention')) {
+    player.hp = Math.max(0, player.hp - 2);
+    if (
+      player.hp <= 0 &&
+      player.relics.includes('backup_battery') &&
+      !player.exhaustedRelics.includes('backup_battery')
+    ) {
+      player.exhaustedRelics.push('backup_battery');
+      player.hp = Math.max(1, Math.round(player.maxHp * 0.4));
+      player.negateHits += 1;
+      addEvent(next, 'player', 'spark', 'UPS 备用电源触发！');
+    } else {
+      addEvent(next, 'player', 'damage', '-2 高热');
+    }
+    next.log.push('检查点契约【高热注意力协议】代价：回合结束过热失去 2 点生命。');
+    checkBattleStatusMut(next);
+  }
+  return next;
+}
+
+/**
+ * Step 2 of End Turn (called once per living enemy in sequence):
+ * resolves ONE specific enemy's intent cleanly, handles traits (stun, sleep, summon, cluster_sync,
+ * traffic_hunger, overheat_expose, oom_sleep, benchmark_exam), advances intent, and checks battle status.
+ */
+export function resolveSingleEnemyTurn(battle: BattleState, enemyUid: string): BattleState {
+  if (battle.status !== 'ongoing') return battle;
+  const next = cloneBattle(battle);
+  const player = next.players[0];
+  const enemy = next.enemies.find((e) => e.uid === enemyUid);
+  if (!enemy || !enemy.alive) return next;
+
+  const def = getEnemyDef(enemy.defId);
+  const activeIntents =
+    enemy.phase === 2 && def.phase2Intents && def.phase2Intents.length > 0
+      ? def.phase2Intents
+      : def.intents;
+
+  // Reset previous-turn overheat expose bonus on the enemy's own turn start (unless currently entering sleep)
+  if (enemy.traits.some((t) => t.id === 'overheat_expose') && enemy.exposeBonus > 0) {
+    enemy.exposeBonus = 0;
+  }
+
+  // Captcha Shield Break Stun: skip this action completely!
+  if (enemy.stunned) {
+    enemy.stunned = false;
+    enemy.block = 0;
+    addEvent(next, enemy.uid, 'spark', '眩晕跳过行动');
+    next.log.push(`${enemy.name} 处于眩晕状态，跳过了本回合行动！`);
+    enemy.damageTakenThisTurn = 0;
+    enemy.maxSingleHitThisTurn = 0;
+    checkBattleStatusMut(next);
+    return next;
+  }
+
+  // OOM Devourer Sleep Countdown: stays asleep for first 2 turns unless Armor is broken!
+  const isOom = enemy.traits.some((t) => t.id === 'oom_sleep');
+  if (isOom && enemy.traitCounter > 0) {
+    enemy.traitCounter -= 1;
+    addEvent(next, enemy.uid, 'system', `休眠倒计时 ${enemy.traitCounter}`);
+    if (enemy.traitCounter === 0) {
+      enemy.intentIndex = 1;
+      enemy.currentIntent = scaleIntentForAct(activeIntents[1] ?? activeIntents[0], next.act ?? 1);
+      addEvent(next, enemy.uid, 'spark', '显存黑洞苏醒！');
+    }
+    enemy.damageTakenThisTurn = 0;
+    enemy.maxSingleHitThisTurn = 0;
+    checkBattleStatusMut(next);
+    return next;
+  }
+
+  // SOTA-0 Dynamic Blind-Eval Exam Resolution
+  let examHalveDmg = false;
+  let examFlatReduce = 0;
+  let examSkipAttack = false;
+  if (enemy.examMode) {
+    evaluateBenchmarkExamMut(next, player, enemy);
+    if (enemy.examMode === 'speed') {
+      if (enemy.examPassed) {
+        enemy.block = 0;
+        examHalveDmg = true;
+        addEvent(next, enemy.uid, 'spark', '速度考题达标！碎甲减攻');
+      } else {
+        enemy.overclock += 3;
+        addEvent(next, enemy.uid, 'buff', '速度考题未过 过载+3');
+      }
+    } else if (enemy.examMode === 'burst') {
+      if (enemy.examPassed) {
+        examFlatReduce = 10;
+        addEvent(next, enemy.uid, 'spark', '爆发考题达标！攻击-10');
+      } else {
+        for (let i = 0; i < 2; i++) {
+          player.discardPile.push({
+            uid: makeUid(next, 'exblk'),
+            defId: 'rate_limit_block',
+            upgraded: false,
+          });
+          addCardTransfer(next, enemy.uid, 'discard', 'rate_limit_block', 'status');
+        }
+        addEvent(next, 'player', 'debuff', '爆发未过 +2阻塞');
+      }
+    } else if (enemy.examMode === 'defense') {
+      if (enemy.examPassed) {
+        examSkipAttack = true;
+        dealDamageToEnemyMut(next, enemy, 15, { ignoreBlock: true });
+        addEvent(next, enemy.uid, 'spark', '抗压考题达标！自损15');
+      } else {
+        addEvent(next, enemy.uid, 'buff', '抗压未过！终审连击');
+      }
+    }
+  }
+
+  if (!enemy.alive) {
+    checkBattleStatusMut(next);
+    return next;
+  }
+
+  enemy.block = 0;
+
+  const clusterTrait = enemy.traits.find((t) => t.id === 'cluster_sync');
+  const clusterBonus = clusterTrait
+    ? next.enemies.filter((e) => e.alive && e.uid !== enemy.uid).length * (clusterTrait.value ?? 2)
+    : 0;
+
+  const intent = enemy.currentIntent;
+  const hitPlayer = (rawBase: number) => {
+    if (examSkipAttack) return;
+    let dmg = Math.max(0, rawBase + enemy.overclock + clusterBonus - examFlatReduce);
+    if (examHalveDmg) dmg = Math.floor(dmg * 0.5);
+    dealDamageToPlayerMut(next, player, dmg, enemy);
+  };
+
+  switch (intent.type) {
+    case 'attack': {
+      hitPlayer(intent.value);
+      next.log.push(`${enemy.name} 施展「${intent.label}」。`);
+      break;
+    }
+    case 'multi_attack': {
+      const times = intent.times ?? 2;
+      for (let i = 0; i < times; i++) {
+        hitPlayer(intent.value);
+        if (player.hp <= 0) break;
+      }
+      next.log.push(`${enemy.name} 施展「${intent.label}」（${times} 段）。`);
+      break;
+    }
+    case 'defend': {
+      enemy.block += intent.value;
+      addEvent(next, enemy.uid, 'block', `护甲 +${intent.value}`);
+      break;
+    }
+    case 'attack_defend': {
+      hitPlayer(intent.value);
+      if (intent.secondaryValue) {
+        enemy.block += intent.secondaryValue;
+        addEvent(next, enemy.uid, 'block', `护甲 +${intent.secondaryValue}`);
+      }
+      break;
+    }
+    case 'overclock': {
+      enemy.overclock += intent.value;
+      addEvent(next, enemy.uid, 'buff', `过载 +${intent.value}`);
+      if (intent.secondaryValue) {
+        enemy.block += intent.secondaryValue;
+        addEvent(next, enemy.uid, 'block', `护甲 +${intent.secondaryValue}`);
+      }
+      break;
+    }
+    case 'throttle': {
+      addBusyToDrawTopMut(next, player, intent.value, enemy.uid);
+      if (intent.secondaryValue) {
+        hitPlayer(intent.secondaryValue);
+      }
+      break;
+    }
+    case 'inject_status': {
+      hitPlayer(intent.value);
+      const statusId = intent.statusCardId ?? 'hallucination_noise';
+      const autoOpenStatus = player.powers.allStatusCardsOpenSourced;
+      player.discardPile.push({
+        uid: makeUid(next, 'st'),
+        defId: statusId,
+        upgraded: false,
+        openSourced: autoOpenStatus || undefined,
+        permanentOpenSourced: autoOpenStatus || undefined,
+      });
+      if (autoOpenStatus) player.openSourceCount += 1;
+      addCardTransfer(next, enemy.uid, 'discard', statusId, 'status');
+      addEvent(next, 'player', 'debuff', `塞入 ${getCardDef(statusId).name}`);
+      break;
+    }
+    case 'summon': {
+      const aliveCount = next.enemies.filter((e) => e.alive).length;
+      const toSpawn = Math.min(intent.value || 2, Math.max(0, 3 - aliveCount));
+      for (let i = 0; i < toSpawn; i++) {
+        const shard = createEnemyInstance('hallucination_shard', `e_${next.nextUid++}`);
+        next.enemies.push(shard);
+      }
+      if (toSpawn > 0) {
+        addEvent(next, enemy.uid, 'spark', `增殖分片 ×${toSpawn}`);
+        next.log.push(`【${enemy.name}】召唤了 ${toSpawn} 只「虚假引用」分片！本体受伤减半！`);
+      }
+      break;
+    }
+    case 'sleep': {
+      const exposeTrait = enemy.traits.find((t) => t.id === 'overheat_expose');
+      if (exposeTrait) {
+        enemy.exposeBonus = exposeTrait.value ?? 5;
+        addEvent(next, enemy.uid, 'debuff', `过热散热 暴露+${enemy.exposeBonus}`);
+      }
+      break;
+    }
+  }
+
+  // Traffic Hunger (`热搜复读机`): if didn't take >= 10 HP damage this turn, overclock +1!
+  const hungerTrait = enemy.traits.find((t) => t.id === 'traffic_hunger');
+  if (hungerTrait && enemy.damageTakenThisTurn < (hungerTrait.value ?? 10) && enemy.alive) {
+    enemy.overclock += 1;
+    addEvent(next, enemy.uid, 'buff', '流量饥渴 过载+1');
+  }
+
+  // OOM Devourer awake escalation: +3 Overclock & -1 Max Hand Size (capped at -3)
+  if (isOom && enemy.traitCounter <= 0 && enemy.alive) {
+    enemy.overclock += 3;
+    player.handLimitPenalty = Math.min(3, player.handLimitPenalty + 1);
+    addEvent(next, enemy.uid, 'buff', '显存泄漏 过载+3/手牌上限-1');
+  }
+
+  // Advance intent loop
+  if (enemy.traits.some((t) => t.id === 'summon_shards')) {
+    const hasShard = next.enemies.some((e) => e.alive && e.defId === 'hallucination_shard');
+    enemy.intentIndex = (enemy.intentIndex + 1) % activeIntents.length;
+    if (enemy.intentIndex === 0 && hasShard) enemy.intentIndex = 1;
+    enemy.currentIntent = scaleIntentForAct(activeIntents[enemy.intentIndex], next.act ?? 1);
+  } else if (isOom) {
+    const nextIdx = (enemy.intentIndex + 1) % activeIntents.length;
+    enemy.intentIndex = nextIdx === 0 ? 1 : nextIdx;
+    enemy.currentIntent = scaleIntentForAct(activeIntents[enemy.intentIndex], next.act ?? 1);
+  } else {
+    enemy.intentIndex = (enemy.intentIndex + 1) % activeIntents.length;
+    enemy.currentIntent = scaleIntentForAct(activeIntents[enemy.intentIndex], next.act ?? 1);
+  }
+
+  // Rotate SOTA-0 Exam Mode for next turn
+  if (enemy.examMode) {
+    const order: EnemyExamMode[] = ['speed', 'burst', 'defense'];
+    const idx = order.indexOf(enemy.examMode);
+    enemy.examMode = order[(idx + 1) % order.length];
+    enemy.examPassed = false;
+  }
+
+  enemy.damageTakenThisTurn = 0;
+  enemy.maxSingleHitThisTurn = 0;
+
   checkBattleStatusMut(next);
-  if (next.status !== 'ongoing') return next;
+  return next;
+}
 
-  // ===== START OF NEXT PLAYER TURN =====
+/**
+ * Step 3 of End Turn: transitions to the next player turn (retains Armor, resets per-turn counters,
+ * carries 2-turn Deep Thought count, draws next hand, and triggers start-of-turn plugins & powers).
+ */
+export function startNextPlayerTurn(battle: BattleState): BattleState {
+  if (battle.status !== 'ongoing') return battle;
+  const next = cloneBattle(battle);
+  const player = next.players[0];
+
   next.turn += 1;
-  player.block =
-    player.powers.retainBlockMax > 0
-      ? Math.min(player.block, player.powers.retainBlockMax)
-      : 0;
+  player.counters.isTurnOne = 0;
 
-  player.energy = player.maxEnergy;
+  const effectiveRetainPct = Math.max(
+    player.powers.retainBlockPercent,
+    player.blessings.some((b) => b.id === 'fortress_contract') ? 50 : 0
+  );
+  const powerRetainBlock =
+    effectiveRetainPct >= 100
+      ? player.block
+      : effectiveRetainPct > 0
+        ? Math.floor((player.block * effectiveRetainPct) / 100)
+        : player.powers.retainBlockMax > 0
+          ? Math.min(player.block, player.powers.retainBlockMax)
+          : 0;
+  const anchorRetainBlock = player.relics.includes('checkpoint_anchor')
+    ? Math.min(player.block, 10)
+    : 0;
+  const turingBonusBlock = player.turingAbsorbedDmg;
+  player.block = Math.max(powerRetainBlock, anchorRetainBlock) + turingBonusBlock;
+  if (turingBonusBlock > 0) {
+    addEvent(next, 'player', 'block', `停机转甲 +${turingBonusBlock}`);
+  }
+  player.immuneToAttacksThisTurn = false;
+  player.turingAbsorbedDmg = 0;
+  player.pendingNextTurnBlock = 0;
+
+  player.energy = player.maxEnergy + player.powers.turnStartEnergyBonus;
   player.damageCapThisTurn = null;
-  player.thornsThisTurn = 0;
+  player.thornsThisTurn =
+    player.powers.mctsCounter +
+    (player.blessings.some((b) => b.id === 'ko_counter') ? 5 : 0);
+  if (player.powers.mctsTurnGuardrail > 0) {
+    player.negateHits += player.powers.mctsTurnGuardrail;
+    addEvent(next, 'player', 'buff', `护栏 +${player.powers.mctsTurnGuardrail}`);
+  }
+  const backpropTriggered = player.backpropTookHpDmgThisTurn;
+  player.backpropTookHpDmgThisTurn = false;
+  player.koCounterDrawsThisTurn = 0;
+  if (backpropTriggered) {
+    player.energy += 1;
+    addEvent(next, 'player', 'spark', '误差回传 +1算力/+1抽');
+  }
   if (player.halveDamageTurns > 0) player.halveDamageTurns -= 1;
 
+  // Update previous turn's first card kind for Low-Temp Sampler (`零温锁定仪`)
+  player.prevTurnFirstCardKind = player.firstCardKindThisTurn;
+  player.firstCardKindThisTurn = null;
+  player.lastCardKindThisTurn = null;
+  player.lastCardBaseCostThisTurn = null;
+  player.billingBusyThisTurn = false;
+  player.billingPaidCountThisTurn = 0;
+  player.godelTriggersThisTurn = 0;
+  player.agiTriggeredThisTurn = false;
+  player.forkOpenDoubledThisTurn = false;
+  player.highHeatDiscountUsedThisTurn = false;
+  player.firstHeavyDoubledThisTurn = false;
+  player.heavyDrawDiscountUsedThisTurn = false;
+  player.turingReflectAttacksThisTurn = false;
+  player.freeTicketHpBillActive = false;
+  player.agiMirroredThisTurn = false;
+  for (const e of next.enemies) {
+    e.attentionStacks = 0;
+  }
+
+  if (player.powers.persistThinkProgress) {
+    // 等等，我再想想：本回合打出的计数延续到下回合（上回合延续的计数随本回合结束清空！）
+    player.carriedThinkPlaysFromPrevTurn = player.cardsPlayedThisTurn;
+  } else {
+    player.carriedThinkPlaysFromPrevTurn = 0;
+  }
   player.cardsPlayedThisTurn = 0;
   player.thinkTriggersTurn = 0;
   player.zeroCostPlayedThisTurn = 0;
   player.discountsThisTurn = 0;
   player.busyPlayedThisTurn = 0;
+  player.busyConsumedThisTurn = 0;
   player.zeroCostOnesThisTurn = false;
+  player.allCardsZeroThisTurn = false;
   player.drawCostReduceThisTurn = 0;
   player.hotReloadDrawThisTurn = 0;
   player.nextCardDouble = 0;
   player.nextCardFree = false;
   player.openSourceTurnDmg = 0;
+  player.openSourceAllHandDiscountTurn = false;
+  player.openSourceNoConsumeTurn = false;
+  player.ricePlayedThisTurn = 0;
+  player.reflectionBouncedThisTurn = false;
   player.retainHandThisTurn = false;
   player.playedCardRecordsThisTurn = [];
   player.firstCardCost2ThisTurn = false;
   player.firstBusyThisTurn = false;
   player.firstThinkTriggerThisTurn = false;
+  player.firstZeroDoubledThisTurn = false;
+  player.firstAnyCardDoubledThisTurn = false;
+  player.counters.mitScrollUsedTurn = 0;
+  player.counters.reviewerFirstAtkTurn = 0;
+  player.counters.errorDebuggerUsedTurn = 0;
 
-  drawCardsMut(next, player, DEFAULT_DRAW_COUNT);
+  // Refresh RLHF-Ω Phase 1 Guardrail & Counter each turn
+  for (const e of next.enemies) {
+    if (e.alive && e.phase === 1 && e.traits.some((t) => t.id === 'rlhf_dual_phase')) {
+      e.negateHits = 1;
+      e.thorns = 4;
+    }
+    if (e.alive && e.examMode) {
+      evaluateBenchmarkExamMut(next, player, e);
+    }
+  }
+
+  let nextDrawCount =
+    DEFAULT_DRAW_COUNT +
+    player.powers.turnStartDrawBonus +
+    (backpropTriggered ? 1 : 0) +
+    (player.relics.includes('overclock_bus') ? 2 : 0) -
+    (player.relics.includes('truncated_sampler') ? 1 : 0) -
+    (player.blessings.some((b) => b.id === 'focus_retain') ? 1 : 0);
+  nextDrawCount = Math.max(1, nextDrawCount);
+  drawCardsMut(next, player, nextDrawCount);
+
+  // Token Siphon cost tax (+1 cost to 1 random hand card)
+  const taxCount = player.counters.siphonCostTax ?? 0;
+  if (taxCount > 0) {
+    player.counters.siphonCostTax = 0;
+    const taxPool = player.hand.filter((c) => !resolveCard(c).unplayable);
+    for (let i = 0; i < taxCount && taxPool.length > 0; i++) {
+      const picked = pickOneDeterministic(taxPool, next.rngState);
+      next.rngState = picked.state;
+      const curCost = resolveCard(picked.item).cost;
+      picked.item.tempCostOverride = curCost + 1;
+      addEvent(next, 'player', 'debuff', `词元加税 ${getCardDef(picked.item.defId).name}+1费`);
+      const idx = taxPool.findIndex((c) => c.uid === picked.item.uid);
+      if (idx >= 0) taxPool.splice(idx, 1);
+    }
+  }
+
+  if (player.relics.includes('r1_full_weights')) {
+    openSourceHandMut(next, player, 1);
+  }
+
+  player.turnStartSnapshot = {
+    hp: player.hp,
+    energy: player.energy,
+    hand: player.hand.map((c) => ({ ...c })),
+  };
+
+  if (player.powers.riceTurnStartCount > 0) {
+    addWhiteRiceTokensMut(next, player, player.powers.riceTurnStartCount);
+  }
 
   if (player.powers.turnStartOpenSource > 0) {
     openSourceHandMut(next, player, player.powers.turnStartOpenSource);
@@ -1603,4 +3857,36 @@ export function endPlayerTurn(battle: BattleState): BattleState {
 
   next.log.push(`—— 第 ${next.turn} 回合：算力恢复至 ${player.energy}/${player.maxEnergy} ——`);
   return next;
+}
+
+/**
+ * Full synchronous End Turn helper (exact deterministic composition of the 3 turn phases).
+ */
+export function endPlayerTurn(battle: BattleState): BattleState {
+  if (battle.status !== 'ongoing' || battle.pendingHandChoice) return battle;
+  let cur = beginEndPlayerTurnPhase(battle);
+  const allEvents = [...cur.events];
+  const allTransfers = [...cur.cardTransfers];
+
+  if (cur.status === 'ongoing') {
+    const enemyUids = cur.enemies.filter((e) => e.alive).map((e) => e.uid);
+    for (const uid of enemyUids) {
+      if (cur.status !== 'ongoing') break;
+      cur = resolveSingleEnemyTurn(cur, uid);
+      allEvents.push(...cur.events);
+      allTransfers.push(...cur.cardTransfers);
+    }
+  }
+
+  if (cur.status === 'ongoing') {
+    cur = startNextPlayerTurn(cur);
+    allEvents.push(...cur.events);
+    allTransfers.push(...cur.cardTransfers);
+  }
+
+  return {
+    ...cur,
+    events: allEvents,
+    cardTransfers: allTransfers,
+  };
 }

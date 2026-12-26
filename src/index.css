@@ -280,39 +280,270 @@ body,
   animation: enemyHitShake 420ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
 }
 
-/* Enemy death fade out */
+/* Enemy death dramatic Arknights tactical disintegration */
 @keyframes enemyDie {
   0% {
     opacity: 1;
-    transform: scale(1) translateY(0);
-    filter: brightness(1.5);
+    transform: scale(1) translate(0, 0) skewX(0deg);
+    filter: brightness(2.6) contrast(1.4) drop-shadow(0 0 24px rgba(224, 72, 50, 0.95));
+  }
+  18% {
+    opacity: 1;
+    transform: scale(1.08) translate(6px, -4px) skewX(-6deg);
+    filter: brightness(2.1) contrast(1.3) drop-shadow(0 0 20px rgba(240, 190, 0, 0.9));
+  }
+  42% {
+    opacity: 0.85;
+    transform: scale(0.98) translate(-8px, 4px) skewX(8deg);
+    filter: brightness(1.4) saturate(0.4);
+  }
+  75% {
+    opacity: 0.35;
+    transform: scale(0.84) translate(4px, 14px) skewX(-4deg);
+    filter: brightness(0.9) blur(2px);
   }
   100% {
     opacity: 0;
-    transform: scale(0.84) translateY(18px);
-    filter: brightness(0.6) blur(4px);
+    transform: scale(0.68) translate(0, 26px);
+    filter: brightness(0.4) blur(6px);
   }
 }
 
 .animate-enemy-die {
-  animation: enemyDie 380ms ease-in forwards;
+  animation: enemyDie 720ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
-/* Enemy lunge left when attacking player */
+@keyframes deathSliceBeam {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(-28deg) scaleX(0.1) scaleY(2.2);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(-50%, -50%) rotate(-28deg) scaleX(1.15) scaleY(1.2);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(-28deg) scaleX(1.5) scaleY(0.15);
+  }
+}
+
+.animate-death-slice {
+  animation: deathSliceBeam 520ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes deathShardFly {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0deg) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--sx), var(--sy)) rotate(var(--sr)) scale(0.25);
+  }
+}
+
+.animate-death-shard {
+  animation: deathShardFly 640ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes deathStamp {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.45);
+  }
+  25% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  75% {
+    opacity: 1;
+    transform: translate(-50%, -56%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -68%) scale(0.94);
+  }
+}
+
+.animate-death-stamp {
+  animation: deathStamp 720ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Enemy intent-specific action animations */
 @keyframes enemyLunge {
-  0%, 100% {
-    transform: translateX(0);
+  0% {
+    transform: translateX(0) scale(1);
   }
-  32% {
-    transform: translateX(-44px) scale(1.05);
+  22% {
+    transform: translateX(14px) scale(0.97);
   }
-  55% {
-    transform: translateX(6px);
+  44% {
+    transform: translateX(-62px) scale(1.08);
+  }
+  68% {
+    transform: translateX(8px) scale(1);
+  }
+  100% {
+    transform: translateX(0) scale(1);
   }
 }
 
 .animate-enemy-lunge {
-  animation: enemyLunge 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: enemyLunge 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes enemyMultiLunge {
+  0%, 100% {
+    transform: translateX(0) scale(1);
+  }
+  18% {
+    transform: translateX(-52px) scale(1.07);
+  }
+  34% {
+    transform: translateX(-10px) scale(1);
+  }
+  52% {
+    transform: translateX(-60px) scale(1.09);
+  }
+  70% {
+    transform: translateX(-14px) scale(1.02);
+  }
+  84% {
+    transform: translateX(-46px) scale(1.06);
+  }
+}
+
+.animate-enemy-multi-lunge {
+  animation: enemyMultiLunge 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes enemyDefendPulse {
+  0%, 100% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+  40% {
+    transform: scale(1.08) translateY(-6px);
+    filter: brightness(1.35) drop-shadow(0 0 18px rgba(37, 99, 235, 0.7));
+  }
+}
+
+.animate-enemy-defend {
+  animation: enemyDefendPulse 420ms ease-out both;
+}
+
+@keyframes enemyChargePulse {
+  0%, 100% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+  35% {
+    transform: scale(1.1) translateY(-10px);
+    filter: brightness(1.55) drop-shadow(0 0 22px rgba(240, 190, 0, 0.85));
+  }
+  65% {
+    transform: scale(0.97);
+    filter: brightness(1.2);
+  }
+}
+
+.animate-enemy-charge {
+  animation: enemyChargePulse 440ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Curved parabolic card transfer animation (busy/status injection & discard->draw reshuffle) */
+@keyframes cardTransferArc {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.45) rotate(-14deg);
+  }
+  16% {
+    opacity: 1;
+    transform: translate(calc(var(--tx) * 0.2), calc(var(--ty) * 0.2 - var(--arc))) scale(0.86) rotate(4deg);
+  }
+  55% {
+    opacity: 1;
+    transform: translate(calc(var(--tx) * 0.56), calc(var(--ty) * 0.56 - var(--arc))) scale(0.76) rotate(12deg);
+  }
+  92% {
+    opacity: 0.92;
+    transform: translate(var(--tx), var(--ty)) scale(0.32) rotate(22deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--tx), var(--ty)) scale(0.18) rotate(28deg);
+  }
+}
+
+.animate-card-transfer {
+  animation: cardTransferArc 560ms cubic-bezier(0.22, 0.85, 0.35, 1) forwards;
+}
+
+/* Draw / Discard pile impact pulse when cards land or shuffle */
+@keyframes pilePulseGold {
+  0% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+  35% {
+    transform: scale(1.13) translateY(-4px);
+    filter: brightness(1.25) drop-shadow(0 0 16px rgba(240, 190, 0, 0.85));
+  }
+  100% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+}
+
+.animate-pile-pulse-gold {
+  animation: pilePulseGold 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes pilePulseWarn {
+  0% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+  25% {
+    transform: scale(1.14) translateX(-4px);
+    filter: brightness(1.2) drop-shadow(0 0 18px rgba(224, 72, 50, 0.9));
+  }
+  55% {
+    transform: scale(1.06) translateX(4px);
+  }
+  100% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+}
+
+.animate-pile-pulse-warn {
+  animation: pilePulseWarn 440ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Tactical Turn / Phase Ribbon Banner */
+@keyframes turnBannerSweep {
+  0% {
+    opacity: 0;
+    transform: translateY(-50%) scaleY(0.18) translateX(-32px);
+  }
+  18% {
+    opacity: 1;
+    transform: translateY(-50%) scaleY(1) translateX(0);
+  }
+  80% {
+    opacity: 1;
+    transform: translateY(-50%) scaleY(1) translateX(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-50%) scaleY(0.24) translateX(36px);
+  }
+}
+
+.animate-turn-banner {
+  animation: turnBannerSweep 760ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 /* Player hit shake & lunge right */
@@ -403,7 +634,220 @@ body,
 }
 
 .animate-fade-in-up {
-  animation: fadeInUp 0.35s ease-out both;
+  animation: arkModalUnfold 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* =========================================================================
+   ARKNIGHTS TACTICAL UI CHOREOGRAPHY (Boot, Shutter Transitions, Modals, Staggers)
+   ========================================================================= */
+@keyframes arkModalUnfold {
+  0% {
+    opacity: 0;
+    transform: translateY(16px) scale(0.965);
+    clip-path: inset(8% 0 8% 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes arkBackdropFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.ark-backdrop-enter {
+  animation: arkBackdropFade 220ms ease-out both;
+}
+
+@keyframes arkEnterScreen {
+  0% {
+    opacity: 0;
+    transform: scale(1.012);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.ark-enter-screen {
+  animation: arkEnterScreen 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes arkEnterTop {
+  0% {
+    opacity: 0;
+    transform: translateY(-20px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.ark-enter-top {
+  animation: arkEnterTop 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes arkEnterLeft {
+  0% {
+    opacity: 0;
+    transform: translateX(-34px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.ark-enter-left {
+  animation: arkEnterLeft 440ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes arkEnterRight {
+  0% {
+    opacity: 0;
+    transform: translateX(40px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.ark-enter-right {
+  animation: arkEnterRight 460ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes arkEnterUp {
+  0% {
+    opacity: 0;
+    transform: translateY(22px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.ark-enter-up {
+  animation: arkEnterUp 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes arkBarReveal {
+  0% {
+    transform: scaleX(0);
+    transform-origin: left center;
+  }
+  100% {
+    transform: scaleX(1);
+    transform-origin: left center;
+  }
+}
+
+.ark-bar-reveal {
+  animation: arkBarReveal 480ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.ark-delay-1 { animation-delay: 55ms; }
+.ark-delay-2 { animation-delay: 110ms; }
+.ark-delay-3 { animation-delay: 165ms; }
+.ark-delay-4 { animation-delay: 220ms; }
+.ark-delay-5 { animation-delay: 275ms; }
+.ark-delay-6 { animation-delay: 330ms; }
+
+/* Diagonal Arknights Shutter Wipe Curtain between screens */
+@keyframes arkShutterSweep {
+  0% {
+    transform: translateX(-125%) skewX(-18deg);
+  }
+  42% {
+    transform: translateX(-8%) skewX(-18deg);
+  }
+  58% {
+    transform: translateX(4%) skewX(-18deg);
+  }
+  100% {
+    transform: translateX(128%) skewX(-18deg);
+  }
+}
+
+.ark-shutter-sweep {
+  animation: arkShutterSweep 430ms cubic-bezier(0.7, 0, 0.25, 1) forwards;
+}
+
+@keyframes arkShutterStamp {
+  0%, 16% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.95);
+  }
+  38%, 62% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  85%, 100% {
+    opacity: 0;
+    transform: translateY(-6px) scale(1.03);
+  }
+}
+
+.ark-shutter-stamp {
+  animation: arkShutterStamp 430ms ease-out forwards;
+}
+
+/* Initial Arknights Boot Intro Split Shutter */
+@keyframes arkBootBarFill {
+  0% {
+    width: 0%;
+  }
+  68% {
+    width: 84%;
+  }
+  100% {
+    width: 100%;
+  }
+}
+
+.ark-boot-bar-fill {
+  animation: arkBootBarFill 720ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes arkBootExit {
+  0% {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);
+  }
+  100% {
+    opacity: 0;
+    clip-path: inset(0 0 100% 0);
+  }
+}
+
+.ark-boot-exit {
+  animation: arkBootExit 360ms cubic-bezier(0.7, 0, 0.2, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ark-enter-screen,
+  .ark-enter-top,
+  .ark-enter-left,
+  .ark-enter-right,
+  .ark-enter-up,
+  .ark-bar-reveal,
+  .animate-fade-in-up,
+  .ark-shutter-sweep,
+  .ark-shutter-stamp,
+  .ark-boot-exit {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+  }
 }
 
 /* Clean modern scrollbar */

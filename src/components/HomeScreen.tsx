@@ -85,7 +85,7 @@ export function HomeScreen({
           <div className="pointer-events-none absolute inset-y-4 left-0 w-px bg-[#181A1F]/16" />
 
           {/* Title Block */}
-          <div className="relative">
+          <div className="ark-enter-left relative">
             <span className="pointer-events-none absolute -left-[25px] top-1 font-mono-ui text-xs text-[#181A1F]/55 md:-left-[33px]">
               +
             </span>
@@ -93,7 +93,7 @@ export function HomeScreen({
               <span className="font-mono-ui text-[11px] font-bold tracking-[0.2em] text-[#181A1F]/80">
                 BENCHMARK ARENA // ∞
               </span>
-              <span className="h-[1.5px] w-16 bg-[#181A1F]/70" />
+              <span className="ark-bar-reveal h-[1.5px] w-16 bg-[#181A1F]/70" />
             </div>
             <h1 className="mt-2 text-[48px] font-black leading-none tracking-[0.06em] text-[#181A1F] md:text-[62px]">
               {ui.home.title}
@@ -103,7 +103,7 @@ export function HomeScreen({
                 / EVAL ∞
               </span>
               <span
-                className="inline-block h-[9px] w-28 bg-[#F0BE00]"
+                className="ark-bar-reveal ark-delay-2 inline-block h-[9px] w-28 bg-[#F0BE00]"
                 style={{ transform: 'skewX(-30deg)' }}
               />
             </div>
@@ -115,7 +115,7 @@ export function HomeScreen({
           {/* Stacked Closed-Outline Arknights Option Cards (01 Solo / 02 Co-op / 03 Compendium / 04 Settings) */}
           <nav className="flex w-full max-w-[440px] flex-col gap-3">
             {/* 01 进入盲测 */}
-            <div className="relative pl-3">
+            <div className="ark-enter-left ark-delay-1 relative pl-3">
               <span className="pointer-events-none absolute -left-[25px] top-1/2 -translate-y-1/2 font-mono-ui text-xs text-[#181A1F]/55 md:-left-[33px]">
                 +
               </span>
@@ -188,7 +188,7 @@ export function HomeScreen({
             </div>
 
             {/* 02 联合盲测 */}
-            <div className="relative pl-3">
+            <div className="ark-enter-left ark-delay-2 relative pl-3">
               <span className="pointer-events-none absolute -left-[25px] top-1/2 -translate-y-1/2 font-mono-ui text-xs text-[#181A1F]/55 md:-left-[33px]">
                 +
               </span>
@@ -229,7 +229,7 @@ export function HomeScreen({
             </div>
 
             {/* 03 知识库 */}
-            <div className="relative pl-3">
+            <div className="ark-enter-left ark-delay-3 relative pl-3">
               <span className="pointer-events-none absolute -left-[25px] top-1/2 -translate-y-1/2 font-mono-ui text-xs text-[#181A1F]/55 md:-left-[33px]">
                 +
               </span>
@@ -270,7 +270,7 @@ export function HomeScreen({
             </div>
 
             {/* 04 系统设置 */}
-            <div className="relative pl-3">
+            <div className="ark-enter-left ark-delay-4 relative pl-3">
               <span className="pointer-events-none absolute -left-[25px] top-1/2 -translate-y-1/2 font-mono-ui text-xs text-[#181A1F]/55 md:-left-[33px]">
                 +
               </span>
@@ -312,7 +312,7 @@ export function HomeScreen({
           </nav>
 
           {/* Bottom-left closed chamfered quote card */}
-          <div className="w-full max-w-[490px] pl-1">
+          <div className="ark-enter-up ark-delay-5 w-full max-w-[490px] pl-1">
             <ArkFrame
               chamfer={{ tl: 16, tr: 16, br: 16, bl: 0 }}
               fill="rgba(255,253,248,0.88)"
@@ -334,7 +334,7 @@ export function HomeScreen({
         </div>
 
         {/* Right centerpiece character illustration + 4-corner bracketed operator metadata */}
-        <div className="relative flex h-[54vh] items-end justify-center md:col-span-7 md:h-[90vh]">
+        <div className="ark-enter-right ark-delay-2 relative flex h-[54vh] items-end justify-center md:col-span-7 md:h-[90vh]">
           <div className="pointer-events-none absolute left-[4%] top-[21%] hidden px-4 py-3 font-mono-ui text-[10px] leading-relaxed tracking-[0.12em] text-[#181A1F]/75 lg:block">
             <span className="absolute left-0 top-0 h-2.5 w-2.5 border-l-[1.5px] border-t-[1.5px] border-[#181A1F]/65" />
             <span className="absolute bottom-0 left-0 h-2.5 w-2.5 border-b-[1.5px] border-l-[1.5px] border-[#181A1F]/65" />
@@ -359,7 +359,7 @@ export function HomeScreen({
       {/* Co-op Roadmap Modal */}
       {showCoop && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#181A1F]/45 p-6 backdrop-blur-xs"
+          className="ark-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-[#181A1F]/45 p-6 backdrop-blur-xs"
           onClick={() => setShowCoop(false)}
         >
           <div className="animate-fade-in-up w-full max-w-lg" onClick={(e) => e.stopPropagation()}>

@@ -16,7 +16,7 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     maxHp: 76,
     baseEnergy: 3,
     startingRelicId: 'deep_weights',
-    archetypes: ['深思', '开源', '繁忙'],
+    archetypes: ['深思', '开源', '繁忙', '白饭'],
     startingDeck: [
       'ds_whale_leap',
       'ds_whale_leap',

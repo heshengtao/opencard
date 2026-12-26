@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { BookOpen, Map as MapIcon } from 'lucide-react';
+import { getActDef, TOTAL_ACTS } from '../engine/data/acts';
 import type { RunState } from '../engine/types';
 import { useI18n } from '../i18n';
 import { ArkFrame } from './ArkShapes';
 import { DeckModal } from './DeckModal';
 import { ShardIcon } from './EditorialDecor';
-import { RelicBadge } from './GameArtUI';
+import { BlessingBadge, RelicBadge } from './GameArtUI';
 import { MapScreen } from './MapScreen';
 import { RelicsModal } from './RelicsModal';
 
@@ -27,13 +28,14 @@ export function RunTopBar({
   rightSlot?: React.ReactNode;
 }) {
   const { ui } = useI18n();
+  const actDef = getActDef(run.act ?? 1);
   const [showDeck, setShowDeck] = useState(false);
   const [showMap, setShowMap] = useState(false);
   const [showRelics, setShowRelics] = useState(false);
 
   return (
     <>
-      <header className="relative z-30 flex h-[56px] w-full shrink-0 items-center justify-between border-b-[1.5px] border-[#181A1F]/18 bg-[#FAF6EC]/94 pl-0 pr-5 backdrop-blur-sm md:pr-7">
+      <header className="ark-enter-top relative z-30 flex h-[56px] w-full shrink-0 items-center justify-between border-b-[1.5px] border-[#181A1F]/18 bg-[#FAF6EC]/94 pl-0 pr-5 backdrop-blur-sm md:pr-7">
         <div className="flex min-w-0 items-center gap-3.5">
           <div className="relative flex h-[56px] shrink-0 items-center pl-7 pr-2">
             <span
@@ -41,7 +43,13 @@ export function RunTopBar({
               style={{ clipPath: 'polygon(0 0, 100% 0, 0 100%)' }}
             />
             <span className="whitespace-nowrap font-display text-[17px] font-bold tracking-[0.04em] text-[#181A1F] lg:text-[19px]">
-              {String(Math.max(1, run.floor)).padStart(2, '0')}{' '}
+              <span
+                className="mr-2 inline-block px-1.5 py-[1px] align-middle font-mono-ui text-[9.5px] font-black tracking-[0.12em] text-[#FFFFFF]"
+                style={{ backgroundColor: actDef.accentColor }}
+              >
+                {actDef.shortLabel}/{TOTAL_ACTS}
+              </span>
+              {String(Math.max(0, run.floor)).padStart(2, '0')}{' '}
               <span className="text-[#5B606B]">//</span> {title}
               <span className="mx-2 text-[#181A1F]/35">·</span>
               <span style={{ color: accentColor }}>{enTitle}</span>
@@ -56,6 +64,7 @@ export function RunTopBar({
                 key={rid}
                 relicId={rid}
                 size={36}
+                exhausted={(run.exhaustedRelics ?? []).includes(rid)}
                 onClick={() => setShowRelics(true)}
               />
             ))}
@@ -67,6 +76,9 @@ export function RunTopBar({
                 +{run.relics.length - 10}
               </button>
             )}
+            {(run.blessings ?? []).map((b) => (
+              <BlessingBadge key={b.id} blessing={b} />
+            ))}
           </div>
         </div>
 
@@ -133,7 +145,13 @@ export function RunTopBar({
       {showDeck && (
         <DeckModal title={ui.battle.fullDeckModalTitle} cards={run.deck} onClose={() => setShowDeck(false)} />
       )}
-      {showRelics && <RelicsModal relicIds={run.relics} onClose={() => setShowRelics(false)} />}
+      {showRelics && (
+        <RelicsModal
+          relicIds={run.relics}
+          exhaustedRelics={run.exhaustedRelics}
+          onClose={() => setShowRelics(false)}
+        />
+      )}
       {showMap && (
         <div className="fixed inset-0 z-[70] overflow-y-auto bg-[#F5EFE0]">
           <MapScreen

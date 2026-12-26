@@ -3,39 +3,83 @@ import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Archive,
+  Award,
+  BatteryCharging,
+  BookOpen,
   Bug,
+  Compass,
   Cpu,
+  Crown,
+  Fan,
+  Feather,
   Flame,
   Globe,
   Hourglass,
+  KeyRound,
   Lock,
   Orbit,
   RefreshCw,
   Shield,
   Sparkles,
   Swords,
+  Terminal,
+  Utensils,
   Zap,
 } from 'lucide-react';
-import type { EnemyState, PlayerState } from '../engine/types';
+import { RELIC_RARITY_COLOR } from '../engine/data/relics';
+import type { EnemyState, PlayerState, RunBlessingState } from '../engine/types';
 import { useI18n } from '../i18n';
 import type { Locale } from '../i18n';
 import { ArkFrame } from './ArkShapes';
 
 const PAINTED_RELIC_IDS = new Set([
+  // DeepSeek Exclusive (10)
   'deep_weights',
+  'rice_ladle',
+  'busy_cushion',
   'retry_router',
   'think_crystal',
   'mit_scroll',
   'zero_capacitor',
+  'github_sponsor',
+  'r1_full_weights',
+  'peak_hour_cluster',
+  // Common Neutral (8)
   'kv_cache',
   'sandbox_fuse',
-  'tokenizer_quill',
-  'quant_core',
   'batch_bus',
   'arch_seal',
+  'cooldown_fan',
+  'warmup_script',
+  'context_bookmark',
+  'bounty_crawler',
+  // Rare Neutral (8)
+  'tokenizer_quill',
+  'archive_capacitor',
+  'prompt_metronome',
+  'reflect_mirror',
+  'checkpoint_anchor',
+  'backup_battery',
+  'sft_catalyst',
+  'low_temp_sampler',
+  // Shop Neutral (5)
+  'vip_api_key',
+  'free_reroll_chip',
+  'error_debugger',
+  'weight_duplicator',
+  'guardrail_pack',
+  // Boss Neutral (4)
+  'quant_core',
+  'overclock_bus',
+  'truncated_sampler',
+  'async_context_box',
+  // Event Neutral (3)
+  'reviewer_approval',
+  'salvaged_heatsink',
+  'golden_citation',
 ]);
 
-/** Bespoke consistent Arknights industrial hardware plugin artwork (with clean geometric fallback for custom drafts). */
+/** Bespoke consistent Arknights industrial hardware plugin artwork (painted icons + motif-coded vector emblems fallback). */
 export function RelicVectorGlyph({
   relicId,
   size = 24,
@@ -44,23 +88,80 @@ export function RelicVectorGlyph({
   size?: number;
 }) {
   const { tRelic } = useI18n();
-  if (PAINTED_RELIC_IDS.has(relicId)) {
+  const def = tRelic(relicId);
+  const [imgFailed, setImgFailed] = useState(false);
+  useEffect(() => {
+    setImgFailed(false);
+  }, [relicId]);
+  if (PAINTED_RELIC_IDS.has(relicId) && !imgFailed) {
     return (
       <img
         src={`/assets/relics/${relicId}.png`}
-        alt={tRelic(relicId).name}
+        alt={def.name}
         draggable={false}
+        onError={() => setImgFailed(true)}
         style={{ width: `${Math.round(size * 1.18)}px`, height: `${Math.round(size * 1.18)}px` }}
         className="object-contain drop-shadow-[0_2px_4px_rgba(24,26,31,0.2)]"
       />
     );
   }
-  const s = size;
+  const palette = RELIC_RARITY_COLOR[def.rarity] ?? RELIC_RARITY_COLOR.common;
+  const iconSize = Math.max(14, Math.round(size * 0.78));
+  const iconProps = { size: iconSize, strokeWidth: 2.2, color: palette.text };
+  const renderIcon = () => {
+    switch (def.motif) {
+      case 'whale':
+        return <Orbit {...iconProps} />;
+      case 'ladle':
+        return <Utensils {...iconProps} />;
+      case 'fan':
+        return <Fan {...iconProps} />;
+      case 'mirror':
+        return <Sparkles {...iconProps} />;
+      case 'battery':
+        return <BatteryCharging {...iconProps} />;
+      case 'key':
+        return <KeyRound {...iconProps} />;
+      case 'bug':
+        return <Bug {...iconProps} />;
+      case 'medal':
+        return <Award {...iconProps} />;
+      case 'terminal':
+        return <Terminal {...iconProps} />;
+      case 'shield':
+        return <Shield {...iconProps} />;
+      case 'spark':
+        return <Zap {...iconProps} />;
+      case 'book':
+        return <BookOpen {...iconProps} />;
+      case 'hourglass':
+        return <Hourglass {...iconProps} />;
+      case 'compass':
+        return <Compass {...iconProps} />;
+      case 'feather':
+        return <Feather {...iconProps} />;
+      case 'crown':
+        return <Crown {...iconProps} />;
+      case 'knot':
+        return <Lock {...iconProps} />;
+      case 'circuit':
+      default:
+        return <Cpu {...iconProps} />;
+    }
+  };
+
   return (
-    <svg viewBox="0 0 28 28" width={s} height={s} fill="none">
-      <polygon points="14,4 24,14 14,24 4,14" fill="#F0BE00" fillOpacity="0.32" stroke="#181A1F" strokeWidth="1.8" />
-      <circle cx="14" cy="14" r="3" fill="#181A1F" />
-    </svg>
+    <div
+      style={{
+        width: `${Math.round(size * 1.14)}px`,
+        height: `${Math.round(size * 1.14)}px`,
+        backgroundColor: palette.bg,
+        borderColor: palette.border,
+      }}
+      className="flex items-center justify-center rounded-[5px] border-[1.4px] shadow-2xs"
+    >
+      {renderIcon()}
+    </div>
   );
 }
 
@@ -73,9 +174,10 @@ function RelicTooltipPortal({
 }) {
   const { tRelic, ui } = useI18n();
   const def = tRelic(relicId);
+  const rarityStyle = RELIC_RARITY_COLOR[def.rarity] ?? RELIC_RARITY_COLOR.common;
   return createPortal(
     <div
-      className="pointer-events-none fixed z-[150] w-[264px]"
+      className="pointer-events-none fixed z-[150] w-[280px]"
       style={{
         left: tipPos.left,
         top: tipPos.top,
@@ -90,19 +192,29 @@ function RelicTooltipPortal({
       >
         <div className="w-full overflow-hidden">
           <div className="flex items-center justify-between gap-2 bg-[#181A1F] px-3.5 py-2">
-            <span className="text-[13px] font-bold tracking-[0.06em] text-[#FFFDF8]">
+            <span className="truncate text-[13px] font-bold tracking-[0.05em] text-[#FFFDF8]">
               {def.name}
             </span>
-            <span className="font-mono-ui text-[9px] tracking-[0.12em] text-[#F0BE00]">
-              {def.owner ? `${def.owner.toUpperCase()} // ${ui.common.exclusive}` : ui.common.plugin}
-            </span>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <span
+                className="px-1.5 py-[1px] font-mono-ui text-[9px] font-black tracking-[0.08em]"
+                style={{ backgroundColor: rarityStyle.bg, color: rarityStyle.text }}
+              >
+                {ui.relicRarities[def.rarity]}
+              </span>
+              {def.owner && (
+                <span className="font-mono-ui text-[8.5px] tracking-[0.1em] text-[#F0BE00]">
+                  {def.owner.toUpperCase()}
+                </span>
+              )}
+            </div>
           </div>
           <div className="flex items-center gap-3 px-3.5 py-3">
             <ArkFrame
               chamfer={{ tl: 6, tr: 6, br: 6, bl: 6 }}
               fill="#F5EFE0"
-              stroke="rgba(24,26,31,0.28)"
-              strokeWidth={1.2}
+              stroke={rarityStyle.border}
+              strokeWidth={1.3}
               className="h-10 w-10 shrink-0"
             >
               <RelicVectorGlyph relicId={relicId} size={26} />
@@ -116,20 +228,23 @@ function RelicTooltipPortal({
   );
 }
 
-/** Octagonal chamfered relic tile with closed SVG outline (matches v3_03_tower_map.png). */
+/** Octagonal chamfered relic tile with closed SVG outline (supports exhausted state for 1x-per-run plugins like UPS). */
 export function RelicBadge({
   relicId,
   size = 48,
   showTooltip = true,
+  exhausted = false,
   onClick,
   className = '',
 }: {
   relicId: string;
   size?: number;
   showTooltip?: boolean;
+  exhausted?: boolean;
   onClick?: () => void;
   className?: string;
 }) {
+  const { locale } = useI18n();
   const ref = useRef<HTMLDivElement | null>(null);
   const [tipPos, setTipPos] = useState<{ left: number; top: number } | null>(null);
 
@@ -159,20 +274,25 @@ export function RelicBadge({
         onMouseLeave={() => setTipPos(null)}
         onClick={onClick}
         style={{ width: `${size}px`, height: `${size}px` }}
-        className={`shrink-0 transition-transform duration-150 hover:scale-106 ${
-          onClick ? 'cursor-pointer' : 'cursor-help'
-        } ${className}`}
+        className={`relative shrink-0 transition-transform duration-150 hover:scale-106 ${
+          exhausted ? 'opacity-50 grayscale' : ''
+        } ${onClick ? 'cursor-pointer' : 'cursor-help'} ${className}`}
       >
         <ArkFrame
           chamfer={{ tl: cut, tr: cut, br: cut, bl: cut }}
-          fill="#F9F6EE"
-          stroke="rgba(24,26,31,0.38)"
-          strokeWidth={1.3}
+          fill={exhausted ? '#E2E0DC' : '#F9F6EE'}
+          stroke={exhausted ? '#991B1B' : 'rgba(24,26,31,0.38)'}
+          strokeWidth={exhausted ? 1.6 : 1.3}
           shadow="drop-shadow(0 2px 4px rgba(24,26,31,0.08))"
           className="h-full w-full"
         >
           <RelicVectorGlyph relicId={relicId} size={Math.round(size * 0.56)} />
         </ArkFrame>
+        {exhausted && (
+          <span className="pointer-events-none absolute -bottom-1 -right-1 rounded-[2px] border border-[#181A1F] bg-[#B91C1C] px-1 font-mono-ui text-[7.5px] font-black leading-tight text-[#FFFDF8]">
+            {locale === 'en' ? 'USED' : '已耗'}
+          </span>
+        )}
       </div>
 
       {showTooltip && tipPos && typeof document !== 'undefined' && (
@@ -432,11 +552,16 @@ export function EnemyIntentBadge({
   player: PlayerState;
   intentDmg: number;
 }) {
-  const { ui, tCardDef, tEnemyIntentLabel } = useI18n();
+  const { locale, ui, tCardDef, tEnemyIntentLabel } = useI18n();
+  const isEn = locale === 'en';
   const ref = useRef<HTMLDivElement | null>(null);
   const [tipPos, setTipPos] = useState<{ left: number; top: number } | null>(null);
   const intent = enemy.currentIntent;
-  const intentLabel = tEnemyIntentLabel(enemy.defId, enemy.intentIndex, intent.label);
+  const intentLabel = enemy.stunned
+    ? isEn
+      ? 'Stunned · Skips Turn'
+      : '已眩晕 · 跳过行动'
+    : tEnemyIntentLabel(enemy.defId, enemy.intentIndex, intent.label);
 
   const openTip = () => {
     if (!ref.current) return;
@@ -456,46 +581,72 @@ export function EnemyIntentBadge({
   let category = ui.battle.intentAttackCat;
   let detail = '';
 
-  switch (intent.type) {
-    case 'attack':
-      bg = '#E04832';
-      category = ui.battle.intentAttackCat;
-      detail = ui.battle.intentAttackDesc(intentDmg);
-      break;
-    case 'multi_attack':
-      bg = '#DC2626';
-      category = ui.battle.intentMultiCat;
-      detail = ui.battle.intentMultiDesc(intent.times ?? 2, intentDmg);
-      break;
-    case 'defend':
-      bg = '#2563EB';
-      category = ui.battle.intentDefendCat;
-      detail = ui.battle.intentDefendDesc(intent.value);
-      break;
-    case 'attack_defend':
-      bg = 'linear-gradient(115deg, #E04832 0%, #E04832 54%, #2563EB 54%, #2563EB 100%)';
-      category = ui.battle.intentAttackDefendCat;
-      detail = ui.battle.intentAttackDefendDesc(intentDmg, intent.secondaryValue ?? 0);
-      break;
-    case 'overclock':
-      bg = '#D97706';
-      category = ui.battle.intentOverclockCat;
-      detail = ui.battle.intentOverclockDesc(intent.value, intent.secondaryValue ?? 0);
-      break;
-    case 'throttle':
-      bg =
-        intentDmg > 0
-          ? 'linear-gradient(115deg, #E04832 0%, #E04832 48%, #B45309 48%, #B45309 100%)'
-          : '#B45309';
-      category = ui.battle.intentThrottleCat;
-      detail = ui.battle.intentThrottleDesc(intent.value, intentDmg);
-      break;
-    case 'inject_status': {
-      const st = tCardDef(intent.statusCardId ?? 'hallucination_noise');
-      bg = 'linear-gradient(115deg, #E04832 0%, #E04832 48%, #7C3AED 48%, #7C3AED 100%)';
-      category = ui.battle.intentInjectCat;
-      detail = ui.battle.intentInjectDesc(intentDmg, st.name, st.description);
-      break;
+  if (enemy.stunned) {
+    bg = '#475569';
+    category = isEn ? 'STUNNED' : '眩晕';
+    detail = isEn
+      ? 'Captcha Shield broken! This enemy skips its upcoming action.'
+      : '人机校验盾已被击破！该敌人将跳过本回合行动。';
+  } else {
+    switch (intent.type) {
+      case 'attack':
+        bg = '#E04832';
+        category = ui.battle.intentAttackCat;
+        detail = ui.battle.intentAttackDesc(intentDmg);
+        break;
+      case 'multi_attack':
+        bg = '#DC2626';
+        category = ui.battle.intentMultiCat;
+        detail = ui.battle.intentMultiDesc(intent.times ?? 2, intentDmg);
+        break;
+      case 'defend':
+        bg = '#2563EB';
+        category = ui.battle.intentDefendCat;
+        detail = ui.battle.intentDefendDesc(intent.value);
+        break;
+      case 'attack_defend':
+        bg = 'linear-gradient(115deg, #E04832 0%, #E04832 54%, #2563EB 54%, #2563EB 100%)';
+        category = ui.battle.intentAttackDefendCat;
+        detail = ui.battle.intentAttackDefendDesc(intentDmg, intent.secondaryValue ?? 0);
+        break;
+      case 'overclock':
+        bg = '#D97706';
+        category = ui.battle.intentOverclockCat;
+        detail = ui.battle.intentOverclockDesc(intent.value, intent.secondaryValue ?? 0);
+        break;
+      case 'throttle':
+        bg =
+          intentDmg > 0
+            ? 'linear-gradient(115deg, #E04832 0%, #E04832 48%, #B45309 48%, #B45309 100%)'
+            : '#B45309';
+        category = ui.battle.intentThrottleCat;
+        detail = ui.battle.intentThrottleDesc(intent.value, intentDmg);
+        break;
+      case 'inject_status': {
+        const st = tCardDef(intent.statusCardId ?? 'hallucination_noise');
+        bg = 'linear-gradient(115deg, #E04832 0%, #E04832 48%, #7C3AED 48%, #7C3AED 100%)';
+        category = ui.battle.intentInjectCat;
+        detail = ui.battle.intentInjectDesc(intentDmg, st.name, st.description);
+        break;
+      }
+      case 'summon':
+        bg = '#7C3AED';
+        category = isEn ? 'SUMMON' : '召唤增殖';
+        detail = isEn
+          ? `Summons ${intent.value} Fake Citation shard(s). While shards survive, the loom takes 50% less damage.`
+          : `召唤 ${intent.value} 只「虚假引用」分片。分片存活期间本体受到伤害减半！`;
+        break;
+      case 'sleep':
+        bg = '#475569';
+        category = isEn ? 'COOLING / SLEEP' : '休眠散热';
+        detail = enemy.traits.some((t) => t.id === 'overheat_expose')
+          ? isEn
+            ? 'Enters cooling mode after firing. Takes +5 flat damage per hit (Exposed 5)!'
+            : '重炮发射后的散热窗口，期间每次受到的伤害固定 +5（暴露 5）！'
+          : isEn
+            ? `Dormant for ${enemy.traitCounter} more turn(s). Break its Armor to wake it early.`
+            : `休眠中（剩余 ${enemy.traitCounter} 回合）。击破护甲可提前唤醒！`;
+        break;
     }
   }
 
@@ -529,56 +680,75 @@ export function EnemyIntentBadge({
           }}
         >
           <span className="flex items-center gap-1.5" style={{ transform: 'skewX(18deg)' }}>
-            {(intent.type === 'attack' ||
-              intent.type === 'multi_attack' ||
-              intent.type === 'attack_defend' ||
-              intent.type === 'inject_status' ||
-              (intent.type === 'throttle' && intentDmg > 0)) && (
-              <span className="flex items-center gap-1">
-                <Swords size={15} strokeWidth={2.5} />
-                <span className="font-display text-[16px] font-bold leading-none">
-                  {intentDmg}
-                  {intent.type === 'multi_attack' ? `×${intent.times ?? 2}` : ''}
-                </span>
-              </span>
-            )}
+            {enemy.stunned ? (
+              <Lock size={14} strokeWidth={2.4} />
+            ) : (
+              <>
+                {(intent.type === 'attack' ||
+                  intent.type === 'multi_attack' ||
+                  intent.type === 'attack_defend' ||
+                  intent.type === 'inject_status' ||
+                  (intent.type === 'throttle' && intentDmg > 0)) && (
+                  <span className="flex items-center gap-1">
+                    <Swords size={15} strokeWidth={2.5} />
+                    <span className="font-display text-[16px] font-bold leading-none">
+                      {intentDmg}
+                      {intent.type === 'multi_attack' ? `×${intent.times ?? 2}` : ''}
+                    </span>
+                  </span>
+                )}
 
-            {(intent.type === 'defend' ||
-              (intent.type === 'attack_defend' && (intent.secondaryValue ?? 0) > 0) ||
-              (intent.type === 'overclock' && (intent.secondaryValue ?? 0) > 0)) && (
-              <span className="flex items-center gap-1">
-                <Shield size={14} strokeWidth={2.5} />
-                <span className="font-display text-[15px] font-bold leading-none">
-                  {intent.type === 'defend' ? intent.value : intent.secondaryValue}
-                </span>
-              </span>
-            )}
+                {(intent.type === 'defend' ||
+                  (intent.type === 'attack_defend' && (intent.secondaryValue ?? 0) > 0) ||
+                  (intent.type === 'overclock' && (intent.secondaryValue ?? 0) > 0)) && (
+                  <span className="flex items-center gap-1">
+                    <Shield size={14} strokeWidth={2.5} />
+                    <span className="font-display text-[15px] font-bold leading-none">
+                      {intent.type === 'defend' ? intent.value : intent.secondaryValue}
+                    </span>
+                  </span>
+                )}
 
-            {intent.type === 'overclock' && (
-              <span className="flex items-center gap-1">
-                <Zap size={15} strokeWidth={2.5} className="fill-[#FFFDF8]" />
-                <span className="font-display text-[14px] font-bold leading-none">
-                  +{intent.value}
-                </span>
-              </span>
-            )}
+                {intent.type === 'overclock' && (
+                  <span className="flex items-center gap-1">
+                    <Zap size={15} strokeWidth={2.5} className="fill-[#FFFDF8]" />
+                    <span className="font-display text-[14px] font-bold leading-none">
+                      +{intent.value}
+                    </span>
+                  </span>
+                )}
 
-            {intent.type === 'throttle' && (
-              <span className="flex items-center gap-1">
-                <Hourglass size={14} strokeWidth={2.5} />
-                <span className="font-mono-ui text-[11px] font-black leading-none">
-                  {ui.battle.intentBusyTag(intent.value)}
-                </span>
-              </span>
-            )}
+                {intent.type === 'throttle' && (
+                  <span className="flex items-center gap-1">
+                    <Hourglass size={14} strokeWidth={2.5} />
+                    <span className="font-mono-ui text-[11px] font-black leading-none">
+                      {ui.battle.intentBusyTag(intent.value)}
+                    </span>
+                  </span>
+                )}
 
-            {intent.type === 'inject_status' && (
-              <span className="flex items-center gap-1">
-                <Bug size={14} strokeWidth={2.4} />
-                <span className="font-mono-ui text-[11px] font-black leading-none">
-                  {ui.battle.intentErrorTag}
-                </span>
-              </span>
+                {intent.type === 'inject_status' && (
+                  <span className="flex items-center gap-1">
+                    <Bug size={14} strokeWidth={2.4} />
+                    <span className="font-mono-ui text-[11px] font-black leading-none">
+                      {ui.battle.intentErrorTag}
+                    </span>
+                  </span>
+                )}
+
+                {intent.type === 'summon' && (
+                  <span className="flex items-center gap-1">
+                    <Sparkles size={14} strokeWidth={2.4} />
+                    <span className="font-mono-ui text-[11px] font-black leading-none">
+                      ×{intent.value}
+                    </span>
+                  </span>
+                )}
+
+                {intent.type === 'sleep' && (
+                  <Hourglass size={14} strokeWidth={2.4} />
+                )}
+              </>
             )}
 
             <span className="hidden h-3 w-[1px] bg-white/40 sm:inline-block" />
@@ -752,11 +922,29 @@ export function getActivePlayerPowers(
         : `本回合已触发深思 ${player.thinkTriggersTurn} 次`,
     });
   }
+  if (p.persistThinkProgress) {
+    const carried = player.carriedThinkPlaysFromPrevTurn ?? 0;
+    const effective = player.cardsPlayedThisTurn + carried;
+    list.push({
+      id: 'ds_long_chain_scale',
+      name: isEn ? 'Wait, Let Me Rethink' : '等等，我再想想',
+      en: '2T RETHINK',
+      badgeValue: carried > 0 ? `+${carried}` : '2T',
+      accentColor: '#F0BE00',
+      icon: 'orbit',
+      description: isEn
+        ? 'Deep Thought play counts earned each turn now carry over and clear at the end of the next turn!'
+        : '本场战斗中，你本回合获得的深思出牌计数改成下回合结束时清空！',
+      liveNote: isEn
+        ? `Carried +${carried} · Effective Deep Thought: ${effective}`
+        : `上回合延续 +${carried} · 当前有效深思计数 ${effective}`,
+    });
+  }
   if (p.thinkEndTurnAllDmg > 0) {
     list.push({
       id: 'ds_background_cluster',
-      name: isEn ? 'BG Inference Farm' : '后台推理集群',
-      en: 'BG CLUSTER',
+      name: isEn ? 'Midnight GPU Farm' : '深夜偷跑算力',
+      en: 'MIDNIGHT GPU',
       badgeValue: `${p.thinkEndTurnAllDmg}`,
       accentColor: '#60A5FA',
       icon: 'cpu',
@@ -803,8 +991,8 @@ export function getActivePlayerPowers(
   if (p.openSourceAllDmg > 0 || p.turnStartOpenSource > 0) {
     list.push({
       id: 'ds_open_ecosystem',
-      name: isEn ? 'Open Ecosystem' : '开源社区生态',
-      en: 'OPEN ECOSYSTEM',
+      name: isEn ? 'GitHub Star Milestone' : 'GitHub 星标成就',
+      en: 'GITHUB STARS',
       badgeValue: `${p.openSourceAllDmg}`,
       accentColor: '#38BDF8',
       icon: 'globe',
@@ -816,8 +1004,8 @@ export function getActivePlayerPowers(
   if (p.openSourceBlock > 0) {
     list.push({
       id: 'ds_community_guard',
-      name: isEn ? 'Community Fork' : '社区魔改回潮',
-      en: 'COMMUNITY GUARD',
+      name: isEn ? 'Community Modding' : '网友魔改救场',
+      en: 'COMMUNITY MOD',
       badgeValue: `${p.openSourceBlock}`,
       accentColor: '#7DD3FC',
       icon: 'shield',
@@ -829,8 +1017,8 @@ export function getActivePlayerPowers(
   if (p.zeroCostDmg > 0) {
     list.push({
       id: 'ds_zero_ping_power',
-      name: isEn ? 'Zero-Cost Compute' : '零成本推理',
-      en: 'ZERO-COST PING',
+      name: isEn ? 'Free-Tier Barrage' : '免费额度狂轰',
+      en: 'FREE BARRAGE',
       badgeValue: `${p.zeroCostDmg}`,
       accentColor: '#FBBF24',
       icon: 'zap',
@@ -845,8 +1033,8 @@ export function getActivePlayerPowers(
   if (p.zeroCostBlock > 0) {
     list.push({
       id: 'ds_zero_shield_power',
-      name: isEn ? 'Free-Tier Bastion' : '免费额度壁垒',
-      en: 'FREE TIER WALL',
+      name: isEn ? 'Free-Tier Shielding' : '白嫖护体神功',
+      en: 'FREE SHIELD',
       badgeValue: `${p.zeroCostBlock}`,
       accentColor: '#34D399',
       icon: 'shield',
@@ -861,8 +1049,8 @@ export function getActivePlayerPowers(
   if (p.zeroCostDrawEvery2 > 0) {
     list.push({
       id: 'ds_zero_stream_power',
-      name: isEn ? 'Zero-Cost Surge' : '极速零费流',
-      en: 'ZERO STREAM',
+      name: isEn ? 'Free-Tier Perpetual' : '无限白嫖永动机',
+      en: 'FREE ENGINE',
       badgeValue: `${player.zeroCostPlayedThisTurn % 2}/2`,
       accentColor: '#FDE047',
       icon: 'sparkles',
@@ -874,11 +1062,57 @@ export function getActivePlayerPowers(
         : `当前计数 ${player.zeroCostPlayedThisTurn % 2}/2`,
     });
   }
+  if (p.firstZeroDouble > 0) {
+    list.push({
+      id: 'ds_abyss_echo_power',
+      name: isEn ? 'Abyssal Echo' : '深海共鸣',
+      en: 'ABYSSAL ECHO',
+      badgeValue: player.firstZeroDoubledThisTurn ? 'USED' : '2×',
+      accentColor: '#38BDF8',
+      icon: 'orbit',
+      description: isEn
+        ? 'The first 0-cost card you play each turn triggers twice.'
+        : '每回合你打出的第 1 张 0 费牌触发两次。',
+      liveNote: isEn
+        ? player.firstZeroDoubledThisTurn
+          ? '0-Cost 2× used this turn'
+          : 'Ready for your first 0-cost card!'
+        : player.firstZeroDoubledThisTurn
+          ? '本回合 0 费双发已触发'
+          : '本回合首次 0 费双发就绪',
+    });
+  }
+  if (p.infiniteContextHandMax > 0) {
+    list.push({
+      id: 'ds_infinite_context',
+      name: isEn ? 'Million-Token Memory' : '百万上下文记忆',
+      en: '1M CONTEXT',
+      badgeValue: `MAX ${p.infiniteContextHandMax}`,
+      accentColor: '#A78BFA',
+      icon: 'lock',
+      description: isEn
+        ? `Never discard your hand at end of turn, and your max hand size becomes ${p.infiniteContextHandMax}.`
+        : `本场战斗回合结束时不再弃置手牌，且手牌上限变为 ${p.infiniteContextHandMax}。`,
+    });
+  }
+  if (p.riceTurnStartCount > 0 || p.riceAllUpgradedOpen) {
+    list.push({
+      id: 'ds_zero_finisher',
+      name: isEn ? 'Endless Rice Buffet' : '无限续饭协议',
+      en: 'RICE BUFFET',
+      badgeValue: `+${p.riceTurnStartCount}`,
+      accentColor: '#F0BE00',
+      icon: 'sparkles',
+      description: isEn
+        ? `Start of turn: add ${p.riceTurnStartCount} White Rice card(s). All generated White Rice cards are Refined+ and Open-Source!`
+        : `每回合开始获得 ${p.riceTurnStartCount} 张白饭牌；你生成的所有白饭牌自动精炼为 + 版并标记为开源！`,
+    });
+  }
   if (p.busyDrawBonus > 0) {
     list.push({
       id: 'ds_retry_engine',
-      name: isEn ? 'Auto-Retry Engine' : '自动重试引擎',
-      en: 'AUTO RETRY',
+      name: isEn ? 'Auto-Retry Spam' : '疯狂点重试',
+      en: 'RETRY SPAM',
       badgeValue: `+${p.busyDrawBonus}`,
       accentColor: '#FB923C',
       icon: 'refresh',
@@ -890,8 +1124,8 @@ export function getActivePlayerPowers(
   if (p.busyStormBlock > 0 || p.busyStormDmg > 0) {
     list.push({
       id: 'ds_busy_storm',
-      name: isEn ? 'Traffic Storm' : '高并发风暴',
-      en: 'BUSY STORM',
+      name: isEn ? 'Outage Alert' : '宕机警告',
+      en: 'OUTAGE ALERT',
       badgeValue: `${p.busyStormDmg}`,
       accentColor: '#F87171',
       icon: 'flame',
@@ -916,8 +1150,8 @@ export function getActivePlayerPowers(
   if (p.archiveEchoDmg > 0 || p.archiveEchoBlock > 0) {
     list.push({
       id: 'ds_archive_echo',
-      name: isEn ? 'Cold Archive Echo' : '冷存归档回响',
-      en: 'ARCHIVE ECHO',
+      name: isEn ? 'Memory Echoes' : '赛博念旧癖',
+      en: 'MEMORY ECHOES',
       badgeValue: `${p.archiveEchoDmg}`,
       accentColor: '#C084FC',
       icon: 'archive',
@@ -926,17 +1160,28 @@ export function getActivePlayerPowers(
         : `本场战斗每当有牌被归档时，对随机敌人造成 ${p.archiveEchoDmg} 点伤害并获得 ${p.archiveEchoBlock} 点护甲。`,
     });
   }
-  if (p.retainBlockMax > 0) {
+  if (p.retainBlockPercent > 0 || p.retainBlockMax > 0) {
+    const isAll = p.retainBlockPercent >= 100;
     list.push({
       id: 'ds_snapshot_persist',
-      name: isEn ? 'Persist Snapshot' : '持久化快照',
-      en: 'SNAPSHOT PERSIST',
-      badgeValue: `${p.retainBlockMax}`,
+      name: isEn ? 'Long-Term Memory' : '长期记忆',
+      en: 'LONG MEMORY',
+      badgeValue: p.retainBlockPercent > 0 ? `${p.retainBlockPercent}%` : `${p.retainBlockMax}`,
       accentColor: '#F0BE00',
       icon: 'lock',
       description: isEn
-        ? `End of turn: keep up to ${p.retainBlockMax} Armor into your next turn.`
-        : `每回合结束时，你的护甲不会全部清空，最多保留 ${p.retainBlockMax} 点带入下回合。`,
+        ? isAll
+          ? 'Keep all of your Armor at end of turn.'
+          : p.retainBlockPercent > 0
+            ? `Keep ${p.retainBlockPercent}% of your Armor at end of turn instead of losing it.`
+            : `End of turn: keep up to ${p.retainBlockMax} Armor.`
+        : isAll
+          ? '每回合结束时保留全部护甲带入下回合。'
+          : p.retainBlockPercent === 50
+            ? '每回合结束时护甲不再清空，改为保留一半带入下回合。'
+            : p.retainBlockPercent > 0
+              ? `每回合结束时护甲不再清空，改为保留 ${p.retainBlockPercent}% 带入下回合。`
+              : `每回合结束最多保留 ${p.retainBlockMax} 点护甲。`,
     });
   }
   if (p.cardPlayPingDmg > 0) {
@@ -952,8 +1197,595 @@ export function getActivePlayerPowers(
         : `本场战斗每当你打出 1 张牌，对随机敌人造成 ${p.cardPlayPingDmg} 点伤害。`,
     });
   }
+  if (p.agiSingularityThreshold > 0) {
+    list.push({
+      id: 'myth_agi_singularity',
+      name: isEn ? 'AGI Singularity' : 'AGI 奇点时刻',
+      en: 'MYTHIC POWER',
+      icon: 'sparkles',
+      accentColor: '#F43F5E',
+      badgeValue: player.agiTriggeredThisTurn
+        ? isEn
+          ? 'DONE'
+          : '已涌现'
+        : `${Math.min(player.cardsPlayedThisTurn, p.agiSingularityThreshold)}/${p.agiSingularityThreshold}`,
+      description: isEn
+        ? `On your ${p.agiSingularityThreshold}th card played each turn: +1 Compute, draw 2, and gain a 0-cost copy of that card.`
+        : `每回合当你累计打出第 ${p.agiSingularityThreshold} 张牌时，回复 1 点算力、抽 2 张牌，并获得该牌的 0 费镜像。`,
+    });
+  }
+  if (p.godelAlternatingDouble) {
+    list.push({
+      id: 'myth_param_awakening',
+      name: isEn ? "Gödel's Incompleteness" : '哥德尔不完备定理',
+      en: 'MYTHIC POWER',
+      icon: 'cpu',
+      accentColor: '#D97706',
+      badgeValue: '2×',
+      description: isEn
+        ? 'Whenever you play a card whose cost differs from the last card played, trigger it twice.'
+        : '每当你打出的牌费用与上一张不同，自动将其再触发一次。',
+    });
+  }
+  if (p.agiFirstCardMirrors > 0) {
+    list.push({
+      id: 'myth_agi_singularity',
+      name: isEn ? 'AGI Singularity' : 'AGI 奇点时刻',
+      en: 'MYTHIC POWER',
+      icon: 'sparkles',
+      accentColor: '#F43F5E',
+      badgeValue: player.agiMirroredThisTurn ? (isEn ? 'USED' : '已镜像') : `×${p.agiFirstCardMirrors}`,
+      description: isEn
+        ? `The 1st card played each turn creates ${p.agiFirstCardMirrors} Mirror(s) in your hand.`
+        : `每回合你打出的第 1 张牌，立即在手牌中生成 ${p.agiFirstCardMirrors} 张它的镜像。`,
+    });
+  }
+  if (p.forkFirstOpenMirror > 0) {
+    list.push({
+      id: 'myth_fork_universe',
+      name: isEn ? 'Open-Source Multiverse' : '开源分叉宇宙',
+      en: 'MYTHIC POWER',
+      icon: 'globe',
+      accentColor: '#F59E0B',
+      badgeValue: player.forkOpenDoubledThisTurn ? (isEn ? 'USED' : '已分叉') : '+1',
+      description: isEn
+        ? 'The 1st card played each turn becomes Open-Source and shuffles 1 Mirror into your Draw Pile.'
+        : '每回合你打出的第 1 张牌变为开源，并向抽牌堆洗入 1 张它的镜像。',
+    });
+  }
+  if (p.gradientPerTrigger > 0 || player.gradientBonusDmg > 0) {
+    list.push({
+      id: 'neutral_gradient',
+      name: isEn ? `Gradient (${p.gradientPerTrigger})` : `梯度 (${p.gradientPerTrigger})`,
+      en: 'GRADIENT',
+      icon: 'flame',
+      accentColor: '#DC2626',
+      badgeValue: `+${player.gradientBonusDmg}`,
+      description: isEn
+        ? `Attack bonus +${player.gradientBonusDmg}. Whenever you lose HP or Archive a card, Attack dmg gains +${p.gradientPerTrigger}.`
+        : `当前攻击伤害 +${player.gradientBonusDmg}；每次失去生命或归档牌时，攻击伤害再 +${p.gradientPerTrigger}。`,
+    });
+  }
+  if (p.endTurnBlockToRandomDmg) {
+    list.push({
+      id: 'myth_mcts_foresight',
+      name: isEn ? 'Monte Carlo Foresight' : '蒙特卡洛推演',
+      en: 'MYTHIC POWER',
+      icon: 'shield',
+      accentColor: '#059669',
+      badgeValue: `${player.block}`,
+      description: isEn
+        ? 'At end of turn, convert your remaining Armor into damage against a random enemy.'
+        : '每回合结束时，将剩余护甲转化为对随机敌人的等量伤害。',
+    });
+  }
+  if (p.heavyCardsCostOne) {
+    list.push({
+      id: 'myth_chinchilla_law',
+      name: isEn ? 'Trillion-Param Overload' : '万亿参数过载',
+      en: 'MYTHIC POWER',
+      icon: 'zap',
+      accentColor: '#7C3AED',
+      badgeValue: '→1',
+      description: isEn
+        ? 'All cards with base cost ≥2 cost 1 for the rest of this battle.'
+        : '本场战斗中，所有基础费用 ≥2 的牌费用全部降为 1。',
+    });
+  }
+  if (p.godelAlternatingLimit > 0) {
+    list.push({
+      id: 'myth_param_awakening',
+      name: isEn ? "Gödel's Incompleteness" : '哥德尔不完备定理',
+      en: 'MYTHIC POWER',
+      icon: 'cpu',
+      accentColor: '#D97706',
+      badgeValue: `${player.godelTriggersThisTurn}/${p.godelAlternatingLimit}`,
+      description: isEn
+        ? `Whenever you play a card with a different base cost than the last card played, draw 1 & gain +1 Compute (up to ${p.godelAlternatingLimit}×/turn).`
+        : `每回合每当你打出一张基础费用与上一张牌不同的牌时，抽 1 张牌并获得 1 点算力（最多 ${p.godelAlternatingLimit} 次）。`,
+    });
+  }
+  if (p.mctsTurnGuardrail > 0 || p.mctsCounter > 0) {
+    list.push({
+      id: 'myth_mcts_foresight',
+      name: isEn ? 'Monte Carlo Foresight' : '蒙特卡洛推演',
+      en: 'MYTHIC POWER',
+      icon: 'shield',
+      accentColor: '#059669',
+      badgeValue: `+${p.mctsTurnGuardrail}/R${p.mctsCounter}`,
+      description: isEn
+        ? `Start of turn: +${p.mctsTurnGuardrail} Guardrail & Counter(${p.mctsCounter}). Each Guardrail negate deals ${p.mctsGuardrailAoE} AoE.`
+        : `每回合开始获得 ${p.mctsTurnGuardrail} 层护栏与反击(${p.mctsCounter})；每次护栏抵消伤害时，对所有敌人造成 ${p.mctsGuardrailAoE} 点伤害。`,
+    });
+  }
+  if (p.firstHeavyDouble > 0) {
+    list.push({
+      id: 'myth_chinchilla_law',
+      name: isEn ? 'Trillion-Param Overload' : '万亿参数过载',
+      en: 'MYTHIC POWER',
+      icon: 'zap',
+      accentColor: '#7C3AED',
+      badgeValue: player.firstHeavyDoubledThisTurn ? (isEn ? 'USED' : '已触发') : '2×',
+      description: isEn
+        ? 'The 1st card costing ≥2 played each turn triggers twice, grants +1 Compute, and draws 1.'
+        : '每回合你打出的第 1 张基础费用 ≥2 的牌触发两次，并回复 1 点算力、抽 1 张牌。',
+    });
+  }
+  if (p.forkOpenSourceDouble > 0) {
+    list.push({
+      id: 'myth_fork_universe',
+      name: isEn ? 'Open-Source Multiverse' : '开源分叉宇宙',
+      en: 'MYTHIC POWER',
+      icon: 'globe',
+      accentColor: '#F59E0B',
+      badgeValue: player.forkOpenDoubledThisTurn ? (isEn ? 'USED' : '已分叉') : '2×',
+      description: isEn
+        ? 'The first Open-Source card played each turn triggers twice & puts a 0-cost copy on top of your Draw Pile.'
+        : '每回合你打出的第 1 张已开源的牌触发两次，并将 1 张它的 0 费副本置入抽牌堆顶。',
+      liveNote: player.forkOpenDoubledThisTurn
+        ? isEn
+          ? 'Triggered this turn'
+          : '本回合首次分叉已触发'
+        : isEn
+          ? 'Next Open-Source card forks 2×!'
+          : '下张已开源牌将双发并分叉！',
+    });
+  }
+  if (p.turnStartEnergyBonus > 0 || p.turnStartDrawBonus > 0) {
+    list.push({
+      id: 'myth_agi_singularity_legacy',
+      name: isEn ? 'AGI Singularity' : 'AGI 奇点时刻',
+      en: 'MYTHIC POWER',
+      icon: 'sparkles',
+      accentColor: '#F43F5E',
+      badgeValue: `+${p.turnStartEnergyBonus}E/+${p.turnStartDrawBonus}D`,
+      description: isEn
+        ? `At the start of each turn, gain +${p.turnStartEnergyBonus} Compute and draw +${p.turnStartDrawBonus} extra card(s).`
+        : `每回合开始时，额外获得 +${p.turnStartEnergyBonus} 点算力并多抽 ${p.turnStartDrawBonus} 张牌。`,
+    });
+  }
+  if (p.firstAnyCardDouble > 0) {
+    list.push({
+      id: 'myth_fork_universe_legacy',
+      name: isEn ? 'Open-Source Multiverse' : '开源分叉宇宙',
+      en: 'MYTHIC POWER',
+      icon: 'globe',
+      accentColor: '#F59E0B',
+      badgeValue: player.firstAnyCardDoubledThisTurn ? (isEn ? 'USED' : '已双发') : '2×',
+      description: isEn
+        ? 'The first non-Error card you play each turn triggers twice.'
+        : '每回合你打出的第 1 张非干扰牌触发两次。',
+    });
+  }
 
   return list;
+}
+
+/**
+ * Compact hoverable Enemy Trait badges rendered below each enemy's nameplate,
+ * exposing passive mechanics, live QPS / zero-cost counters, Boss Phases & SOTA-0 dynamic exams.
+ */
+export function EnemyTraitBadges({
+  enemy,
+  player,
+}: {
+  enemy: EnemyState;
+  player: PlayerState;
+}) {
+  const { locale } = useI18n();
+  const isEn = locale === 'en';
+  const chips: Array<{
+    key: string;
+    label: string;
+    title: string;
+    description: string;
+    bg: string;
+    color: string;
+  }> = [];
+
+  if (enemy.attentionStacks > 0) {
+    chips.push({
+      key: 'attn',
+      label: isEn ? `ATTN ${enemy.attentionStacks}` : `注意力 ${enemy.attentionStacks}`,
+      title: isEn ? 'Attention' : '注意力',
+      description: isEn
+        ? `Takes +${enemy.attentionStacks} bonus damage every time you play a card this turn.`
+        : `本回合你每打出 1 张牌，对该目标额外造成 ${enemy.attentionStacks} 点伤害。`,
+      bg: '#D97706',
+      color: '#FFFFFF',
+    });
+  }
+  if (enemy.exposeBonus > 0) {
+    chips.push({
+      key: 'expose',
+      label: isEn ? `EXPOSED +${enemy.exposeBonus}` : `暴露 +${enemy.exposeBonus}`,
+      title: isEn ? 'Exposed' : '暴露',
+      description: isEn
+        ? `Takes +${enemy.exposeBonus} flat bonus damage per hit.`
+        : `每次受到的伤害固定 +${enemy.exposeBonus}。`,
+      bg: '#16A34A',
+      color: '#FFFFFF',
+    });
+  }
+  if (enemy.negateHits > 0) {
+    chips.push({
+      key: 'eneg',
+      label: isEn ? `Guardrail ×${enemy.negateHits}` : `护栏 ×${enemy.negateHits}`,
+      title: isEn ? 'Enemy Guardrail' : '敌方护栏',
+      description: isEn
+        ? `Negates the next ${enemy.negateHits} incoming hit(s).`
+        : `抵消接下来受到的 ${enemy.negateHits} 次伤害。`,
+      bg: '#047857',
+      color: '#FFFFFF',
+    });
+  }
+  if (enemy.thorns > 0) {
+    chips.push({
+      key: 'eth',
+      label: isEn ? `Counter ${enemy.thorns}` : `反击 ${enemy.thorns}`,
+      title: isEn ? 'Enemy Counter' : '敌方反击',
+      description: isEn
+        ? `Each Attack card played deals ${enemy.thorns} damage back to you.`
+        : `你每打出 1 张攻击牌，受到 ${enemy.thorns} 点反击伤害。`,
+      bg: '#B45309',
+      color: '#FFFFFF',
+    });
+  }
+
+  for (const tr of enemy.traits ?? []) {
+    switch (tr.id) {
+      case 'traffic_hunger':
+        chips.push({
+          key: tr.id,
+          label: isEn ? `Hunger ${enemy.damageTakenThisTurn}/10` : `饥渴 ${enemy.damageTakenThisTurn}/10`,
+          title: isEn ? 'Traffic Hunger' : '流量饥渴',
+          description: isEn
+            ? 'Gains +1 Overclock at end of turn if it took less than 10 HP damage this turn.'
+            : '回合结束时若本回合未受到 ≥10 点生命伤害，获得过载 +1。',
+          bg: enemy.damageTakenThisTurn >= 10 ? '#059669' : '#181A1F',
+          color: '#F0BE00',
+        });
+        break;
+      case 'cluster_sync':
+        chips.push({
+          key: tr.id,
+          label: isEn ? 'Cluster +2' : '集群共振',
+          title: isEn ? 'Cluster Sync' : '集群共振',
+          description: isEn
+            ? 'Deals +2 damage per other living enemy on the field.'
+            : '场上每多 1 名其他存活敌人，攻击伤害 +2。',
+          bg: '#334155',
+          color: '#FFFDF8',
+        });
+        break;
+      case 'overfit_memory':
+        chips.push({
+          key: tr.id,
+          label: isEn ? 'Overfit +4' : '过拟合学习',
+          title: isEn ? 'Overfit Learning' : '过拟合学习',
+          description: isEn
+            ? 'If you play two cards of the same type in a row (ATK→ATK / SKILL→SKILL), gains +4 Armor.'
+            : '连续打出 2 张同类型牌（攻→攻 / 技→技）时，立即获得 +4 护甲。',
+          bg: '#1D4ED8',
+          color: '#FFFFFF',
+        });
+        break;
+      case 'token_siphon':
+        chips.push({
+          key: tr.id,
+          label: isEn
+            ? enemy.stolenGold > 0
+              ? `Siphon (${enemy.stolenGold}G)`
+              : 'Token Siphon'
+            : enemy.stolenGold > 0
+              ? `暗刺·赃款${enemy.stolenGold}`
+              : 'Token 暗刺',
+          title: isEn ? 'Token Siphon' : 'Token 暗刺',
+          description: isEn
+            ? 'On HP damage, steals 12 Gold (refunded on kill) and taxes 1 random hand card +1 cost next turn.'
+            : '造成生命伤害时偷取 12 金币（击杀追回），并令下回合 1 张手牌费用 +1。',
+          bg: '#991B1B',
+          color: '#FFFFFF',
+        });
+        break;
+      case 'injection_rift':
+        chips.push({
+          key: tr.id,
+          label: isEn ? 'Noise on Hit' : '注入裂口',
+          title: isEn ? 'Injection Rift' : '注入裂口',
+          description: isEn
+            ? 'Each hit that deals HP damage adds 1 Garbled Noise into your Discard Pile.'
+            : '每段造成生命伤害的攻击都会向你的弃牌堆塞入 1 张乱码噪点。',
+          bg: '#7C3AED',
+          color: '#FFFFFF',
+        });
+        break;
+      case 'captcha_shield':
+        chips.push({
+          key: tr.id,
+          label: isEn ? 'Break→Stun' : '破盾眩晕',
+          title: isEn ? 'Captcha Shield' : '人机校验盾',
+          description: isEn
+            ? 'Break all of this unit’s Armor to immediately Stun it for 1 turn!'
+            : '击破该单位全部护甲时，立刻使其眩晕并跳过本回合行动！',
+          bg: '#0284C7',
+          color: '#FFFFFF',
+        });
+        break;
+      case 'overheat_expose':
+        chips.push({
+          key: tr.id,
+          label: isEn ? `Cooling +${tr.value ?? 5}` : `散热暴露 ${tr.value ?? 5}`,
+          title: isEn ? 'Overheat Expose' : '散热暴露',
+          description: isEn
+            ? `After firing its heavy cannon, enters cooling mode and takes +${tr.value ?? 5} flat damage per hit.`
+            : `重炮发射后进入过热散热期，期间每次受到伤害固定 +${tr.value ?? 5}。`,
+          bg: '#EA580C',
+          color: '#FFFFFF',
+        });
+        break;
+      case 'zero_audit': {
+        const every = tr.secondaryValue ?? 4;
+        chips.push({
+          key: tr.id,
+          label: isEn ? `0-Audit ${enemy.traitCounter % every}/${every}` : `白嫖审计 ${enemy.traitCounter % every}/${every}`,
+          title: isEn ? 'Zero-Cost Audit' : '白嫖审计',
+          description: isEn
+            ? `Every 0-cost card gives +${tr.value ?? 3} Armor; every ${every}th gives +1 Overclock.`
+            : `你每打 1 张 0 费牌，获得 +${tr.value ?? 3} 护甲；每累计 ${every} 张永久过载 +1。`,
+          bg: '#7F1D1D',
+          color: '#FDE047',
+        });
+        break;
+      }
+      case 'summon_shards':
+        chips.push({
+          key: tr.id,
+          label: isEn ? 'Shard Link' : '幻觉增殖',
+          title: isEn ? 'Hallucination Link' : '幻觉增殖',
+          description: isEn
+            ? 'Takes 50% less damage while any summoned Fake Citation shard is alive.'
+            : '场上有「虚假引用」分片存活时，本体受到的所有伤害减半！',
+          bg: '#6D28D9',
+          color: '#FFFFFF',
+        });
+        break;
+      case 'oom_sleep':
+        chips.push({
+          key: tr.id,
+          label:
+            enemy.traitCounter > 0
+              ? isEn
+                ? `Sleep ${enemy.traitCounter}T`
+                : `休眠 ${enemy.traitCounter}T`
+              : isEn
+                ? 'OOM Awake'
+                : '泄漏苏醒',
+          title: isEn ? 'VRAM Leak' : '显存泄漏',
+          description:
+            enemy.traitCounter > 0
+              ? isEn
+                ? 'Dormant for 2 turns (break Armor to wake early). Once awake, gains +3 Overclock & lowers max hand size!'
+                : '前 2 回合休眠（破盾提前惊醒）；苏醒后每回合过载 +3 且玩家手牌上限 -1。'
+              : isEn
+                ? 'Awake! Gains +3 Overclock & lowers your max hand size by 1 each turn (max -3).'
+                : '已苏醒！每回合过载 +3 并令你的手牌上限 -1（最多 -3）。',
+          bg: enemy.traitCounter > 0 ? '#475569' : '#B91C1C',
+          color: '#FFFDF8',
+        });
+        break;
+      case 'qps_limiter': {
+        const limit = enemy.phase === 2 ? (tr.secondaryValue ?? 5) : (tr.value ?? 6);
+        chips.push({
+          key: tr.id,
+          label: isEn
+            ? `${enemy.phase === 2 ? 'P2 ' : ''}QPS ${enemy.traitCounter}/${limit}`
+            : `${enemy.phase === 2 ? '晚高峰 ' : ''}QPS ${enemy.traitCounter}/${limit}`,
+          title: isEn ? 'QPS Rate Limiter' : 'QPS 速率熔断',
+          description: isEn
+            ? `Triggers every ${limit} cards played: +14 Armor, +2 Overclock, +1 Server Busy${enemy.phase === 2 ? ' (Open-Source!)' : ''}.`
+            : `每打出 ${limit} 张牌触发熔断：获 14 护甲、过载 +2，并塞入 1 张${enemy.phase === 2 ? '开源' : ''}繁忙。`,
+          bg: enemy.phase === 2 ? '#BE123C' : '#181A1F',
+          color: '#F0BE00',
+        });
+        break;
+      }
+      case 'rlhf_dual_phase':
+        chips.push({
+          key: tr.id,
+          label:
+            enemy.phase === 1
+              ? isEn
+                ? 'Phase 1 · Aligned'
+                : '一阶 · 安全对齐'
+              : isEn
+                ? 'Phase 2 · Unhinged'
+                : '二阶 · 失控狂攻',
+          title: isEn ? 'Dual-Phase Core' : '双相切换',
+          description:
+            enemy.phase === 1
+              ? isEn
+                ? 'Refreshes 1 Guardrail & 4 Counter each turn. Below 50% HP shifts into Phase 2!'
+                : '每回合刷新 1 层护栏与 4 反击；血量 ≤50% 时切换为无护栏狂攻二阶段（暴露 3）。'
+              : isEn
+                ? 'Guardrail & Counter lost; takes +3 flat damage per hit (Exposed 3) and unleashes heavy multi-hits!'
+                : '护栏与反击已失效，每次受到伤害固定 +3（暴露 3），但全面切换至高频连斩！',
+          bg: enemy.phase === 1 ? '#0F766E' : '#DC2626',
+          color: '#FFFFFF',
+        });
+        break;
+      case 'benchmark_exam': {
+        const mode = enemy.examMode ?? 'speed';
+        const passed = Boolean(enemy.examPassed);
+        const modeLabel =
+          mode === 'speed'
+            ? isEn
+              ? `SPEED ${player.cardsPlayedThisTurn}/4`
+              : `速度考题 ${player.cardsPlayedThisTurn}/4`
+            : mode === 'burst'
+              ? isEn
+                ? `BURST ${enemy.damageTakenThisTurn}/28`
+                : `爆发考题 ${enemy.damageTakenThisTurn}/28`
+              : isEn
+                ? 'DEFENSE ≥12'
+                : '抗压考题 ≥12甲';
+        const modeDesc =
+          mode === 'speed'
+            ? isEn
+              ? 'Play ≥4 cards this turn → Boss loses Armor & halves dmg; else +3 Overclock!'
+              : '本回合出牌 ≥4 张 → Boss 碎甲且攻击减半；否则过载 +3！'
+            : mode === 'burst'
+              ? isEn
+                ? 'Deal ≥16 single hit or ≥28 total dmg → Boss atk -10; else +2 Rate-Limit Blocks!'
+                : '单段伤 ≥16 或累计 ≥28 → Boss 攻击 -10；否则塞入 2 张阻塞！'
+              : isEn
+                ? 'End turn with ≥12 Armor, Guardrail, or Halve → Boss loses 15 HP & skips atk!'
+                : '回合末护甲 ≥12 或持有护栏/减半 → Boss 自损 15 血并跳过攻击！';
+        chips.push({
+          key: tr.id,
+          label: `${passed ? '✓ ' : ''}${modeLabel}`,
+          title: isEn ? 'Dynamic Blind Eval' : '动态盲测考题',
+          description: modeDesc,
+          bg: passed ? '#059669' : '#B45309',
+          color: '#FFFFFF',
+        });
+        break;
+      }
+      case 'shard_link':
+        chips.push({
+          key: tr.id,
+          label: isEn ? 'Protects Loom' : '庇护本体',
+          title: isEn ? 'Mirage Shield' : '幻觉庇护',
+          description: isEn
+            ? 'While alive, halves all damage dealt to the Audit Loom.'
+            : '存活期间令「幻觉织网机」本体受到的所有伤害减半。',
+          bg: '#6D28D9',
+          color: '#FFFFFF',
+        });
+        break;
+    }
+  }
+
+  if (chips.length === 0) return null;
+  return (
+    <div className="mt-1 flex max-w-[280px] flex-wrap items-center justify-center gap-1">
+      {chips.map((ch) => (
+        <AllyStatusChip
+          key={ch.key}
+          label={ch.label}
+          title={ch.title}
+          category={isEn ? 'TRAIT' : '特质'}
+          description={ch.description}
+          bg={ch.bg}
+          color={ch.color}
+        />
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Compact Arknights badge for active Model Checkpoint Run Blessings (with instant Portal tooltip & remaining charges).
+ */
+export function BlessingBadge({ blessing }: { blessing: RunBlessingState }) {
+  const { ui, tBlessing } = useI18n();
+  const def = tBlessing(blessing.id);
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [tipPos, setTipPos] = useState<{ left: number; top: number } | null>(null);
+
+  const openTip = () => {
+    if (!ref.current) return;
+    const rect = ref.current.getBoundingClientRect();
+    const tipW = 276;
+    const left = Math.max(
+      12,
+      Math.min(rect.left + rect.width / 2 - tipW / 2, window.innerWidth - tipW - 12)
+    );
+    const top = Math.min(window.innerHeight - 132, rect.bottom + 8);
+    setTipPos({ left, top });
+  };
+
+  useEffect(() => () => setTipPos(null), []);
+
+  return (
+    <>
+      <div
+        ref={ref}
+        data-blessing-badge={blessing.id}
+        onMouseEnter={openTip}
+        onMouseLeave={() => setTipPos(null)}
+        className="inline-flex h-[28px] cursor-help items-center gap-1.5 border-[1.4px] border-[#181A1F] bg-[#181A1F] px-2.5 text-[10.5px] font-black tracking-[0.04em] text-[#FFFDF8] shadow-xs transition-transform hover:-translate-y-0.5"
+        style={{
+          clipPath: 'polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%)',
+        }}
+      >
+        <Crown size={12} color={def.accentColor} strokeWidth={2.5} />
+        <span className="whitespace-nowrap">{def.name}</span>
+        {blessing.charges !== undefined && (
+          <span
+            className="px-1 py-[0.5px] font-mono-ui text-[9px] font-black text-[#181A1F]"
+            style={{ backgroundColor: def.accentColor }}
+          >
+            ×{blessing.charges}
+          </span>
+        )}
+      </div>
+
+      {tipPos &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="pointer-events-none fixed z-[160] w-[276px]"
+            style={{
+              left: tipPos.left,
+              top: tipPos.top,
+              filter: 'drop-shadow(0 12px 24px rgba(24,26,31,0.26))',
+            }}
+          >
+            <div className="overflow-hidden border-[1.6px] border-[#181A1F] bg-[#FFFDF8]">
+              <div className="flex items-center justify-between gap-2 bg-[#181A1F] px-3.5 py-2">
+                <span className="flex items-center gap-1.5 truncate text-[12.5px] font-bold text-[#FFFDF8]">
+                  <Crown size={13} color={def.accentColor} />
+                  {def.name}
+                </span>
+                <span
+                  className="shrink-0 px-1.5 py-[1px] font-mono-ui text-[8.5px] font-black text-[#181A1F]"
+                  style={{ backgroundColor: def.accentColor }}
+                >
+                  {blessing.charges !== undefined
+                    ? ui.checkpoint.chargesLeft(blessing.charges)
+                    : ui.checkpoint.blessingBadgeTag}
+                </span>
+              </div>
+              <p className="m-0 bg-[#FFFDF8] px-3.5 py-2.5 text-[11.5px] font-medium leading-[1.52] text-[#2B2F38]">
+                {def.description}
+              </p>
+            </div>
+          </div>,
+          document.body
+        )}
+    </>
+  );
 }
 
 function PowerGlyph({ icon, color }: { icon: ActivePowerDisplay['icon']; color: string }) {

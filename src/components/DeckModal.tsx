@@ -38,7 +38,7 @@ export function DeckModal({
 
   return (
     <div
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-[#181A1F]/48 p-4 backdrop-blur-xs md:p-8"
+      className="ark-backdrop-enter fixed inset-0 z-[70] flex items-center justify-center bg-[#181A1F]/48 p-4 backdrop-blur-xs md:p-8"
       onClick={onClose}
     >
       <div

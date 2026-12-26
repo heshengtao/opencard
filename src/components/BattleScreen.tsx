@@ -4,10 +4,12 @@ import { Archive, BookOpen, ChevronsRight, Layers, Map as MapIcon, RotateCcw, Se
 import {
   canPlayCard,
   getCardEffectiveCost,
+  getEffectiveThinkPlayCount,
   getIntentPreviewDamage,
   isCardThinkReady,
   previewCardDamage,
 } from '../engine/battle';
+import { getActDef, TOTAL_ACTS } from '../engine/data/acts';
 import { resolveCard } from '../engine/data/cards';
 import type { BattleState, CardInstance, EnemyState, RunState } from '../engine/types';
 import { useI18n } from '../i18n';
@@ -18,7 +20,9 @@ import { ShardIcon } from './EditorialDecor';
 import {
   ActivePowerBadge,
   AllyStatusChip,
+  BlessingBadge,
   EnemyIntentBadge,
+  EnemyTraitBadges,
   EnergyDisplay,
   getActivePlayerPowers,
   OrnateHpBar,
@@ -39,6 +43,28 @@ interface FlyingCard {
   delayMs: number;
 }
 
+interface TransferCardFx {
+  id: number;
+  cardDefId: string;
+  upgraded?: boolean;
+  startX: number;
+  startY: number;
+  tx: number;
+  ty: number;
+  arc: number;
+  delayMs: number;
+  style: 'busy' | 'status' | 'shuffle' | 'rice' | 'normal';
+}
+
+interface TurnBannerFx {
+  id: number;
+  code: string;
+  label: string;
+  accent: string;
+}
+
+type EnemyActionAnim = 'attack' | 'multi_attack' | 'defend' | 'charge';
+
 interface SlashFx {
   id: number;
   targetUid: string;
@@ -49,6 +75,15 @@ interface DyingEnemy {
   expiresAt: number;
 }
 
+const DEATH_SHARDS: Array<{ sx: string; sy: string; sr: string; color: string; size: number }> = [
+  { sx: '-78px', sy: '-54px', sr: '-140deg', color: '#E04832', size: 16 },
+  { sx: '86px', sy: '-62px', sr: '165deg', color: '#F0BE00', size: 14 },
+  { sx: '-94px', sy: '22px', sr: '-95deg', color: '#181A1F', size: 13 },
+  { sx: '92px', sy: '18px', sr: '120deg', color: '#E04832', size: 15 },
+  { sx: '-44px', sy: '-92px', sr: '-210deg', color: '#F0BE00', size: 11 },
+  { sx: '46px', sy: '68px', sr: '190deg', color: '#181A1F', size: 12 },
+];
+
 export function BattleScreen({
   run,
   battle,
@@ -56,7 +91,12 @@ export function BattleScreen({
   floor,
   gold,
   onPlayCard,
+  onResolveHandChoice,
   onEndTurn,
+  onBeginEndTurn,
+  onStepEnemyTurn,
+  onFinishEnemyPhase,
+  onFinalizeBattle,
   onReturnHome,
   onRestartRun,
 }: {
@@ -66,7 +106,12 @@ export function BattleScreen({
   floor: number;
   gold: number;
   onPlayCard: (cardUid: string, targetEnemyUid?: string) => void;
+  onResolveHandChoice?: (selectedUids: string[]) => void;
   onEndTurn: () => void;
+  onBeginEndTurn?: () => void;
+  onStepEnemyTurn?: (enemyUid: string) => void;
+  onFinishEnemyPhase?: () => void;
+  onFinalizeBattle?: () => void;
   onReturnHome: () => void;
   onRestartRun: () => void;
 }) {
@@ -100,16 +145,26 @@ export function BattleScreen({
   const [showSettings, setShowSettings] = useState(false);
   const [showRelics, setShowRelics] = useState(false);
   const [endingTurn, setEndingTurn] = useState(false);
+  const [archivePickedUids, setArchivePickedUids] = useState<string[]>([]);
   const [viewportW, setViewportW] = useState(() => (typeof window === 'undefined' ? 1440 : window.innerWidth));
+
+  useEffect(() => {
+    setArchivePickedUids([]);
+  }, [battle.pendingHandChoice]);
 
   // Animation states
   const [drawAnimUids, setDrawAnimUids] = useState<Map<string, number>>(() => new Map());
   const seenUidsRef = useRef<Set<string>>(new Set());
   const [flyingCards, setFlyingCards] = useState<FlyingCard[]>([]);
+  const [transferCards, setTransferCards] = useState<TransferCardFx[]>([]);
+  const seenTransferIdsRef = useRef<Set<number>>(new Set());
+  const [drawPilePulse, setDrawPilePulse] = useState<'none' | 'gold' | 'warn'>('none');
+  const [discardPilePulse, setDiscardPilePulse] = useState<'none' | 'gold' | 'warn'>('none');
+  const [turnBanner, setTurnBanner] = useState<TurnBannerFx | null>(null);
   const flyIdRef = useRef(1);
   const [hitEnemyUids, setHitEnemyUids] = useState<Set<string>>(new Set());
   const [slashList, setSlashList] = useState<SlashFx[]>([]);
-  const [lungeEnemyUids, setLungeEnemyUids] = useState<Set<string>>(new Set());
+  const [actingEnemy, setActingEnemy] = useState<{ uid: string; anim: EnemyActionAnim } | null>(null);
   const [playerHit, setPlayerHit] = useState(false);
   const [playerLunge, setPlayerLunge] = useState(false);
   const [chipHp, setChipHp] = useState<Record<string, number>>({});
@@ -117,10 +172,150 @@ export function BattleScreen({
   const prevEnemiesRef = useRef<Map<string, EnemyState>>(new Map());
   const prevPlayerHpRef = useRef<number>(player.hp);
   const prevTurnRef = useRef<number>(battle.turn);
+  const battleRef = useRef<BattleState>(battle);
+  battleRef.current = battle;
+  const finalizedRef = useRef(false);
+  const mountedRef = useRef(true);
 
   const drawPileRef = useRef<HTMLButtonElement | null>(null);
   const discardPileRef = useRef<HTMLButtonElement | null>(null);
+  const heroStageRef = useRef<HTMLDivElement | null>(null);
   const handZoneRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const triggerTurnBanner = (code: string, label: string, accent: string) => {
+    const id = flyIdRef.current++;
+    setTurnBanner({ id, code, label, accent });
+    window.setTimeout(() => {
+      if (mountedRef.current) {
+        setTurnBanner((curr) => (curr?.id === id ? null : curr));
+      }
+    }, 780);
+  };
+
+  // Defer moving to Reward / Victory / Defeat screen until final enemy death shatter completes!
+  useEffect(() => {
+    if (!onFinalizeBattle || finalizedRef.current) return;
+    if (battle.status === 'victory' || battle.status === 'defeat') {
+      finalizedRef.current = true;
+      triggerTurnBanner(
+        battle.status === 'victory' ? 'SECTOR CLEARED' : 'SIGNAL LOST',
+        battle.status === 'victory'
+          ? locale === 'en'
+            ? 'VICTORY'
+            : '战斗胜利'
+          : locale === 'en'
+            ? 'DEFEAT'
+            : '推演中止',
+        battle.status === 'victory' ? '#F0BE00' : '#E04832'
+      );
+      const t = window.setTimeout(() => {
+        if (mountedRef.current) onFinalizeBattle();
+      }, 820);
+      return () => window.clearTimeout(t);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [battle.status]);
+
+  // Spawn parabolic card-transfer animations whenever cards are injected into Draw/Discard or Reshuffled!
+  useEffect(() => {
+    const transfers = battle.cardTransfers ?? [];
+    if (transfers.length === 0) return;
+
+    const unseen = transfers.filter((tr) => !seenTransferIdsRef.current.has(tr.id));
+    if (unseen.length === 0) return;
+
+    const drawRect = drawPileRef.current?.getBoundingClientRect();
+    const discardRect = discardPileRef.current?.getBoundingClientRect();
+    const heroRect = heroStageRef.current?.getBoundingClientRect();
+    const winW = typeof window === 'undefined' ? 1440 : window.innerWidth;
+    const winH = typeof window === 'undefined' ? 900 : window.innerHeight;
+
+    const resolveOrigin = (from: string): { x: number; y: number } => {
+      if (from === 'discard' && discardRect) {
+        return { x: discardRect.left + discardRect.width / 2, y: discardRect.top + discardRect.height / 2 };
+      }
+      if (from === 'draw' && drawRect) {
+        return { x: drawRect.left + drawRect.width / 2, y: drawRect.top + drawRect.height / 2 };
+      }
+      if (from === 'player') {
+        return heroRect
+          ? { x: heroRect.left + heroRect.width * 0.55, y: heroRect.top + heroRect.height * 0.4 }
+          : { x: winW * 0.22, y: winH * 0.56 };
+      }
+      const enemyEl = document.querySelector(`[data-enemy-uid="${from}"]`);
+      if (enemyEl) {
+        const er = enemyEl.getBoundingClientRect();
+        return { x: er.left + er.width / 2, y: er.top + er.height * 0.45 };
+      }
+      return { x: winW * 0.68, y: winH * 0.36 };
+    };
+
+    const resolveDest = (to: string): { x: number; y: number } => {
+      if (to === 'draw' && drawRect) {
+        return { x: drawRect.left + drawRect.width / 2, y: drawRect.top + drawRect.height / 2 };
+      }
+      if (to === 'discard' && discardRect) {
+        return { x: discardRect.left + discardRect.width / 2, y: discardRect.top + discardRect.height / 2 };
+      }
+      return { x: winW * 0.5, y: winH - 120 };
+    };
+
+    const spawned: TransferCardFx[] = [];
+    unseen.forEach((tr, idx) => {
+      seenTransferIdsRef.current.add(tr.id);
+      const orig = resolveOrigin(tr.from);
+      const dest = resolveDest(tr.to);
+      const delayMs = idx * (tr.style === 'shuffle' ? 70 : 105);
+      const arc = tr.style === 'shuffle' ? 110 + idx * 14 : 135;
+      spawned.push({
+        id: tr.id,
+        cardDefId: tr.cardDefId,
+        upgraded: tr.upgraded,
+        startX: orig.x,
+        startY: orig.y,
+        tx: dest.x - orig.x,
+        ty: dest.y - orig.y,
+        arc,
+        delayMs,
+        style: tr.style ?? 'normal',
+      });
+
+      // Impact pulse on Draw / Discard pile right when the flying card arrives!
+      if (tr.to === 'draw') {
+        const pulseMode: 'gold' | 'warn' = tr.style === 'shuffle' ? 'gold' : 'warn';
+        window.setTimeout(() => {
+          if (!mountedRef.current) return;
+          setDrawPilePulse(pulseMode);
+          window.setTimeout(() => mountedRef.current && setDrawPilePulse('none'), 420);
+        }, delayMs + 430);
+      } else if (tr.to === 'discard') {
+        const pulseMode: 'gold' | 'warn' = tr.style === 'status' ? 'warn' : 'gold';
+        window.setTimeout(() => {
+          if (!mountedRef.current) return;
+          setDiscardPilePulse(pulseMode);
+          window.setTimeout(() => mountedRef.current && setDiscardPilePulse('none'), 420);
+        }, delayMs + 430);
+      }
+    });
+
+    if (spawned.length > 0) {
+      setTransferCards((prev) => [...prev, ...spawned]);
+      const maxDelay = Math.max(...spawned.map((s) => s.delayMs));
+      const ids = new Set(spawned.map((s) => s.id));
+      window.setTimeout(() => {
+        if (mountedRef.current) {
+          setTransferCards((prev) => prev.filter((item) => !ids.has(item.id)));
+        }
+      }, maxDelay + 640);
+    }
+  }, [battle.cardTransfers]);
 
   const getPlayThresholdY = () => {
     const handTop = handZoneRef.current?.getBoundingClientRect().top;
@@ -216,11 +411,13 @@ export function BattleScreen({
     }
 
     if (newlyDead.length > 0) {
-      const exp = Date.now() + 390;
+      const exp = Date.now() + 740;
       setDyingEnemies((prev) => [...prev, ...newlyDead.map((enemy) => ({ enemy, expiresAt: exp }))]);
       window.setTimeout(() => {
-        setDyingEnemies((prev) => prev.filter((d) => d.expiresAt > Date.now()));
-      }, 420);
+        if (mountedRef.current) {
+          setDyingEnemies((prev) => prev.filter((d) => d.expiresAt > Date.now()));
+        }
+      }, 760);
     }
 
     if (player.hp < prevPlayerHpRef.current) {
@@ -413,27 +610,112 @@ export function BattleScreen({
     }
   };
 
-  const handleEndTurnClick = () => {
-    if (endingTurn || battle.status !== 'ongoing') return;
+  const sleepMs = (ms: number) =>
+    new Promise<void>((resolve) => {
+      window.setTimeout(resolve, ms);
+    });
+
+  const handleEndTurnClick = async () => {
+    if (endingTurn || battle.status !== 'ongoing' || battle.pendingHandChoice) return;
     setEndingTurn(true);
     setSelectedCardUid(null);
     setHoveredIdx(null);
 
-    player.hand.forEach((c, idx) => {
-      const r = resolveCard(c);
-      if (r.retain) return;
-      const sx = window.innerWidth * 0.54 + (idx - (player.hand.length - 1) / 2) * 86;
+    const retainAll = player.retainHandThisTurn || player.powers.infiniteContextHandMax > 0;
+    const discardables = player.hand.filter((c) => !(retainAll || resolveCard(c).retain));
+    discardables.forEach((c, idx) => {
+      const sx = window.innerWidth * 0.54 + (idx - (discardables.length - 1) / 2) * 86;
       const sy = window.innerHeight - 135;
-      spawnFlyingCard(c, sx, sy, idx * 36);
+      spawnFlyingCard(c, sx, sy, idx * 34);
     });
+    if (discardables.length > 0) {
+      window.setTimeout(() => {
+        if (!mountedRef.current) return;
+        setDiscardPilePulse('gold');
+        window.setTimeout(() => mountedRef.current && setDiscardPilePulse('none'), 380);
+      }, 250);
+    }
 
-    const lungeDelay = player.hand.length > 0 ? 270 : 40;
+    // Sequential Enemy Resolution Path (one enemy acts at a time with wind-up, impact, & breathing beat!)
+    if (onBeginEndTurn && onStepEnemyTurn && onFinishEnemyPhase) {
+      await sleepMs(discardables.length > 0 ? 240 : 40);
+      if (!mountedRef.current) return;
+
+      onBeginEndTurn();
+      await sleepMs(160);
+      if (!mountedRef.current) return;
+
+      if (battleRef.current.status !== 'ongoing') {
+        setEndingTurn(false);
+        return;
+      }
+
+      const enemyQueue = battleRef.current.enemies.filter((e) => e.alive).map((e) => e.uid);
+      if (enemyQueue.length > 0) {
+        triggerTurnBanner(
+          'ENEMY PHASE',
+          locale === 'en' ? 'HOSTILE ACTION' : '敌方行动阶段',
+          '#E04832'
+        );
+        await sleepMs(180);
+      }
+
+      for (const enemyUid of enemyQueue) {
+        if (!mountedRef.current || battleRef.current.status !== 'ongoing') break;
+        const curEnemy = battleRef.current.enemies.find((e) => e.uid === enemyUid);
+        if (!curEnemy || !curEnemy.alive) continue;
+
+        const intentType = curEnemy.currentIntent.type;
+        const anim: EnemyActionAnim =
+          intentType === 'multi_attack'
+            ? 'multi_attack'
+            : intentType === 'defend'
+              ? 'defend'
+              : intentType === 'overclock'
+                ? 'charge'
+                : 'attack';
+
+        // Wind-up spotlight on THIS enemy
+        setActingEnemy({ uid: enemyUid, anim });
+        await sleepMs(175);
+        if (!mountedRef.current || battleRef.current.status !== 'ongoing') break;
+
+        // Impact frame: resolve THIS enemy's exact damage/armor/card-injections!
+        onStepEnemyTurn(enemyUid);
+        await sleepMs(intentType === 'multi_attack' ? 460 : 350);
+        if (!mountedRef.current) return;
+
+        setActingEnemy(null);
+        if (battleRef.current.status !== 'ongoing') break;
+        await sleepMs(90);
+      }
+
+      if (!mountedRef.current) return;
+      setActingEnemy(null);
+
+      if (battleRef.current.status === 'ongoing') {
+        const nextTurnNum = battleRef.current.turn + 1;
+        onFinishEnemyPhase();
+        triggerTurnBanner(
+          `TURN ${String(nextTurnNum).padStart(2, '0')}`,
+          locale === 'en' ? 'YOUR TURN' : '玩家回合',
+          '#F0BE00'
+        );
+      }
+      setEndingTurn(false);
+      return;
+    }
+
+    // Legacy fallback if sequential callbacks aren't supplied
+    const lungeDelay = discardables.length > 0 ? 270 : 40;
     window.setTimeout(() => {
-      setLungeEnemyUids(new Set(livingEnemies.map((e) => e.uid)));
+      if (livingEnemies[0]) {
+        setActingEnemy({ uid: livingEnemies[0].uid, anim: 'attack' });
+      }
     }, lungeDelay);
 
     window.setTimeout(() => {
-      setLungeEnemyUids(new Set());
+      setActingEnemy(null);
       onEndTurn();
       setEndingTurn(false);
     }, lungeDelay + 260);
@@ -493,13 +775,21 @@ export function BattleScreen({
     bg: string;
     color: string;
   }[] = [];
+  const carriedThink = player.carriedThinkPlaysFromPrevTurn ?? 0;
+  const effectiveThinkPlays = getEffectiveThinkPlayCount(player);
   mechanicBadges.push({
     key: 'played',
-    label: ui.battle.playedLabel(player.cardsPlayedThisTurn),
+    label:
+      carriedThink > 0
+        ? ui.battle.playedCarriedLabel(player.cardsPlayedThisTurn, carriedThink)
+        : ui.battle.playedLabel(player.cardsPlayedThisTurn),
     title: ui.battle.playedTitle,
     category: kwDeepThought,
-    description: ui.battle.playedDesc(player.cardsPlayedThisTurn),
-    bg: player.cardsPlayedThisTurn >= 2 ? '#1D4ED8' : '#334155',
+    description:
+      carriedThink > 0
+        ? ui.battle.playedCarriedDesc(player.cardsPlayedThisTurn, carriedThink)
+        : ui.battle.playedDesc(player.cardsPlayedThisTurn),
+    bg: effectiveThinkPlays >= 2 ? '#1D4ED8' : '#334155',
     color: '#FFFFFF',
   });
   if (player.zeroCostPlayedThisTurn > 0) {
@@ -524,7 +814,17 @@ export function BattleScreen({
       color: '#FFFFFF',
     });
   }
-  if (player.openSourceTurnDmg > 0) {
+  if (player.openSourceAllHandDiscountTurn || player.openSourceNoConsumeTurn) {
+    mechanicBadges.push({
+      key: 'prom',
+      label: ui.battle.singularityChipLabel,
+      title: ui.battle.prometheusTitle,
+      category: ui.battle.catThisTurn,
+      description: ui.battle.singularityPureDesc,
+      bg: '#EA580C',
+      color: '#FFFFFF',
+    });
+  } else if (player.openSourceTurnDmg > 0) {
     mechanicBadges.push({
       key: 'prom',
       label: ui.battle.prometheusLabel(player.openSourceTurnDmg),
@@ -588,6 +888,17 @@ export function BattleScreen({
       description: ui.battle.onesZeroDesc,
       bg: '#F0BE00',
       color: '#181A1F',
+    });
+  }
+  if (player.allCardsZeroThisTurn) {
+    mechanicBadges.push({
+      key: 'zall',
+      label: ui.battle.allZeroLabel,
+      title: ui.battle.allZeroTitle,
+      category: ui.battle.catThisTurn,
+      description: ui.battle.allZeroDesc,
+      bg: '#BE123C',
+      color: '#FDE047',
     });
   }
   if (player.drawCostReduceThisTurn > 0) {
@@ -661,7 +972,7 @@ export function BattleScreen({
       />
 
       {/* ===== TOP FROSTED CREAM BAR ===== */}
-      <header className="relative z-30 flex h-[56px] items-center justify-between border-b-[1.5px] border-[#181A1F]/18 bg-[#FAF6EC]/92 pl-0 pr-5 backdrop-blur-sm md:pr-7">
+      <header className="ark-enter-top relative z-30 flex h-[56px] items-center justify-between border-b-[1.5px] border-[#181A1F]/18 bg-[#FAF6EC]/92 pl-0 pr-5 backdrop-blur-sm md:pr-7">
         <div className="flex items-center gap-3.5">
           <div className="relative flex h-[56px] items-center pl-7 pr-2">
             <span
@@ -669,6 +980,12 @@ export function BattleScreen({
               style={{ clipPath: 'polygon(0 0, 100% 0, 0 100%)' }}
             />
             <span className="flex items-center gap-2 whitespace-nowrap font-display text-[17px] font-bold tracking-[0.04em] text-[#181A1F] lg:text-[19px]">
+              <span
+                className="px-1.5 py-[1px] font-mono-ui text-[9.5px] font-black tracking-[0.12em] text-[#FFFFFF]"
+                style={{ backgroundColor: getActDef(run.act ?? 1).accentColor }}
+              >
+                {getActDef(run.act ?? 1).shortLabel}/{TOTAL_ACTS}
+              </span>
               <span>
                 {String(floor).padStart(2, '0')} <span className="text-[#5B606B]">//</span>{' '}
                 {battle.nodeType === 'boss'
@@ -702,8 +1019,12 @@ export function BattleScreen({
                 key={rid}
                 relicId={rid}
                 size={38}
+                exhausted={(player.exhaustedRelics ?? []).includes(rid)}
                 onClick={() => setShowRelics(true)}
               />
+            ))}
+            {(player.blessings ?? []).map((b) => (
+              <BlessingBadge key={b.id} blessing={b} />
             ))}
           </div>
         </div>
@@ -770,7 +1091,10 @@ export function BattleScreen({
       </header>
 
       {/* ===== POKÉMON-PERSPECTIVE HERO COLUMN (Ally HP + Shield + Energy Centered DIRECTLY ABOVE Hero Sprite!) ===== */}
-      <div className="pointer-events-none absolute bottom-[5.5%] left-[1.5%] z-20 flex w-[32vw] max-w-[390px] flex-col items-center md:left-[2.5%]">
+      <div
+        ref={heroStageRef}
+        className="ark-enter-left pointer-events-none absolute bottom-[5.5%] left-[1.5%] z-20 flex w-[32vw] max-w-[390px] flex-col items-center md:left-[2.5%]"
+      >
         {/* Ally HUD directly centered over character's head (pointer-events-auto so status & power tooltips work!) */}
         <div className="pointer-events-auto relative z-30 mb-2 flex flex-col items-center gap-1.5">
           {/* Operator Name + Hoverable Turn/Defense Status Chips */}
@@ -867,7 +1191,7 @@ export function BattleScreen({
       </div>
 
       {/* ===== POKÉMON-PERSPECTIVE MID-BACKGROUND ENEMIES ===== */}
-      <div className="absolute right-[4%] top-[12%] z-20 flex w-[54vw] max-w-[740px] flex-wrap items-end justify-center gap-8 md:right-[6%] md:top-[13%] md:justify-around">
+      <div className="ark-enter-right absolute right-[4%] top-[12%] z-20 flex w-[54vw] max-w-[740px] flex-wrap items-end justify-center gap-8 md:right-[6%] md:top-[13%] md:justify-around">
         {[...livingEnemies, ...dyingEnemies.map((d) => d.enemy)].map((enemy) => {
           const locEnemy = tEnemy(enemy.defId);
           const enemyDisplayName = locEnemy?.name ?? enemy.name;
@@ -876,15 +1200,24 @@ export function BattleScreen({
           const isAimingEnemy = Boolean(dragState?.isTargeting || isClickTargeting);
           const isHoveredTarget = isAimingEnemy && hoveredEnemyUid === enemy.uid;
           const isHit = hitEnemyUids.has(enemy.uid);
-          const isLunging = lungeEnemyUids.has(enemy.uid);
-          const intentDmg = getIntentPreviewDamage(enemy, player);
+          const isActing = actingEnemy?.uid === enemy.uid;
+          const actingAnimClass = isActing
+            ? actingEnemy.anim === 'multi_attack'
+              ? 'animate-enemy-multi-lunge'
+              : actingEnemy.anim === 'defend'
+                ? 'animate-enemy-defend'
+                : actingEnemy.anim === 'charge'
+                  ? 'animate-enemy-charge'
+                  : 'animate-enemy-lunge'
+            : '';
+          const intentDmg = getIntentPreviewDamage(enemy, player, battle.enemies);
           const isBoss = enemy.tier === 'boss';
           const delayedHp = Math.max(enemy.hp, chipHp[enemy.uid] ?? enemy.hp);
 
           const activeAttackCard = draggedResolved ?? selectedResolved;
           const previewHitDmg =
             isHoveredTarget && activeAttackCard
-              ? previewCardDamage(player, activeAttackCard, enemy)
+              ? previewCardDamage(player, activeAttackCard, enemy, battle.enemies)
               : null;
 
           return (
@@ -898,9 +1231,23 @@ export function BattleScreen({
               className={[
                 'relative flex flex-col items-center transition-transform duration-150',
                 enemy.alive ? 'cursor-pointer' : 'pointer-events-none',
-                isHoveredTarget ? 'scale-105' : selectedCardUid && enemy.alive ? 'hover:scale-105' : '',
+                isActing
+                  ? 'z-30 scale-[1.06]'
+                  : isHoveredTarget
+                    ? 'scale-105'
+                    : selectedCardUid && enemy.alive
+                      ? 'hover:scale-105'
+                      : '',
               ].join(' ')}
             >
+              {/* Acting Spotlight Pill during Sequential Enemy Phase */}
+              {isActing && enemy.alive && (
+                <div className="mb-1 flex items-center gap-1.5 border border-[#181A1F] bg-[#181A1F] px-2.5 py-0.5 font-mono-ui text-[9.5px] font-black tracking-[0.14em] text-[#F0BE00] shadow-md">
+                  <span className="inline-block h-2 w-2 animate-ping rounded-full bg-[#E04832]" />
+                  <span>{locale === 'en' ? 'ACTING' : '正在行动'}</span>
+                </div>
+              )}
+
               {/* Enemy Intent Banner — Distinct Icons + Instant Hover Detail Tooltip */}
               {enemy.alive && (
                 <EnemyIntentBadge enemy={enemy} player={player} intentDmg={intentDmg} />
@@ -938,10 +1285,11 @@ export function BattleScreen({
                       </span>
                     )}
                   </div>
+                  <EnemyTraitBadges enemy={enemy} player={player} />
                 </div>
               )}
 
-              {/* Enemy Construct Sprite + Floor Reticle */}
+              {/* Enemy Construct Sprite + Floor Reticle + Tactical Death Shatter */}
               <div
                 className={[
                   'relative flex items-center justify-center',
@@ -949,9 +1297,7 @@ export function BattleScreen({
                     ? 'animate-enemy-die'
                     : isHit
                       ? 'animate-enemy-hit'
-                      : isLunging
-                        ? 'animate-enemy-lunge'
-                        : '',
+                      : actingAnimClass,
                 ].join(' ')}
               >
                 {enemy.alive && (
@@ -960,29 +1306,87 @@ export function BattleScreen({
                     className="pointer-events-none absolute -bottom-2 w-[88%]"
                     fill="none"
                   >
-                    <ellipse cx="130" cy="34" rx="116" ry="20" stroke="#E04832" strokeWidth="2.2" strokeOpacity="0.48" />
+                    <ellipse
+                      cx="130"
+                      cy="34"
+                      rx="116"
+                      ry="20"
+                      stroke={isActing ? '#F0BE00' : '#E04832'}
+                      strokeWidth={isActing ? '3.4' : '2.2'}
+                      strokeOpacity={isActing ? '0.92' : '0.48'}
+                    />
                     <ellipse cx="130" cy="34" rx="82" ry="12" stroke="#181A1F" strokeWidth="1.2" strokeOpacity="0.3" strokeDasharray="5 5" />
                   </svg>
                 )}
 
-                {(isHoveredTarget || (isSelected && livingEnemies.length > 1 && !dragState)) && enemy.alive && (
-                  <span className="pointer-events-none absolute -inset-3">
-                    <span className="absolute left-0 top-0 h-5 w-5 border-l-[3.5px] border-t-[3.5px] border-[#E04832]" />
-                    <span className="absolute right-0 top-0 h-5 w-5 border-r-[3.5px] border-t-[3.5px] border-[#E04832]" />
-                    <span className="absolute bottom-0 left-0 h-5 w-5 border-b-[3.5px] border-l-[3.5px] border-[#E04832]" />
-                    <span className="absolute bottom-0 right-0 h-5 w-5 border-b-[3.5px] border-r-[3.5px] border-[#E04832]" />
-                  </span>
-                )}
+                {(isActing || isHoveredTarget || (isSelected && livingEnemies.length > 1 && !dragState)) &&
+                  enemy.alive && (
+                    <span className="pointer-events-none absolute -inset-3">
+                      <span
+                        className="absolute left-0 top-0 h-5 w-5 border-l-[3.5px] border-t-[3.5px]"
+                        style={{ borderColor: isActing ? '#F0BE00' : '#E04832' }}
+                      />
+                      <span
+                        className="absolute right-0 top-0 h-5 w-5 border-r-[3.5px] border-t-[3.5px]"
+                        style={{ borderColor: isActing ? '#F0BE00' : '#E04832' }}
+                      />
+                      <span
+                        className="absolute bottom-0 left-0 h-5 w-5 border-b-[3.5px] border-l-[3.5px]"
+                        style={{ borderColor: isActing ? '#F0BE00' : '#E04832' }}
+                      />
+                      <span
+                        className="absolute bottom-0 right-0 h-5 w-5 border-b-[3.5px] border-r-[3.5px]"
+                        style={{ borderColor: isActing ? '#F0BE00' : '#E04832' }}
+                      />
+                    </span>
+                  )}
 
                 <img
                   src={enemy.sprite ?? '/assets/enemies/origami_sentinel_v3.png'}
                   alt={enemyDisplayName}
                   draggable={false}
                   className={`relative z-10 w-auto object-contain drop-shadow-[0_18px_28px_rgba(24,26,31,0.22)] ${
-                    isHit || isDying || isLunging ? '' : 'animate-float'
+                    isHit || isDying || isActing ? '' : 'animate-float'
                   } ${isBoss ? 'max-h-[250px] md:max-h-[290px]' : 'max-h-[180px] md:max-h-[225px]'}`}
                   style={{ animationDelay: '0.6s' }}
                 />
+
+                {/* Dramatic Arknights Tactical Disintegration VFX when Enemy Dies! */}
+                {isDying && (
+                  <div className="pointer-events-none absolute inset-0 z-30 overflow-visible">
+                    {/* Diagonal vermilion-gold tactical cut beam */}
+                    <div
+                      className="animate-death-slice absolute left-1/2 top-1/2 h-[6px] w-[240px]"
+                      style={{
+                        background:
+                          'linear-gradient(90deg, transparent 0%, #E04832 22%, #FFFDF8 50%, #F0BE00 78%, transparent 100%)',
+                        boxShadow: '0 0 18px rgba(224,72,50,0.85)',
+                      }}
+                    />
+                    {/* 6 geometric shatter triangles bursting outward */}
+                    {DEATH_SHARDS.map((sh, sidx) => (
+                      <span
+                        key={sidx}
+                        className="animate-death-shard absolute left-1/2 top-1/2"
+                        style={
+                          {
+                            width: `${sh.size}px`,
+                            height: `${sh.size}px`,
+                            backgroundColor: sh.color,
+                            clipPath: 'polygon(50% 0%, 100% 100%, 0% 82%)',
+                            '--sx': sh.sx,
+                            '--sy': sh.sy,
+                            '--sr': sh.sr,
+                          } as CSSProperties
+                        }
+                      />
+                    ))}
+                    {/* Holographic termination micro-stamp */}
+                    <div className="animate-death-stamp absolute left-1/2 top-1/2 whitespace-nowrap border border-[#181A1F] bg-[#181A1F] px-3 py-1 font-mono-ui text-[10px] font-black tracking-[0.18em] text-[#F0BE00] shadow-lg">
+                      {locale === 'en' ? 'UNIT TERMINATED' : 'UNIT // 瓦解'}
+                    </div>
+                  </div>
+                )}
 
                 {slashList
                   .filter((s) => s.targetUid === enemy.uid)
@@ -1088,12 +1492,18 @@ export function BattleScreen({
       )}
 
       {/* ===== SYMMETRICAL BOTTOM-LEFT DOCK: DRAW PILE (Matches Right Wing Height & Geometry 1:1!) ===== */}
-      <div className="absolute bottom-4 left-4 z-40 flex items-end md:bottom-5 md:left-6">
+      <div className="ark-enter-up absolute bottom-4 left-4 z-40 flex items-end md:bottom-5 md:left-6">
         <button
           ref={drawPileRef}
           onClick={() => setPileView('draw')}
           title={ui.battle.drawPileTooltip}
-          className="group relative flex cursor-pointer items-center transition-transform duration-150 hover:-translate-y-0.5"
+          className={`group relative flex cursor-pointer items-center transition-transform duration-150 hover:-translate-y-0.5 ${
+            drawPilePulse === 'warn'
+              ? 'animate-pile-pulse-warn'
+              : drawPilePulse === 'gold'
+                ? 'animate-pile-pulse-gold'
+                : ''
+          }`}
         >
           {/* Outer mirrored tactical yellow diagonal wing */}
           <span
@@ -1192,12 +1602,18 @@ export function BattleScreen({
       </div>
 
       {/* ===== SYMMETRICAL BOTTOM-RIGHT DOCK: DISCARD + ARCHIVE + END TURN (Unified 76px Baseline!) ===== */}
-      <div className="absolute bottom-4 right-4 z-40 flex items-end gap-2 md:bottom-5 md:right-6">
+      <div className="ark-enter-up absolute bottom-4 right-4 z-40 flex items-end gap-2 md:bottom-5 md:right-6">
         <button
           ref={discardPileRef}
           onClick={() => setPileView('discard')}
           title={ui.battle.discardPileTooltip}
-          className="cursor-pointer transition-transform duration-150 hover:-translate-y-0.5"
+          className={`cursor-pointer transition-transform duration-150 hover:-translate-y-0.5 ${
+            discardPilePulse === 'warn'
+              ? 'animate-pile-pulse-warn'
+              : discardPilePulse === 'gold'
+                ? 'animate-pile-pulse-gold'
+                : ''
+          }`}
         >
           <ArkFrame
             chamfer={{ tl: 8, tr: 6, br: 6, bl: 8 }}
@@ -1249,7 +1665,7 @@ export function BattleScreen({
 
         <button
           onClick={handleEndTurnClick}
-          disabled={endingTurn}
+          disabled={endingTurn || Boolean(battle.pendingHandChoice)}
           className="group relative flex cursor-pointer items-center transition-transform duration-150 hover:-translate-y-1 active:translate-y-0 disabled:cursor-wait disabled:opacity-65"
         >
           <ArkFrame
@@ -1282,7 +1698,7 @@ export function BattleScreen({
         </button>
       </div>
 
-      {/* ④ Flying Cards Overlay */}
+      {/* ④ Flying Cards Overlay (Play -> Discard/Archive) */}
       {flyingCards.map((fc) => (
         <div
           key={fc.id}
@@ -1302,6 +1718,90 @@ export function BattleScreen({
           <CardView instance={fc.instance} scale={0.56} playable />
         </div>
       ))}
+
+      {/* ⑤ Parabolic Card Transfer Arcs (Enemy/Player -> Draw Busy, Enemy -> Discard Status, Discard -> Draw Reshuffle!) */}
+      {transferCards.map((tc) => (
+        <div
+          key={tc.id}
+          className="animate-card-transfer pointer-events-none fixed z-[55]"
+          style={
+            {
+              left: tc.startX,
+              top: tc.startY,
+              marginLeft: tc.style === 'shuffle' ? '-34px' : '-64px',
+              marginTop: tc.style === 'shuffle' ? '-48px' : '-92px',
+              animationDelay: `${tc.delayMs}ms`,
+              '--tx': `${tc.tx}px`,
+              '--ty': `${tc.ty}px`,
+              '--arc': `${tc.arc}px`,
+            } as CSSProperties
+          }
+        >
+          {tc.style === 'shuffle' ? (
+            <div className="relative flex h-[96px] w-[68px] flex-col items-center justify-center overflow-hidden border-[2px] border-[#F0BE00] bg-[#181A1F] shadow-[0_10px_22px_rgba(24,26,31,0.45)]">
+              <span className="absolute inset-x-0 top-0 h-[4px] bg-[#F0BE00]" />
+              <span className="font-display text-[13px] font-black tracking-[0.12em] text-[#F0BE00]">
+                EVAL
+              </span>
+              <span className="font-mono-ui text-[8px] font-bold tracking-[0.18em] text-[#FFFDF8]/70">
+                SHUFFLE
+              </span>
+            </div>
+          ) : (
+            <div
+              className="rounded-sm"
+              style={{
+                filter:
+                  tc.style === 'busy'
+                    ? 'drop-shadow(0 0 14px rgba(217,119,6,0.85))'
+                    : tc.style === 'status'
+                      ? 'drop-shadow(0 0 14px rgba(124,58,237,0.85))'
+                      : 'drop-shadow(0 8px 16px rgba(24,26,31,0.35))',
+              }}
+            >
+              <CardView
+                instance={{
+                  uid: `tf_${tc.id}`,
+                  defId: tc.cardDefId,
+                  upgraded: Boolean(tc.upgraded),
+                }}
+                scale={0.52}
+                playable={false}
+                showKeywords={false}
+              />
+            </div>
+          )}
+        </div>
+      ))}
+
+      {/* ⑥ Arknights Tactical Turn / Phase Ribbon Banner */}
+      {turnBanner && (
+        <div
+          key={turnBanner.id}
+          className="animate-turn-banner pointer-events-none fixed inset-x-0 top-[44%] z-[60] flex items-center justify-center"
+        >
+          <div className="relative flex w-full max-w-[540px] items-center justify-center gap-4 border-y-[2px] border-[#181A1F] bg-[#181A1F]/92 px-10 py-3 shadow-[0_14px_34px_rgba(24,26,31,0.38)]">
+            <span
+              className="h-6 w-2 shrink-0"
+              style={{ backgroundColor: turnBanner.accent, transform: 'skewX(-20deg)' }}
+            />
+            <span
+              className="font-mono-ui text-[11px] font-black tracking-[0.26em]"
+              style={{ color: turnBanner.accent }}
+            >
+              {turnBanner.code}
+            </span>
+            <span className="h-4 w-[1px] bg-[#FFFDF8]/30" />
+            <span className="font-display text-[22px] font-black tracking-[0.14em] text-[#FFFDF8]">
+              {turnBanner.label}
+            </span>
+            <span
+              className="h-6 w-2 shrink-0"
+              style={{ backgroundColor: turnBanner.accent, transform: 'skewX(-20deg)' }}
+            />
+          </div>
+        </div>
+      )}
 
       {/* ③ Dragged Card / Bezier Targeting Arrow (Drag OR Click-to-Aim!) */}
       {(dragState && draggedCard && draggedResolved) || isClickTargeting ? (
@@ -1406,8 +1906,121 @@ export function BattleScreen({
         </div>
       )}
 
+      {battle.pendingHandChoice && onResolveHandChoice && (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="fixed inset-0 z-[72] flex items-center justify-center bg-[#181A1F]/70 p-4 backdrop-blur-xs"
+        >
+          <div className="flex max-h-[88vh] w-full max-w-[1060px] flex-col border-[2px] border-[#181A1F] bg-[#FAF6EC] shadow-[0_24px_60px_rgba(24,26,31,0.45)]">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b-[1.6px] border-[#181A1F]/18 bg-[#181A1F] px-6 py-4 text-[#FFFDF8]">
+              <div className="flex items-center gap-3">
+                <span className="h-6 w-[5px] bg-[#F0BE00]" />
+                <div>
+                  <h2 className="text-lg font-black tracking-[0.06em]">
+                    {battle.pendingHandChoice.sourceCardName} · {ui.battle.archiveChoiceTitle}
+                  </h2>
+                  <p className="mt-0.5 font-mono-ui text-[11px] text-[#FFFDF8]/72">
+                    {battle.pendingHandChoice.reward === 'block_per_archived'
+                      ? ui.battle.archiveChoiceSubBlock(
+                          battle.pendingHandChoice.max,
+                          battle.pendingHandChoice.rewardValue ?? 4
+                        )
+                      : battle.pendingHandChoice.reward === 'rice_and_open_per_archived'
+                        ? ui.battle.archiveChoiceSubRice(
+                            Boolean(battle.pendingHandChoice.upgradedRice)
+                          )
+                        : ui.battle.archiveChoiceSub(player.hand.length)}
+                  </p>
+                </div>
+              </div>
+              <span className="bg-[#F0BE00] px-3 py-1 font-mono-ui text-xs font-black text-[#181A1F]">
+                {battle.pendingHandChoice.max < player.hand.length
+                  ? ui.battle.archiveChoiceSelectedMax(
+                      archivePickedUids.length,
+                      battle.pendingHandChoice.max
+                    )
+                  : ui.battle.archiveChoiceSelected(archivePickedUids.length)}
+              </span>
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-6 py-6">
+              <div className="flex flex-wrap items-start justify-center gap-5">
+                {player.hand.map((inst) => {
+                  const isPicked = archivePickedUids.includes(inst.uid);
+                  const maxAllowed = battle.pendingHandChoice?.max ?? player.hand.length;
+                  const canToggleOn = isPicked || archivePickedUids.length < maxAllowed;
+                  const resolved = resolveCard(inst);
+                  const effCost = getCardEffectiveCost(player, resolved);
+                  return (
+                    <div
+                      key={inst.uid}
+                      onClick={() => {
+                        if (!canToggleOn) return;
+                        setArchivePickedUids((prev) =>
+                          prev.includes(inst.uid)
+                            ? prev.filter((id) => id !== inst.uid)
+                            : [...prev, inst.uid]
+                        );
+                      }}
+                      className={`relative transition-transform duration-150 ${
+                        isPicked
+                          ? 'cursor-pointer -translate-y-2 scale-[1.03]'
+                          : canToggleOn
+                            ? 'cursor-pointer hover:-translate-y-1'
+                            : 'cursor-not-allowed opacity-50'
+                      }`}
+                    >
+                      <CardView
+                        instance={inst}
+                        effectiveCost={effCost}
+                        scale={0.68}
+                        playable
+                        selected={isPicked}
+                      />
+                      {isPicked && (
+                        <div className="pointer-events-none absolute -top-2.5 left-1/2 z-40 -translate-x-1/2 border-[1.6px] border-[#181A1F] bg-[#E04832] px-2.5 py-0.5 font-mono-ui text-[10.5px] font-black tracking-[0.1em] text-[#FFFFFF] shadow-md">
+                          {ui.battle.archiveChoiceTag}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t-[1.6px] border-[#181A1F]/18 bg-[#FFFDF8] px-6 py-3.5">
+              <button
+                onClick={() => setArchivePickedUids([])}
+                disabled={archivePickedUids.length === 0}
+                className="cursor-pointer border-[1.4px] border-[#181A1F]/30 bg-[#FAF6EC] px-4 py-2 text-xs font-black text-[#181A1F] hover:border-[#181A1F] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {ui.battle.archiveChoiceClear}
+              </button>
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={() => onResolveHandChoice([])}
+                  className="cursor-pointer border-[1.5px] border-[#181A1F] bg-[#FFFDF8] px-5 py-2.5 text-xs font-black tracking-[0.06em] text-[#181A1F] hover:bg-[#FAF6EC]"
+                >
+                  {ui.battle.archiveChoiceSkip}
+                </button>
+                <button
+                  onClick={() => onResolveHandChoice(archivePickedUids)}
+                  className="cursor-pointer border-[1.5px] border-[#181A1F] bg-[#E04832] px-6 py-2.5 text-xs font-black tracking-[0.08em] text-[#FFFFFF] shadow-sm transition-transform hover:-translate-y-0.5"
+                >
+                  {ui.battle.archiveChoiceConfirm(archivePickedUids.length)}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {showRelics && (
-        <RelicsModal relicIds={player.relics} onClose={() => setShowRelics(false)} />
+        <RelicsModal
+          relicIds={player.relics}
+          exhaustedRelics={player.exhaustedRelics}
+          onClose={() => setShowRelics(false)}
+        />
       )}
 
       {showSettings && (

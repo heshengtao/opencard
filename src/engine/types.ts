@@ -18,7 +18,7 @@ export type PlayableCharacterId = 'deepseek';
 
 export type CardKind = 'attack' | 'skill' | 'power' | 'status';
 
-export type CardRarity = 'common' | 'rare' | 'epic' | 'legendary' | 'status';
+export type CardRarity = 'basic' | 'common' | 'rare' | 'epic' | 'legendary' | 'mythic' | 'status';
 
 export type CardTarget = 'enemy' | 'all_enemies' | 'self';
 
@@ -66,6 +66,7 @@ export interface CardEffect {
     | 'busy_top' // 塞入 value 张「服务器繁忙」到抽牌堆顶
     // DeepSeek: 慢思考(X) 缩放与统计
     | 'damage_per_think_battle' // 造成 value + 本场触发慢思考次数 * (secondaryValue ?? 5) 伤害
+    | 'damage_double_per_think_turn' // 造成 value * 2^(本回合触发深思次数) 点伤害
     | 'damage_all_per_cards_turn' // 对全体造成 value + 本回合此前已出牌数 * (secondaryValue ?? 3) 伤害
     | 'block_per_cards_turn' // 获得 value + 本回合此前已出牌数 * (secondaryValue ?? 2) 护甲
     | 'damage_per_cards_turn' // 造成 value + 本回合此前已出牌数 * (secondaryValue ?? 3) 伤害
@@ -86,13 +87,17 @@ export interface CardEffect {
     | 'execute_enemy' // 消灭目标敌人（value=0 仅限非BOSS，value=1 允许BOSS）
     | 'damage_if_self_open' // 造成 value 伤害；若本牌自身已开源则改为造成 secondaryValue 伤害
     | 'damage_per_open_source' // 造成 value + 本场累计开源数 * (secondaryValue ?? 4) 伤害
+    | 'damage_all_per_open_source' // 对全体造成 value + 本场累计开源数 * (secondaryValue ?? 2) 伤害
     | 'damage_per_discount_turn' // 造成 value + 本回合减费次数 * (secondaryValue ?? 5) 伤害
     | 'energy_per_open_hand' // 手牌每有 1 张开源牌，获得 value 点算力
     | 'draw_if_open_in_hand' // 若手牌中存在已开源的牌，抽 value 张牌
     // DeepSeek: 繁忙联动 & 通用运转
+    | 'block_per_busy_in_hand' // 手牌中每有 1 张「服务器繁忙」，获得 value 点护甲
     | 'draw_bonus_if_busy_drawn' // 抽 value 张牌；若其中抽到「服务器繁忙」则额外获得 secondaryValue 算力
     | 'draw_bonus_if_zero_in_hand' // 抽 value 张牌；若之后手牌中有 0 费牌则获得 secondaryValue 算力
+    | 'draw_energy_per_two_zeros_hand' // 抽 value 张牌；随后手牌每有 2 张 0 费牌获得 secondaryValue 算力
     | 'damage_bonus_if_busy_played' // 造成 value 伤害；若本回合打过「服务器繁忙」则额外造成 secondaryValue 伤害并抽 times 张
+    | 'damage_draw_per_busy_turn' // 造成 value 伤害；本回合每打出或归档过 1 张「服务器繁忙」，额外造成 secondaryValue 伤害并抽 times 张牌
     | 'prune_busy_hand' // 归档手牌中所有「服务器繁忙」，每张对全体造成 value 伤害并获 secondaryValue 护甲
     | 'damage_per_busy_battle' // 造成 value + 本场累计触发繁忙次数 * (secondaryValue ?? 7) 伤害
     | 'damage_all_kill_refund' // 对全体造成 value 伤害，若击杀任意敌人则获得 secondaryValue 算力并抽 times 张牌
@@ -107,19 +112,27 @@ export interface CardEffect {
     | 'set_damage_cap_turn' // 本回合单次受到的伤害最高不超过 value 点
     | 'gain_halve_damage_turns' // 接下来 value 回合受到的所有攻击伤害减半
     | 'gain_thorns_turn' // 本回合每次受到攻击时，对攻击者反击 value 点伤害
+    | 'gain_thorns_from_block_half' // 获得等同于当前护甲值一半的反击
+    | 'convert_block_to_guardrail' // 消耗全部护甲，每 value 点护甲获得 1 层护栏（至少 1 层）
     // Burst / Turn Modifiers (爆发引擎开关)
     | 'set_ones_zero_turn' // 本回合手牌中所有基础 1 费牌变为 0 费
     | 'gain_draw_discount_turn' // 本回合后续每抽到 1 张牌，其费用 -value
-    | 'enable_hot_reload_turn' // 本回合已打 ≥3 张牌后，后续每打 1 张牌自动抽 value 张
+    | 'enable_hot_reload_turn' // 本回合此后每打 1 张牌自动抽 value 张
     | 'gain_next_card_double' // 本回合接下来的 value 张牌触发两次（secondaryValue=1 时同时令下 1 张 0 费）
     | 'gain_open_source_turn_dmg' // 本回合每打出 1 张已开源的牌，对随机敌人造成 value 点伤害
     | 'retain_hand_this_turn' // 本回合结束时保留全部手牌
+    | 'bounce_self_zero_once_turn' // 本回合首次触发时，本牌结算后立刻回到手牌且本回合费用变为 0
+    | 'archive_all_zero_hand_dmg' // 归档手牌中所有 0 费牌，每归档 1 张对随机敌人造成 value 点伤害
+    | 'power_infinite_context' // 本场战斗回合结束不再弃置手牌，且手牌上限变为 value（12）
+    | 'power_persist_think_count' // 本场战斗回合结束时，深思出牌计数不再清空，持续累积到下回合
+    | 'duplicate_rice_in_hand' // 将手牌中所有白饭牌复制一份
     // Powers (能力牌持续被动)
     | 'power_think_end_dmg' // 每回合结束，本回合每触发 1 次慢思考对全体造成 value 伤害（若没触发则至少造成 secondaryValue）
     | 'power_think_emergent' // 所有慢思考(X)需求 -value，且每次触发慢思考对随机敌人造成 secondaryValue 伤害并获得 extra 护甲
     | 'power_zero_dmg' // 每打出一张 0 费牌，对随机敌人造成 value 点伤害
     | 'power_zero_block' // 每打出一张 0 费牌，获得 value 点护甲
     | 'power_zero_draw' // 每打出 2 张 0 费牌，自动抽 value 张牌
+    | 'power_first_zero_double' // 每回合打出的第 1 张 0 费牌触发两次
     | 'power_open_block' // 每打出开源牌获得 value 护甲
     | 'power_open_all_dmg' // 每回合开始开源 secondaryValue 张手牌，且每打出开源牌对全体造成 value 伤害
     | 'power_busy_draw' // 每抽到「服务器繁忙」额外抽 value 张牌
@@ -128,8 +141,58 @@ export interface CardEffect {
     | 'power_archive_echo' // 每有牌被归档，对随机敌人造成 value 伤害并获得 secondaryValue 护甲
     | 'power_card_play_ping' // 每打出 1 张牌对随机敌人造成 value 伤害
     | 'power_retain_block' // 每回合结束最多保留 value 点护甲不清空
-    // Card generation
-    | 'generate_card';
+    // Card generation & hand manipulation
+    | 'generate_card'
+    | 'generate_rice' // 向手牌加入 value 张随机 0 费「白饭」衍生牌（secondaryValue=1 为精炼版+，extra=1 自动开源）
+    | 'spend_all_energy_for_rice' // 消耗所有剩余算力，每消耗 1 算力获得 value 张白饭牌
+    | 'open_source_rice_in_hand' // 将手牌中所有白饭牌标记为开源
+    | 'transform_busy_to_rice' // 将手牌中所有「服务器繁忙」转化为白饭牌（secondaryValue=1 为精炼版+）
+    | 'damage_all_per_zero_in_hand' // 对所有敌人造成手牌中 0 费牌数 × value 点伤害
+    | 'gain_thorns_per_rice_turn' // 获得 value + 本回合打出白饭牌数 × secondaryValue 反击
+    | 'archive_choice_for_reward' // 打开交互式选牌归档（value=上限0不限, extra=1换护甲, extra=2换白饭+开源, times=1白饭+）
+    | 'power_rice_buffet' // 每回合开始获得 value 张白饭牌，且你生成的所有白饭牌自动精炼+并开源
+    | 'gain_open_source_singularity_turn' // 本回合开源减费额外 -secondaryValue 且每打出开源牌对全体造成 value 伤害
+    | 'think_self_discount' // 深思(X) 满足时，本牌在手中动态费用 -value
+    | 'damage_random' // 对随机 1 名敌人造成 value 点伤害，触发 times 次
+    | 'copy_hand_then_archive_choice' // 复制所有手牌，并开启交互式选择归档若干张手牌
+    // Mythic (神话超模卡专属效果 — 8 张重铸版)
+    | 'turing_halt_immunity' // 本回合免疫攻击伤害，并将敌方原本造成的总攻击伤害等量转化为下回合护甲
+    | 'damage_zero_shot' // 造成 value 伤害；若目标本回合尚未受损，伤害翻倍且随机 secondaryValue 张手牌本回合 0 费并抽 times 张
+    | 'power_godel_alternating' // 每当打出基础费用与上一张牌不同的牌时，+1算力 +1抽牌（每回合最多 value 次）
+    | 'draw_zero_open_multihead' // 抽 value 张牌并令其 0 费且开源；若抽到 ≥2 种不同类型牌，额外再抽 1 张
+    | 'set_all_cards_zero_billing' // 本回合所有牌 0 费；每打出 2 张原本费用 ≥1 的牌，向抽牌堆顶塞入 1 张「服务器繁忙」
+    | 'power_agi_singularity_burst' // 每回合第 value 张牌时触发：+1算力、抽 2 张牌，并将该牌的 0 费归档镜像加入手牌
+    | 'retrieve_discard_and_exhaust_zero' // 从弃牌堆与归档堆回收最多 value 张非干扰牌加入手牌且本回合费用变为 0
+    | 'power_fork_open_source' // 每回合打出的第 1 张已开源牌触发两次，并将 1 张它的 0 费归档副本置入抽牌堆顶
+    // Mythic (3 new Ancient Pioneers — 6 new super-cards!)
+    | 'damage_missing_hp_scale' // 造成 value + min(secondaryValue, 已损生命) 伤；若击杀回复 extra 生命
+    | 'backprop_hand_rewrite' // 弃置剩余手牌，抽 弃牌数+value 张，新抽牌费用-1且标记开源
+    | 'move_37_strike' // 造成 value 伤 + value 甲；若目标意图攻击则眩晕并暴露 secondaryValue
+    | 'power_mcts_foresight' // 每回合开始 +1 护栏 +6 反击；护栏抵消时对全体造成 value 伤
+    | 'deck_size_aoe_expose' // 全体造成总牌库×value 伤 + 暴露 secondaryValue，并抽 times 张牌
+    | 'power_heavy_card_double' // 每回合第 1 张基础费≥2牌触发两次并 +1算力 +1抽
+    // Mythic Redesign v6 — 14 crisp, neutral, rule-breaking effects (ZERO DeepSeek leakage!)
+    | 'turing_reflect_attacks_turn' // 本回合所有敌方攻击伤害反噬攻击者自身
+    | 'zero_shot_halve_hp' // 无视护甲直接折半目标当前生命（首领上限 value / secondaryValue）
+    | 'power_godel_alternating_double' // 打出费用与上一张不同的牌时再触发一次
+    | 'attention_all_and_draw' // 对所有敌人施加注意力(value)并抽 secondaryValue 张牌
+    | 'set_all_cards_zero_hp_bill' // 本回合全牌 0 费；每打 1 张牌回合末扣 1 血
+    | 'power_agi_first_card_mirrors' // 每回合第 1 张牌在手牌生成 value 张镜像
+    | 'git_reset_turn_start' // 回滚生命、算力与手牌至本回合开始状态（保留敌方伤害）
+    | 'power_fork_first_open_mirror' // 每回合第 1 张牌变为开源并向抽牌堆洗入 1 张镜像
+    | 'gradient_and_lost_hp_nuke' // 获得梯度(value)并造成本场累计已损生命×secondaryValue 伤
+    | 'backprop_mirror_last_played' // 将本场刚打出的最后 value 张牌生成镜像加入手牌
+    | 'move_37_steal_armor_stun' // 夺取目标全部护甲并令其眩晕（+secondaryValue 暴露）
+    | 'power_end_turn_block_to_dmg' // 每回合结束将全部剩余护甲转为随机敌人等量伤害
+    | 'spend_all_energy_aoe_attention' // 消耗全部算力，每点全体 value 伤并施加注意力 secondaryValue
+    | 'power_heavy_cards_cost_one' // 本场所有基础费用≥2的牌费用全部降为 1
+    // Legacy aliases retained for safe compilation if referenced
+    | 'power_turn_start_energy_draw'
+    | 'draw_zero_open_all'
+    | 'retrieve_discard_zero'
+    | 'damage_all_per_relic'
+    | 'set_all_cards_zero_turn'
+    | 'power_first_card_double_any';
   value: number;
   times?: number;
   secondaryValue?: number;
@@ -154,6 +217,7 @@ export interface CardDef {
   effects: CardEffect[];
   exhaust?: boolean; // 归档
   retain?: boolean; // 常驻
+  innate?: boolean; // 系统（每场战斗开始自动加入起手手牌）
   unplayable?: boolean; // 不可执行
   isToken?: boolean; // 衍生/状态牌，不进入选牌奖励池
   starter?: boolean;
@@ -164,6 +228,7 @@ export interface CardDef {
     effects: CardEffect[];
     exhaust?: boolean;
     retain?: boolean;
+    innate?: boolean;
   };
 }
 
@@ -176,6 +241,8 @@ export interface CardInstance {
   openSourced?: boolean;
   /** 由「开源宣言」等效果赋予的本场战斗持续开源态（使用后不消失） */
   permanentOpenSourced?: boolean;
+  /** 临时归档标记（如「AGI 奇点时刻」「开源分叉宇宙」生成的 0 费镜像副本） */
+  tempExhaust?: boolean;
 }
 
 export interface ResolvedCard {
@@ -193,6 +260,7 @@ export interface ResolvedCard {
   effects: CardEffect[];
   exhaust: boolean;
   retain: boolean;
+  innate: boolean;
   unplayable: boolean;
   upgraded: boolean;
   isToken: boolean;
@@ -201,13 +269,62 @@ export interface ResolvedCard {
   tempDiscounted: boolean;
 }
 
+export type RelicRarity = 'starter' | 'common' | 'rare' | 'shop' | 'boss' | 'event';
+
+export type RelicMotif =
+  | 'whale'
+  | 'knot'
+  | 'spark'
+  | 'hourglass'
+  | 'book'
+  | 'shield'
+  | 'compass'
+  | 'feather'
+  | 'circuit'
+  | 'crown'
+  | 'ladle'
+  | 'fan'
+  | 'mirror'
+  | 'battery'
+  | 'key'
+  | 'bug'
+  | 'medal'
+  | 'terminal';
+
 export interface RelicDef {
   id: string;
   name: string;
   description: string;
-  motif: 'whale' | 'knot' | 'spark' | 'hourglass' | 'book' | 'shield' | 'compass' | 'feather' | 'circuit' | 'crown';
+  rarity: RelicRarity;
+  motif: RelicMotif;
   owner?: CharacterId;
+  /** Optional starter plugin ID replaced when this upgraded Boss/Overclock plugin is equipped. */
+  replacesRelicId?: string;
 }
+
+export type EnemyTraitId =
+  | 'traffic_hunger'
+  | 'cluster_sync'
+  | 'overfit_memory'
+  | 'token_siphon'
+  | 'injection_rift'
+  | 'captcha_shield'
+  | 'overheat_expose'
+  | 'zero_audit'
+  | 'summon_shards'
+  | 'oom_sleep'
+  | 'qps_limiter'
+  | 'rlhf_dual_phase'
+  | 'benchmark_exam'
+  | 'shard_link';
+
+export interface EnemyTraitDef {
+  id: EnemyTraitId;
+  value?: number;
+  secondaryValue?: number;
+}
+
+export type EnemyExamMode = 'speed' | 'burst' | 'defense';
 
 export interface EnemyIntent {
   type:
@@ -217,7 +334,9 @@ export interface EnemyIntent {
     | 'overclock'
     | 'throttle'
     | 'attack_defend'
-    | 'inject_status';
+    | 'inject_status'
+    | 'summon'
+    | 'sleep';
   value: number;
   times?: number;
   secondaryValue?: number;
@@ -233,6 +352,9 @@ export interface EnemyDef {
   tier: 'normal' | 'elite' | 'boss';
   sprite?: string;
   arenaBg?: string;
+  startingBlock?: number;
+  traits?: EnemyTraitDef[];
+  phase2Intents?: EnemyIntent[];
   motif:
     | 'grimoire'
     | 'page'
@@ -264,6 +386,19 @@ export interface EnemyState {
   motif: EnemyDef['motif'];
   tier: EnemyDef['tier'];
   alive: boolean;
+  traits: EnemyTraitDef[];
+  traitCounter: number;
+  phase: 1 | 2;
+  stunned: boolean;
+  exposeBonus: number;
+  attentionStacks: number;
+  negateHits: number;
+  thorns: number;
+  damageTakenThisTurn: number;
+  maxSingleHitThisTurn: number;
+  stolenGold: number;
+  examMode?: EnemyExamMode;
+  examPassed?: boolean;
 }
 
 export interface PlayerPowers {
@@ -274,6 +409,7 @@ export interface PlayerPowers {
   zeroCostDmg: number; // 每打出 0 费牌随机打 N 伤
   zeroCostBlock: number; // 每打出 0 费牌获 N 护甲
   zeroCostDrawEvery2: number; // 每打出 2 张 0 费牌抽 N 张
+  firstZeroDouble: number; // 每回合第 1 张 0 费牌触发两次
   openSourceBlock: number; // 每打开源牌获 N 护甲
   openSourceAllDmg: number; // 每打开源牌全体打 N 伤
   turnStartOpenSource: number; // 每回合开始开源 N 张手牌
@@ -287,7 +423,28 @@ export interface PlayerPowers {
   archiveEchoDmg: number; // 每归档1张牌随机打 N 伤
   archiveEchoBlock: number; // 每归档1张牌获 N 护甲
   cardPlayPingDmg: number; // 每打1张牌随机打 N 伤
-  retainBlockMax: number; // 每回合结束最多保留 N 点护甲
+  retainBlockMax: number; // 兼容旧保留护甲上限
+  retainBlockPercent: number; // 长期记忆：回合结束保留护甲百分比（50 / 75 / 100）
+  infiniteContextHandMax: number; // 百万上下文记忆：>0 时回合结束不弃置手牌且手牌上限变为该值（12）
+  persistThinkProgress: boolean; // 等等，我再想想：本回合获得的深思出牌计数延续至下回合，在下回合结束时清空
+  riceTurnStartCount: number; // 无限续饭协议：每回合开始获得 N 张白饭牌
+  riceAllUpgradedOpen: boolean; // 无限续饭协议：你生成的所有白饭牌自动精炼+且开源
+  turnStartEnergyBonus: number; // AGI 奇点时刻（旧兼容）
+  turnStartDrawBonus: number; // AGI 奇点时刻（旧兼容）
+  firstAnyCardDouble: number; // 开源分叉宇宙（旧兼容）
+  godelAlternatingLimit: number; // 哥德尔不完备定理：每回合费用交错触发上限（2 / 3）
+  agiSingularityThreshold: number; // AGI 奇点时刻：每回合第 X 张牌触发爆发（6 / 5，0=未激活）
+  forkOpenSourceDouble: number; // 开源分叉宇宙：每回合第 1 张已开源牌双发 + 置入 0 费归档副本至抽牌堆顶
+  mctsTurnGuardrail: number; // 蒙特卡洛推演：每回合开始获得护栏层数
+  mctsCounter: number; // 蒙特卡洛推演：每回合开始获得反击点数
+  mctsGuardrailAoE: number; // 蒙特卡洛推演：护栏抵消伤害时对全体造成的反击伤害
+  firstHeavyDouble: number; // 万亿参数过载：每回合第 1 张基础费≥2牌双发并 +1算力 +1抽
+  godelAlternatingDouble: boolean; // 哥德尔不完备定理：费用与上一张不同时自动再触发一次
+  agiFirstCardMirrors: number; // AGI 奇点时刻：每回合第 1 张牌生成 N 张镜像
+  forkFirstOpenMirror: number; // 开源分叉宇宙：每回合第 1 张牌变为开源并洗入 1 张镜像
+  gradientPerTrigger: number; // 梯度(X)：本场每次失去生命或归档牌时所有攻击伤害 +X
+  endTurnBlockToRandomDmg: boolean; // 蒙特卡洛推演：回合结束剩余护甲转为随机敌人伤害
+  heavyCardsCostOne: boolean; // 万亿参数过载：所有基础费≥2的牌费用降为 1
 }
 
 export interface PlayerState {
@@ -300,10 +457,13 @@ export interface PlayerState {
   energy: number; // 算力
   maxEnergy: number;
   relics: string[];
+  exhaustedRelics: string[];
   powers: PlayerPowers;
   // ===== DeepSeek 三大核心 + 0费联动追踪 =====
-  /** 本回合已打出牌数（慢思考(X) 判定基准） */
+  /** 本回合已打出牌数（深思(X) 判定基准） */
   cardsPlayedThisTurn: number;
+  /** 上回合延续至本回合的深思出牌计数（由「等等，我再想想」赋予，本回合结束时清空） */
+  carriedThinkPlaysFromPrevTurn: number;
   /** 本回合已触发慢思考次数 */
   thinkTriggersTurn: number;
   /** 本场累计触发慢思考次数 */
@@ -324,12 +484,18 @@ export interface PlayerState {
   // ===== 单回合爆发运转追踪 =====
   discountsThisTurn: number;
   busyPlayedThisTurn: number;
+  busyConsumedThisTurn: number; // 本回合打出或归档「服务器繁忙」的总次数
   zeroCostOnesThisTurn: boolean;
+  allCardsZeroThisTurn: boolean;
   drawCostReduceThisTurn: number;
   hotReloadDrawThisTurn: number;
   nextCardDouble: number;
   nextCardFree: boolean;
   openSourceTurnDmg: number;
+  openSourceAllHandDiscountTurn: boolean;
+  openSourceNoConsumeTurn: boolean;
+  ricePlayedThisTurn: number;
+  reflectionBouncedThisTurn: boolean;
   retainHandThisTurn: boolean;
   /** 本回合已打出的卡牌记录（供「万字长文输出」随机重放用） */
   playedCardRecordsThisTurn: Array<{ defId: string; upgraded: boolean; openSourced: boolean }>;
@@ -337,6 +503,39 @@ export interface PlayerState {
   firstCardCost2ThisTurn: boolean;
   firstBusyThisTurn: boolean;
   firstThinkTriggerThisTurn: boolean;
+  firstZeroDoubledThisTurn: boolean;
+  firstAnyCardDoubledThisTurn: boolean;
+  // Commercial-grade enemy traits, rebuilt plugins & mythic state tracking
+  lastCardKindThisTurn: CardKind | null;
+  lastCardBaseCostThisTurn: number | null;
+  prevTurnFirstCardKind: CardKind | null;
+  firstCardKindThisTurn: CardKind | null;
+  immuneToAttacksThisTurn: boolean;
+  turingAbsorbedDmg: number;
+  pendingNextTurnBlock: number;
+  handLimitPenalty: number;
+  billingBusyThisTurn: boolean;
+  billingPaidCountThisTurn: number;
+  godelTriggersThisTurn: number;
+  agiTriggeredThisTurn: boolean;
+  forkOpenDoubledThisTurn: boolean;
+  nonBasicDiscountsUsedT1: number;
+  highHeatDiscountUsedThisTurn: boolean;
+  firstHeavyDoubledThisTurn: boolean;
+  heavyDrawDiscountUsedThisTurn: boolean;
+  backpropTookHpDmgThisTurn: boolean;
+  koCounterDrawsThisTurn: number;
+  turingReflectAttacksThisTurn: boolean;
+  freeTicketHpBillActive: boolean;
+  agiMirroredThisTurn: boolean;
+  gradientBonusDmg: number;
+  totalHpLostBattle: number;
+  playedCardHistoryBattle: Array<{ defId: string; upgraded: boolean }>;
+  turnStartSnapshot?: { hp: number; energy: number; hand: CardInstance[] };
+  firstAttackUsedBattle: boolean;
+  firstAttackUsedTurn1: boolean;
+  /** Active Model Checkpoint contracts carried into this combat */
+  blessings: RunBlessingState[];
   /** Extensible numeric state bag reserved for future AI characters & community mods */
   counters: Record<string, number>;
   drawPile: CardInstance[];
@@ -352,23 +551,57 @@ export interface CombatEvent {
   text: string;
 }
 
+export interface CardTransferEvent {
+  id: number;
+  cardDefId: string;
+  upgraded?: boolean;
+  /** Source origin: 'player' | 'discard' | 'draw' | enemy uid */
+  from: string;
+  /** Destination pile: 'draw' | 'discard' | 'hand' | 'exhaust' */
+  to: 'draw' | 'discard' | 'hand' | 'exhaust';
+  style?: 'busy' | 'status' | 'shuffle' | 'rice' | 'normal';
+}
+
+export interface PendingHandChoice {
+  kind: 'archive_any';
+  sourceCardName: string;
+  min: number;
+  max: number;
+  reward?: 'none' | 'block_per_archived' | 'rice_and_open_per_archived';
+  rewardValue?: number;
+  upgradedRice?: boolean;
+}
+
+export type ActNumber = 1 | 2 | 3;
+
 export interface BattleState {
   seed: number;
   rngState: number;
+  act?: ActNumber;
   turn: number;
   nodeType: 'battle' | 'elite' | 'boss';
   stageBg: string;
   players: PlayerState[];
   enemies: EnemyState[];
   status: 'ongoing' | 'victory' | 'defeat';
+  pendingHandChoice?: PendingHandChoice | null;
   log: string[];
   events: CombatEvent[];
+  cardTransfers: CardTransferEvent[];
   bonusGoldEarned: number;
   nextUid: number;
   nextEventId: number;
 }
 
-export type MapNodeType = 'battle' | 'elite' | 'camp' | 'shop' | 'event' | 'treasure' | 'boss';
+export type MapNodeType =
+  | 'checkpoint'
+  | 'battle'
+  | 'elite'
+  | 'camp'
+  | 'shop'
+  | 'event'
+  | 'treasure'
+  | 'boss';
 
 export interface MapNode {
   id: string;
@@ -387,10 +620,16 @@ export interface RewardState {
   gold: number;
   goldClaimed: boolean;
   cardChoices: string[];
+  upgradedChoiceIds?: string[];
   cardClaimed: boolean;
   relicId?: string;
   relicClaimed: boolean;
   rerollUsed: boolean;
+  rerollsRemaining?: number;
+  isBossReward?: boolean;
+  bossRelicChoices?: string[];
+  nextActNumber?: ActNumber;
+  nextActHealPreview?: number;
 }
 
 export interface ShopItemCard {
@@ -425,6 +664,7 @@ export interface EventChoice {
   addCardId?: string;
   upgradeRandomCard?: boolean;
   addRandomRelic?: boolean;
+  addRelicId?: string;
   removeRandomBasicCard?: boolean;
 }
 
@@ -452,10 +692,62 @@ export interface TreasureState {
   bonusCardDefId?: string;
 }
 
+export type RunBlessingId =
+  | 'one_hp_opener'
+  | 'turing_axiom_draft'
+  | 'multihead_preload'
+  | 'focus_retain'
+  | 'high_heat_attention'
+  | 'foss_class_gift'
+  | 'open_crowdfund'
+  | 'gradient_descent'
+  | 'backprop_rage'
+  | 'residual_link'
+  | 'joseki_guard'
+  | 'ko_counter'
+  | 'fortress_contract'
+  | 'scaling_heavy_discount'
+  | 'scaling_law_pact';
+
+export interface RunBlessingState {
+  id: RunBlessingId;
+  /** Remaining charges for limited-use blessings (e.g. 冷启动斩杀 = 3 normal battles). */
+  charges?: number;
+}
+
+export type AncientPioneerId =
+  | 'turing_spark'
+  | 'transformer_monolith'
+  | 'open_evangelist'
+  | 'backprop_forge'
+  | 'alphago_master'
+  | 'scaling_oracle';
+
+export interface CheckpointOptionRoll {
+  id: string;
+  slot: 1 | 2 | 3;
+  /** Concrete pre-rolled Mythic / High-Rarity cards so hover preview matches granted cards 1:1. */
+  cardIds?: string[];
+  /** Whether previewed cards in cardIds are granted pre-upgraded (+). */
+  upgradedCardPreview?: boolean;
+  /** Concrete pre-rolled plugins so hover preview matches granted plugins 1:1. */
+  relicIds?: string[];
+  /** Optional Run Blessing contract granted by this choice. */
+  blessingId?: RunBlessingId;
+}
+
+export interface ActiveCheckpointState {
+  pioneerId: AncientPioneerId;
+  options: CheckpointOptionRoll[];
+  resolvedOptionId?: string;
+  resolvedSummary?: string;
+}
+
 export type RunPhase =
   | 'home'
   | 'select'
   | 'map'
+  | 'checkpoint'
   | 'battle'
   | 'reward'
   | 'camp'
@@ -478,6 +770,12 @@ export interface RunState {
   gold: number;
   deck: CardInstance[];
   relics: string[];
+  exhaustedRelics: string[];
+  freeShopPurgeAvailable: boolean;
+  blessings: RunBlessingState[];
+  act: ActNumber;
+  visitedPioneers: AncientPioneerId[];
+  totalFloorsCleared: number;
   map: MapNode[];
   currentNodeId: string | null;
   visitedNodeIds: string[];
@@ -486,6 +784,7 @@ export interface RunState {
   reward: RewardState | null;
   shop: ShopState | null;
   activeEvent: ActiveEventState | null;
+  activeCheckpoint: ActiveCheckpointState | null;
   treasure: TreasureState | null;
   seenEventIds: string[];
   campDone: boolean;

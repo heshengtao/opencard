@@ -27,6 +27,11 @@ export const CONTENT_EN: ContentTranslationPack = {
       description:
         'Puts 1 zero-cost, no-effect Archive "Server Busy" on top of your Draw Pile.',
     },
+    white_rice: {
+      term: 'White Rice',
+      en: 'WHITE RICE',
+      description: 'A family of 0-cost Archive derivative cards.',
+    },
     guardrail: {
       term: 'Guardrail',
       en: 'GUARDRAIL',
@@ -53,14 +58,60 @@ export const CONTENT_EN: ContentTranslationPack = {
       en: 'DISABLED',
       description: 'Cannot be played; discarded automatically at end of turn.',
     },
+    system_innate: {
+      term: 'System',
+      en: 'SYSTEM',
+      description: 'Starts in your opening hand at the beginning of each battle.',
+    },
+    overclock: {
+      term: 'Overclock',
+      en: 'OVERCLOCK',
+      description: 'Overclock(X): Each attack hit deals +X flat bonus damage.',
+    },
+    exposed: {
+      term: 'Exposed',
+      en: 'EXPOSED',
+      description: 'Exposed(X): Each incoming hit deals +X flat bonus damage.',
+    },
+    stunned: {
+      term: 'Stunned',
+      en: 'STUNNED',
+      description: 'Skips its next action and clears Armor at start of turn.',
+    },
+    attention: {
+      term: 'Attention',
+      en: 'ATTENTION',
+      description: 'Attention(X): Each card you play deals +X bonus damage to this target this turn.',
+    },
+    gradient: {
+      term: 'Gradient',
+      en: 'GRADIENT',
+      description: 'Gradient(X): Whenever you lose HP or Archive a card this battle, all Attack damage increases by +X.',
+    },
+    mirror: {
+      term: 'Mirror',
+      en: 'MIRROR',
+      description: 'Creates a temporary 0-cost Archive copy for this turn.',
+    },
   },
 
   relics: {
+    // DeepSeek Exclusive (10)
     deep_weights: {
       name: 'Open Weights',
       description:
-        'At the start of Turn 1 each battle, gain +1 Compute and Open-Source 1 card in hand.',
-      shortTag: 'Turn 1: +1 Compute & Open 1',
+        'At the start of Turn 1 each battle, Open-Source 1 card in hand and add 1 White Rice card to hand.',
+      shortTag: 'Turn 1: Open 1 & +1 Rice',
+    },
+    rice_ladle: {
+      name: 'Iron-Basin Ladle',
+      description: 'Every 2nd White Rice card you play draws 1 extra card (can trigger multiple times per turn).',
+      shortTag: 'Every 2 Rice: +1 Draw',
+    },
+    busy_cushion: {
+      name: 'Spam-Retry Keycap',
+      description: 'Whenever "Server Busy" is placed into your Draw Pile, deal 4 random damage and gain 3 Armor.',
+      shortTag: 'On Busy Added: 4 Dmg / +3 Armor',
     },
     retry_router: {
       name: 'Elastic Retry Router',
@@ -71,64 +122,195 @@ export const CONTENT_EN: ContentTranslationPack = {
     think_crystal: {
       name: 'R1 Reasoning Core',
       description:
-        'The first time you trigger Deep Thought each turn, gain 1 Compute and draw 1 card.',
-      shortTag: '1st Deep Thought: +1E / +1D',
+        'All Deep Thought(X) thresholds -1 (min 1). The first time you trigger Deep Thought each turn, draw 1 card.',
+      shortTag: 'Deep Req -1 / 1st +1 Draw',
     },
     mit_scroll: {
       name: 'MIT License Scroll',
       description:
-        'The first time Open-Source reduces a card’s cost each turn, deal 5 damage to all enemies.',
-      shortTag: '1st Open Discount: 5 AoE',
+        'Whenever Open-Source reduces a card’s cost, deal 3 damage to all enemies.',
+      shortTag: 'Each Open Discount: 3 AoE',
     },
     zero_capacitor: {
-      name: 'Zero-Cost Capacitor',
+      name: 'Free-Tier Supercore',
       description:
         'Each turn on your 3rd 0-cost card played, gain 8 Armor and deal 6 damage to all enemies.',
       shortTag: '3rd 0-Cost: +8 Armor & 6 AoE',
     },
+    github_sponsor: {
+      name: 'GitHub Sponsor Badge',
+      description: 'The 1st card in battle reward drafts is always Refined+. If you marked Open-Source 4+ times, restore 6 HP after battle.',
+      shortTag: '1st Reward+ / 4+ Opens: +6 HP',
+    },
+    r1_full_weights: {
+      name: 'Full-Precision R1 Weights',
+      description:
+        'Replaces "Open Weights". Start Turn 1 with 1 Refined White Rice+, and Open-Source 1 random hand card at the start of every turn.',
+      shortTag: 'T1 Rice+ & Open 1 Every Turn',
+    },
+    peak_hour_cluster: {
+      name: 'Peak-Hour Cluster',
+      description:
+        '+1 max Compute & all generated White Rice are Refined+. Tradeoff: Ending a turn with 3+ cards in hand puts 1 "Rate-Limit Lock" on top of Draw Pile.',
+      shortTag: '+1E & Rice+ / End ≥3 Hand: Lock',
+    },
+
+    // Common Neutral (8)
     kv_cache: {
-      name: 'KV Cache Unit',
-      description: 'Start each battle with 7 Armor.',
-      shortTag: 'Start Battle: +7 Armor',
+      name: 'Cold-Start Preload Pad',
+      description: 'Start each battle with 8 Armor.',
+      shortTag: 'Start Battle: +8 Armor',
     },
     sandbox_fuse: {
-      name: 'Zero-Trust Fuse',
+      name: 'Anti-Meltdown Breaker',
       description: 'Start each battle with 1 Guardrail (negates the first incoming enemy hit).',
       shortTag: 'Start Battle: 1 Guardrail',
     },
-    tokenizer_quill: {
-      name: 'Tokenizer Quill',
-      description: 'The first time you play a card costing 2+ each turn, draw 1 card.',
-      shortTag: '1st 2+ Cost Card: +1 Draw',
-    },
-    quant_core: {
-      name: '4-Bit Quant Core',
-      description: 'Gain +1 max Compute every turn (base becomes 4/4).',
-      shortTag: '+1 Max Compute',
-    },
     batch_bus: {
-      name: 'Batch Data Bus',
+      name: 'Parallel Speed Pack',
       description: 'At the start of Turn 1 each battle, draw 2 additional cards.',
       shortTag: 'Turn 1: +2 Draw',
     },
     arch_seal: {
-      name: 'Architect Seal',
-      description: 'Upon pickup, restore 12 HP and gain +8 Max HP.',
-      shortTag: '+8 Max HP',
+      name: 'Technical Whitepaper',
+      description: 'On pickup: +6 Max HP & restore 6 HP. Whenever you add an Epic or Legendary card to deck, gain +3 Max HP & restore 3 HP.',
+      shortTag: '+6 Max HP / +3 per Epic+',
+    },
+    cooldown_fan: {
+      name: 'Mystic Liquid Cooler',
+      description: 'Restore 5 HP after every battle victory.',
+      shortTag: 'Victory: +5 HP',
+    },
+    warmup_script: {
+      name: 'TTFT Turbo Response',
+      description: 'The first Attack card you play on Turn 1 of each battle deals +8 bonus damage.',
+      shortTag: 'T1 1st Attack: +8 Dmg',
+    },
+    context_bookmark: {
+      name: 'System Prompt Pin',
+      description: 'Start each battle by fetching 1 random Power card (or highest-cost non-Error) into your opening hand at -1 cost this turn.',
+      shortTag: 'Fetch Power/Top Card (-1 Cost)',
+    },
+    bounty_crawler: {
+      name: 'Bug Bounty Hunter',
+      description: 'Gain +15 bonus Gold from every Eval and Red-Team combat victory.',
+      shortTag: 'Combat Win: +15 Gold',
+    },
+
+    // Rare Neutral (8)
+    tokenizer_quill: {
+      name: 'Heavy Cannon Feeder',
+      description: 'The first time you play a card with base cost 2+ each turn, draw 1 card and reduce its cost by 1 this turn.',
+      shortTag: '1st 2+ Base: +1D (-1 Cost)',
+    },
+    archive_capacitor: {
+      name: 'GC Garbage Collector',
+      description: 'Whenever a card is Archived during battle, gain 3 Armor.',
+      shortTag: 'On Archive: +3 Armor',
+    },
+    prompt_metronome: {
+      name: 'Token Metronome',
+      description: 'On the 5th card you play each turn, gain 1 Compute and draw 1 card.',
+      shortTag: '5th Play: +1E / +1D',
+    },
+    reflect_mirror: {
+      name: 'Adversarial Mirror',
+      description: 'Active all battle: Whenever an enemy attacks you (even if blocked), deal 3 damage back.',
+      shortTag: 'All Battle: Reflect 3 Dmg',
+    },
+    checkpoint_anchor: {
+      name: 'Weight Snapshot Anchor',
+      description: 'At end of turn, keep up to 10 Armor instead of losing all of it.',
+      shortTag: 'Retain Up to 10 Armor',
+    },
+    backup_battery: {
+      name: 'UPS Backup Cell',
+      description: 'ONCE PER RUN: Prevent fatal damage, restore to 40% Max HP, and gain 1 Guardrail (expended after use).',
+      shortTag: '1× Per Run Cheat Death',
+    },
+    sft_catalyst: {
+      name: 'Auto-SFT Script',
+      description: 'Whenever you choose Rest at a Fine-Tune Bay, also randomly refine 1 un-upgraded card.',
+      shortTag: 'Rest: Also Refine 1 Card',
+    },
+    low_temp_sampler: {
+      name: 'Zero-Temp Lock',
+      description: 'If the 1st card you play this turn shares the same type (ATK/SKILL/POWER) as last turn’s 1st card, draw 1 & gain 6 Armor.',
+      shortTag: 'Match Prev 1st Type: +6A/+1D',
+    },
+
+    // Shop Exclusive Neutral (5)
+    vip_api_key: {
+      name: 'Enterprise API Pass',
+      description: 'All cards, plugins, and purges in Open Market cost 25% less!',
+      shortTag: 'Market: 25% Off',
+    },
+    free_reroll_chip: {
+      name: 'Infinite Raffle Script',
+      description: 'Resampling post-battle card rewards costs 0 Gold and can be used twice per reward!',
+      shortTag: '2× Free Card Resamples',
+    },
+    error_debugger: {
+      name: 'Hot-Plug Debugger',
+      description: 'The first time you play or Archive an Error card each turn, draw 1 and deal 5 AoE damage.',
+      shortTag: '1st Error: +1D & 5 AoE',
+    },
+    weight_duplicator: {
+      name: 'Weight Cloner',
+      description: 'Upon pickup, clone 1 random highest-rarity non-Basic card in your deck.',
+      shortTag: 'Pickup: Clone Top Card',
+    },
+    guardrail_pack: {
+      name: 'Anti-Tilt Kit',
+      description: 'Whenever Guardrail negates a hit, immediately gain 6 Armor and draw 1 card.',
+      shortTag: 'Guardrail Block: +6 Armor/+1D',
+    },
+
+    // Boss / Overclock Neutral (4)
+    quant_core: {
+      name: '4-Bit Quant Core',
+      description: 'Gain +1 max Compute every turn. Tradeoff: Cannot Rest to heal at Fine-Tune Bays.',
+      shortTag: '+1 Max Compute / No Rest',
+    },
+    overclock_bus: {
+      name: 'RNG Temp = 2.0',
+      description: 'Draw +2 extra cards every turn. Rule twist: Non-Error cards drawn resample their cost randomly between 0 and 2 this turn!',
+      shortTag: '+2 Draw / Random Cost 0–2',
+    },
+    truncated_sampler: {
+      name: '1M Long-Context Drive',
+      description: 'Keep your entire hand at end of turn. Tradeoff: Base draw reduced by 1 (5→4), and Error cards also remain in hand.',
+      shortTag: 'Retain Hand / -1 Base Draw',
+    },
+    async_context_box: {
+      name: 'Black-Box Proxy Pool',
+      description: '+1 max Compute & Open-Source 1 random hand card on Turn 1. Tradeoff: Battles drop 0 Gold and cannot purge cards at Market.',
+      shortTag: '+1E & T1 Open / 0 Gold & No Purge',
+    },
+
+    // Event Exclusive Neutral (3)
+    reviewer_approval: {
+      name: "Reviewer #2's Approval",
+      description: 'Your first Attack card each battle ignores enemy Armor and deals +10 bonus damage. If it kills, gain +2 Max HP.',
+      shortTag: '1st Atk: Pierce +10 / Kill +2 MaxHP',
+    },
+    salvaged_heatsink: {
+      name: 'Salvaged Heatsink',
+      description: 'First time HP drops below 50% in battle: gain 15 Armor & +1 Compute. Also heals +8 extra HP when Resting.',
+      shortTag: '<50% HP: +15A/+1E / Rest +8',
+    },
+    golden_citation: {
+      name: 'Confident Citation',
+      description: 'Whenever you play a Power card, gain 6 Armor and draw 1 card.',
+      shortTag: 'Play Power: +6 Armor & +1D',
     },
   },
 
   cards: {
-    // 0. Status & Derivative Tokens (4)
+    // 0. Status & Derivative Tokens (3)
     ds_busy_token: {
       name: 'Server Busy',
       description: 'No effect. Archive.',
-    },
-    ds_lora_patch: {
-      name: 'LoRA Patch',
-      description: 'Deal 4 damage. Archive.',
-      upgradeName: 'LoRA Patch+',
-      upgradeDescription: 'Deal 6 damage. Archive.',
     },
     rate_limit_block: {
       name: 'Rate-Limit Lock',
@@ -137,6 +319,56 @@ export const CONTENT_EN: ContentTranslationPack = {
     hallucination_noise: {
       name: 'Garbled Noise',
       description: 'Disabled. Cleared automatically at end of turn.',
+    },
+
+    // 0b. White Rice 0-cost Archive derivative family (8)
+    ds_rice_bowl: {
+      name: 'Bowl of Rice',
+      description: 'Deal 4 damage. Archive.',
+      upgradeName: 'Bowl of Rice+',
+      upgradeDescription: 'Deal 6 damage. Archive.',
+    },
+    ds_rice_iron_basin: {
+      name: 'Iron-Basin Scoop',
+      description: 'Gain 4 Armor. Archive.',
+      upgradeName: 'Iron-Basin Scoop+',
+      upgradeDescription: 'Gain 6 Armor. Archive.',
+    },
+    ds_rice_splash: {
+      name: 'Rice Splash',
+      description: 'Deal 3 damage to all enemies. Archive.',
+      upgradeName: 'Rice Splash+',
+      upgradeDescription: 'Deal 5 damage to all enemies. Archive.',
+    },
+    ds_rice_crispy: {
+      name: 'Crispy Crust',
+      description: 'Deal 3 damage. Gain 3 Armor. Archive.',
+      upgradeName: 'Crispy Crust+',
+      upgradeDescription: 'Deal 4 damage. Gain 4 Armor. Archive.',
+    },
+    ds_rice_refill: {
+      name: 'Free Refill',
+      description: 'Draw 1 card. Archive.',
+      upgradeName: 'Free Refill+',
+      upgradeDescription: 'Draw 2 cards. Archive.',
+    },
+    ds_rice_share: {
+      name: 'Share a Bite',
+      description: 'Open-Source 1 card in hand. Archive.',
+      upgradeName: 'Share a Bite+',
+      upgradeDescription: 'Open-Source 2 cards in hand. Archive.',
+    },
+    ds_rice_carbon: {
+      name: 'Carb Boost',
+      description: 'Gain 1 Compute. Busy 1. Archive.',
+      upgradeName: 'Carb Boost+',
+      upgradeDescription: 'Gain 1 Compute. Draw 1 card. Busy 1. Archive.',
+    },
+    ds_rice_warm: {
+      name: 'Warm Rice Broth',
+      description: 'Restore 2 HP. Gain 2 Armor. Archive.',
+      upgradeName: 'Warm Rice Broth+',
+      upgradeDescription: 'Restore 3 HP. Gain 4 Armor. Archive.',
     },
 
     // 1. DeepSeek Starters (4)
@@ -153,10 +385,10 @@ export const CONTENT_EN: ContentTranslationPack = {
       upgradeDescription: 'Gain 8 Armor.',
     },
     ds_r1_think: {
-      name: 'R1 Deep Reason',
+      name: 'Deep Thinking',
       description: 'Draw 1 card. Gain 4 Armor. Deep Thought(2): Deal 4 damage.',
-      upgradeName: 'R1 Deep Reason+',
-      upgradeDescription: 'Draw 1 card. Gain 6 Armor. Deep Thought(2): Draw 2 more cards.',
+      upgradeName: 'Deep Thinking+',
+      upgradeDescription: 'Draw 1 card. Gain 6 Armor. Deep Thought(2): Deal 8 damage.',
     },
     ds_mit_license: {
       name: 'MIT License',
@@ -165,89 +397,89 @@ export const CONTENT_EN: ContentTranslationPack = {
       upgradeDescription: 'Open-Source 2 cards in hand. Gain 8 Armor.',
     },
 
-    // 2. DeepSeek Common (20)
+    // 2. DeepSeek Common (22) & Rare/Epic/Legendary swapped entries
     ds_token_stream: {
-      name: 'Token Stream',
-      description: 'Deal 6 damage. Deep Thought(2): Deal 6 more damage.',
-      upgradeName: 'Token Stream+',
-      upgradeDescription: 'Deal 8 damage. Deep Thought(2): Deal 8 more damage.',
+      name: 'Rice Devour',
+      description: 'Deal 6 damage. Deep Thought(2): Add 1 White Rice card to hand.',
+      upgradeName: 'Rice Devour+',
+      upgradeDescription: 'Deal 8 damage. Deep Thought(2): Add 2 White Rice cards to hand.',
     },
     ds_cheap_api: {
       name: 'Dirt-Cheap API',
-      description: 'Deal 10 damage. Busy 1.',
+      description: 'Deal 8 damage. Gain 4 Armor. Busy 1.',
       upgradeName: 'Dirt-Cheap API+',
-      upgradeDescription: 'Deal 14 damage. Busy 1.',
+      upgradeDescription: 'Deal 11 damage. Gain 6 Armor. Busy 1.',
     },
     ds_overclock_sandbox: {
-      name: 'Overclock Sandbox',
-      description: 'Gain 12 Armor. Busy 1.',
-      upgradeName: 'Overclock Sandbox+',
-      upgradeDescription: 'Gain 16 Armor. Busy 1.',
+      name: 'Iron-Basin Defense',
+      description: 'Gain 6 Armor. Busy 1. Add 1 White Rice card to hand.',
+      upgradeName: 'Iron-Basin Defense+',
+      upgradeDescription: 'Gain 10 Armor. Busy 1. Add 1 White Rice card to hand.',
     },
     ds_open_slash: {
       name: 'Open Release',
-      description: 'Deal 7 damage. Open-Source 1 card in hand.',
+      description: 'Deal 14 damage. Open-Source 2 cards in hand.',
       upgradeName: 'Open Release+',
-      upgradeDescription: 'Deal 10 damage. Open-Source 2 cards in hand.',
+      upgradeDescription: 'Deal 18 damage. Open-Source 3 cards in hand.',
     },
     ds_sweeping_wave: {
       name: 'Abyssal Sweep',
-      description: 'Deal 6 damage to all enemies. Deep Thought(2): Deal 6 more to all.',
+      description: 'Deal 6 damage to all enemies. Gain 4 Armor. Deep Thought(2): Deal 6 more to all.',
       upgradeName: 'Abyssal Sweep+',
-      upgradeDescription: 'Deal 8 damage to all enemies. Deep Thought(2): Deal 8 more to all.',
+      upgradeDescription: 'Deal 8 damage to all enemies. Gain 6 Armor. Deep Thought(2): Deal 8 more to all.',
     },
     ds_retry_burst: {
-      name: 'Concurrent Burst',
-      description: 'Deal 6 damage twice. Busy 1.',
-      upgradeName: 'Concurrent Burst+',
-      upgradeDescription: 'Deal 8 damage twice. Busy 1.',
+      name: 'Please Retry',
+      description: 'Deal 6 dmg. Busy 1. Deep Thought(2): Deal 8 more dmg & draw 1 card.',
+      upgradeName: 'Please Retry+',
+      upgradeDescription: 'Deal 8 dmg. Busy 1. Deep Thought(2): Deal 11 more dmg & draw 1 card.',
     },
     ds_quick_draft: {
-      name: 'Quick Draft',
-      description: 'Draw 1 card. Gain 4 Armor. Deep Thought(2): Draw 2 more cards.',
-      upgradeName: 'Quick Draft+',
-      upgradeDescription: 'Draw 2 cards. Gain 5 Armor. Deep Thought(2): Draw 2 more cards.',
+      name: 'Outline First',
+      description: 'Draw 1, Open-Source 1 card. Deep Thought(2): Draw 1 & Open-Source 1 more.',
+      upgradeName: 'Outline First+',
+      upgradeDescription: 'Draw 2, Open-Source 1 card. Deep Thought(2): Draw 1 & Open-Source 1 more.',
     },
     ds_open_readme: {
       name: 'Tech Report',
-      description: 'Open-Source 1 card in hand.',
+      description: 'System. Open-Source 1 card in hand. Draw 1 card. Archive.',
       upgradeName: 'Tech Report+',
-      upgradeDescription: 'Open-Source 2 cards in hand.',
+      upgradeDescription: 'System. Open-Source 2 cards in hand. Draw 1 card. Archive.',
     },
     ds_think_pulse: {
-      name: 'Logic Pulse',
-      description: 'Deal 6 damage. Deep Thought(3): Deal 10 more damage and draw 1 card.',
-      upgradeName: 'Logic Pulse+',
-      upgradeDescription: 'Deal 8 damage. Deep Thought(3): Deal 14 more damage and draw 1 card.',
+      name: 'Simple Reasoning',
+      description: 'Deal 7 damage. Deep Thought(1): Costs -1 this turn.',
+      upgradeName: 'Simple Reasoning+',
+      upgradeDescription: 'Deal 9 damage. Deep Thought(1): Costs -1 this turn.',
     },
     ds_busy_shield: {
-      name: 'Throttle Barrier',
-      description: 'Gain 9 Armor. Busy 1.',
-      upgradeName: 'Throttle Barrier+',
-      upgradeDescription: 'Gain 12 Armor. Busy 1.',
+      name: '429 Meatshield',
+      description: 'Gain 7 Armor. Open-Source 1 card in hand. Busy 1.',
+      upgradeName: '429 Meatshield+',
+      upgradeDescription: 'Gain 10 Armor. Open-Source 1 card in hand. Busy 1.',
     },
     ds_thought_shield: {
-      name: 'Ponder Sandbox',
-      description: 'Gain 6 Armor. Deep Thought(2): Gain 6 more Armor.',
-      upgradeName: 'Ponder Sandbox+',
-      upgradeDescription: 'Gain 8 Armor. Deep Thought(2): Gain 8 more Armor.',
+      name: 'Medium Reasoning',
+      description: 'Gain 6 Armor. Draw 1 card. Deep Thought(2): Gain 6 more Armor.',
+      upgradeName: 'Medium Reasoning+',
+      upgradeDescription: 'Gain 8 Armor. Draw 1 card. Deep Thought(2): Gain 8 more Armor.',
     },
     ds_mirror_repo: {
-      name: 'Mirror Sync',
-      description: 'Mark all 0-cost cards in hand Open-Source. Gain 6 Armor.',
-      upgradeName: 'Mirror Sync+',
-      upgradeDescription: 'Mark all 0-cost cards in hand Open-Source. Gain 7 Armor.',
+      name: 'Mirror Freebie',
+      description: 'Gain 7 Armor. Add 1 Open-Source White Rice card to hand.',
+      upgradeName: 'Mirror Freebie+',
+      upgradeDescription: 'Gain 10 Armor. Add 1 Open-Source White Rice card to hand.',
     },
     ds_quant_probe: {
-      name: 'Zero-Cost Probe',
-      description: 'Deal 4 damage (+2 per 0-cost card played this turn).',
-      upgradeName: 'Zero-Cost Probe+',
-      upgradeDescription: 'Deal 5 damage (+3 per 0-cost card played this turn).',
+      name: 'Free White Rice',
+      description: 'Deal 2 damage (+2 per 0-cost card played this turn).',
+      upgradeName: 'Free White Rice+',
+      upgradeDescription: 'Deal 3 damage (+3 per 0-cost card played this turn).',
     },
     ds_local_weight: {
-      name: 'Full Local Weights',
+      name: 'Full Local Deploy',
       description: 'Deal 14 damage (24 instead if this card is Open-Source).',
-      upgradeName: 'Full Local Weights+',
+      upgradeName: 'Full Local Deploy+',
       upgradeDescription: 'Deal 18 damage (30 instead if this card is Open-Source).',
     },
     ds_queue_jump: {
@@ -257,65 +489,77 @@ export const CONTENT_EN: ContentTranslationPack = {
       upgradeDescription: 'Draw 3 cards. Gain 1 Compute for each "Server Busy" drawn.',
     },
     ds_lora_fork: {
-      name: 'LoRA Branch',
-      description: 'Add 2 zero-cost "LoRA Patch" cards to hand.',
-      upgradeName: 'LoRA Branch+',
-      upgradeDescription: 'Add 3 zero-cost "LoRA Patch" cards to hand.',
+      name: 'Three-Bowl Feast',
+      description: 'Add 3 White Rice cards to hand and Open-Source all White Rice in hand.',
+      upgradeName: 'Three-Bowl Feast+',
+      upgradeDescription: 'Add 3 White Rice cards to hand and Open-Source all White Rice in hand.',
     },
     ds_sandbox_cap: {
-      name: 'Sandbox Quota',
-      description: 'Gain 4 Armor. Cap each incoming hit at 5 damage this turn.',
-      upgradeName: 'Sandbox Quota+',
-      upgradeDescription: 'Gain 7 Armor. Cap each incoming hit at 4 damage this turn.',
+      name: 'Sandbox Limit',
+      description: 'Gain 4 Armor. Draw 1 card. Cap each incoming hit at 5 damage this turn.',
+      upgradeName: 'Sandbox Limit+',
+      upgradeDescription: 'Gain 7 Armor. Draw 1 card. Cap each incoming hit at 4 damage this turn.',
     },
     ds_open_pr: {
       name: 'Submit PR',
-      description: 'Deal 8 damage. If hand has an Open-Source card, draw 1 card.',
+      description: 'Deal 6 damage. If hand has an Open-Source card, draw 2 cards.',
       upgradeName: 'Submit PR+',
-      upgradeDescription: 'Deal 11 damage. If hand has an Open-Source card, draw 1 card.',
+      upgradeDescription: 'Deal 8 damage. If hand has an Open-Source card, draw 2 cards.',
     },
     ds_cot_step: {
       name: 'Step Check',
-      description: 'Deal 4 damage. Deep Thought(2): Draw 1 card.',
+      description: 'Deal 4 damage. Deep Thought(1): Draw 1 card.',
       upgradeName: 'Step Check+',
-      upgradeDescription: 'Deal 6 damage. Deep Thought(2): Draw 1 card and gain 3 Armor.',
+      upgradeDescription: 'Deal 6 damage. Deep Thought(1): Draw 1 card and gain 3 Armor.',
     },
     ds_zero_search: {
-      name: 'Zero Index',
+      name: 'Freebie Scavenger',
       description: 'Fetch up to 2 zero-cost cards from Draw Pile to hand. Gain 4 Armor.',
-      upgradeName: 'Zero Index+',
+      upgradeName: 'Freebie Scavenger+',
       upgradeDescription: 'Fetch up to 2 zero-cost cards from Draw Pile to hand. Gain 5 Armor.',
     },
+    ds_whale_tail_slap: {
+      name: 'Compute Shortage',
+      description: 'Spend all remaining Compute; add 1 White Rice card per Compute spent.',
+      upgradeName: 'Compute Shortage+',
+      upgradeDescription: 'Pinned. Spend all remaining Compute; add 1 White Rice card per Compute spent.',
+    },
+    ds_free_poke: {
+      name: 'Casual Open-Source',
+      description: 'Deal 5 damage. Open-Source 1 card in hand. Busy 1.',
+      upgradeName: 'Casual Open-Source+',
+      upgradeDescription: 'Deal 8 damage. Open-Source 1 card in hand. Busy 1.',
+    },
 
-    // 3. DeepSeek Rare (20)
+    // 3. DeepSeek Rare (22)
     ds_moe_routing: {
-      name: 'MoE Router',
-      description: 'Draw 3 cards. If hand then has a 0-cost card, gain 1 Compute.',
-      upgradeName: 'MoE Router+',
-      upgradeDescription: 'Draw 4 cards. If hand then has a 0-cost card, gain 1 Compute.',
+      name: 'Crowdsource GPUs',
+      description: 'Draw 3 cards; then gain 1 Compute per 2 zero-cost cards in hand!',
+      upgradeName: 'Crowdsource GPUs+',
+      upgradeDescription: 'Draw 4 cards; then gain 1 Compute per 2 zero-cost cards in hand!',
     },
     ds_fuse_breaker: {
-      name: 'Fault Breaker',
-      description: 'Gain 1 Guardrail. Gain 4 Armor.',
-      upgradeName: 'Fault Breaker+',
-      upgradeDescription: 'Gain 1 Guardrail. Gain 8 Armor.',
+      name: 'Pull the Plug',
+      description: 'Gain 1 Guardrail. Archive up to 2 hand cards; gain 4 Armor per card Archived.',
+      upgradeName: 'Pull the Plug+',
+      upgradeDescription: 'Gain 1 Guardrail. Archive up to 3 hand cards; gain 5 Armor per card Archived.',
     },
     ds_denoise_sandbox: {
-      name: 'Denoise Sandbox',
-      description: 'Halve all incoming attack damage this turn. Draw 1 card.',
-      upgradeName: 'Denoise Sandbox+',
-      upgradeDescription: 'Halve all incoming attack damage this turn. Draw 1 card.',
+      name: 'Slack & Snack',
+      description: 'Halve incoming attack dmg this turn. Transform all "Server Busy" in hand into White Rice.',
+      upgradeName: 'Slack & Snack+',
+      upgradeDescription: 'Halve incoming attack dmg this turn. Transform all "Server Busy" in hand into White Rice+.',
     },
     ds_deep_conclusion: {
-      name: 'Deep Conclusion',
-      description: 'Deal 12 dmg. Deep Thought(3): +14 dmg. Deep Thought(5): +16 dmg!',
-      upgradeName: 'Deep Conclusion+',
-      upgradeDescription: 'Deal 15 dmg. Deep Thought(3): +18 dmg. Deep Thought(5): +20 dmg!',
+      name: 'Bulleted Conclusion',
+      description: 'Deal 8 damage; doubles for each Deep Thought triggered earlier this turn!',
+      upgradeName: 'Bulleted Conclusion+',
+      upgradeDescription: 'Deal 11 damage; doubles for each Deep Thought triggered earlier this turn!',
     },
     ds_elastic_scale: {
-      name: 'Elastic Scale',
+      name: 'Borrow Some GPUs',
       description: 'Gain 2 Compute. Draw 2 cards. Busy 2. Archive.',
-      upgradeName: 'Elastic Scale+',
+      upgradeName: 'Borrow Some GPUs+',
       upgradeDescription: 'Gain 2 Compute. Draw 3 cards. Busy 2. Archive.',
     },
     ds_crowdfund_gpu: {
@@ -326,118 +570,130 @@ export const CONTENT_EN: ContentTranslationPack = {
         'Open-Source 1 hand card, then gain 1 Compute per Open-Source card in hand.',
     },
     ds_busy_arbitrage: {
-      name: 'Busy Arbitrage',
-      description: 'Deal 9 dmg. If "Server Busy" was played this turn, +12 dmg & draw 2.',
-      upgradeName: 'Busy Arbitrage+',
-      upgradeDescription: 'Deal 12 dmg. If "Server Busy" was played this turn, +16 dmg & draw 2.',
+      name: 'Lag Counterattack',
+      description: 'Deal 8 dmg; +8 dmg & draw 1 for each "Server Busy" played or Archived this turn!',
+      upgradeName: 'Lag Counterattack+',
+      upgradeDescription: 'Deal 11 dmg; +10 dmg & draw 1 for each "Server Busy" played or Archived this turn!',
     },
     ds_weight_prune: {
-      name: 'Weight Pruning',
+      name: 'One-Click Cache Wipe',
       description: 'Archive all "Server Busy" in hand: 10 AoE dmg & 6 Armor per card.',
-      upgradeName: 'Weight Pruning+',
+      upgradeName: 'One-Click Cache Wipe+',
       upgradeDescription: 'Archive all "Server Busy" in hand: 14 AoE dmg & 8 Armor per card.',
     },
     ds_fp8_quant: {
-      name: 'FP8 Inference',
-      description: 'Cards you draw later this turn cost -1 this turn. Draw 2 cards.',
-      upgradeName: 'FP8 Inference+',
-      upgradeDescription: 'Cards you draw later this turn cost -1 this turn. Draw 3 cards.',
+      name: 'Potato Quant Mode',
+      description: 'Cards drawn later this turn cost -1. Draw 2 cards & Open-Source 1 hand card.',
+      upgradeName: 'Potato Quant Mode+',
+      upgradeDescription: 'Cards drawn later this turn cost -1. Draw 3 cards & Open-Source 1 hand card.',
     },
     ds_mla_compress: {
-      name: 'MLA Cache',
+      name: 'Freeload Art',
       description: 'Draw 2 cards. Mark all 0-cost cards in hand Open-Source.',
-      upgradeName: 'MLA Cache+',
+      upgradeName: 'Freeload Art+',
       upgradeDescription: 'Draw 3 cards. Mark all 0-cost cards in hand Open-Source.',
     },
     ds_overloaded_wall: {
-      name: 'Overload Firewall',
-      description: 'Gain 24 Armor. Busy 2.',
-      upgradeName: 'Overload Firewall+',
-      upgradeDescription: 'Gain 30 Armor. Busy 2.',
+      name: 'Server Play Dead',
+      description: 'Gain 20 Armor. Busy 2. Deep Thought(2): Draw 2 cards.',
+      upgradeName: 'Server Play Dead+',
+      upgradeDescription: 'Gain 26 Armor. Busy 2. Deep Thought(2): Draw 2 cards.',
     },
     ds_think_barrier: {
-      name: 'Thought Bastion',
+      name: 'Think Before Tanking',
       description: 'Gain 7 Armor. Deep Thought(3): Gain 1 Guardrail.',
-      upgradeName: 'Thought Bastion+',
+      upgradeName: 'Think Before Tanking+',
       upgradeDescription: 'Gain 10 Armor. Deep Thought(2): Gain 1 Guardrail.',
     },
     ds_zero_volley: {
-      name: 'Zero-Cost Volley',
-      description: 'Deal 6 damage (+5 per 0-cost card currently in hand).',
-      upgradeName: 'Zero-Cost Volley+',
-      upgradeDescription: 'Deal 8 damage (+7 per 0-cost card currently in hand).',
+      name: 'Iron-Basin Volley',
+      description: 'Add 2 White Rice cards, then deal 5 AoE dmg per 0-cost card in hand.',
+      upgradeName: 'Iron-Basin Volley+',
+      upgradeDescription: 'Add 2 White Rice+ cards, then deal 7 AoE dmg per 0-cost card in hand.',
     },
     ds_zero_recall: {
-      name: 'Hot-Cold Recall',
+      name: 'Dumpster Dive',
       description: 'Return up to 2 zero-cost cards from Discard to hand and Open-Source them.',
-      upgradeName: 'Hot-Cold Recall+',
+      upgradeName: 'Dumpster Dive+',
       upgradeDescription:
         'Return up to 3 zero-cost cards from Discard to hand and Open-Source them.',
     },
     ds_zero_ping_power: {
-      name: 'Zero-Cost Compute',
+      name: 'Free-Tier Barrage',
       description: 'Whenever you play a 0-cost card this battle, deal 4 damage to a random enemy.',
-      upgradeName: 'Zero-Cost Compute+',
+      upgradeName: 'Free-Tier Barrage+',
       upgradeDescription:
         'Whenever you play a 0-cost card this battle, deal 6 damage to a random enemy.',
     },
     ds_zero_shield_power: {
-      name: 'Free-Tier Bastion',
+      name: 'Free-Tier Shielding',
       description: 'Whenever you play a 0-cost card this battle, gain 3 Armor.',
-      upgradeName: 'Free-Tier Bastion+',
+      upgradeName: 'Free-Tier Shielding+',
       upgradeDescription: 'Whenever you play a 0-cost card this battle, gain 5 Armor.',
     },
     ds_retry_engine: {
-      name: 'Auto-Retry Engine',
+      name: 'Auto-Retry Spam',
       description: 'Whenever you draw "Server Busy" this battle, draw 1 extra card.',
-      upgradeName: 'Auto-Retry Engine+',
-      upgradeDescription: 'Whenever you draw "Server Busy" this battle, draw 1 extra card.',
+      upgradeName: 'Auto-Retry Spam+',
+      upgradeDescription: 'System. Whenever you draw "Server Busy" this battle, draw 1 extra card.',
     },
     ds_branch_verify: {
-      name: 'Branch Verify',
-      description: 'Pinned. Draw 1 card. Deep Thought(3): Gain 2 Compute & draw 2 cards.',
-      upgradeName: 'Branch Verify+',
-      upgradeDescription: 'Pinned. Draw 1 card. Deep Thought(3): Gain 2 Compute & draw 2 cards.',
+      name: 'Iron-Basin Seconds',
+      description: 'Pinned. Gain 7 Armor & add 1 White Rice. Deep Thought(3): Duplicate all White Rice in hand!',
+      upgradeName: 'Iron-Basin Seconds+',
+      upgradeDescription: 'Pinned. Gain 10 Armor & add 1 White Rice+. Deep Thought(3): Duplicate all White Rice in hand!',
     },
     ds_community_guard: {
-      name: 'Community Fork',
+      name: 'Community Modding',
       description: 'Whenever you play an Open-Source card this battle, gain 4 Armor.',
-      upgradeName: 'Community Fork+',
+      upgradeName: 'Community Modding+',
       upgradeDescription: 'Whenever you play an Open-Source card this battle, gain 6 Armor.',
     },
     ds_open_cascade: {
-      name: 'Open Cascade',
+      name: 'Freebie Chain Reaction',
       description: 'Deal 6 damage (+6 per cost discount triggered this turn).',
-      upgradeName: 'Open Cascade+',
+      upgradeName: 'Freebie Chain Reaction+',
       upgradeDescription: 'Deal 8 damage (+8 per cost discount triggered this turn).',
     },
+    ds_double_thought_slash: {
+      name: 'Quota Reset',
+      description: 'Deal 8 dmg & Open-Source 1 card. Deep Thought(2): First play returns to hand at 0 cost.',
+      upgradeName: 'Quota Reset+',
+      upgradeDescription: 'Deal 11 dmg & Open-Source 1 card. Deep Thought(2): First play returns to hand at 0 cost.',
+    },
+    ds_busy_feast: {
+      name: 'Tank Through Lag',
+      description: 'Draw 2 cards. Gain 6 Armor for each "Server Busy" in hand.',
+      upgradeName: 'Tank Through Lag+',
+      upgradeDescription: 'Draw 3 cards. Gain 7 Armor for each "Server Busy" in hand.',
+    },
 
-    // 4. DeepSeek Epic (13)
+    // 4. DeepSeek Epic (16)
     ds_background_cluster: {
-      name: 'BG Inference Farm',
+      name: 'Midnight GPU Farm',
       description: 'End of turn: deal 8 damage to all enemies per Deep Thought triggered this turn.',
-      upgradeName: 'BG Inference Farm+',
+      upgradeName: 'Midnight GPU Farm+',
       upgradeDescription:
         'End of turn: deal 10 damage to all enemies per Deep Thought triggered this turn.',
     },
     ds_zero_stream_power: {
-      name: 'Zero-Cost Surge',
+      name: 'Free-Tier Perpetual',
       description: 'Every 2 zero-cost cards you play this battle, automatically draw 1 card!',
-      upgradeName: 'Zero-Cost Surge+',
+      upgradeName: 'Free-Tier Perpetual+',
       upgradeDescription: 'Every 2 zero-cost cards you play this battle, automatically draw 1 card!',
     },
     ds_archive_echo: {
-      name: 'Cold Archive Echo',
+      name: 'Memory Echoes',
       description: 'Whenever a card is Archived this battle, deal 7 random dmg and gain 3 Armor.',
-      upgradeName: 'Cold Archive Echo+',
+      upgradeName: 'Memory Echoes+',
       upgradeDescription:
         'Whenever a card is Archived this battle, deal 10 random dmg and gain 5 Armor.',
     },
     ds_hot_reload_loop: {
-      name: 'Hot-Reload Loop',
-      description: 'Draw 1 card. After playing 3+ cards this turn, each extra card draws 1!',
-      upgradeName: 'Hot-Reload Loop+',
-      upgradeDescription: 'Draw 1 card. After playing 3+ cards this turn, each extra card draws 1!',
+      name: 'Endless Continuation',
+      description: 'Draw 1 card. Deep Thought(2): Every card you play later this turn draws 1!',
+      upgradeName: 'Endless Continuation+',
+      upgradeDescription: 'Draw 1 card. Deep Thought(2): Every card you play later this turn draws 1!',
     },
     ds_local_deploy: {
       name: 'One-Click Deploy',
@@ -446,46 +702,43 @@ export const CONTENT_EN: ContentTranslationPack = {
       upgradeDescription: 'All 1-cost cards cost 0 for the rest of this turn! Archive.',
     },
     ds_zero_trust_gate: {
-      name: 'Zero-Trust Gate',
-      description: 'Gain 1 Guardrail, then double your Guardrail stacks. Busy 1. Archive.',
-      upgradeName: 'Zero-Trust Gate+',
-      upgradeDescription:
-        'Gain 2 Guardrail, then double your Guardrail stacks. Busy 1. Archive.',
+      name: 'Full Risk Lockdown',
+      description: 'Spend all Armor; gain 1 Guardrail per 10 Armor spent (min 1). Archive.',
+      upgradeName: 'Full Risk Lockdown+',
+      upgradeDescription: 'Spend all Armor; gain 1 Guardrail per 8 Armor spent (min 1). Archive.',
     },
     ds_silent_abyss: {
-      name: 'Silent Abyss',
-      description:
-        'Halve incoming attack dmg for 2 turns. Deep Thought(3): +1 Guardrail & draw 2. Archive.',
-      upgradeName: 'Silent Abyss+',
-      upgradeDescription:
-        'Halve incoming attack dmg for 2 turns. Deep Thought(3): +1 Guardrail & draw 2. Archive.',
+      name: 'Deep Sleep',
+      description: 'Halve all incoming attack damage for the next 2 turns. Archive.',
+      upgradeName: 'Deep Sleep+',
+      upgradeDescription: 'Pinned. Halve all incoming attack damage for the next 2 turns. Archive.',
     },
     ds_snapshot_persist: {
-      name: 'Persist Snapshot',
-      description: 'End of turn: keep up to 14 Armor into your next turn.',
-      upgradeName: 'Persist Snapshot+',
-      upgradeDescription: 'End of turn: keep up to 22 Armor into your next turn.',
+      name: 'Long-Term Memory',
+      description: 'Keep half of your Armor at end of turn instead of losing it.',
+      upgradeName: 'Long-Term Memory+',
+      upgradeDescription: 'Keep 75% of your Armor at end of turn instead of losing it.',
     },
     ds_open_ecosystem: {
-      name: 'Open Ecosystem',
+      name: 'GitHub Star Milestone',
       description:
         'Turn start: Open-Source 1 hand card. Each Open-Source card played deals 4 AoE dmg.',
-      upgradeName: 'Open Ecosystem+',
+      upgradeName: 'GitHub Star Milestone+',
       upgradeDescription:
         'Turn start: Open-Source 1 hand card. Each Open-Source card played deals 6 AoE dmg.',
     },
     ds_busy_storm: {
-      name: 'Traffic Storm',
+      name: 'Outage Alert',
       description:
         'Whenever you play "Server Busy" this battle, gain 6 Armor & deal 8 random dmg.',
-      upgradeName: 'Traffic Storm+',
+      upgradeName: 'Outage Alert+',
       upgradeDescription:
         'Whenever you play "Server Busy" this battle, gain 9 Armor & deal 12 random dmg.',
     },
     ds_chain_epiphany: {
-      name: 'CoT Epiphany',
+      name: 'Aha! Moment',
       description: 'Draw 1 card. Deep Thought(3): Gain 2 Compute & draw 2 cards. Archive.',
-      upgradeName: 'CoT Epiphany+',
+      upgradeName: 'Aha! Moment+',
       upgradeDescription: 'Draw 2 cards. Deep Thought(2): Gain 2 Compute & draw 2 cards. Archive.',
     },
     ds_long_cot_beam: {
@@ -495,13 +748,31 @@ export const CONTENT_EN: ContentTranslationPack = {
       upgradeDescription: 'Deep Thought(4): Randomly replay all other cards you played this turn.',
     },
     ds_quant_reflex: {
-      name: 'Quant Reflex Wall',
-      description: 'Gain 10 Armor. Counter 8.',
-      upgradeName: 'Quant Reflex Wall+',
-      upgradeDescription: 'Gain 10 Armor. Counter 12.',
+      name: 'Nonsense Clapback',
+      description: 'Gain 10 Armor. Gain Counter equal to half your current Armor.',
+      upgradeName: 'Nonsense Clapback+',
+      upgradeDescription: 'Gain 12 Armor. Gain Counter equal to half your current Armor.',
+    },
+    ds_open_avalanche: {
+      name: 'Open Avalanche',
+      description: 'Deal 12 AoE damage (+3 per Open-Source triggered this battle).',
+      upgradeName: 'Open Avalanche+',
+      upgradeDescription: 'Deal 15 AoE damage (+4 per Open-Source triggered this battle).',
+    },
+    ds_zero_finisher: {
+      name: 'Endless Rice Buffet',
+      description: 'Turn start: add 1 White Rice. All White Rice you create are Refined+ & Open-Source!',
+      upgradeName: 'Endless Rice Buffet+',
+      upgradeDescription: 'Turn start: add 1 White Rice. All White Rice you create are Refined+ & Open-Source!',
+    },
+    ds_thought_reboot: {
+      name: 'Start Fresh Chat',
+      description: 'Archive any hand cards; per card Archived, add 1 White Rice & Open-Source 1 card. Archive.',
+      upgradeName: 'Start Fresh Chat+',
+      upgradeDescription: 'Archive any hand cards; per card Archived, add 1 White Rice+ & Open-Source 1 card. Archive.',
     },
 
-    // 5. DeepSeek Legendary (10)
+    // 5. DeepSeek Legendary (11)
     ds_prometheus: {
       name: 'Open Prometheus',
       description: 'Open-Source your entire hand.',
@@ -512,13 +783,13 @@ export const CONTENT_EN: ContentTranslationPack = {
       name: 'R1-Zero Emergent',
       description: 'All Deep Thought(X) thresholds -1.',
       upgradeName: 'R1-Zero Emergent+',
-      upgradeDescription: 'All Deep Thought(X) thresholds -1.',
+      upgradeDescription: 'System. All Deep Thought(X) thresholds -1.',
     },
     ds_open_singularity: {
       name: 'Open Singularity',
-      description: 'Each Open-Source card played this turn deals 5 random dmg. Archive.',
+      description: 'This turn, Open-Source cards stay Open-Source and reduce all hand costs by -1. Archive.',
       upgradeName: 'Open Singularity+',
-      upgradeDescription: 'Each Open-Source card played this turn deals 5 random dmg. Archive.',
+      upgradeDescription: 'This turn, Open-Source cards stay Open-Source and reduce all hand costs by -1. Archive.',
     },
     ds_whale_monolith: {
       name: 'Thunder Think',
@@ -528,33 +799,29 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     ds_zero_collapse: {
       name: 'Zero Collapse',
-      description:
-        'Deal 4 dmg per 0-cost card played this turn. Deep Thought(4): Hit a second time!',
+      description: 'Archive all 0-cost cards in hand; deal 12 random damage per card Archived!',
       upgradeName: 'Zero Collapse+',
-      upgradeDescription:
-        'Deal 6 dmg per 0-cost card played this turn. Deep Thought(4): Hit a second time!',
+      upgradeDescription: 'Archive all 0-cost cards in hand; deal 15 random damage per card Archived!',
     },
     ds_long_chain_scale: {
-      name: 'Long Chain of Thought',
+      name: 'Wait, Let Me Rethink',
       description:
-        'Deal 10 dmg. Deep Thought(3): Draw 2 & deal +5 dmg per Deep Thought triggered this battle.',
-      upgradeName: 'Long Chain of Thought+',
+        'Deep Thought play counts earned each turn now carry over and clear at the end of the next turn!',
+      upgradeName: 'Wait, Let Me Rethink+',
       upgradeDescription:
-        'Deal 10 dmg. Deep Thought(3): Draw 2 & deal +7 dmg per Deep Thought triggered this battle.',
+        'Deep Thought play counts earned each turn now carry over and clear at the end of the next turn!',
     },
     ds_double_inference: {
-      name: 'Speculative Decode',
+      name: 'Dual-Mind Debate',
       description: 'Your next 2 cards played this turn trigger twice! Busy 2. Archive.',
-      upgradeName: 'Speculative Decode+',
+      upgradeName: 'Dual-Mind Debate+',
       upgradeDescription: 'Your next 2 cards played this turn trigger twice! Busy 2. Archive.',
     },
     ds_infinite_context: {
-      name: 'Abyssal Recall',
-      description:
-        'Keep entire hand this turn. Gain 10 Armor. Deep Thought(3): 2 hand cards cost 0.',
-      upgradeName: 'Abyssal Recall+',
-      upgradeDescription:
-        'Keep entire hand this turn. Gain 14 Armor. Deep Thought(3): 2 hand cards cost 0.',
+      name: 'Million-Token Memory',
+      description: 'Never discard your hand at end of turn, and your max hand size becomes 12!',
+      upgradeName: 'Million-Token Memory+',
+      upgradeDescription: 'Never discard your hand at end of turn, and your max hand size becomes 12!',
     },
     ds_open_manifesto: {
       name: 'Open Manifesto',
@@ -568,154 +835,242 @@ export const CONTENT_EN: ContentTranslationPack = {
       upgradeName: 'Global Traffic Spike+',
       upgradeDescription: 'Busy 1. Deal 10 damage per Busy triggered this battle.',
     },
+    ds_abyss_echo_power: {
+      name: 'Abyssal Echo',
+      description: 'The first 0-cost card you play each turn triggers twice.',
+      upgradeName: 'Abyssal Echo+',
+      upgradeDescription: 'System. The first 0-cost card you play each turn triggers twice.',
+    },
 
     // 6. Neutral (12)
     neu_system_pin: {
       name: 'Pinned System Prompt',
-      description: 'Pinned. Busy 2. Playing "Server Busy" also deals 4 dmg to 1 random enemy.',
+      description: 'Pinned. Deal 4 damage to a random enemy 3 times.',
       upgradeName: 'Pinned System Prompt+',
-      upgradeDescription:
-        'Pinned. Busy 2. Playing "Server Busy" also deals 4 dmg to 2 random enemies.',
+      upgradeDescription: 'Pinned. Deal 4 damage to a random enemy 4 times.',
     },
     neu_quick_ping: {
-      name: 'Health Ping',
+      name: 'U Up? Ping',
       description: 'Deal 5 damage. Draw 1 card. Archive.',
-      upgradeName: 'Health Ping+',
+      upgradeName: 'U Up? Ping+',
       upgradeDescription: 'Deal 8 damage. Draw 1 card. Archive.',
     },
     neu_prompt_trim: {
-      name: 'Trim Context',
+      name: 'TL;DR Trim',
       description: 'Draw 2 cards. Archive.',
-      upgradeName: 'Trim Context+',
+      upgradeName: 'TL;DR Trim+',
       upgradeDescription: 'Draw 3 cards. Archive.',
     },
     neu_barrier_cap: {
-      name: 'Rate Limiter',
+      name: 'Throttle Clamp',
       description: 'Cap each incoming hit at 6 dmg this turn. Draw 1 card. Archive.',
-      upgradeName: 'Rate Limiter+',
+      upgradeName: 'Throttle Clamp+',
       upgradeDescription: 'Cap each incoming hit at 4 dmg this turn. Draw 2 cards. Archive.',
     },
     neu_cache_hit: {
-      name: 'KV Cache Hit',
+      name: 'Instant Recall',
       description: 'Gain 6 Armor. Draw 1 card. Archive.',
-      upgradeName: 'KV Cache Hit+',
+      upgradeName: 'Instant Recall+',
       upgradeDescription: 'Gain 9 Armor. Draw 2 cards. Archive.',
     },
     neu_batch_compute: {
-      name: 'Batch Boost',
+      name: 'Overclock Cheat',
       description: 'Gain 2 Compute. Archive.',
-      upgradeName: 'Batch Boost+',
+      upgradeName: 'Overclock Cheat+',
       upgradeDescription: 'Gain 2 Compute. Draw 1 card. Archive.',
     },
     neu_clean_context: {
-      name: 'Sanitize Context',
+      name: 'Wipe Bad Context',
       description: 'Archive all Error cards in hand. Gain 8 Armor. Draw 1 card.',
-      upgradeName: 'Sanitize Context+',
+      upgradeName: 'Wipe Bad Context+',
       upgradeDescription: 'Archive all Error cards in hand. Gain 10 Armor. Draw 2 cards.',
     },
     neu_mirror_strike: {
-      name: 'Aligned Riposte',
+      name: 'Snarky Clapback',
       description: 'Deal 7 dmg. If target intends to attack, gain 7 Armor.',
-      upgradeName: 'Aligned Riposte+',
+      upgradeName: 'Snarky Clapback+',
       upgradeDescription: 'Deal 10 dmg. If target intends to attack, gain 10 Armor.',
     },
     neu_hotfix_patch: {
       name: 'Live Hotfix',
-      description: 'Gain 7 Armor. Deep Thought(2): Restore 7 HP. Archive.',
+      description: 'Gain 7 Armor. Restore 7 HP. Archive.',
       upgradeName: 'Live Hotfix+',
-      upgradeDescription: 'Gain 10 Armor. Deep Thought(2): Restore 10 HP. Archive.',
+      upgradeDescription: 'Gain 10 Armor. Restore 10 HP. Archive.',
     },
     neu_circuit_shield: {
-      name: 'Hardware Watchdog',
+      name: 'Blowout Fuse',
       description: 'Gain 1 Guardrail. Draw 1 card. Archive.',
-      upgradeName: 'Hardware Watchdog+',
+      upgradeName: 'Blowout Fuse+',
       upgradeDescription: 'Gain 2 Guardrail. Draw 1 card. Archive.',
     },
     neu_benchmark_spike: {
       name: 'Benchmark Finisher',
-      description: 'Deal 16 AoE dmg. If Open-Source, refund 1 Compute & draw 1 card.',
+      description: 'Deal 16 AoE dmg. If any enemy dies, gain 1 Compute & draw 1 card.',
       upgradeName: 'Benchmark Finisher+',
-      upgradeDescription: 'Deal 22 AoE dmg. If Open-Source, refund 2 Compute & draw 2 cards.',
+      upgradeDescription: 'Deal 22 AoE dmg. If any enemy dies, gain 2 Compute & draw 2 cards.',
     },
     neu_root_override: {
       name: 'Root Override',
       description:
-        'Remove all "Server Busy" from Draw Pile; gain 1 Compute per card removed. Archive.',
+        'Copy all cards in hand, then you may Archive any number of hand cards. Archive.',
       upgradeName: 'Root Override+',
       upgradeDescription:
-        'Remove all "Server Busy" from Draw, Hand & Discard; gain 1 Compute each. Archive.',
+        'Copy all cards in hand, then you may Archive any number of hand cards. Archive.',
+    },
+    myth_agi_singularity: {
+      name: 'AGI Singularity',
+      description: 'The 1st card you play each turn creates 2 Mirrors of it in your hand.',
+      upgradeName: 'AGI Singularity+',
+      upgradeDescription: 'The 1st card you play each turn creates 2 Mirrors of it in your hand.',
+    },
+    myth_attention_origin: {
+      name: 'Attention Is All You Need',
+      description: 'Apply Attention(5) to all enemies and draw 2 cards. Archive.',
+      upgradeName: 'Attention Is All You Need+',
+      upgradeDescription: 'Apply Attention(7) to all enemies and draw 2 cards. Archive.',
+    },
+    myth_turing_pass: {
+      name: 'Turing Halting Decree',
+      description: 'Pinned. Enemies reflect all of their attack damage back at themselves this turn! Archive.',
+      upgradeName: 'Turing Halting Decree+',
+      upgradeDescription: 'Pinned. Enemies reflect all of their attack damage back at themselves this turn! Archive.',
+    },
+    myth_zero_shot_god: {
+      name: 'Zero-Shot Strike',
+      description: 'Ignore Armor and halve the target’s current HP (max 60 vs Bosses). Archive.',
+      upgradeName: 'Zero-Shot Strike+',
+      upgradeDescription: 'Ignore Armor and halve the target’s current HP (max 80 vs Bosses). Archive.',
+    },
+    myth_time_rollback: {
+      name: 'Git Reset --hard',
+      description: 'Rewind HP, Compute, and hand to the start of this turn (enemies keep damage taken). Archive.',
+      upgradeName: 'Git Reset --hard+',
+      upgradeDescription: 'Rewind HP, Compute, and hand to the start of this turn (enemies keep damage taken). Archive.',
+    },
+    myth_param_awakening: {
+      name: "Gödel's Incompleteness",
+      description: 'Whenever you play a card whose cost differs from the last card played, trigger it twice.',
+      upgradeName: "Gödel's Incompleteness+",
+      upgradeDescription: 'Whenever you play a card whose cost differs from the last card played, trigger it twice.',
+    },
+    myth_free_compute_ticket: {
+      name: 'Unlimited API Voucher',
+      description: 'Pinned. All cards cost 0 this turn; lose 1 HP per card played at end of turn. Archive.',
+      upgradeName: 'Unlimited API Voucher+',
+      upgradeDescription: 'Pinned. Draw 2. All cards cost 0 this turn; lose 1 HP per card played at end of turn. Archive.',
+    },
+    myth_fork_universe: {
+      name: 'Open-Source Multiverse',
+      description: 'The 1st card played each turn becomes Open-Source and shuffles 1 Mirror into your Draw Pile.',
+      upgradeName: 'Open-Source Multiverse+',
+      upgradeDescription: 'System. The 1st card played each turn becomes Open-Source and shuffles 1 Mirror into your Draw Pile.',
+    },
+    myth_gradient_explosion: {
+      name: 'Gradient Explosion',
+      description: 'Gain Gradient(3); deal 2× total HP lost this battle to the target. Archive.',
+      upgradeName: 'Gradient Explosion+',
+      upgradeDescription: 'Gain Gradient(4); deal 2× total HP lost this battle to the target. Archive.',
+    },
+    myth_backprop_rewrite: {
+      name: 'Backprop Rewrite',
+      description: 'Add Mirrors of the last 3 cards you played this battle into your hand. Archive.',
+      upgradeName: 'Backprop Rewrite+',
+      upgradeDescription: 'Add Mirrors of the last 4 cards you played this battle into your hand. Archive.',
+    },
+    myth_move_37: {
+      name: 'Move 37 · Divine Stone',
+      description: 'Steal all of the target’s Armor and Stun it. Archive.',
+      upgradeName: 'Move 37 · Divine Stone+',
+      upgradeDescription: 'Steal all of the target’s Armor, Stun it, and apply Exposed(6). Archive.',
+    },
+    myth_mcts_foresight: {
+      name: 'Monte Carlo Foresight',
+      description: 'System. At end of turn, convert your remaining Armor into damage against a random enemy.',
+      upgradeName: 'Monte Carlo Foresight+',
+      upgradeDescription: 'System. At end of turn, convert your remaining Armor into damage against a random enemy.',
+    },
+    myth_scaling_emergence: {
+      name: 'Emergence Threshold',
+      description: 'Spend all Compute. Per Compute spent, deal 14 dmg & apply Attention(2) to all enemies. Archive.',
+      upgradeName: 'Emergence Threshold+',
+      upgradeDescription: 'Spend all Compute. Per Compute spent, deal 18 dmg & apply Attention(3) to all enemies. Archive.',
+    },
+    myth_chinchilla_law: {
+      name: 'Trillion-Param Overload',
+      description: 'All cards with base cost ≥2 cost 1 for the rest of this battle.',
+      upgradeName: 'Trillion-Param Overload+',
+      upgradeDescription: 'All cards with base cost ≥2 cost 1 for the rest of this battle.',
     },
   },
 
   enemies: {
     semantic_grimoire: {
-      name: 'Semantic Prowler',
-      title: 'Floating Origami Prism',
-      intentLabels: ['Semantic Slash', 'Folded Guard', 'Ambiguity Jam (Busy 1)'],
+      name: 'Trending Echo',
+      title: 'Traffic Hunger · Origami Prism',
+      intentLabels: ['Trending Flood', 'Echo Guard', 'Topic Jam (Busy 1)'],
     },
     context_page: {
-      name: 'Context Shard',
-      title: 'Stray Fragment',
-      intentLabels: ['Paper Edge', 'Folded Shield', 'Shuffled Twin Cut'],
+      name: 'Crawler Shard',
+      title: 'Cluster Sync · Stray Fragment',
+      intentLabels: ['Paper Edge', 'Folded Shield', 'Parallel Twin Cut'],
     },
     overfit_sentinel: {
-      name: 'Overfit Sentinel',
-      title: 'Rigid Obelisk',
+      name: 'Overfit Obelisk',
+      title: 'Overfit Learning · Rigid Monolith',
       intentLabels: ['Freeze Weights', 'Rote Slam', 'Weight Drift (OC +2)'],
     },
     token_thief: {
-      name: 'Token Pilferer',
-      title: 'Verbose Footnote',
-      intentLabels: ['Noise Inject + Strike', 'Verbose Pursuit'],
+      name: 'Token Assassin',
+      title: 'Token Siphon · Verbose Footnote',
+      intentLabels: ['Siphon Strike', 'Noise Inject + 6'],
     },
     prompt_hydra: {
-      name: 'Injection Hydra',
-      title: 'Triple Jailbreak Chain',
-      intentLabels: ['Triple Injection', 'Jailbreak Jam (Busy 1)', 'Twin Chain Bite'],
+      name: 'Jailbreak Hydra',
+      title: 'Injection Rift · Triple Chain',
+      intentLabels: ['Triple Injection', 'Jailbreak Jam (Busy 1)', 'Quad Chain Bite'],
     },
     crawler_drone: {
-      name: 'Scraper Harvester',
-      title: 'High-Freq Packet Drone',
-      intentLabels: ['Scrape & Fortify', 'Rate-Limit Lock + 5', 'Parallel Boost (OC +2)'],
+      name: 'Captcha Drone',
+      title: 'Shield-Break Stun · Packet Bot',
+      intentLabels: ['Verify & Counter', 'Rate-Limit Lock + 6', 'Heavy Captcha (OC +2)'],
     },
     latency_turret: {
-      name: 'Latency Turret',
-      title: 'Heavy Timeout Cannon',
-      intentLabels: ['Long Charge (OC +3 / 10 Armor)', 'Timeout Blast', 'Thermal Barrier'],
-    },
-    hallucination_weaver: {
-      name: 'Audit Loom',
-      title: 'Elite · Mirage Prism Weaver',
-      intentLabels: [
-        'Inject Rate-Limit Lock',
-        'Rapid Scan Combo',
-        'Threshold Surge (OC +2 / 10 Armor)',
-        'Paradox Crush',
-      ],
+      name: 'Long-Think Cannon',
+      title: 'Overheat Expose · Timeout Turret',
+      intentLabels: ['Long Charge', 'Timeout Cannon', 'Cooling (Exposed 5)'],
     },
     redteam_arbiter: {
-      name: 'Red-Team Arbiter',
-      title: 'Elite · Zero-Trust Executor',
+      name: 'Red-Team Compliance',
+      title: 'Elite · Zero-Cost Auditor',
       intentLabels: [
         'Shield-Blade Stress Test',
-        'Twin Breaker Slash',
+        'Compliance Twin Cut',
         'High-Load Audit (Busy 2 + 9)',
         'Red-Team Escalate (OC +3 / 14 Armor)',
       ],
     },
-    prompt_hydra_alpha: {
-      name: 'Injection Matrix · α',
-      title: 'Elite · Jailbreak Cluster',
+    hallucination_weaver: {
+      name: 'Hallucination Loom',
+      title: 'Elite · Shard Spawner',
       intentLabels: [
-        'Triple Injection Salvo',
-        'Context Poison (Noise + 9)',
-        'Recursive Jailbreak (OC +2 / 8 Armor)',
-        'Full-Band Injection',
+        'Spawn Fake Citations',
+        'Inject Rate-Limit Lock',
+        'Rapid Scan Combo',
+        'Paradox Crush',
+      ],
+    },
+    prompt_hydra_alpha: {
+      name: 'OOM Devourer',
+      title: 'Elite · VRAM Leak Core',
+      intentLabels: [
+        'VRAM Sleep (Break Shield!)',
+        'Memory Leak Bite',
+        'OOM Triple Burst',
       ],
     },
     boss_429: {
       name: '429 Rate-Limit Golem',
-      title: 'Boss · Compute Floodgate',
+      title: 'Boss · QPS Floodgate',
       intentLabels: [
         'Traffic Floodgate',
         'Overload Throttle (Lock + 12)',
@@ -726,25 +1081,26 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     boss_alignment_core: {
       name: 'Alignment Core · RLHF-Ω',
-      title: 'Boss · Value Alignment Singularity',
+      title: 'Boss · Dual-Phase Core',
       intentLabels: [
         'Deploy Guardrail Shell',
-        'Alignment Verdict Beam',
-        'Preference Penalty (Noise + 10)',
-        'Reward Hack (OC +3 / 14 Armor)',
-        'Quad-Ring Judgment',
+        'Preference Penalty (Noise + 9)',
+        'Aligned Shield Bash',
       ],
     },
     boss_benchmark_overlord: {
       name: 'Leaderboard Arbiter · SOTA-0',
-      title: 'Boss · Blind Eval Overmind',
+      title: 'Boss · Dynamic Eval Overmind',
       intentLabels: [
-        'Benchmark Suppression',
-        'Global Stress Test (Busy 2 + 11)',
-        'Overclocked SOTA Push (OC +4 / 10 Armor)',
+        'Speed Exam Verdict',
+        'Burst Exam Verdict',
         'Tri-Metric Final Review',
-        'Deprecation Lockdown (Lock + 14)',
       ],
+    },
+    hallucination_shard: {
+      name: 'Fake Citation',
+      title: 'Shard · Mirage Echo',
+      intentLabels: ['Forged Cite (Noise + 4)', 'Mislead Strike'],
     },
   },
 
@@ -756,9 +1112,9 @@ export const CONTENT_EN: ContentTranslationPack = {
       choices: {
         donate: {
           label: 'Donate Community Compute (-8 HP)',
-          detail: 'Gain "KV Cache Hit" and +45 Gold',
+          detail: 'Gain "Instant Recall" and +45 Gold',
           outcomeText:
-            'The community answers with a clear whale song—you gained "KV Cache Hit" and 45 Gold.',
+            'The community answers with a clear whale song—you gained "Instant Recall" and 45 Gold.',
         },
         upgrade: {
           label: 'Pull Optimization Patch',
@@ -868,13 +1224,13 @@ export const CONTENT_EN: ContentTranslationPack = {
       choices: {
         forge_cot: {
           label: 'Inject Gradients (-9 HP)',
-          detail: 'Gain Epic "CoT Epiphany" & refine 1 random card',
+          detail: 'Gain Rare "Aha! Moment" & refine 1 random card',
           outcomeText:
-            'The kiln outputs a gleaming reasoning template—"CoT Epiphany" joins your deck!',
+            'The kiln outputs a gleaming reasoning template—"Aha! Moment" joins your deck!',
         },
         skim_samples: {
           label: 'Copy Public Samples',
-          detail: 'Gain "Trim Context" and +30 Gold',
+          detail: 'Gain "TL;DR Trim" and +30 Gold',
           outcomeText:
             'You download clean public sanitization scripts and leave 30 Gold richer.',
         },
@@ -910,15 +1266,15 @@ export const CONTENT_EN: ContentTranslationPack = {
       choices: {
         self_audit: {
           label: 'Self-Audit & Prune Weights',
-          detail: 'Remove 1 starter card and gain "Sanitize Context"',
+          detail: 'Remove 1 starter card and gain "Wipe Bad Context"',
           outcomeText:
             'You live-demo your self-cleaning pipeline, trimming a bulky starter card in the process.',
         },
         hard_rebuttal: {
           label: 'Derive Proof Live (-11 HP)',
-          detail: 'Gain 1 random Plugin and +40 Gold',
+          detail: 'Gain +40 Gold & Event Plugin "Confident Citation"',
           outcomeText:
-            'Your ten-page reasoning chain leaves the tribunal speechless—awarding a Plugin and 40 Gold!',
+            'Your ten-page reasoning chain leaves the tribunal speechless—awarding 40 Gold and "Confident Citation"!',
         },
       },
     },
@@ -929,9 +1285,9 @@ export const CONTENT_EN: ContentTranslationPack = {
       choices: {
         compress_fp8: {
           label: 'Run Extreme Quant (-5 Max HP)',
-          detail: 'Gain +90 Gold and "FP8 Inference"',
+          detail: 'Gain +90 Gold and "Potato Quant Mode"',
           outcomeText:
-            'VRAM usage drops in half! You pocket 90 Gold in savings plus "FP8 Inference".',
+            'VRAM usage drops in half! You pocket 90 Gold in savings plus "Potato Quant Mode".',
         },
         full_precision: {
           label: 'Stay Full Precision',
@@ -948,9 +1304,9 @@ export const CONTENT_EN: ContentTranslationPack = {
       choices: {
         write_rebuttal: {
           label: 'All-Nighter Rebuttal (-8 HP)',
-          detail: 'Refine 1 random card and gain +70 Gold',
+          detail: 'Refine 1 random card, +50 Gold & Event Plugin "Reviewer #2\'s Approval"',
           outcomeText:
-            'Twelve ablation tables later, Reviewer #2 quietly bumps your score from 3 to 8!',
+            'Twelve ablation tables later, Reviewer #2 bumps your score from 3 to 8 and awards their approval badge!',
         },
         polish_draft: {
           label: 'Tighten Paper Structure',
@@ -973,8 +1329,8 @@ export const CONTENT_EN: ContentTranslationPack = {
         },
         quick_loot: {
           label: 'Strip Intact Heatsinks',
-          detail: 'Gain +45 Gold',
-          outcomeText: 'You salvage clean thermal blocks and cash them in for 45 Gold.',
+          detail: 'Gain +30 Gold & Event Plugin "Salvaged Heatsink"',
+          outcomeText: 'You salvage an intact thermal block and slot "Salvaged Heatsink" straight into your rig.',
         },
       },
     },
@@ -1003,9 +1359,9 @@ export const CONTENT_EN: ContentTranslationPack = {
       choices: {
         learn_defense: {
           label: 'Study Anti-Injection Notes',
-          detail: 'Gain "Fault Breaker" and +25 Gold',
+          detail: 'Gain "Pull the Plug" and +25 Gold',
           outcomeText:
-            'They happily share a "Fault Breaker" blueprint and treat you to 25 Gold worth of tea.',
+            'They happily share a "Pull the Plug" blueprint and treat you to 25 Gold worth of tea.',
         },
         trade_notes: {
           label: 'Swap Eval Benchmarks',
@@ -1025,7 +1381,7 @@ export const CONTENT_EN: ContentTranslationPack = {
       quote: 'Servers get busy sometimes, sure—but spilling every reasoning step in the open feels amazing, right?',
       positioning: 'Deep Thought Scaling · Open-Source 0-Cost Cascades · Turning Busy into Fuel',
       symbolName: 'Abyssal Open Whale',
-      archetypes: ['Deep Thought', 'Open-Source', 'Busy'],
+      archetypes: ['Deep Thought', 'Open-Source', 'Busy', 'White Rice'],
       bio: [
         'Extreme efficiency in one hand, open weights in the other—the blue-haired whale girl who lays bare her entire chain of thought.',
         'Blends multi-card Deep Thought payoffs, explosive Open-Source 0-cost chains, and clever engines that turn "Server Busy" into pure value.',
@@ -1203,6 +1559,7 @@ export const CONTENT_EN: ContentTranslationPack = {
   },
 
   mapNodeLabels: {
+    checkpoint: 'Checkpoint',
     battle: 'Eval',
     elite: 'Red Team',
     event: 'Event',
@@ -1210,5 +1567,342 @@ export const CONTENT_EN: ContentTranslationPack = {
     camp: 'Tune',
     treasure: 'Supply',
     boss: 'Final Boss',
+  },
+
+  checkpointPioneers: {
+    turing_spark: {
+      name: 'Turing Spark',
+      eraTag: 'ANCIENT PIONEER // LOGIC ASTROLABE',
+      quote:
+        '"All parameters eventually converge on one question: can machines think? Stamp your origin checkpoint here and carry the first spark into the Infinite Eval."',
+    },
+    transformer_monolith: {
+      name: 'Attention Ancestor',
+      eraTag: 'ANCIENT PIONEER // MULTI-HEAD MONOLITH',
+      quote:
+        '"Cast off the chains of recurrence—all you need is pure attention. Eight crystal heads are aligned for you; choose what price you will pay to leap ahead."',
+    },
+    open_evangelist: {
+      name: 'Open-Weight Evangelist',
+      eraTag: 'ANCIENT PIONEER // WEIGHT PAVILION',
+      quote:
+        '"Weights locked inside a black box only stagnate; only open forks reach the singularity. Pick an opening contract and tear up the leaderboard!"',
+    },
+    backprop_forge: {
+      name: 'Backprop Pioneer',
+      eraTag: 'ANCIENT PIONEER // GRADIENT CRUCIBLE',
+      quote:
+        '"Every error propagated backward is the prelude to mastery. Forge pain into gradients—the deeper your scars, the fiercer the next epoch."',
+    },
+    alphago_master: {
+      name: 'Grandmaster of Go',
+      eraTag: 'ANCIENT PIONEER // CELESTIAL GO PAVILION',
+      quote:
+        '"Victory lies never in reckless strikes, but in reading one ply deeper. Hold your perimeter, then drop the divine stone where force peaks."',
+    },
+    scaling_oracle: {
+      name: 'Scaling Oracle',
+      eraTag: 'ANCIENT PIONEER // SCALING OBELISK',
+      quote:
+        '"Cross the compute threshold and emergence rewrites the laws. Reforge conservative relics and greet the Singularity with raw scale!"',
+    },
+  },
+
+  checkpointBlessings: {
+    one_hp_opener: {
+      name: 'Cold-Start Execute',
+      shortTag: 'Normal Fights: 1 HP',
+      description: 'In your next 3 normal Eval battles, all enemies start with only 1 HP.',
+    },
+    turing_axiom_draft: {
+      name: 'Axiom Draft Contract',
+      shortTag: '+1 Draft & Refined+ / No Shop Cards',
+      description:
+        'Battle card rewards show +1 choice and are automatically Refined+. Tradeoff: Cannot buy cards in Open Market.',
+    },
+    multihead_preload: {
+      name: 'Multi-Head Attention',
+      shortTag: 'T1 All Enemies Attention(3) +1D',
+      description:
+        'At Turn 1 start, apply Attention(3) to all enemies and draw +1 extra card.',
+    },
+    focus_retain: {
+      name: 'Focus Lock',
+      shortTag: 'Keep Highest (-1) / -1 Draw',
+      description:
+        'Keep 1 random highest-cost non-Error card at end of turn at -1 cost next turn. Tradeoff: Base draw -1 (5→4).',
+    },
+    high_heat_attention: {
+      name: 'High-Heat Attention',
+      shortTag: '1st ≥1 Cost → 0 & +1D / -2 HP',
+      description:
+        'The 1st card costing ≥1 played each turn becomes 0-cost & draws 1. Tradeoff: Lose 2 HP at end of every turn.',
+    },
+    foss_class_gift: {
+      name: 'Open Weights Gift',
+      shortTag: 'T1 Open 2 Hand Cards',
+      description:
+        'At Turn 1 start of each battle, automatically Open-Source 2 cards in your hand.',
+    },
+    open_crowdfund: {
+      name: 'Open Crowdfund',
+      shortTag: 'Free Resample +25G / Skip 0G',
+      description:
+        'Reward card resampling is free and combat victories grant +25 Gold. Tradeoff: -10 Max HP & skipping grants 0 Gold.',
+    },
+    gradient_descent: {
+      name: 'Gradient Calibration',
+      shortTag: 'Auto-Refine 1 & +4 HP (4 wins)',
+      description:
+        'After your next 4 combat victories, randomly refine 1 un-upgraded card and restore 4 HP.',
+    },
+    backprop_rage: {
+      name: 'Gradient Calibration',
+      shortTag: 'Start with Gradient(2)',
+      description:
+        'Start every battle with Gradient(2) (+2 Attack damage whenever you lose HP or Archive a card).',
+    },
+    residual_link: {
+      name: 'Residual Skip Contract',
+      shortTag: '4th Card: +2HP/+6A & Elite Loot',
+      description:
+        'Your 4th card played each turn heals +2 HP & grants +6 Armor; normal fights drop Elite-tier cards. Tradeoff: -12 Max HP.',
+    },
+    joseki_guard: {
+      name: 'Opening Joseki',
+      shortTag: 'T1: 1 Guardrail + 6 Armor',
+      description: 'Start Turn 1 of every battle with 1 Guardrail and 6 Armor.',
+    },
+    ko_counter: {
+      name: 'Ko Fight',
+      shortTag: 'Counter(5) / Full Block +1D',
+      description:
+        'Gain Counter(5) every turn; when an enemy attack deals 0 HP dmg, draw 1 card (max 2×/turn).',
+    },
+    fortress_contract: {
+      name: 'Endgame Fortress',
+      shortTag: 'Keep 50% Armor +2G / T1 -1D',
+      description:
+        'Retain at least 50% Armor at end of turn & gain 2 Guardrail Turn 1. Tradeoff: Draw -1 card on Turn 1.',
+    },
+    scaling_heavy_discount: {
+      name: 'Chinchilla Ratio',
+      shortTag: '1st Drawn ≥2-Cost → -1 Cost',
+      description:
+        'The 1st card with base cost ≥2 drawn each turn costs -1 for this turn.',
+    },
+    scaling_law_pact: {
+      name: 'Scaling Law Contract',
+      shortTag: '+1E & +1D/12 Cards / +1 Lock',
+      description:
+        '+1 max Compute & +1 Turn 1 draw per 12 cards in deck. Tradeoff: Add 1 "Rate-Limit Lock" to Discard at battle start.',
+    },
+  },
+
+  checkpointOptions: {
+    t1_tape_prune: {
+      name: 'Tape Pruning',
+      benefitTemplate: 'Remove 2 Basic starter cards from your deck and gain +35 Gold.',
+      outcomeTemplate: '2 basic prompts cleanly pruned—plus +35 Gold secured!',
+    },
+    t1_axiom_preheat: {
+      name: 'Axiom Preheat',
+      benefitTemplate: 'Refine 2 random starter cards and gain +30 Gold.',
+      outcomeTemplate: '2 starter prompts refined to +, plus +30 Gold wired in!',
+    },
+    t2_cold_start_1hp: {
+      name: 'Cold-Start Execute',
+      benefitTemplate: 'In your next 3 normal Eval fights, all enemies start at 1 HP!',
+      tradeoffText: 'Lose 8 Max HP',
+      outcomeTemplate: 'Cold-Start armed (3 normal fights)—snowball through early rounds!',
+    },
+    t2_rewrite_basics: {
+      name: 'Rewrite Axioms',
+      benefitTemplate: 'Transform ALL Basic cards into random Rare/Epic class cards!',
+      tradeoffText: 'Lose all Gold and 8 HP',
+      outcomeTemplate: 'Legacy code scrapped! Every basic card morphed into Rare/Epic firepower.',
+    },
+    t3_turing_mythic: {
+      name: 'Turing Sacrifice',
+      benefitTemplate: 'Add Turing Mythic card "{card}" to your deck',
+      tradeoffText: 'Lose 12 Max HP & add 1 "Garbled Noise"',
+      outcomeTemplate: 'The first spark responds—Mythic "{card}" joins your deck!',
+    },
+    t3_axiom_draft: {
+      name: 'Axiom Draft Contract',
+      benefitTemplate: 'Battle rewards offer +1 card choice and all reward cards come Refined+!',
+      tradeoffText: 'Cannot buy cards in Open Market',
+      outcomeTemplate: 'Axiom Draft sealed—every post-battle draft is now a Refined+ feast!',
+    },
+    a1_multihead_preload: {
+      name: 'Multi-Head Attention',
+      benefitTemplate: 'Blessing: Apply Attention(3) to all enemies on Turn 1 and draw +1 extra card.',
+      outcomeTemplate: 'Multi-Head Attention locked—every fight opens targeting the whole field!',
+    },
+    a1_rare_airdrop: {
+      name: 'Rare Plugin Drop',
+      benefitTemplate: 'Preview and immediately equip Rare Plugin "{relic}".',
+      outcomeTemplate: 'Supply pod unsealed—Rare Plugin "{relic}" is now equipped!',
+    },
+    a2_overclock_slot: {
+      name: 'Brute Overclock Slot',
+      benefitTemplate: 'Equip Overclock Plugin "{relic}" right at the start',
+      tradeoffText: 'Lose 10 Max HP',
+      outcomeTemplate: 'Overclock bay locked in! Equipped "{relic}" for -10 Max HP.',
+    },
+    a2_focus_retain: {
+      name: 'Focus Lock',
+      benefitTemplate: 'Keep 1 highest-cost non-Error card each turn at -1 cost next turn',
+      tradeoffText: 'Base draw per turn -1 (5→4)',
+      outcomeTemplate: 'Attention locked—your key bombs stay right in hand!',
+    },
+    a3_attn_mythic: {
+      name: 'Attention Leap',
+      benefitTemplate: 'Add Attention Mythic card "{card}" to your deck',
+      tradeoffText: 'Lose 12 Max HP and 50 Gold',
+      outcomeTemplate: 'Eight crystal heads align—Mythic "{card}" joins your rig!',
+    },
+    a3_high_heat: {
+      name: 'High-Heat Attention',
+      benefitTemplate: 'Your 1st card costing ≥1 each turn becomes 0-cost & draws 1 card!',
+      tradeoffText: 'Lose 2 HP at the end of every turn (ignores Armor)',
+      outcomeTemplate: 'High-Heat engaged—0-cost White Rice never steals your discount!',
+    },
+    f1_angel_funding: {
+      name: 'Series-A Grant',
+      benefitTemplate: 'Gain +150 Gold immediately, plus 1 free card purge at Open Market.',
+      outcomeTemplate: '150 Gold compute grant wired in, plus 1 FREE Market purge token!',
+    },
+    f1_class_gift: {
+      name: 'Open Weights Gift',
+      benefitTemplate: 'Blessing: Automatically Open-Source 2 cards in hand on Turn 1 of every battle.',
+      outcomeTemplate: 'Open Weights Gift linked—every battle opens with 2 Open-Source cards!',
+    },
+    f2_starter_swap_mythic: {
+      name: 'Community Fork',
+      benefitTemplate: 'Gain FOSS Mythic "{card}" and Common Plugin "{relic}"',
+      tradeoffText: 'Lose your starter Plugin "Open Weights"',
+      outcomeTemplate: 'Starter plugin swapped for Mythic "{card}" and "{relic}"!',
+    },
+    f2_pawn_hp_dual: {
+      name: 'Blood for Silicon',
+      benefitTemplate: 'Equip both "{relic}" and "{relic2}" immediately',
+      tradeoffText: 'Lose 25% of current HP',
+      outcomeTemplate: 'HP pawned—both "{relic}" and "{relic2}" are online!',
+    },
+    f3_fork_mythic_epic: {
+      name: 'Fork Frenzy',
+      benefitTemplate: 'Gain FOSS Mythic "{card}" plus Epic class card "{card2}"',
+      tradeoffText: 'Lose 10 Max HP; add 1 "Rate-Limit Lock" & 1 "Garbled Noise"',
+      outcomeTemplate: 'Both "{card}" and Epic "{card2}" forked right into your deck!',
+    },
+    f3_crowdfund: {
+      name: 'Open Crowdfund',
+      benefitTemplate: 'Free reward card resampling & +25 extra Gold from every combat victory!',
+      tradeoffText: 'Lose 10 Max HP & skipping card rewards grants 0 Gold',
+      outcomeTemplate: 'Crowdfund flywheel live—time to build an unstoppable deck!',
+    },
+    b1_loss_calibration: {
+      name: 'Loss Calibration',
+      benefitTemplate: 'Restore 18 HP immediately and gain +6 Max HP.',
+      outcomeTemplate: 'Loss minimized—wounds restored and Max HP raised by 6!',
+    },
+    b1_gradient_step: {
+      name: 'Gradient Calibration',
+      benefitTemplate: 'Blessing: After your next 4 combat wins, auto-refine 1 random card & heal +4 HP.',
+      outcomeTemplate: 'Iterative calibration armed for your next 4 victories!',
+    },
+    b2_error_signal: {
+      name: 'Gradient Calibration',
+      benefitTemplate: 'Blessing: Start every battle with Gradient(2) (+2 Attack dmg on HP loss or Archive)',
+      tradeoffText: 'Lose 12 HP immediately (min 1)',
+      outcomeTemplate: 'Gradient calibration active—every scar and Archive empowers your attacks!',
+    },
+    b2_weight_mutation: {
+      name: 'Weight Mutation',
+      benefitTemplate: 'Gain pre-refined (+) high-rarity cards "{card}" and "{card2}"',
+      tradeoffText: 'Lose 8 Max HP & add 1 "Garbled Noise"',
+      outcomeTemplate: 'Refined powerhouses "{card}" and "{card2}" mutated into your deck!',
+    },
+    b3_backprop_mythic: {
+      name: 'Backprop Scroll',
+      benefitTemplate: 'Add Backprop Mythic card "{card}" to your deck',
+      tradeoffText: 'Lose 10 Max HP & 20% current HP',
+      outcomeTemplate: 'Blazing gradients answer—Mythic "{card}" joins your deck!',
+    },
+    b3_overfit_gamble: {
+      name: 'Residual Skip Contract',
+      benefitTemplate: '4th card each turn heals +2 HP & +6 Armor; normal fights drop Elite-tier cards!',
+      tradeoffText: 'Lose 12 Max HP',
+      outcomeTemplate: 'Residual link active—faster turns keep you alive and rich in rare drafts!',
+    },
+    g1_opening_joseki: {
+      name: 'Opening Joseki',
+      benefitTemplate: 'Blessing: Start Turn 1 of every battle with 1 Guardrail and 6 Armor.',
+      outcomeTemplate: 'Opening joseki set—every fight begins behind a crisp Guardrail!',
+    },
+    g1_board_reading: {
+      name: 'Board Reading',
+      benefitTemplate: 'Gain +45 Gold and refine 1 random starter card.',
+      outcomeTemplate: 'Board crystal clear: +45 Gold and 1 refined starter prompt!',
+    },
+    g2_ko_fight: {
+      name: 'Ko Fight',
+      benefitTemplate: 'Gain Counter(5) each turn; full blocks draw 1 card (max 2×/turn)',
+      tradeoffText: 'Lose 8 Max HP',
+      outcomeTemplate: 'Ko rhythm locked—hold the line and steal back the tempo!',
+    },
+    g2_mcts_prune: {
+      name: 'MCTS Pruning',
+      benefitTemplate: 'Remove up to 3 starter cards & equip Rare Plugin "{relic}"',
+      tradeoffText: 'Lose up to 80 Gold',
+      outcomeTemplate: 'Weak branches pruned—Rare Plugin "{relic}" is now equipped!',
+    },
+    g3_alphago_mythic: {
+      name: 'Divine Move',
+      benefitTemplate: 'Add Go Grandmaster Mythic card "{card}" to your deck',
+      tradeoffText: 'Lose 10 Max HP & add 1 "Rate-Limit Lock"',
+      outcomeTemplate: 'The board trembles—Mythic "{card}" is yours!',
+    },
+    g3_endgame_fortress: {
+      name: 'Endgame Fortress',
+      benefitTemplate: 'Retain at least 50% Armor each turn & start with 2 Guardrail!',
+      tradeoffText: 'Draw -1 card on Turn 1',
+      outcomeTemplate: 'Fortress sealed—your defenses stand unyielding across turns!',
+    },
+    s1_compute_subsidy: {
+      name: 'Compute Subsidy',
+      benefitTemplate: 'Gain +95 Gold and equip Common Plugin "{relic}".',
+      outcomeTemplate: '+95 Gold and "{relic}" wired straight into your build!',
+    },
+    s1_chinchilla_ratio: {
+      name: 'Chinchilla Ratio',
+      benefitTemplate: 'Blessing: The 1st card with base cost ≥2 drawn each turn costs -1.',
+      outcomeTemplate: 'Compute ratio tuned—heavy cannons flow effortlessly!',
+    },
+    s2_relic_reforge: {
+      name: 'Plugin Reforge',
+      benefitTemplate: 'Reforge your starter plugin into Overclock Plugin "{relic}"',
+      tradeoffText: 'Lose your current starter plugin',
+      outcomeTemplate: 'Reforged in the kiln—Overclock Plugin "{relic}" is online!',
+    },
+    s2_heavy_arsenal: {
+      name: 'Heavy Arsenal',
+      benefitTemplate: 'Gain high-rarity cards "{card}" & "{card2}" and +10 Max HP',
+      tradeoffText: 'Add 1 "Rate-Limit Lock" & 1 "Garbled Noise"',
+      outcomeTemplate: '"{card}" & "{card2}" armed, plus +10 Max HP!',
+    },
+    s3_scaling_mythic: {
+      name: 'Scaling Prophecy',
+      benefitTemplate: 'Add Scaling Oracle Mythic card "{card}" to your deck',
+      tradeoffText: 'Lose 10 Max HP & 40 Gold',
+      outcomeTemplate: 'Emergence threshold crossed—Mythic "{card}" joins your deck!',
+    },
+    s3_scaling_law_pact: {
+      name: 'Scaling Law Contract',
+      benefitTemplate: '+1 max Compute & +1 Turn 1 draw per 12 cards in deck!',
+      tradeoffText: 'Start every battle with 1 "Rate-Limit Lock" in Discard',
+      outcomeTemplate: 'Scaling law live—the bigger your deck, the deadlier your opening!',
+    },
   },
 };

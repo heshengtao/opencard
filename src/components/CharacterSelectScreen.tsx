@@ -36,7 +36,7 @@ export function CharacterSelectScreen({
       />
 
       {/* Top Arknights bar */}
-      <header className="relative z-20 flex items-center justify-between border-b-[1.5px] border-[#181A1F]/16 bg-[#FAF6EC]/92 px-6 py-3.5 backdrop-blur-xs md:px-12">
+      <header className="ark-enter-top relative z-20 flex items-center justify-between border-b-[1.5px] border-[#181A1F]/16 bg-[#FAF6EC]/92 px-6 py-3.5 backdrop-blur-xs md:px-12">
         <button
           onClick={onBack}
           className="cursor-pointer transition-transform hover:-translate-x-0.5"
@@ -69,7 +69,7 @@ export function CharacterSelectScreen({
       {/* Main spread: 14-character selector rail | Full-body splash | Dossier */}
       <main className="relative z-20 mx-auto grid w-full max-w-[1440px] flex-1 grid-cols-1 items-center gap-4 px-5 py-3 md:grid-cols-12 md:px-10">
         {/* Left Character Selector Grid */}
-        <aside className="z-20 md:col-span-3 md:border-r md:border-[#181A1F]/14 md:pr-3.5 lg:col-span-2">
+        <aside className="ark-enter-left z-20 md:col-span-3 md:border-r md:border-[#181A1F]/14 md:pr-3.5 lg:col-span-2">
           <div className="mb-2 hidden items-center justify-between gap-1 whitespace-nowrap font-mono-ui text-[9.5px] font-bold tracking-[0.1em] text-[#5B606B] md:flex">
             <span>{ui.select.rosterHeader(CHARACTER_ORDER.length)}</span>
             <span className="text-[#2563EB]">{ui.select.rosterPlayableLegend}</span>
@@ -84,7 +84,7 @@ export function CharacterSelectScreen({
                   key={id}
                   onClick={() => onSelect(id)}
                   title={`${c.name}${c.playable ? ui.select.tooltipPlayable : ui.select.tooltipWip}`}
-                  className={`shrink-0 cursor-pointer transition-transform duration-150 ${
+                  className={`shrink-0 cursor-pointer overflow-hidden transition-transform duration-150 ${
                     active ? 'scale-[1.04]' : 'opacity-82 hover:opacity-100'
                   }`}
                 >
@@ -94,14 +94,14 @@ export function CharacterSelectScreen({
                     stroke={active ? '#181A1F' : 'rgba(24,26,31,0.28)'}
                     strokeWidth={active ? 2 : 1.15}
                     shadow={active ? 'drop-shadow(0 5px 10px rgba(24,26,31,0.2))' : undefined}
-                    className="h-[68px] w-[72px] md:h-[70px] md:w-full"
+                    className="h-[68px] w-[72px] overflow-hidden md:h-[70px] md:w-full"
                   >
                     <div className="relative h-full w-full overflow-hidden">
                       <img
                         src={c.sprite}
                         alt={c.name}
                         draggable={false}
-                        className={`h-full w-full object-cover ${c.playable ? '' : 'saturate-[0.72]'}`}
+                        className={`pointer-events-none h-full w-full object-cover ${c.playable ? '' : 'saturate-[0.72]'}`}
                         style={{
                           objectPosition: crop.chipOrigin,
                           transform: `scale(${crop.chipScale})`,

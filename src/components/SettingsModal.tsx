@@ -24,7 +24,7 @@ export function SettingsModal({
 
   return (
     <div
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-[#181A1F]/48 p-5 backdrop-blur-xs"
+      className="ark-backdrop-enter fixed inset-0 z-[70] flex items-center justify-center bg-[#181A1F]/48 p-5 backdrop-blur-xs"
       onClick={onClose}
     >
       <div

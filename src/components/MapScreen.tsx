@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Check, Cpu, Heart, Settings } from 'lucide-react';
+import { getActDef, TOTAL_ACTS } from '../engine/data/acts';
 import { getSelectableNodeIds, TOTAL_FLOORS } from '../engine/map';
 import type { MapNode, MapNodeType, RunState } from '../engine/types';
 import { useI18n } from '../i18n';
 import { ArkFrame, PORTRAIT_CROP } from './ArkShapes';
 import { MapNodeIcon } from './EditorialDecor';
-import { OrnatePlaqueButton, RelicBadge } from './GameArtUI';
+import { BlessingBadge, OrnatePlaqueButton, RelicBadge } from './GameArtUI';
 import { RelicsModal } from './RelicsModal';
 
 const LEGEND_TYPES: { type: MapNodeType; color: string }[] = [
+  { type: 'checkpoint', color: '#D97706' },
   { type: 'battle', color: '#181A1F' },
   { type: 'elite', color: '#E04832' },
   { type: 'event', color: '#5B606B' },
@@ -114,19 +116,28 @@ export function MapScreen({
     () => new Map<string, MapNode>(run.map.map((n) => [n.id, n])),
     [run.map]
   );
-  const maxEnergy = run.baseEnergy + (run.relics.includes('quant_core') ? 1 : 0);
+  const maxEnergy =
+    run.baseEnergy +
+    (run.relics.includes('quant_core') ? 1 : 0) +
+    (run.relics.includes('peak_hour_cluster') ? 1 : 0) +
+    (run.relics.includes('overclock_bus') ? 1 : 0) +
+    (run.relics.includes('truncated_sampler') ? 1 : 0);
   const hpPct = Math.max(0, Math.min(100, (run.hp / Math.max(1, run.maxHp)) * 100));
   const totalFloors = useMemo(
     () => Math.max(TOTAL_FLOORS, ...run.map.map((n) => n.floor)),
     [run.map]
   );
 
-  // Smoothly auto-scroll vertical 15-floor canvas to center on the player's current / next floor!
-  const canvasHeight = totalFloors * 104;
+  // Smoothly auto-scroll vertical 00..15 floor canvas to center on the player's current / next floor!
+  const hasOriginFloor = useMemo(() => run.map.some((n) => n.floor === 0), [run.map]);
+  const canvasHeight = (totalFloors + (hasOriginFloor ? 1 : 0)) * 102;
   useEffect(() => {
     const el = scrollContainerRef.current;
     if (!el) return;
-    const focusFloor = Math.min(totalFloors, Math.max(1, run.floor + 1));
+    const focusFloor =
+      run.currentNodeId === null && hasOriginFloor
+        ? 0
+        : Math.min(totalFloors, Math.max(1, run.floor + 1));
     const focusNodes = run.map.filter((n) => n.floor === focusFloor);
     const avgY =
       focusNodes.length > 0
@@ -134,9 +145,9 @@ export function MapScreen({
         : 95;
     const targetPx = (avgY / 100) * canvasHeight - el.clientHeight * 0.62;
     el.scrollTo({ top: Math.max(0, targetPx), behavior: 'smooth' });
-  }, [run.floor, run.map, totalFloors, canvasHeight]);
+  }, [run.currentNodeId, run.floor, run.map, totalFloors, canvasHeight, hasOriginFloor]);
 
-  // Compute exact Y coordinate per floor for aligned SECTOR 01..15 guides
+  // Compute exact Y coordinate per floor for aligned ROUND 00..15 guides
   const floorRows = useMemo(() => {
     const mapY = new Map<number, number[]>();
     for (const n of run.map) {
@@ -144,14 +155,15 @@ export function MapScreen({
       arr.push(n.y);
       mapY.set(n.floor, arr);
     }
+    const minFloor = hasOriginFloor ? 0 : 1;
     const floors: number[] = [];
-    for (let f = totalFloors; f >= 1; f--) floors.push(f);
+    for (let f = totalFloors; f >= minFloor; f--) floors.push(f);
     return floors.map((floor) => {
-      const ys = mapY.get(floor) ?? [95 - ((floor - 1) / Math.max(1, totalFloors - 1)) * 90];
+      const ys = mapY.get(floor) ?? [96 - ((floor - minFloor) / Math.max(1, totalFloors - minFloor)) * 91];
       const avgY = ys.reduce((a, b) => a + b, 0) / ys.length;
       return { floor, y: avgY };
     });
-  }, [run.map, totalFloors]);
+  }, [run.map, totalFloors, hasOriginFloor]);
 
   // Clean non-crossing transit edges + diamond junction markers
   const { edges, junctions } = useMemo(() => {
@@ -216,19 +228,25 @@ export function MapScreen({
 
           <span className="h-5 w-[1px] bg-[#181A1F]/22" />
 
-          <div className="flex items-baseline gap-2.5">
-            <h1 className="text-xl font-black tracking-[0.08em] text-[#181A1F] md:text-[24px]">
-              {ui.map.title}
+          <div className="flex shrink-0 items-center gap-2.5">
+            <span
+              className="shrink-0 whitespace-nowrap px-2 py-0.5 font-mono-ui text-[10px] font-black tracking-[0.14em] text-[#FFFFFF]"
+              style={{ backgroundColor: getActDef(run.act ?? 1).accentColor }}
+            >
+              {getActDef(run.act ?? 1).shortLabel}/{TOTAL_ACTS}
+            </span>
+            <h1 className="whitespace-nowrap text-[17px] font-black tracking-[0.06em] text-[#181A1F] md:text-[20px]">
+              {getActDef(run.act ?? 1).name}
             </h1>
-            <span className="hidden font-mono-ui text-[11px] font-semibold tracking-[0.14em] text-[#5B606B] sm:inline">
+            <span className="hidden whitespace-nowrap font-mono-ui text-[11px] font-semibold tracking-[0.12em] text-[#5B606B] xl:inline">
               {ui.map.seedPrefix}{(run.seed >>> 0).toString(16).slice(0, 6).toUpperCase()}
             </span>
           </div>
         </div>
 
-        <div className="flex items-center gap-4">
-          <div className="hidden items-center gap-2.5 sm:flex">
-            <span className="flex items-center gap-1.5 font-mono-ui text-[12px] font-bold tracking-[0.1em] text-[#181A1F]">
+        <div className="flex shrink-0 items-center gap-3">
+          <div className="hidden items-center gap-2 sm:flex">
+            <span className="flex items-center gap-1.5 whitespace-nowrap font-mono-ui text-[11.5px] font-bold tracking-[0.08em] text-[#181A1F]">
               <span className="inline-block h-3.5 w-[2.5px] bg-[#F0BE00]" />
               ROUND <span className="font-black">{String(run.floor).padStart(2, '0')}</span> /{' '}
               {String(totalFloors).padStart(2, '0')}
@@ -346,6 +364,7 @@ export function MapScreen({
               {run.map.map((node) => {
                 const isSelectable = selectable.has(node.id);
                 const isCurrent = run.currentNodeId === node.id;
+                const isCheckpoint = node.type === 'checkpoint';
                 const isBoss = node.type === 'boss';
                 const isElite = node.type === 'elite';
                 const isCamp = node.type === 'camp';
@@ -361,8 +380,13 @@ export function MapScreen({
 
                 if (node.cleared) {
                   hexFill = '#1D2026';
-                  hexStroke = '#1D2026';
+                  hexStroke = isCheckpoint ? '#F0BE00' : '#1D2026';
                   textColor = '#FFFFFF';
+                } else if (isCheckpoint) {
+                  hexFill = '#1D2026';
+                  hexStroke = '#F0BE00';
+                  textColor = '#FFFDF8';
+                  shadow = 'drop-shadow(0 8px 20px rgba(234,179,8,0.42))';
                 } else if (isBoss) {
                   hexFill = '#1D2026';
                   hexStroke = '#E04832';
@@ -425,7 +449,34 @@ export function MapScreen({
                       <span className="pointer-events-none absolute -inset-1.5 border-2 border-[#F0BE00]" />
                     )}
 
-                    {isBoss ? (
+                    {isCheckpoint ? (
+                      <ArkFrame
+                        shape="hex"
+                        hexTip={18}
+                        fill={hexFill}
+                        stroke={hexStroke}
+                        strokeWidth={2.5}
+                        shadow={shadow}
+                        className="h-[46px] min-w-[238px]"
+                      >
+                        <div className="flex items-center justify-center gap-2.5 px-6">
+                          {node.cleared ? (
+                            <Check size={16} strokeWidth={3.2} color="#F0BE00" />
+                          ) : (
+                            <MapNodeIcon type="checkpoint" size={18} color="#F0BE00" />
+                          )}
+                          <span className="h-4 w-[1px] bg-[#F0BE00]/45" />
+                          <span className="whitespace-nowrap text-[14px] font-black tracking-[0.08em] text-[#FFFDF8]">
+                            00 · {nodeDisplayLabel}
+                          </span>
+                          {!node.cleared && (
+                            <span className="bg-[#F0BE00] px-1.5 py-[1px] font-mono-ui text-[9px] font-black text-[#181A1F]">
+                              ORIGIN
+                            </span>
+                          )}
+                        </div>
+                      </ArkFrame>
+                    ) : isBoss ? (
                       <ArkFrame
                         shape="hex"
                         hexTip={22}
@@ -622,6 +673,13 @@ export function MapScreen({
                   />
                 ))}
               </div>
+              {(run.blessings ?? []).length > 0 && (
+                <div className="mt-3 flex flex-wrap gap-2 border-t border-[#181A1F]/10 pt-2.5">
+                  {run.blessings.map((b) => (
+                    <BlessingBadge key={b.id} blessing={b} />
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="border-t border-[#181A1F]/12 pt-3.5">

@@ -85,6 +85,25 @@ export interface CharacterTranslation {
   archetypes: string[];
 }
 
+export interface CheckpointPioneerTranslation {
+  name: string;
+  eraTag: string;
+  quote: string;
+}
+
+export interface CheckpointBlessingTranslation {
+  name: string;
+  shortTag: string;
+  description: string;
+}
+
+export interface CheckpointOptionTranslation {
+  name: string;
+  benefitTemplate: string;
+  tradeoffText?: string;
+  outcomeTemplate: string;
+}
+
 export interface ContentTranslationPack {
   cards: Record<string, CardTranslation>;
   keywords: Record<string, KeywordTranslation>;
@@ -93,4 +112,7 @@ export interface ContentTranslationPack {
   events: Record<string, EventTranslation>;
   characters: Record<CharacterId, CharacterTranslation>;
   mapNodeLabels: Record<MapNodeType, string>;
+  checkpointPioneers: Record<string, CheckpointPioneerTranslation>;
+  checkpointBlessings: Record<string, CheckpointBlessingTranslation>;
+  checkpointOptions: Record<string, CheckpointOptionTranslation>;
 }

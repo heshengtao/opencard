@@ -4,19 +4,20 @@ import { ArrowRight, CheckCircle2, Heart, Package, Sparkles, Trash2 } from 'luci
 import { CARDS, extractReferencedCards, resolveCard } from '../engine/data/cards';
 import { extractCardKeywords, tokenizeDescription } from '../engine/data/keywords';
 import type { KeywordDef } from '../engine/data/keywords';
+import { RELIC_RARITY_COLOR } from '../engine/data/relics';
 import type { EventChoice, RunState } from '../engine/types';
 import { useI18n } from '../i18n';
 import { ArkFrame } from './ArkShapes';
 import { CardView } from './CardView';
 import { ShardIcon } from './EditorialDecor';
-import { OrnatePlaqueButton } from './GameArtUI';
+import { OrnatePlaqueButton, RelicVectorGlyph } from './GameArtUI';
 import { RunTopBar } from './RunTopBar';
 
 const NUM_ACCENTS = ['#F0BE00', '#E04832', '#181A1F'];
 const NUM_TEXT = ['#181A1F', '#FFFFFF', '#FFFFFF'];
 
 function ChoiceEffectPills({ choice }: { choice: EventChoice }) {
-  const { ui, tCardDef } = useI18n();
+  const { ui, tCardDef, tRelic } = useI18n();
   const pills: Array<{
     key: string;
     label: string;
@@ -64,6 +65,17 @@ function ChoiceEffectPills({ choice }: { choice: EventChoice }) {
       border: pos ? '#059669' : '#E04832',
       color: pos ? '#065F46' : '#B91C1C',
       icon: <Heart size={12} />,
+    });
+  }
+  if (choice.addRelicId) {
+    const rDef = tRelic(choice.addRelicId);
+    pills.push({
+      key: 'event_relic',
+      label: ui.event.addRelic(rDef.name),
+      bg: '#F3E8FF',
+      border: '#7C3AED',
+      color: '#5B21B6',
+      icon: <Package size={12} />,
     });
   }
   if (choice.addRandomRelic) {
@@ -140,9 +152,10 @@ function EventChoicePlaque({
   cantAfford: boolean;
   onChoose: (choiceId: string) => void;
 }) {
-  const { locale, ui, cardNameToId, tCard, tKeywords } = useI18n();
+  const { locale, ui, cardNameToId, tCard, tKeywords, tRelic } = useI18n();
   const isEn = locale === 'en';
   const localizedKeywords = tKeywords();
+  const eventRelic = choice.addRelicId ? tRelic(choice.addRelicId) : null;
 
   const btnRef = useRef<HTMLButtonElement | null>(null);
   const [tipPos, setTipPos] = useState<{
@@ -212,7 +225,9 @@ function EventChoicePlaque({
     }
   }
 
-  const hasTooltip = Boolean(primaryCard || keywords.length > 0 || derivativeCardIds.length > 0);
+  const hasTooltip = Boolean(
+    primaryCard || eventRelic || keywords.length > 0 || derivativeCardIds.length > 0
+  );
   const numBg = NUM_ACCENTS[index % NUM_ACCENTS.length];
   const numFg = NUM_TEXT[index % NUM_TEXT.length];
 
@@ -354,6 +369,36 @@ function EventChoicePlaque({
             className="pointer-events-none fixed z-[150] flex w-[248px] flex-col gap-2.5"
             style={{ left: tipPos.left, top: tipPos.top }}
           >
+            {eventRelic && (
+              <div
+                className="relative overflow-hidden border-[1.6px] border-[#181A1F] bg-[#FFFDF8]"
+                style={{ filter: 'drop-shadow(0 14px 28px rgba(24,26,31,0.28))' }}
+              >
+                <div className="flex items-center justify-between gap-2 bg-[#181A1F] px-3 py-2">
+                  <span className="truncate text-[12.5px] font-bold text-[#FFFDF8]">
+                    {eventRelic.name}
+                  </span>
+                  <span
+                    className="shrink-0 px-1.5 py-[1px] font-mono-ui text-[8.5px] font-black"
+                    style={{
+                      backgroundColor: RELIC_RARITY_COLOR[eventRelic.rarity].bg,
+                      color: RELIC_RARITY_COLOR[eventRelic.rarity].text,
+                    }}
+                  >
+                    {ui.event.pluginPreviewTitle}
+                  </span>
+                </div>
+                <div className="flex items-center gap-3 px-3 py-2.5">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center border border-[#7C3AED]/40 bg-[#FAF6EC]">
+                    <RelicVectorGlyph relicId={eventRelic.id} size={24} />
+                  </div>
+                  <p className="m-0 text-[11.5px] leading-[1.48] text-[#2B2F38]">
+                    {eventRelic.description}
+                  </p>
+                </div>
+              </div>
+            )}
+
             {primaryCard && (
               <div
                 className="relative flex flex-col items-center gap-2 border-[1.6px] border-[#181A1F] bg-[#FAF6EC]/98 p-2.5"
@@ -470,7 +515,7 @@ export function EventScreen({
     ? ev.choices.find((c) => c.id === run.activeEvent!.resolvedChoiceId)?.outcomeText ??
       run.activeEvent.resolvedText
     : run.activeEvent.resolvedText;
-  const hasInspectableChoices = ev.choices.some((ch) => Boolean(ch.addCardId));
+  const hasInspectableChoices = ev.choices.some((ch) => Boolean(ch.addCardId || ch.addRelicId));
 
   return (
     <div className="ark-surface relative flex min-h-screen w-full flex-col overflow-hidden select-none">
@@ -494,7 +539,7 @@ export function EventScreen({
       <main className="relative z-20 mx-auto flex w-full max-w-[1260px] flex-1 items-center justify-center px-4 py-6 md:px-8">
         <div className="grid w-full grid-cols-1 items-stretch gap-5 lg:grid-cols-12">
           {/* LEFT 5 COLS: Full-Bleed Sunlit Architectural Event Scene (100% fills entire container!) */}
-          <div className="relative min-h-[300px] lg:col-span-5 lg:min-h-[540px]">
+          <div className="ark-enter-left relative min-h-[300px] lg:col-span-5 lg:min-h-[540px]">
             <ArkFrame
               chamfer={{ tl: 0, tr: 18, br: 0, bl: 18 }}
               fill="#EDE7D9"
@@ -565,7 +610,7 @@ export function EventScreen({
           </div>
 
           {/* RIGHT 7 COLS: Editorial Dossier Panel + Numbered 01/02/03 Choice Plaques */}
-          <div className="lg:col-span-7">
+          <div className="ark-enter-right ark-delay-1 lg:col-span-7">
             <ArkFrame
               chamfer={{ tl: 16, tr: 0, br: 16, bl: 0 }}
               fill="#FFFDF8"

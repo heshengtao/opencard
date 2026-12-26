@@ -11,8 +11,8 @@ export interface KeywordDef {
 }
 
 /**
- * DeepSeek 娘三大核心原创机制关键词（深思 · 开源 · 繁忙）+ 通用 AI 规则与防御关键词。
- * 每条说明严格只阐述关键词本身的机制，简短清晰。
+ * DeepSeek 娘三大核心原创机制快捷指令（深思 · 开源 · 繁忙 · 白饭）+ 通用 AI 规则与状态快捷指令。
+ * 每条说明严格只阐述指令本身的机制，简短清晰。
  */
 export const KEYWORDS: KeywordDef[] = [
   // ===== DeepSeek 娘（深思 · 开源 · 繁忙）=====
@@ -42,6 +42,15 @@ export const KEYWORDS: KeywordDef[] = [
     colorLight: '#B45309',
     colorDark: '#FCD34D',
     description: '向抽牌堆顶置入 1 张 0 费、无效果且归档的「服务器繁忙」。',
+  },
+  {
+    id: 'white_rice',
+    term: '白饭',
+    en: 'WHITE RICE',
+    owner: 'deepseek',
+    colorLight: '#2563EB',
+    colorDark: '#93C5FD',
+    description: '白饭牌是一个系列的 0 费归档衍生牌。',
   },
 
   // ===== 通用 AI 防御与规则关键词 =====
@@ -89,6 +98,69 @@ export const KEYWORDS: KeywordDef[] = [
     colorLight: '#991B1B',
     colorDark: '#FCA5A5',
     description: '无法主动打出，回合结束时自动弃置。',
+  },
+  {
+    id: 'system_innate',
+    term: '系统',
+    en: 'SYSTEM',
+    owner: 'neutral',
+    colorLight: '#2563EB',
+    colorDark: '#93C5FD',
+    description: '每场战斗开始时，会自动加入手牌。',
+  },
+  {
+    id: 'overclock',
+    term: '过载',
+    en: 'OVERCLOCK',
+    owner: 'neutral',
+    colorLight: '#C2410C',
+    colorDark: '#FDBA74',
+    description: '过载(X)：每次攻击伤害固定 +X。',
+  },
+  {
+    id: 'exposed',
+    term: '暴露',
+    en: 'EXPOSED',
+    owner: 'neutral',
+    colorLight: '#15803D',
+    colorDark: '#86EFAC',
+    description: '暴露(X)：每次受到的伤害固定 +X。',
+  },
+  {
+    id: 'stunned',
+    term: '眩晕',
+    en: 'STUNNED',
+    owner: 'neutral',
+    colorLight: '#0369A1',
+    colorDark: '#7DD3FC',
+    description: '跳过下一次行动，且回合开始时护甲清零。',
+  },
+  {
+    id: 'attention',
+    term: '注意力',
+    en: 'ATTENTION',
+    owner: 'neutral',
+    colorLight: '#D97706',
+    colorDark: '#FDE047',
+    description: '注意力(X)：本回合每打出一张牌，对带有注意力的目标额外造成 X 点伤害。',
+  },
+  {
+    id: 'gradient',
+    term: '梯度',
+    en: 'GRADIENT',
+    owner: 'neutral',
+    colorLight: '#DC2626',
+    colorDark: '#FCA5A5',
+    description: '梯度(X)：本场战斗中，每次你失去生命或归档牌时，本场所有攻击伤害 +X。',
+  },
+  {
+    id: 'mirror',
+    term: '镜像',
+    en: 'MIRROR',
+    owner: 'neutral',
+    colorLight: '#6D28D9',
+    colorDark: '#C4B5FD',
+    description: '生成 1 张本回合 0 费且归档的临时复制品。',
   },
 ];
 
@@ -178,6 +250,7 @@ export function extractCardKeywords(
   }
   if (card.exhaust) push('archive');
   if (card.retain) push('pinned');
+  if (card.innate) push('system_innate');
   if (card.unplayable) push('unexecutable');
 
   return result;

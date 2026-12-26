@@ -1,19 +1,22 @@
 import { X } from 'lucide-react';
+import { RELIC_RARITY_COLOR } from '../engine/data/relics';
 import { useI18n } from '../i18n';
 import { OrnateModalShell, RelicBadge } from './GameArtUI';
 
 export function RelicsModal({
   relicIds,
+  exhaustedRelics = [],
   onClose,
 }: {
   relicIds: string[];
+  exhaustedRelics?: string[];
   onClose: () => void;
 }) {
   const { ui, tRelic } = useI18n();
 
   return (
     <div
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-[#181A1F]/48 p-4 backdrop-blur-xs md:p-8"
+      className="ark-backdrop-enter fixed inset-0 z-[70] flex items-center justify-center bg-[#181A1F]/48 p-4 backdrop-blur-xs md:p-8"
       onClick={onClose}
     >
       <div
@@ -50,16 +53,37 @@ export function RelicsModal({
               <div className="grid grid-cols-1 gap-4 pb-2 sm:grid-cols-2">
                 {relicIds.map((rid) => {
                   const r = tRelic(rid);
+                  const pal = RELIC_RARITY_COLOR[r.rarity];
                   return (
                     <div
                       key={rid}
                       className="ark-chamfer-sm relative flex items-center gap-4 border-[1.5px] border-[#181A1F]/22 bg-[#F5EFE0]/70 p-4"
                     >
-                      <span className="absolute inset-y-0 left-0 w-[4px] bg-[#F0BE00]" />
-                      <RelicBadge relicId={rid} size={52} showTooltip={false} />
+                      <span
+                        className="absolute inset-y-0 left-0 w-[4px]"
+                        style={{ backgroundColor: pal.border }}
+                      />
+                      <RelicBadge
+                        relicId={rid}
+                        size={52}
+                        showTooltip={false}
+                        exhausted={exhaustedRelics.includes(rid)}
+                      />
                       <div className="min-w-0 flex-1">
-                        <div className="text-base font-bold tracking-wider text-[#181A1F]">
-                          {r.name}
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-base font-bold tracking-wider text-[#181A1F]">
+                            {r.name}
+                          </span>
+                          <span
+                            className="border px-1.5 py-[0.5px] font-mono-ui text-[9px] font-black"
+                            style={{
+                              backgroundColor: pal.bg,
+                              color: pal.text,
+                              borderColor: pal.border,
+                            }}
+                          >
+                            {ui.relicRarities[r.rarity]}
+                          </span>
                         </div>
                         <p className="mt-1 text-xs leading-relaxed text-[#4A4F5A]">
                           {r.description}

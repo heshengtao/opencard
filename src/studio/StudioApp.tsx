@@ -26,6 +26,7 @@ import type {
   CardTarget,
   CharacterId,
   RelicDef,
+  RelicRarity,
   ResolvedCard,
 } from '../engine/types';
 import {
@@ -57,6 +58,7 @@ export interface StudioCardSpec {
   description: string;
   exhaust: boolean;
   retain: boolean;
+  innate?: boolean;
   unplayable: boolean;
   starter: boolean;
   isToken: boolean;
@@ -82,6 +84,7 @@ export interface StudioRelicSpec {
   id: string;
   name: string;
   description: string;
+  rarity: RelicRarity;
   motif: RelicDef['motif'];
   owner: CharacterId | 'neutral';
   designerNote: string;
@@ -144,21 +147,42 @@ const RELIC_MOTIFS: RelicDef['motif'][] = [
   'feather',
   'circuit',
   'crown',
+  'ladle',
+  'fan',
+  'mirror',
+  'battery',
+  'key',
+  'bug',
+  'medal',
+  'terminal',
 ];
 
+const RELIC_RARITY_LABELS: Record<RelicRarity, string> = {
+  starter: '初始',
+  common: '普通',
+  rare: '稀有',
+  shop: '集市专属',
+  boss: '过载高危',
+  event: '事件专属',
+};
+
 const RARITY_LABEL: Record<CardRarity, string> = {
+  basic: '基础',
   common: '普通',
   rare: '稀有',
   epic: '史诗',
   legendary: '传说',
+  mythic: '神话',
   status: '干扰',
 };
 
 const RARITY_DOT: Record<CardRarity, string> = {
-  common: '#64748B',
+  basic: '#78716C',
+  common: '#475569',
   rare: '#2563EB',
   epic: '#7C3AED',
   legendary: '#EA580C',
+  mythic: '#BE123C',
   status: '#E04832',
 };
 
@@ -175,6 +199,7 @@ function cardDefToSpec(c: CardDef): StudioCardSpec {
     description: c.description,
     exhaust: Boolean(c.exhaust),
     retain: Boolean(c.retain),
+    innate: Boolean(c.innate),
     unplayable: Boolean(c.unplayable),
     starter: Boolean(c.starter),
     isToken: Boolean(c.isToken),
@@ -208,6 +233,7 @@ function defaultRelicSpecs(): StudioRelicSpec[] {
     id: r.id,
     name: r.name,
     description: r.description,
+    rarity: r.rarity,
     motif: r.motif,
     owner: r.owner ?? 'neutral',
     designerNote: '',
@@ -228,6 +254,7 @@ function isCardModified(spec: StudioCardSpec, baselineMap: Map<string, StudioCar
     spec.description !== base.description ||
     spec.exhaust !== base.exhaust ||
     spec.retain !== base.retain ||
+    Boolean(spec.innate) !== Boolean(base.innate) ||
     spec.upgradeName !== base.upgradeName ||
     spec.upgradeCost !== base.upgradeCost ||
     spec.upgradeDescription !== base.upgradeDescription ||
@@ -259,6 +286,7 @@ function isRelicModified(
   return (
     spec.name !== base.name ||
     spec.description !== base.description ||
+    spec.rarity !== base.rarity ||
     spec.motif !== base.motif ||
     spec.owner !== base.owner ||
     spec.designerNote.trim() !== ''
@@ -283,6 +311,7 @@ function specToResolvedCard(spec: StudioCardSpec, upgraded: boolean): ResolvedCa
     effects: [],
     exhaust: spec.exhaust,
     retain: spec.retain,
+    innate: Boolean(spec.innate),
     unplayable: spec.unplayable,
     upgraded: hasUpgrade,
     isToken: spec.isToken,
@@ -364,9 +393,14 @@ export default function StudioApp() {
           if (!baselineKwMap.has(sk.id)) mergedKws.push({ ...sk, isDraft: true });
         }
         const savedRelicMap = new Map((res.spec.relics ?? []).map((r) => [r.id, r]));
-        const mergedRelics = baselineRelics.map((b) => savedRelicMap.get(b.id) ?? b);
+        const mergedRelics = baselineRelics.map((b) => {
+          const saved = savedRelicMap.get(b.id);
+          return saved ? { ...b, ...saved, rarity: saved.rarity ?? b.rarity } : b;
+        });
         for (const sr of res.spec.relics ?? []) {
-          if (!baselineRelicMap.has(sr.id)) mergedRelics.push({ ...sr, isDraft: true });
+          if (!baselineRelicMap.has(sr.id)) {
+            mergedRelics.push({ ...sr, rarity: sr.rarity ?? 'rare', isDraft: true });
+          }
         }
         const savedEnemyMap = new Map((res.spec.enemies ?? []).map((e) => [e.id, e]));
         const mergedEnemies = baselineEnemies.map((b) => savedEnemyMap.get(b.id) ?? b);
@@ -491,6 +525,7 @@ export default function StudioApp() {
       description: '在这里写下你想要的新卡牌效果描述……',
       exhaust: false,
       retain: false,
+      innate: false,
       unplayable: false,
       starter: false,
       isToken: false,
@@ -511,6 +546,7 @@ export default function StudioApp() {
       id,
       name: '新插件草稿',
       description: '在这里写下你想要的新插件被动效果描述……',
+      rarity: 'rare',
       motif: 'circuit',
       owner: 'deepseek',
       designerNote: '新建插件草稿，待同步实现引擎逻辑',
@@ -525,12 +561,12 @@ export default function StudioApp() {
     const id = `kw_draft_${Date.now().toString(36).slice(-4)}`;
     const draft: StudioKeywordSpec = {
       id,
-      term: '新关键词',
-      en: 'NEW KEYWORD',
+      term: '新快捷指令',
+      en: 'NEW COMMAND',
       owner: 'deepseek',
       colorLight: '#2563EB',
-      description: '在这里写下新关键词的简短机制说明……',
-      designerNote: '新增关键词草稿',
+      description: '在这里写下新快捷指令的简短机制说明……',
+      designerNote: '新增快捷指令草稿',
       isDraft: true,
     };
     setKeywords((prev) => [...prev, draft]);
@@ -628,7 +664,7 @@ export default function StudioApp() {
       if (!json.ok) throw new Error(json.error ?? '保存失败');
       setLastSavedAt(json.savedAt ?? new Date().toISOString());
       setStatusMsg(
-        `已写入 design/content-spec.json（${modifiedCards.length} 卡牌 · ${modifiedRelics.length} 插件 · ${modifiedEnemies.length} 怪物 · ${modifiedEvents.length} 事件 · ${modifiedKeywords.length} 关键词）`
+        `已写入 design/content-spec.json（${modifiedCards.length} 卡牌 · ${modifiedRelics.length} 插件 · ${modifiedEnemies.length} 怪物 · ${modifiedEvents.length} 事件 · ${modifiedKeywords.length} 快捷指令）`
       );
     } catch (err) {
       setStatusMsg(`保存失败：${String(err)}`);
@@ -638,7 +674,7 @@ export default function StudioApp() {
   };
 
   const copySyncPrompt = () => {
-    const text = `我已经在本地策划工作台提交了最新设定到 design/content-spec.json（变更：${modifiedCards.length} 卡牌、${modifiedRelics.length} 插件、${modifiedEnemies.length} 怪物、${modifiedEvents.length} 事件、${modifiedKeywords.length} 关键词）。请读取 design/content-spec.json，按照我写的新描述和备注批量同步更新游戏逻辑与单元测试。`;
+    const text = `我已经在本地策划工作台提交了最新设定到 design/content-spec.json（变更：${modifiedCards.length} 卡牌、${modifiedRelics.length} 插件、${modifiedEnemies.length} 怪物、${modifiedEvents.length} 事件、${modifiedKeywords.length} 快捷指令）。请读取 design/content-spec.json，按照我写的新描述和备注批量同步更新游戏逻辑与单元测试。`;
     navigator.clipboard?.writeText(text);
     setCopiedPrompt(true);
     window.setTimeout(() => setCopiedPrompt(false), 2200);
@@ -672,7 +708,7 @@ export default function StudioApp() {
               </span>
             </div>
             <p className="font-mono-ui text-[10px] text-[#5B606B]">
-              修改卡牌 / 插件 / 关键词描述 → 提交保存到 design/content-spec.json → 让 AI 批量同步重写代码逻辑
+              修改卡牌 / 插件 / 快捷指令描述 → 提交保存到 design/content-spec.json → 让 AI 批量同步重写代码逻辑
             </p>
           </div>
         </div>
@@ -685,7 +721,7 @@ export default function StudioApp() {
               { id: 'relics', label: `插件 (${relics.length})` },
               { id: 'enemies', label: `怪物/BOSS (${enemies.length})` },
               { id: 'events', label: `事件 (${events.length})` },
-              { id: 'keywords', label: `关键词 (${keywords.length})` },
+              { id: 'keywords', label: `快捷指令 (${keywords.length})` },
               { id: 'sandbox', label: '界面与实战测试' },
               { id: 'review', label: `提交 (${totalPending})` },
             ] as const
@@ -791,6 +827,7 @@ export default function StudioApp() {
                 className="border border-[#181A1F]/25 bg-[#F5EFE0] px-2 py-1 text-xs font-bold outline-none"
               >
                 <option value="all">全部稀有度</option>
+                <option value="basic">基础</option>
                 <option value="common">普通</option>
                 <option value="rare">稀有</option>
                 <option value="epic">史诗</option>
@@ -1005,11 +1042,21 @@ export default function StudioApp() {
                   />
                   常驻
                 </label>
+
+                <label className="flex cursor-pointer items-center gap-1.5">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(selectedCard.innate)}
+                    onChange={(e) => updateSelectedCard({ innate: e.target.checked })}
+                    className="accent-[#181A1F]"
+                  />
+                  系统
+                </label>
               </div>
 
               <label className="flex flex-col gap-1.5 text-xs font-bold">
                 <span className="flex items-center justify-between text-[#181A1F]">
-                  <span>基础卡牌描述（自动高亮：慢思考 / 开源 / 繁忙 / 归档 / 常驻）</span>
+                  <span>基础卡牌描述（自动高亮：深思 / 开源 / 繁忙 / 白饭 / 护栏 / 反击 / 归档 / 常驻 / 系统）</span>
                   <span className="font-mono-ui text-[10px] text-[#5B606B]">
                     {selectedCard.description.length} 字
                   </span>
@@ -1162,7 +1209,8 @@ export default function StudioApp() {
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-sm font-black">{r.name}</div>
                       <div className="font-mono-ui text-[10px] opacity-65">
-                        {r.id} · {r.owner === 'neutral' ? '通用插件' : r.owner.toUpperCase()}
+                        {RELIC_RARITY_LABELS[r.rarity] ?? r.rarity} ·{' '}
+                        {r.owner === 'neutral' ? '通用插件' : r.owner.toUpperCase()}
                       </div>
                     </div>
                     {dirty && (
@@ -1210,7 +1258,7 @@ export default function StudioApp() {
                 )}
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <label className="flex flex-col gap-1 text-xs font-bold">
                   <span className="text-[#5B606B]">插件名称</span>
                   <input
@@ -1218,6 +1266,23 @@ export default function StudioApp() {
                     onChange={(e) => updateSelectedRelic({ name: e.target.value })}
                     className="border border-[#181A1F]/28 bg-[#FAF6EC] px-3 py-1.5 text-sm font-bold outline-none focus:border-[#2563EB]"
                   />
+                </label>
+
+                <label className="flex flex-col gap-1 text-xs font-bold">
+                  <span className="text-[#5B606B]">稀有度 / 来源</span>
+                  <select
+                    value={selectedRelic.rarity}
+                    onChange={(e) =>
+                      updateSelectedRelic({ rarity: e.target.value as RelicRarity })
+                    }
+                    className="border border-[#181A1F]/28 bg-[#FAF6EC] px-2.5 py-1.5 text-xs font-bold outline-none"
+                  >
+                    {(Object.keys(RELIC_RARITY_LABELS) as RelicRarity[]).map((rk) => (
+                      <option key={rk} value={rk}>
+                        {RELIC_RARITY_LABELS[rk]}
+                      </option>
+                    ))}
+                  </select>
                 </label>
 
                 <label className="flex flex-col gap-1 text-xs font-bold">
@@ -1327,13 +1392,13 @@ export default function StudioApp() {
         <div className="mx-auto grid w-full max-w-[1360px] flex-1 grid-cols-1 gap-5 p-5 md:grid-cols-12">
           <aside className="flex flex-col gap-2 border-[1.4px] border-[#181A1F]/22 bg-[#FFFDF8] p-4 md:col-span-4">
             <div className="flex items-center justify-between border-b border-[#181A1F]/12 pb-2.5">
-              <span className="text-sm font-black">关键词清单</span>
+              <span className="text-sm font-black">快捷指令清单</span>
               <button
                 onClick={addDraftKeyword}
                 className="flex cursor-pointer items-center gap-1 bg-[#1D2026] px-2.5 py-1 text-xs font-bold text-[#F0BE00]"
               >
                 <Plus size={14} />
-                新增关键词
+                新增快捷指令
               </button>
             </div>
             <div className="space-y-1.5">
@@ -1370,7 +1435,7 @@ export default function StudioApp() {
           {selectedKw && (
             <section className="flex flex-col gap-4 border-[1.4px] border-[#181A1F]/22 bg-[#FFFDF8] p-6 md:col-span-8">
               <div className="flex items-center justify-between border-b border-[#181A1F]/14 pb-3">
-                <h2 className="text-xl font-black">编辑关键词：{selectedKw.term}</h2>
+                <h2 className="text-xl font-black">编辑快捷指令：{selectedKw.term}</h2>
                 {baselineKwMap.has(selectedKw.id) && (
                   <button
                     onClick={() => {
@@ -1437,7 +1502,7 @@ export default function StudioApp() {
                 <input
                   value={selectedKw.designerNote}
                   onChange={(e) => updateSelectedKw({ designerNote: e.target.value })}
-                  placeholder="例如：希望改变触发时机、叠加上限或与其他关键词的互动方式..."
+                  placeholder="例如：希望改变触发时机、叠加上限或与其他快捷指令的互动方式..."
                   className="border border-[#F0BE00] bg-[#FEFCE8] px-3 py-2 text-xs outline-none"
                 />
               </label>
@@ -1540,7 +1605,7 @@ export default function StudioApp() {
           enemies={enemies}
           events={events}
           activeSandbox={activeSandbox}
-          onLaunch={(m) => setActiveSandbox(m)}
+          onLaunch={setActiveSandbox}
           onClose={() => setActiveSandbox(null)}
         />
       )}
@@ -1580,14 +1645,14 @@ export default function StudioApp() {
 
           {totalPending === 0 ? (
             <div className="border border-dashed border-[#181A1F]/28 bg-[#FFFDF8]/70 py-16 text-center text-sm font-medium text-[#5B606B]">
-              当前还没有改动任何卡牌、插件或关键词描述——去前面标签页自由修改吧！
+              当前还没有改动任何卡牌、插件或快捷指令描述——去前面标签页自由修改吧！
             </div>
           ) : (
             <>
               {modifiedKeywords.length > 0 && (
                 <div className="space-y-2.5">
                   <h3 className="text-sm font-black tracking-wider">
-                    变更关键词 ({modifiedKeywords.length})
+                    变更快捷指令 ({modifiedKeywords.length})
                   </h3>
                   {modifiedKeywords.map((kw) => {
                     const base = baselineKwMap.get(kw.id);

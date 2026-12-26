@@ -1,94 +1,364 @@
-import type { RelicDef } from '../types';
+import type { CharacterId, RelicDef, RelicRarity } from '../types';
 
+/**
+ * OpenCard v5.0 — Deduplicated & Rule-Bending Plugin (Relic) Catalog
+ * Exact 38 total: 10 DeepSeek Exclusive + 28 Universal Neutral.
+ *
+ * Rarity / Acquisition Tiers:
+ * - starter (1 exclusive)           : Character starting plugin (~1.1 Compute value, defines core loop)
+ * - common  (2 exclusive + 8 shared): Normal/Elite/Treasure/Shop reliable early-to-late utility
+ * - rare    (4 exclusive + 8 shared): High-impact archetype amplifiers & creative rule hooks
+ * - shop    (1 exclusive + 5 shared): Exclusive to Open Market (economy, rerolls, deck tools)
+ * - boss    (2 exclusive + 4 shared): Voluntary Overclock rule-benders with meaningful tradeoffs
+ * - event   (3 shared)              : Exclusive rewards bound to signature Random Events
+ */
 export const RELICS: Record<string, RelicDef> = {
-  // DeepSeek 专属初始插件
+  // =========================================================================
+  // 1. DeepSeek 专属插件（10 件：1 初始 + 2 普通 + 4 稀有 + 1 集市 + 2 过载）
+  // =========================================================================
   deep_weights: {
     id: 'deep_weights',
     name: '开源权重',
-    description: '每场战斗第 1 回合开始时，额外 +1 算力，并开源手牌中的 1 张牌。',
+    description: '每场战斗第 1 回合开始时，开源手牌中的 1 张牌，并获得 1 张白饭牌。',
+    rarity: 'starter',
     motif: 'whale',
     owner: 'deepseek',
   },
-  // DeepSeek 专属进阶插件
+  rice_ladle: {
+    id: 'rice_ladle',
+    name: '大铁盆饭勺',
+    description: '每当你累计打出 2 张白饭牌时，自动抽 1 张牌（每回合可多次触发）。',
+    rarity: 'common',
+    motif: 'ladle',
+    owner: 'deepseek',
+  },
+  busy_cushion: {
+    id: 'busy_cushion',
+    name: '疯狂点重试键',
+    description: '每当你将「服务器繁忙」置入抽牌堆时，对随机敌人造成 4 点伤害并获得 3 点护甲。',
+    rarity: 'common',
+    motif: 'shield',
+    owner: 'deepseek',
+  },
   retry_router: {
     id: 'retry_router',
     name: '弹性重试网关',
     description: '每回合首次打出「服务器繁忙」时，自动抽 1 张牌并获得 4 点护甲。',
+    rarity: 'rare',
     motif: 'hourglass',
     owner: 'deepseek',
   },
   think_crystal: {
     id: 'think_crystal',
     name: 'R1 推演晶核',
-    description: '每回合首次触发「深思」效果时，获得 1 点算力并抽 1 张牌。',
+    description: '所有牌的「深思(X)」需求门槛 -1（最低为 1），且每回合首次触发深思时抽 1 张牌。',
+    rarity: 'rare',
     motif: 'spark',
     owner: 'deepseek',
   },
   mit_scroll: {
     id: 'mit_scroll',
     name: 'MIT 开源卷轴',
-    description: '每回合首次触发「开源」减费时，对所有敌人造成 5 点伤害。',
+    description: '每次触发「开源」减费时，对所有敌人造成 3 点伤害。',
+    rarity: 'rare',
     motif: 'book',
     owner: 'deepseek',
   },
   zero_capacitor: {
     id: 'zero_capacitor',
-    name: '零费电容',
+    name: '白嫖超导芯',
     description: '每回合当你累计打出第 3 张 0 费牌时，获得 8 点护甲并对所有敌人造成 6 点伤害。',
+    rarity: 'rare',
     motif: 'circuit',
     owner: 'deepseek',
   },
-  // 通用底层工程插件
+  github_sponsor: {
+    id: 'github_sponsor',
+    name: 'GitHub 赞助徽章',
+    description: '战后选牌奖励中的第 1 张牌必定已精炼升级（+）；且若本场累计标记开源 ≥4 次，战后回复 6 点生命。',
+    rarity: 'shop',
+    motif: 'medal',
+    owner: 'deepseek',
+  },
+  r1_full_weights: {
+    id: 'r1_full_weights',
+    name: '满血 R1 权重',
+    description: '替换「开源权重」。第 1 回合获得 1 张精炼白饭+，且每回合开始时自动开源手牌中的 1 张牌。',
+    rarity: 'boss',
+    motif: 'whale',
+    owner: 'deepseek',
+    replacesRelicId: 'deep_weights',
+  },
+  peak_hour_cluster: {
+    id: 'peak_hour_cluster',
+    name: '晚高峰满载集群',
+    description: '每回合最大算力 +1，且你生成的所有白饭牌自动精炼+；代价：每回合结束若剩余手牌 ≥3 张，向抽牌堆顶塞入 1 张「限流阻塞」。',
+    rarity: 'boss',
+    motif: 'terminal',
+    owner: 'deepseek',
+  },
+
+  // =========================================================================
+  // 2. 通用普通插件（COMMON · 8 件）
+  // =========================================================================
   kv_cache: {
     id: 'kv_cache',
-    name: 'KV 缓存器',
-    description: '每场战斗开始时，立即构筑 7 点护甲。',
+    name: '冷启动预载垫',
+    description: '每场战斗开始时，立即获得 8 点护甲。',
+    rarity: 'common',
     motif: 'shield',
   },
   sandbox_fuse: {
     id: 'sandbox_fuse',
-    name: '零信任保险丝',
+    name: '防炸断路器',
     description: '每场战斗开始时获得 1 层护栏（抵消首次受到的敌人伤害）。',
+    rarity: 'common',
     motif: 'compass',
-  },
-  tokenizer_quill: {
-    id: 'tokenizer_quill',
-    name: '分词羽笔',
-    description: '每回合首次打出费用 ≥ 2 的提示词牌时，额外抽 1 张牌。',
-    motif: 'feather',
-  },
-  quant_core: {
-    id: 'quant_core',
-    name: '4-Bit 量化核心',
-    description: '每回合自动恢复的最大算力 +1（基础变为 4/4）。',
-    motif: 'circuit',
   },
   batch_bus: {
     id: 'batch_bus',
-    name: '批处理总线',
+    name: '并发加速包',
     description: '每场战斗第 1 回合开始时，额外抽 2 张牌。',
+    rarity: 'common',
     motif: 'book',
   },
   arch_seal: {
     id: 'arch_seal',
-    name: '架构师火漆',
-    description: '拾取时立即恢复 12 点生命，且最大生命 +8。',
+    name: '技术白皮书',
+    description: '拾取时最大生命 +6 并回复 6 点生命；此后每向牌库新加入 1 张史诗或传说牌，最大生命 +3 并回复 3 点生命。',
+    rarity: 'common',
     motif: 'crown',
+  },
+  cooldown_fan: {
+    id: 'cooldown_fan',
+    name: '玄学水冷排',
+    description: '每场战斗胜利后，恢复 5 点生命值。',
+    rarity: 'common',
+    motif: 'fan',
+  },
+  warmup_script: {
+    id: 'warmup_script',
+    name: '首包极速响应',
+    description: '每场战斗第 1 回合中，你打出的第 1 张攻击牌额外造成 +8 点伤害。',
+    rarity: 'common',
+    motif: 'spark',
+  },
+  context_bookmark: {
+    id: 'context_bookmark',
+    name: 'System Prompt 置顶夹',
+    description: '每场战斗开始时，从牌库中检索随机 1 张能力牌（若无则选最高费牌）置入起手手牌并令其本回合费用 -1。',
+    rarity: 'common',
+    motif: 'book',
+  },
+  bounty_crawler: {
+    id: 'bounty_crawler',
+    name: '漏洞赏金猎手',
+    description: '每次战胜评测或红队敌人后，额外获得 15 金币。',
+    rarity: 'common',
+    motif: 'bug',
+  },
+
+  // =========================================================================
+  // 3. 通用稀有插件（RARE · 8 件）
+  // =========================================================================
+  tokenizer_quill: {
+    id: 'tokenizer_quill',
+    name: '重炮吞吐器',
+    description: '每回合首次打出基础费用 ≥2 的牌时，额外抽 1 张牌并令抽到的牌本回合费用 -1。',
+    rarity: 'rare',
+    motif: 'feather',
+  },
+  archive_capacitor: {
+    id: 'archive_capacitor',
+    name: 'GC 垃圾回收器',
+    description: '每当你归档 1 张牌时，获得 3 点护甲。',
+    rarity: 'rare',
+    motif: 'battery',
+  },
+  prompt_metronome: {
+    id: 'prompt_metronome',
+    name: 'Token 节拍器',
+    description: '每回合当你打出第 5 张牌时，获得 1 点算力并抽 1 张牌。',
+    rarity: 'rare',
+    motif: 'hourglass',
+  },
+  reflect_mirror: {
+    id: 'reflect_mirror',
+    name: '对抗反射镜',
+    description: '整场战斗常驻：每当你受到敌人攻击时（即使被护甲完全格挡），立刻对攻击者反弹 3 点伤害。',
+    rarity: 'rare',
+    motif: 'mirror',
+  },
+  checkpoint_anchor: {
+    id: 'checkpoint_anchor',
+    name: '权重快照锚',
+    description: '每回合结束时，你的护甲不会全部清空，最多保留 10 点带入下回合。',
+    rarity: 'rare',
+    motif: 'knot',
+  },
+  backup_battery: {
+    id: 'backup_battery',
+    name: 'UPS 备用电源',
+    description: '整局仅触发 1 次：即将受到致命伤害时免死，恢复至 40% 最大生命并获得 1 层护栏（触发后耗尽）。',
+    rarity: 'rare',
+    motif: 'battery',
+  },
+  sft_catalyst: {
+    id: 'sft_catalyst',
+    name: '自动微调脚本',
+    description: '每次在微调站选择「休整校准」恢复生命时，同时自动随机精炼牌库中 1 张未升级的牌。',
+    rarity: 'rare',
+    motif: 'spark',
+  },
+  low_temp_sampler: {
+    id: 'low_temp_sampler',
+    name: '零温锁定仪',
+    description: '每回合你打出的第 1 张牌若与上一回合的第 1 张牌类型相同，立刻抽 1 张牌并获得 6 点护甲。',
+    rarity: 'rare',
+    motif: 'compass',
+  },
+
+  // =========================================================================
+  // 4. 集市专属插件（SHOP · 5 件通用 + 1 件 DeepSeek 专属 = 6 件）
+  // =========================================================================
+  vip_api_key: {
+    id: 'vip_api_key',
+    name: '企业级会员卡',
+    description: '开源集市中所有商品与清理服务均享 75 折优惠！',
+    rarity: 'shop',
+    motif: 'key',
+  },
+  free_reroll_chip: {
+    id: 'free_reroll_chip',
+    name: '无限摇号脚本',
+    description: '战后选牌重采样免费（0 金币），且每场奖励可重采样 2 次！',
+    rarity: 'shop',
+    motif: 'circuit',
+  },
+  error_debugger: {
+    id: 'error_debugger',
+    name: '热插拔调试器',
+    description: '每回合首次打出或归档干扰牌时，抽 1 张牌并对所有敌人造成 5 点伤害。',
+    rarity: 'shop',
+    motif: 'bug',
+  },
+  weight_duplicator: {
+    id: 'weight_duplicator',
+    name: '权重克隆机',
+    description: '拾取时，立即复制你牌库中随机 1 张最高稀有度的非基础牌并加入牌库。',
+    rarity: 'shop',
+    motif: 'mirror',
+  },
+  guardrail_pack: {
+    id: 'guardrail_pack',
+    name: '防破防应急包',
+    description: '每当你触发护栏抵消伤害时，立即获得 6 点护甲并抽 1 张牌。',
+    rarity: 'shop',
+    motif: 'shield',
+  },
+
+  // =========================================================================
+  // 5. 高危过载插件（BOSS · 4 件通用 + 2 件 DeepSeek 专属 = 6 件；规则扭曲器）
+  // =========================================================================
+  quant_core: {
+    id: 'quant_core',
+    name: '4-Bit 量化核心',
+    description: '每回合最大算力 +1；代价：无法在微调站选择「休整校准」恢复生命。',
+    rarity: 'boss',
+    motif: 'circuit',
+  },
+  overclock_bus: {
+    id: 'overclock_bus',
+    name: '玄学温度 = 2.0',
+    description: '每回合开始额外抽 2 张牌；规则扭曲：每当你抽到非干扰牌时，其本回合费用在 0 ~ 2 之间随机重采样！',
+    rarity: 'boss',
+    motif: 'terminal',
+  },
+  truncated_sampler: {
+    id: 'truncated_sampler',
+    name: '1M 超长上下文盘',
+    description: '每回合结束时不再弃置你的手牌（全部常驻保留）；代价：每回合基础抽牌减少 1 张（5→4），且干扰牌也会滞留手牌。',
+    rarity: 'boss',
+    motif: 'knot',
+  },
+  async_context_box: {
+    id: 'async_context_box',
+    name: '黑箱白嫖代理池',
+    description: '每回合最大算力 +1，且每场战斗首回合随机开源 1 张手牌；代价：战斗胜利不再掉落金币，且无法在集市清理卡牌。',
+    rarity: 'boss',
+    motif: 'crown',
+  },
+
+  // =========================================================================
+  // 6. 事件专属插件（EVENT · 3 件通用，绑定随机事件）
+  // =========================================================================
+  reviewer_approval: {
+    id: 'reviewer_approval',
+    name: '审稿人二号的认可',
+    description: '每场战斗你打出的第 1 张攻击牌无视敌方护甲并额外造成 +10 点伤害；若因此击杀敌人，最大生命 +2。',
+    rarity: 'event',
+    motif: 'medal',
+  },
+  salvaged_heatsink: {
+    id: 'salvaged_heatsink',
+    name: '退役矿卡散热片',
+    description: '每场战斗首次生命跌破 50% 时，立刻获得 15 点护甲与 1 点算力；且微调站休整额外多回 8 点生命。',
+    rarity: 'event',
+    motif: 'fan',
+  },
+  golden_citation: {
+    id: 'golden_citation',
+    name: '强行圆场凭证',
+    description: '每当你打出能力牌时，获得 6 点护甲并抽 1 张牌。',
+    rarity: 'event',
+    motif: 'feather',
   },
 };
 
-export const LOOT_RELIC_IDS = [
-  'retry_router',
-  'think_crystal',
-  'mit_scroll',
-  'zero_capacitor',
-  'kv_cache',
-  'sandbox_fuse',
-  'tokenizer_quill',
-  'quant_core',
-  'batch_bus',
-  'arch_seal',
-];
+export const RELIC_RARITY_ORDER: Record<RelicRarity, number> = {
+  starter: 0,
+  common: 1,
+  rare: 2,
+  shop: 3,
+  boss: 4,
+  event: 5,
+};
+
+export const RELIC_RARITY_COLOR: Record<RelicRarity, { bg: string; text: string; border: string }> = {
+  starter: { bg: '#E0F2FE', text: '#0369A1', border: '#0284C7' },
+  common: { bg: '#F1F5F9', text: '#334155', border: '#64748B' },
+  rare: { bg: '#DBEAFE', text: '#1D4ED8', border: '#2563EB' },
+  shop: { bg: '#FEF3C7', text: '#B45309', border: '#D97706' },
+  boss: { bg: '#FEE2E2', text: '#B91C1C', border: '#E04832' },
+  event: { bg: '#F3E8FF', text: '#6D28D9', border: '#7C3AED' },
+};
+
+/** Backward-compatible standard drop list (Common + Rare). */
+export const LOOT_RELIC_IDS: string[] = Object.values(RELICS)
+  .filter((r) => r.rarity === 'common' || r.rarity === 'rare')
+  .map((r) => r.id);
+
+/**
+ * Returns eligible unowned plugin IDs for a character and allowed rarity tiers.
+ * Respects `owner` (class-exclusive filtering) and `replacesRelicId` (only rolls if the base plugin is currently owned).
+ */
+export function getEligibleRelicsForRun(
+  characterId: CharacterId,
+  ownedRelics: string[],
+  allowedRarities: RelicRarity[]
+): string[] {
+  const allowed = new Set(allowedRarities);
+  const ownedSet = new Set(ownedRelics);
+  return Object.values(RELICS)
+    .filter((r) => {
+      if (!allowed.has(r.rarity)) return false;
+      if (ownedSet.has(r.id)) return false;
+      if (r.owner && r.owner !== characterId) return false;
+      if (r.replacesRelicId && !ownedSet.has(r.replacesRelicId)) return false;
+      return true;
+    })
+    .map((r) => r.id);
+}
 
 export function getRelicDef(id: string): RelicDef {
   return RELICS[id] ?? RELICS.kv_cache;

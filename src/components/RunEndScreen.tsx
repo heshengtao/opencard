@@ -1,3 +1,4 @@
+import { getActDef, TOTAL_ACTS } from '../engine/data/acts';
 import { TOTAL_FLOORS } from '../engine/map';
 import type { RunState } from '../engine/types';
 import { useI18n } from '../i18n';
@@ -17,6 +18,8 @@ export function RunEndScreen({
   const victory = run.phase === 'victory';
   const char = tCharacter(run.characterId);
   const floorStr = String(run.floor).padStart(2, '0');
+  const actNum = run.act ?? 1;
+  const actDef = getActDef(actNum);
 
   return (
     <div className="ark-surface relative flex min-h-screen w-full items-center justify-center p-6">
@@ -59,8 +62,14 @@ export function RunEndScreen({
               <div className="font-mono-ui text-[10px] font-semibold text-[#5B606B]">
                 {ui.runEnd.statRounds}
               </div>
-              <div className="font-display mt-1 text-xl font-bold text-[#181A1F]">
-                {run.floor} / {TOTAL_FLOORS}
+              <div className="font-display mt-1 text-lg font-bold text-[#181A1F]">
+                A{actNum}/{TOTAL_ACTS} · {run.floor}/{TOTAL_FLOORS}
+              </div>
+              <div
+                className="mt-0.5 font-mono-ui text-[9px] font-bold"
+                style={{ color: actDef.accentColor }}
+              >
+                {actDef.shortLabel}
               </div>
             </div>
             <div className="bg-[#F5EFE0] py-3">

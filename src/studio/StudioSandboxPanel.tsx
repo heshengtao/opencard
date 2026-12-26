@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { Dispatch, SetStateAction } from 'react';
 import {
   Award,
   BookOpen,
@@ -16,6 +17,7 @@ import {
 import { BattleScreen } from '../components/BattleScreen';
 import { CampScreen } from '../components/CampScreen';
 import { CharacterSelectScreen } from '../components/CharacterSelectScreen';
+import { CheckpointScreen } from '../components/CheckpointScreen';
 import { EventScreen } from '../components/EventScreen';
 import { KnowledgeBaseScreen } from '../components/KnowledgeBaseScreen';
 import { MapScreen } from '../components/MapScreen';
@@ -33,15 +35,21 @@ import {
   buyShopRelic,
   campRest,
   campUpgradeCard,
+  chooseCheckpointOption,
   chooseEventOption,
   claimRewardRelic,
   createInitialRun,
+  enterMapNode,
   openTreasureChest,
   pickRewardCard,
   purgeShopCard,
   rerollRewardCards,
+  runBeginEndTurn,
   runEndTurn,
+  runFinishEnemyPhaseToNextTurn,
   runPlayCard,
+  runResolvePendingHandChoice,
+  runStepEnemyTurn,
   skipRewardCards,
 } from '../engine/run';
 import type { CardInstance, CharacterId, RunState } from '../engine/types';
@@ -49,6 +57,7 @@ import type { StudioEnemySpec, StudioEventSpec } from './StudioEnemyEventEditors
 
 export type SandboxMode =
   | { kind: 'battle'; run: RunState; label: string }
+  | { kind: 'checkpoint'; run: RunState; seed: number }
   | { kind: 'event'; run: RunState; label: string }
   | { kind: 'shop'; run: RunState }
   | { kind: 'treasure'; run: RunState }
@@ -89,8 +98,8 @@ const HAND_PRESETS: Record<
     ],
   },
   burst_combo: {
-    label: '慢思考 + 0 费爆发连招',
-    desc: '本地一键部署 + 归零坍缩 + 全民挤爆服务器 + 长程思维链 + Root 最高权限+。',
+    label: '深思 + 0 费爆发连招',
+    desc: '本地一键部署 + 归零坍缩 + 全民挤爆服务器 + 等等，我再想想 + Root 最高权限+。',
     energy: 6,
     cards: [
       { defId: 'ds_local_deploy' },
@@ -195,7 +204,7 @@ export function StudioSandboxPanel({
   enemies: StudioEnemySpec[];
   events: StudioEventSpec[];
   activeSandbox: SandboxMode | null;
-  onLaunch: (mode: SandboxMode) => void;
+  onLaunch: Dispatch<SetStateAction<SandboxMode | null>>;
   onClose: () => void;
 }) {
   const [selectedEnemyId, setSelectedEnemyId] = useState<string>(enemies[0]?.id ?? 'boss_429');
@@ -232,8 +241,9 @@ export function StudioSandboxPanel({
             { id: 'sc_4', defId: 'ds_prometheus', price: 135, sold: false },
           ],
           relics: [
-            { id: 'sr_0', relicId: 'think_crystal', price: 110, sold: false },
-            { id: 'sr_1', relicId: 'zero_capacitor', price: 135, sold: false },
+            { id: 'sr_0', relicId: 'vip_api_key', price: 120, sold: false },
+            { id: 'sr_1', relicId: 'think_crystal', price: 135, sold: false },
+            { id: 'sr_2', relicId: 'r1_full_weights', price: 150, sold: false },
           ],
           purgePrice: 60,
           purgeUsed: false,
@@ -264,6 +274,16 @@ export function StudioSandboxPanel({
     });
   };
 
+  const launchCheckpoint = (seedVal = mapSeed) => {
+    const base = createInitialRun('deepseek', seedVal);
+    const entered = enterMapNode(base, 'f0_c0');
+    onLaunch({
+      kind: 'checkpoint',
+      seed: seedVal,
+      run: entered,
+    });
+  };
+
   const launchReward = () => {
     const base = createInitialRun('deepseek', 2026);
     onLaunch({
@@ -289,9 +309,9 @@ export function StudioSandboxPanel({
   // ==================== FULL-SCREEN LIVE INTERACTIVE SANDBOX OVERLAY ====================
   if (activeSandbox) {
     const updateRun = (updater: (r: RunState) => RunState) => {
-      if ('run' in activeSandbox) {
-        onLaunch({ ...activeSandbox, run: updater(activeSandbox.run) } as SandboxMode);
-      }
+      onLaunch((prev) =>
+        prev && 'run' in prev ? ({ ...prev, run: updater(prev.run) } as SandboxMode) : prev
+      );
     };
 
     return (
@@ -316,6 +336,14 @@ export function StudioSandboxPanel({
               重置宝箱
             </button>
           )}
+          {activeSandbox.kind === 'checkpoint' && (
+            <button
+              onClick={() => launchCheckpoint(Math.floor(Math.random() * 999999) + 1)}
+              className="ml-1 cursor-pointer border border-[#F0BE00]/50 px-2 py-0.5 text-[10px] text-[#F0BE00] hover:bg-[#F0BE00] hover:text-[#181A1F]"
+            >
+              换先民 / 重掷三选一
+            </button>
+          )}
           <button
             onClick={onClose}
             className="ml-2 flex cursor-pointer items-center gap-1 bg-[#E04832] px-2.5 py-0.5 text-[10.5px] font-black text-[#FFFFFF] hover:brightness-110"
@@ -333,7 +361,11 @@ export function StudioSandboxPanel({
               floor={activeSandbox.run.floor}
               gold={activeSandbox.run.gold}
               onPlayCard={(uid, target) => updateRun((r) => runPlayCard(r, uid, target))}
+              onResolveHandChoice={(uids) => updateRun((r) => runResolvePendingHandChoice(r, uids))}
               onEndTurn={() => updateRun((r) => runEndTurn(r))}
+              onBeginEndTurn={() => updateRun((r) => runBeginEndTurn(r))}
+              onStepEnemyTurn={(enemyUid) => updateRun((r) => runStepEnemyTurn(r, enemyUid))}
+              onFinishEnemyPhase={() => updateRun((r) => runFinishEnemyPhaseToNextTurn(r))}
               onReturnHome={onClose}
               onRestartRun={() => {
                 const enc = secondEnemyId ? [selectedEnemyId, secondEnemyId] : [selectedEnemyId];
@@ -344,6 +376,13 @@ export function StudioSandboxPanel({
                   label: activeSandbox.label,
                 });
               }}
+            />
+          )}
+          {activeSandbox.kind === 'checkpoint' && (
+            <CheckpointScreen
+              run={activeSandbox.run}
+              onChoose={(optId) => updateRun((r) => chooseCheckpointOption(r, optId))}
+              onLeave={onClose}
             />
           )}
           {activeSandbox.kind === 'event' && (
@@ -698,6 +737,12 @@ export function StudioSandboxPanel({
             <span>其他全界面快速检视</span>
           </div>
           <div className="grid grid-cols-2 gap-2 text-xs font-bold">
+            <button
+              onClick={() => launchCheckpoint()}
+              className="col-span-2 flex cursor-pointer items-center justify-center gap-1.5 border border-[#BE123C]/50 bg-[#FFF1F2] py-2 font-black text-[#9F1239] hover:bg-[#FFE4E6]"
+            >
+              <Play size={13} className="fill-current" /> 模型检查点（00 起点先民三选一）
+            </button>
             <button
               onClick={launchReward}
               className="flex cursor-pointer items-center justify-center gap-1 border border-[#181A1F]/30 bg-[#FAF6EC] py-2 hover:bg-[#FEF9C3]"

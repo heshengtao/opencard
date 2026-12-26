@@ -27,7 +27,10 @@ export function CampScreen({
   const { ui, tCharacter } = useI18n();
   const [pickingUpgrade, setPickingUpgrade] = useState(false);
   const char = tCharacter(run.characterId);
-  const healAmt = Math.max(15, Math.round(run.maxHp * 0.3));
+  const restLocked = run.relics.includes('quant_core');
+  const healAmt =
+    Math.max(15, Math.round(run.maxHp * 0.3)) +
+    (run.relics.includes('salvaged_heatsink') ? 8 : 0);
   const upgradableCount = run.deck.filter((c) => !c.upgraded && getCardDef(c.defId).upgrade).length;
   const hasUpgradable = upgradableCount > 0;
   const hpPct = Math.round((run.hp / Math.max(1, run.maxHp)) * 100);
@@ -54,7 +57,7 @@ export function CampScreen({
       <main className="relative z-20 mx-auto flex w-full max-w-[1260px] flex-1 items-center px-5 py-6 md:px-8">
         <div className="grid w-full grid-cols-1 items-center gap-8 lg:grid-cols-12">
           {/* LEFT 5 COLS: Operator Sprite + Holographic Calibration Telemetry + HP Bar */}
-          <div className="relative flex flex-col items-center lg:col-span-5">
+          <div className="ark-enter-left relative flex flex-col items-center lg:col-span-5">
             {/* Floating telemetry diagnostic chips */}
             <div className="mb-3 flex flex-wrap justify-center gap-2">
               <div className="flex items-center gap-2 border border-[#181A1F]/28 bg-[#FFFDF8]/92 px-3 py-1 text-[11px] font-bold text-[#181A1F] shadow-xs">
@@ -95,7 +98,7 @@ export function CampScreen({
           </div>
 
           {/* RIGHT 7 COLS: Editorial Title + Two Oversized Numbered Action Plaques (01 / 02) */}
-          <div className="flex flex-col gap-5 lg:col-span-7">
+          <div className="ark-enter-right ark-delay-1 flex flex-col gap-5 lg:col-span-7">
             <div>
               <div className="flex items-center gap-3">
                 <span className="h-7 w-2 bg-[#F0BE00]" style={{ transform: 'skewX(-20deg)' }} />
@@ -120,8 +123,9 @@ export function CampScreen({
               <div className="flex flex-col gap-4">
                 {/* 01 | RESTORE */}
                 <button
-                  onClick={onRest}
-                  className="group w-full cursor-pointer text-left transition-transform duration-150 hover:translate-x-1.5"
+                  onClick={() => !restLocked && onRest()}
+                  disabled={restLocked}
+                  className="group w-full cursor-pointer text-left transition-transform duration-150 hover:translate-x-1.5 disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:translate-x-0"
                 >
                   <ArkFrame
                     chamfer={{ tl: 16, tr: 16, br: 16, bl: 16 }}
@@ -148,16 +152,21 @@ export function CampScreen({
                           </div>
                           <p className="mt-1 text-xs leading-relaxed text-[#4A4F5A]">
                             {ui.camp.restDesc}
+                            {run.relics.includes('sft_catalyst') && hasUpgradable
+                              ? ' （自动微调脚本：额外随机精炼 1 张牌！）'
+                              : ''}
                           </p>
                           <div className="mt-3">
                             <span
                               className="inline-flex items-center px-4 py-1 font-display text-[15px] font-bold text-[#FFFDF8]"
                               style={{
-                                backgroundColor: '#E04832',
+                                backgroundColor: restLocked ? '#475569' : '#E04832',
                                 clipPath: 'polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%)',
                               }}
                             >
-                              {ui.camp.restBadge(healAmt, run.hp, run.maxHp)}
+                              {restLocked
+                                ? ui.camp.restLockedByQuant
+                                : ui.camp.restBadge(healAmt, run.hp, run.maxHp)}
                             </span>
                           </div>
                         </div>

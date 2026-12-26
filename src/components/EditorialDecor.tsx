@@ -96,6 +96,12 @@ export function MapNodeIcon({
       strokeLinecap="round"
       strokeLinejoin="round"
     >
+      {type === 'checkpoint' && (
+        <>
+          <polygon points="12,2 22,12 12,22 2,12" fill={color} fillOpacity="0.18" />
+          <path d="M12 6.5l1.6 3.9 3.9 1.6-3.9 1.6L12 17.5l-1.6-3.9L6.5 12l3.9-1.6L12 6.5Z" fill={color} stroke="none" />
+        </>
+      )}
       {type === 'battle' && (
         <>
           <path d="M4 20l13-13M14 4h6v6M4 4l13 13" />
@@ -191,6 +197,54 @@ export function RelicIcon({ motif, size = 18 }: { motif: RelicDef['motif']; size
       </>
     ),
     crown: <path d="M4 17l2-9 4 4 2-6 2 6 4-4 2 9H4Z" />,
+    ladle: (
+      <>
+        <path d="M5 14a4 4 0 0 0 8 0H5Z" />
+        <path d="M13 14L19 5" />
+      </>
+    ),
+    fan: (
+      <>
+        <circle cx="12" cy="12" r="2.2" />
+        <path d="M12 9.8C12 6 15 4 17 6s-1 5-3.2 5.4M14.2 12c3.8 0 5.8 3 3.8 5s-5-1-5.4-3.2M12 14.2c0 3.8-3 5.8-5 3.8s1-5 3.2-5.4M9.8 12C6 12 4 9 6 7s5 1 5.4 3.2" />
+      </>
+    ),
+    mirror: (
+      <>
+        <polygon points="12,3 20,12 12,21 4,12" />
+        <path d="M9 12l3-3 3 3" />
+      </>
+    ),
+    battery: (
+      <>
+        <rect x="4" y="7" width="14" height="10" rx="1.5" />
+        <path d="M18 10h2v4h-2M11 9.5l-2 3h4l-2 3" />
+      </>
+    ),
+    key: (
+      <>
+        <circle cx="8" cy="12" r="3.5" />
+        <path d="M11.5 12H20M17 12v3M20 12v2.5" />
+      </>
+    ),
+    bug: (
+      <>
+        <rect x="8" y="8" width="8" height="10" rx="4" />
+        <path d="M10 8V6M14 8V6M5 11h3M5 15h3M16 11h3M16 15h3" />
+      </>
+    ),
+    medal: (
+      <>
+        <circle cx="12" cy="14" r="5" />
+        <path d="M9 4l3 5 3-5" />
+      </>
+    ),
+    terminal: (
+      <>
+        <rect x="3" y="5" width="18" height="14" rx="2" />
+        <path d="M7 10l3 2.5L7 15M12 15h5" />
+      </>
+    ),
   };
   return (
     <svg

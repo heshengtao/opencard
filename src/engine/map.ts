@@ -1,12 +1,14 @@
-import { BOSS_IDS, ENEMIES } from './data/enemies';
+import { getActDef } from './data/acts';
+import { ENEMIES } from './data/enemies';
 import { nextRand, randInt } from './rng';
-import type { MapNode, MapNodeType } from './types';
+import type { ActNumber, MapNode, MapNodeType } from './types';
 
 export const TOTAL_FLOORS = 15;
 const NUM_COLS = 4;
 const COL_X = [12, 37, 63, 88];
 
 const TYPE_LABEL: Record<MapNodeType, string> = {
+  checkpoint: '模型检查点',
   battle: '评测',
   elite: '红队',
   event: '事件',
@@ -30,7 +32,7 @@ function nodeId(floor: number, col: number): string {
  * 4. Balanced pacing: Floor 1 battles, Floor 14 multi-camp staging, Floor 15 Boss,
  *    no consecutive elite->elite / camp->camp / shop->shop, and varied fork choices.
  */
-export function generateActMap(seed = 1337): MapNode[] {
+export function generateActMap(seed = 1337, act: ActNumber = 1): MapNode[] {
   let s = (seed >>> 0) || 1337;
 
   const activeByFloor: Set<number>[] = Array.from({ length: TOTAL_FLOORS + 1 }, () => new Set());
@@ -203,10 +205,24 @@ export function generateActMap(seed = 1337): MapNode[] {
 
   const nodes: MapNode[] = [];
 
+  // Floor 00 Initial Node: Model Checkpoint (Ancient Pioneer 3-choice blessing gateway!)
+  const floor1Cols = Array.from(activeByFloor[1]).sort((a, b) => a - b);
+  nodes.push({
+    id: 'f0_c0',
+    floor: 0,
+    col: 1,
+    x: 50,
+    y: 96.5,
+    type: 'checkpoint',
+    label: TYPE_LABEL.checkpoint,
+    nextIds: floor1Cols.map((c) => nodeId(1, c)),
+    cleared: false,
+  });
+
   for (let f = 1; f <= TOTAL_FLOORS - 1; f++) {
     const cols = Array.from(activeByFloor[f]).sort((a, b) => a - b);
-    // Vertical coordinates: Floor 1 near bottom (95.5%), Floor 14 near (13%), Floor 15 Boss at (5%)
-    const baseY = 95.5 - ((f - 1) / (TOTAL_FLOORS - 2)) * 82;
+    // Vertical coordinates: Floor 00 at 96.5%, Floor 1 at 90%, Floor 14 at 12%, Floor 15 Boss at 4.5%
+    const baseY = 90 - ((f - 1) / (TOTAL_FLOORS - 2)) * 78;
 
     for (const col of cols) {
       const id = nodeId(f, col);
@@ -241,10 +257,8 @@ export function generateActMap(seed = 1337): MapNode[] {
     }
   }
 
-  // Final Boss node (Floor 15) — deterministically select from the 3 bespoke Bosses for this seed!
-  const bossRoll = randInt(s, 0, BOSS_IDS.length - 1);
-  s = bossRoll.state;
-  const bossId = BOSS_IDS[bossRoll.value] ?? 'boss_429';
+  // Final Boss node (Floor 15) — fixed per Act (Act 1: 429, Act 2: RLHF-Ω, Act 3: SOTA-0)!
+  const bossId = getActDef(act).bossId;
   const bossDef = ENEMIES[bossId];
 
   nodes.push({
@@ -265,6 +279,8 @@ export function generateActMap(seed = 1337): MapNode[] {
 
 export function getSelectableNodeIds(map: MapNode[], currentNodeId: string | null): string[] {
   if (!currentNodeId) {
+    const checkpoint = map.filter((n) => n.floor === 0 && n.type === 'checkpoint');
+    if (checkpoint.length > 0) return checkpoint.map((n) => n.id);
     return map.filter((n) => n.floor === 1).map((n) => n.id);
   }
   const current = map.find((n) => n.id === currentNodeId);

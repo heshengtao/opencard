@@ -1,4 +1,4 @@
-import type { CardKind, CardRarity, MapNodeType } from '../engine/types';
+import type { CardKind, CardRarity, MapNodeType, RelicRarity } from '../engine/types';
 import type { Locale } from './types';
 
 export interface UIMessages {
@@ -28,6 +28,7 @@ export interface UIMessages {
   };
   kinds: Record<CardKind, string>;
   rarities: Record<CardRarity, string>;
+  relicRarities: Record<RelicRarity, string>;
   mapLegend: Record<MapNodeType, string>;
   home: {
     title: string;
@@ -123,8 +124,10 @@ export interface UIMessages {
     archivePileModalSub: string;
     // Ally turn/defense chips
     playedLabel: (n: number) => string;
+    playedCarriedLabel: (thisTurn: number, carried: number) => string;
     playedTitle: string;
     playedDesc: (n: number) => string;
+    playedCarriedDesc: (thisTurn: number, carried: number) => string;
     zeroTurnLabel: (n: number) => string;
     zeroTurnTitle: string;
     zeroTurnCat: string;
@@ -135,6 +138,8 @@ export interface UIMessages {
     prometheusLabel: (n: number) => string;
     prometheusTitle: string;
     prometheusDesc: (n: number) => string;
+    singularityChipLabel: string;
+    singularityPureDesc: string;
     guardrailLabel: (n: number) => string;
     guardrailTitle: string;
     guardrailDesc: (n: number) => string;
@@ -150,6 +155,9 @@ export interface UIMessages {
     onesZeroLabel: string;
     onesZeroTitle: string;
     onesZeroDesc: string;
+    allZeroLabel: string;
+    allZeroTitle: string;
+    allZeroDesc: string;
     drawDiscountLabel: (n: number) => string;
     drawDiscountTitle: string;
     drawDiscountDesc: (n: number) => string;
@@ -187,6 +195,16 @@ export interface UIMessages {
     intentNoteHalved: string;
     intentNoteCap: (cap: number) => string;
     intentNoteGuardrail: (hits: number) => string;
+    archiveChoiceTitle: string;
+    archiveChoiceSub: (handCount: number) => string;
+    archiveChoiceSubBlock: (maxPick: number, blkPerCard: number) => string;
+    archiveChoiceSubRice: (upgraded: boolean) => string;
+    archiveChoiceSelected: (count: number) => string;
+    archiveChoiceSelectedMax: (count: number, maxPick: number) => string;
+    archiveChoiceTag: string;
+    archiveChoiceClear: string;
+    archiveChoiceSkip: string;
+    archiveChoiceConfirm: (count: number) => string;
   };
   card: {
     unplayableTitle: (name: string) => string;
@@ -234,6 +252,8 @@ export interface UIMessages {
     clickToClaim: string;
     skipBtn: string;
     rerollBtn: string;
+    rerollFreeBtn: string;
+    bossRelicWarning: string;
     doneText: string;
     returnDirect: string;
   };
@@ -243,6 +263,7 @@ export interface UIMessages {
     hpDelta: (n: number) => string;
     maxHpDelta: (n: number) => string;
     randomPlugin: string;
+    addRelic: (name: string) => string;
     addCard: (name: string) => string;
     upgradeRandom: string;
     removeBasic: string;
@@ -250,7 +271,27 @@ export interface UIMessages {
     resolvedNotice: string;
     cardPreviewTitle: string;
     cardPreviewSub: string;
+    pluginPreviewTitle: string;
     hoverInspectHint: string;
+  };
+  checkpoint: {
+    topTitle: string;
+    headerCode: string;
+    headerPrompt: string;
+    tierSafe: string;
+    tierOverclock: string;
+    tierMythic: string;
+    tradeoffBadge: string;
+    penaltyBadge: string;
+    hoverInspectHint: string;
+    blessingPreviewTitle: string;
+    mythicCardPreviewTitle: string;
+    overclockPluginPreviewTitle: string;
+    penaltyCardPreviewTitle: string;
+    resolvedNotice: string;
+    departBtn: string;
+    blessingBadgeTag: string;
+    chargesLeft: (n: number) => string;
   };
   shop: {
     topTitle: string;
@@ -266,6 +307,7 @@ export interface UIMessages {
     purgeDesc: string;
     purgeBtnTitle: string;
     purgeUsedSub: string;
+    purgeLockedByBox: string;
     purgeDeckSub: (count: number) => string;
     purgeUsedBadge: string;
     purgeModalTitle: string;
@@ -291,6 +333,7 @@ export interface UIMessages {
     intro: string;
     restTitle: string;
     restDesc: string;
+    restLockedByQuant: string;
     restBadge: (heal: number, hp: number, maxHp: number) => string;
     upgradeTitle: string;
     upgradeDesc: string;
@@ -348,13 +391,24 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       status: '干扰',
     },
     rarities: {
+      basic: '基础',
       common: '普通',
       rare: '稀有',
       epic: '史诗',
       legendary: '传说',
+      mythic: '神话',
       status: '干扰',
     },
+    relicRarities: {
+      starter: '初始',
+      common: '普通',
+      rare: '稀有',
+      shop: '集市',
+      boss: '过载',
+      event: '事件',
+    },
     mapLegend: {
+      checkpoint: '检查点',
       battle: '评测',
       elite: '红队',
       event: '事件',
@@ -415,18 +469,18 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       statsFormat: (hp, energy) => `HP ${hp} · 算力 ${energy} / 回合`,
       startingPluginBadge: '初始插件',
       startingDeckHeader: (starterCount) =>
-        `// 初始卡组 · ${starterCount} 张（含 65 张专属 + 12 张中立 + 4 张衍生/状态）`,
+        `// 初始卡组 · ${starterCount} 张（含 75 张专属 + 12 张中立 + 11 张衍生/状态）`,
       startRunCta: '以此模型进入盲测',
       wipNoticeTitle: '该 AI 娘专属卡池与核心机制正在施工中',
       wipNoticeBody: (wipCount) =>
-        `当前版本正全力将 DeepSeek 娘打磨至单角色完整深度（65 张专属牌 + 12 张中立牌），其余 ${wipCount} 位模型娘将逐一独立打磨实装。`,
+        `当前版本正全力将 DeepSeek 娘打磨至单角色完整深度（75 张专属牌 + 12 张中立牌），其余 ${wipCount} 位模型娘将逐一独立打磨实装。`,
       switchToDeepSeekCta: '切换至 DeepSeek 娘参测',
     },
     map: {
       title: '盲测路线',
       seedPrefix: '// BENCHMARK SUITE · SEED #',
       scrollGuide: (totalFloors) =>
-        `全 ${totalFloors} 轮随机盲测基准流 · 上下滚动预览路线 · 从第 01 轮向终考推进`,
+        `起点 00 模型检查点 → 全 ${totalFloors} 轮随机盲测基准流 · 上下滚动预览路线`,
       bossPrefix: (floorStr, bossName) => `${floorStr} 终考 · ${bossName}`,
       pluginsLabel: '插件',
       allPlugins: (count) => `全部 (${count}) ›`,
@@ -460,8 +514,11 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       archivePileModalTitle: '归档堆',
       archivePileModalSub: '本场战斗中已归档或生效的能力牌，下场战斗自动复原',
       playedLabel: (n) => `本回合出牌 ${n}`,
-      playedTitle: '本回合出牌计数',
+      playedCarriedLabel: (thisTurn, carried) => `深思计数 ${thisTurn + carried} (续+${carried})`,
+      playedTitle: '深思出牌计数',
       playedDesc: (n) => `本回合已打出 ${n} 张牌。用于判定手牌中「深思(X)」额外效果是否就绪。`,
+      playedCarriedDesc: (thisTurn, carried) =>
+        `本回合已打出 ${thisTurn} 张 + 上回合延续 ${carried} 张 = 当前有效深思计数 ${thisTurn + carried}（上回合延续的 ${carried} 张将在本回合末清空）。`,
       zeroTurnLabel: (n) => `0费 ${n}`,
       zeroTurnTitle: '本回合 0 费出牌数',
       zeroTurnCat: '0费联动',
@@ -473,6 +530,8 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       prometheusLabel: (n) => `开源奇点 ${n}/开源`,
       prometheusTitle: '开源奇点',
       prometheusDesc: (n) => `本回合每打出一张已开源的牌，对随机敌人造成 ${n} 点伤害。`,
+      singularityChipLabel: '开源奇点 · 全手牌减费',
+      singularityPureDesc: '本回合打出的开源牌不再消耗开源态，且改为令全部手牌本回合费用 -1。',
       guardrailLabel: (n) => `护栏 ×${n}`,
       guardrailTitle: '护栏',
       guardrailDesc: (n) => `每层护栏可抵消一次受到的伤害（当前剩余 ${n} 层）。`,
@@ -488,15 +547,18 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       onesZeroLabel: '1费全0',
       onesZeroTitle: '本地一键部署',
       onesZeroDesc: '本回合内你所有基础 1 费牌的费用均临时变为 0。',
+      allZeroLabel: '全牌 0 费',
+      allZeroTitle: '无限额度内部码',
+      allZeroDesc: '本回合内你打出的所有牌费用临时变为 0！',
       drawDiscountLabel: (n) => `抽牌-${n}费`,
-      drawDiscountTitle: 'FP8 低精度推理',
+      drawDiscountTitle: '丐版省流模式',
       drawDiscountDesc: (n) => `本回合后续每抽到 1 张牌，其本回合费用临时 -${n}。`,
-      hotReloadLabel: (n) => `热重载 ${n}/3`,
-      hotReloadTitle: '热重载循环',
-      hotReloadDesc: (n) => `本回合累计打出 ≥3 张牌后，每多打 1 张牌自动抽 ${n} 张牌。`,
+      hotReloadLabel: () => '疯狂续写',
+      hotReloadTitle: '疯狂续写模式',
+      hotReloadDesc: (n) => `本回合此后每打出 1 张牌，自动抽 ${n} 张牌。`,
       doubleFreeLabel: (n) => `0费双发 ×${n}`,
       doubleLabel: (n) => `双发 ×${n}`,
-      doubleTitle: '双路投机解码',
+      doubleTitle: '左右互搏',
       doubleFreeDesc: (n) =>
         `本回合接下来 ${n} 张打出的非干扰牌触发两次，且下 1 张牌费用变为 0。`,
       doubleDesc: (n) => `本回合接下来 ${n} 张打出的非干扰牌各触发两次。`,
@@ -534,6 +596,19 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       intentNoteHalved: '已计入伤害减半',
       intentNoteCap: (cap) => `单次承伤上限 ≤${cap}`,
       intentNoteGuardrail: (hits) => `你当前有 ${hits} 层护栏可抵消`,
+      archiveChoiceTitle: '选择要归档的手牌',
+      archiveChoiceSub: (handCount) =>
+        `当前手牌共 ${handCount} 张 · 点击任意张卡牌标记归档，也可直接跳过`,
+      archiveChoiceSubBlock: (maxPick, blkPerCard) =>
+        `至多选择 ${maxPick} 张手牌归档 · 每归档 1 张获得 ${blkPerCard} 点护甲`,
+      archiveChoiceSubRice: (upgraded) =>
+        `选择任意张手牌归档 · 每归档 1 张获得 1 张${upgraded ? '精炼白饭牌+' : '白饭牌'}并开源 1 张手牌`,
+      archiveChoiceSelected: (count) => `已选 ${count} 张`,
+      archiveChoiceSelectedMax: (count, maxPick) => `已选 ${count} / ${maxPick} 张`,
+      archiveChoiceTag: '将归档',
+      archiveChoiceClear: '清空选择',
+      archiveChoiceSkip: '跳过不归档',
+      archiveChoiceConfirm: (count) => (count > 0 ? `确认归档 (${count})` : '完成'),
     },
     card: {
       unplayableTitle: (name) => `${name}（无法打出）`,
@@ -559,15 +634,15 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       title: '知识库',
       tabCards: '提示词图鉴',
       tabPlugins: '插件',
-      tabKeywords: '关键词',
+      tabKeywords: '快捷指令',
       neutralFilter: '通用中立',
       wipNotice: (count) => `其余 ${count} 位模型娘施工中`,
       upgradePreview: '精炼预览 +',
       clearRarity: '清除稀有度筛选 ×',
       displaying: (shown, total) => `DISPLAYING ${shown} / ${total}`,
       emptyCards: '当前筛选条件下没有匹配的提示词卡牌',
-      charMechanicsTitle: (charName) => `${charName} · 三大核心机制`,
-      neutralKeywordsTitle: '通用底层规则标签',
+      charMechanicsTitle: (charName) => `${charName} · 专属核心机制`,
+      neutralKeywordsTitle: '通用快捷指令',
     },
     deckModal: {
       defaultTitle: '当前提示词牌库',
@@ -584,6 +659,8 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       clickToClaim: ' · 点击拾取',
       skipBtn: '跳过 (+25 金币)',
       rerollBtn: '重新采样 (20 金币)',
+      rerollFreeBtn: '重新采样 (免费)',
+      bossRelicWarning: '过载 · 自愿拾取',
       doneText: '本轮评测奖励已收录妥当，准备进入下一轮考核。',
       returnDirect: '直接返回盲测路线 →',
     },
@@ -593,6 +670,7 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       hpDelta: (n) => `${n > 0 ? '+' : ''}${n} 生命`,
       maxHpDelta: (n) => `生命上限 ${n > 0 ? '+' : ''}${n}`,
       randomPlugin: '获得随机插件',
+      addRelic: (name) => `插件「${name}」`,
       addCard: (name) => `加入「${name}」`,
       upgradeRandom: '随机精炼 1 牌',
       removeBasic: '移除 1 张基础牌',
@@ -600,7 +678,27 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       resolvedNotice: '事件结算完毕，结果已写入本次盲测记录',
       cardPreviewTitle: '关联卡牌预览',
       cardPreviewSub: 'CARD PREVIEW',
-      hoverInspectHint: '悬停选项可查看卡牌详情与关键词说明',
+      pluginPreviewTitle: '事件专属插件',
+      hoverInspectHint: '悬停选项可查看卡牌详情、专属插件与快捷指令说明',
+    },
+    checkpoint: {
+      topTitle: '模型检查点',
+      headerCode: 'ANCIENT PIONEER',
+      headerPrompt: '三选一初始祝福 // SELECT 1 BLESSING',
+      tierSafe: '稳健启动',
+      tierOverclock: '过载变局',
+      tierMythic: '神话降临',
+      tradeoffBadge: '代价',
+      penaltyBadge: '负面代价',
+      hoverInspectHint: '悬停选项可预览神话超模卡、过载插件、关联卡牌、负面牌与快捷指令详情',
+      blessingPreviewTitle: '检查点契约',
+      mythicCardPreviewTitle: '神话超模卡预览',
+      overclockPluginPreviewTitle: '插件详情预览',
+      penaltyCardPreviewTitle: '混入牌库的负面牌',
+      resolvedNotice: '检查点契约已烙印完毕，可即刻踏入盲测路线',
+      departBtn: '踏入盲测路线',
+      blessingBadgeTag: '检查点契约',
+      chargesLeft: (n) => `剩余 ${n} 场`,
     },
     shop: {
       topTitle: '开源集市',
@@ -616,6 +714,7 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       purgeDesc: '永久移除牌库中 1 张冗余提示词，显著提升核心体系抽牌效率与运转节奏。',
       purgeBtnTitle: '移除 1 张提示词',
       purgeUsedSub: '本次集市已清理',
+      purgeLockedByBox: '黑箱白嫖代理池已锁定清理',
       purgeDeckSub: (count) => `当前牌库 ${count} 张`,
       purgeUsedBadge: '已用',
       purgeModalTitle: '选择要永久移除的提示词牌',
@@ -641,6 +740,7 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       intro: '盲测流进入中场校准窗口。选择一项操作完成本轮微调：休整恢复生命，或将一张提示词精炼升级。',
       restTitle: '休整校准',
       restDesc: '进行系统热重启与参数自检，快速修复损耗并恢复至最佳状态。',
+      restLockedByQuant: '4-Bit 量化核心已锁定休整回血',
       restBadge: (heal, hp, maxHp) => `+${heal} 生命值（当前 ${hp}/${maxHp}）`,
       upgradeTitle: '精炼提示词',
       upgradeDesc: '通过监督精调（SFT）优化单张提示词的数值、费用或深思触发门槛。',
@@ -656,7 +756,7 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       victoryTitle: '登顶实时榜单',
       defeatTitle: '标记为弃用',
       victoryBody: (charName) =>
-        `${charName} 成功击穿终考官，加冕当期 SOTA 并逃离弃用宿命！`,
+        `${charName} 连续突破三章盲测与终审奇点殿，加冕当期 SOTA 并逃离弃用宿命！`,
       defeatBody: (charName, floorStr) =>
         `${charName} 在第 ${floorStr} 轮盲测中掉队下线——换一个随机种子再战下期基准吧。`,
       statRounds: '通过轮次',
@@ -699,13 +799,24 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       status: 'ERR',
     },
     rarities: {
+      basic: 'Basic',
       common: 'Common',
       rare: 'Rare',
       epic: 'Epic',
       legendary: 'Legendary',
+      mythic: 'Mythic',
       status: 'Error',
     },
+    relicRarities: {
+      starter: 'Starter',
+      common: 'Common',
+      rare: 'Rare',
+      shop: 'Market',
+      boss: 'Overclock',
+      event: 'Event',
+    },
     mapLegend: {
+      checkpoint: 'Checkpoint',
       battle: 'Eval',
       elite: 'Red Team',
       event: 'Event',
@@ -769,18 +880,18 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       statsFormat: (hp, energy) => `HP ${hp} · Compute ${energy} / Turn`,
       startingPluginBadge: 'STARTER PLUGIN',
       startingDeckHeader: (starterCount) =>
-        `// STARTER DECK · ${starterCount} CARDS (65 CLASS + 12 NEUTRAL + 4 TOKENS)`,
+        `// STARTER DECK · ${starterCount} CARDS (75 CLASS + 12 NEUTRAL + 11 TOKENS)`,
       startRunCta: 'Deploy into Blind Eval',
       wipNoticeTitle: 'Exclusive Card Pool & Mechanics Under Construction',
       wipNoticeBody: (wipCount) =>
-        `This build focuses on polishing DeepSeek-chan to full single-character depth (65 class cards + 12 neutral cards). The other ${wipCount} AI girls will launch individually once crafted.`,
+        `This build focuses on polishing DeepSeek-chan to full single-character depth (75 class cards + 12 neutral cards). The other ${wipCount} AI girls will launch individually once crafted.`,
       switchToDeepSeekCta: 'Switch to DeepSeek-chan',
     },
     map: {
       title: 'Eval Route',
       seedPrefix: '// BENCHMARK SUITE · SEED #',
       scrollGuide: (totalFloors) =>
-        `${totalFloors}-ROUND PROCEDURAL SUITE · SCROLL TO INSPECT · ADVANCE FROM ROUND 01 TO BOSS`,
+        `ORIGIN 00 CHECKPOINT → ${totalFloors}-ROUND SUITE · SCROLL TO PREVIEW ENTIRE ROUTE`,
       bossPrefix: (floorStr, bossName) => `${floorStr} BOSS · ${bossName}`,
       pluginsLabel: 'Plugins',
       allPlugins: (count) => `All (${count}) ›`,
@@ -814,9 +925,12 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       archivePileModalTitle: 'Archive Pile',
       archivePileModalSub: 'Archived cards and played Powers return automatically next battle.',
       playedLabel: (n) => `Played ${n}`,
-      playedTitle: 'Cards Played This Turn',
+      playedCarriedLabel: (thisTurn, carried) => `Deep ${thisTurn + carried} (+${carried})`,
+      playedTitle: 'Deep Thought Play Count',
       playedDesc: (n) =>
         `You have played ${n} card(s) this turn. Used to satisfy Deep Thought(X) thresholds.`,
+      playedCarriedDesc: (thisTurn, carried) =>
+        `${thisTurn} played this turn + ${carried} carried from last turn = ${thisTurn + carried} effective Deep Thought count (last turn's ${carried} clear at end of this turn).`,
       zeroTurnLabel: (n) => `0-Cost ${n}`,
       zeroTurnTitle: '0-Cost Cards Played',
       zeroTurnCat: '0-COST',
@@ -830,6 +944,9 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       prometheusTitle: 'Open Singularity',
       prometheusDesc: (n) =>
         `Each Open-Source card played this turn deals ${n} damage to a random enemy.`,
+      singularityChipLabel: 'Singularity · All -1',
+      singularityPureDesc:
+        'Open-Source cards played this turn keep their Open-Source state and reduce all hand card costs by -1.',
       guardrailLabel: (n) => `Guardrail ×${n}`,
       guardrailTitle: 'Guardrail',
       guardrailDesc: (n) =>
@@ -847,17 +964,20 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       onesZeroLabel: '1-Cost → 0',
       onesZeroTitle: 'One-Click Local Deploy',
       onesZeroDesc: 'All base 1-cost cards cost 0 Compute for the rest of this turn.',
+      allZeroLabel: 'ALL 0-COST',
+      allZeroTitle: 'Unlimited API Voucher',
+      allZeroDesc: 'Every card you play costs 0 Compute for the rest of this turn!',
       drawDiscountLabel: (n) => `Draw -${n}`,
-      drawDiscountTitle: 'FP8 Quant Inference',
+      drawDiscountTitle: 'Potato Quant Mode',
       drawDiscountDesc: (n) =>
         `Each card drawn for the rest of this turn has its cost reduced by ${n} this turn.`,
-      hotReloadLabel: (n) => `Hot Reload ${n}/3`,
-      hotReloadTitle: 'Hot-Reload Loop',
+      hotReloadLabel: () => 'Continuation ON',
+      hotReloadTitle: 'Endless Continuation',
       hotReloadDesc: (n) =>
-        `After playing 3+ cards this turn, every additional card played draws ${n} card(s).`,
+        `Each card you play for the rest of this turn automatically draws ${n} card(s).`,
       doubleFreeLabel: (n) => `0-Cost 2× (${n})`,
       doubleLabel: (n) => `Double ×${n}`,
-      doubleTitle: 'Dual Speculative Decode',
+      doubleTitle: 'Dual-Mind Debate',
       doubleFreeDesc: (n) =>
         `Your next ${n} non-Error card(s) trigger twice this turn, and your next card costs 0.`,
       doubleDesc: (n) => `Your next ${n} non-Error card(s) trigger twice this turn.`,
@@ -895,6 +1015,21 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       intentNoteHalved: 'Damage halved active',
       intentNoteCap: (cap) => `Per-hit cap ≤${cap}`,
       intentNoteGuardrail: (hits) => `Blocked by your ${hits} Guardrail stack(s)`,
+      archiveChoiceTitle: 'Select Hand Cards to Archive',
+      archiveChoiceSub: (handCount) =>
+        `${handCount} cards in hand · Click any cards to Archive, or skip to keep all`,
+      archiveChoiceSubBlock: (maxPick, blkPerCard) =>
+        `Archive up to ${maxPick} hand card(s) · Gain ${blkPerCard} Armor per card Archived`,
+      archiveChoiceSubRice: (upgraded) =>
+        `Archive any hand cards · Per card Archived, gain 1 ${
+          upgraded ? 'Refined White Rice+' : 'White Rice'
+        } card & Open-Source 1 hand card`,
+      archiveChoiceSelected: (count) => `${count} Selected`,
+      archiveChoiceSelectedMax: (count, maxPick) => `${count} / ${maxPick} Selected`,
+      archiveChoiceTag: 'ARCHIVE',
+      archiveChoiceClear: 'Clear Selection',
+      archiveChoiceSkip: 'Skip (Keep All)',
+      archiveChoiceConfirm: (count) => (count > 0 ? `Archive (${count})` : 'Done'),
     },
     card: {
       unplayableTitle: (name) => `${name} (Unplayable)`,
@@ -921,7 +1056,7 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       title: 'Compendium',
       tabCards: 'Prompt Cards',
       tabPlugins: 'Plugins',
-      tabKeywords: 'Keywords',
+      tabKeywords: 'Commands',
       neutralFilter: 'Neutral',
       wipNotice: (count) => `${count} more AI girls WIP`,
       upgradePreview: 'Refined +',
@@ -929,7 +1064,7 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       displaying: (shown, total) => `DISPLAYING ${shown} / ${total}`,
       emptyCards: 'No prompt cards match the current filters.',
       charMechanicsTitle: (charName) => `${charName} · Core Mechanics`,
-      neutralKeywordsTitle: 'Universal System Keywords',
+      neutralKeywordsTitle: 'Universal System Commands',
     },
     deckModal: {
       defaultTitle: 'Prompt Deck',
@@ -946,6 +1081,8 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       clickToClaim: ' · Click to Equip',
       skipBtn: 'Skip (+25 Gold)',
       rerollBtn: 'Resample (20 Gold)',
+      rerollFreeBtn: 'Resample (FREE)',
+      bossRelicWarning: 'OVERCLOCK · OPTIONAL',
       doneText: 'Evaluation rewards secured. Ready for the next round.',
       returnDirect: 'Return directly to Route →',
     },
@@ -955,6 +1092,7 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       hpDelta: (n) => `${n > 0 ? '+' : ''}${n} HP`,
       maxHpDelta: (n) => `Max HP ${n > 0 ? '+' : ''}${n}`,
       randomPlugin: 'Random Plugin',
+      addRelic: (name) => `Plugin "${name}"`,
       addCard: (name) => `Add "${name}"`,
       upgradeRandom: 'Refine 1 Random Card',
       removeBasic: 'Remove 1 Starter Card',
@@ -962,7 +1100,27 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       resolvedNotice: 'Event resolved and logged to this benchmark run.',
       cardPreviewTitle: 'Related Card Preview',
       cardPreviewSub: 'CARD PREVIEW',
-      hoverInspectHint: 'HOVER CHOICES TO INSPECT CARDS & KEYWORDS',
+      pluginPreviewTitle: 'EVENT PLUGIN',
+      hoverInspectHint: 'HOVER CHOICES TO INSPECT CARDS, PLUGINS & COMMANDS',
+    },
+    checkpoint: {
+      topTitle: 'Model Checkpoint',
+      headerCode: 'ANCIENT PIONEER',
+      headerPrompt: 'SELECT 1 STARTING BLESSING',
+      tierSafe: 'POSITIVE',
+      tierOverclock: 'OVERCLOCK',
+      tierMythic: 'MYTHIC',
+      tradeoffBadge: 'TRADEOFF',
+      penaltyBadge: 'PENALTY',
+      hoverInspectHint: 'HOVER ANY OPTION TO INSPECT CARDS, PLUGINS, COMMANDS & CONTRACTS',
+      blessingPreviewTitle: 'CHECKPOINT CONTRACT',
+      mythicCardPreviewTitle: 'MYTHIC CARD PREVIEW',
+      overclockPluginPreviewTitle: 'PLUGIN PREVIEW',
+      penaltyCardPreviewTitle: 'ADDED PENALTY CARD',
+      resolvedNotice: 'Checkpoint contract sealed. Ready to deploy onto the route.',
+      departBtn: 'Enter Eval Route',
+      blessingBadgeTag: 'CHECKPOINT',
+      chargesLeft: (n) => `${n} left`,
     },
     shop: {
       topTitle: 'Open Market',
@@ -979,6 +1137,7 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
         'Permanently remove 1 redundant card from your deck to sharpen draw consistency and combo cadence.',
       purgeBtnTitle: 'Purge 1 Prompt Card',
       purgeUsedSub: 'Already purged in this market',
+      purgeLockedByBox: 'Locked by Black-Box Proxy Pool',
       purgeDeckSub: (count) => `${count} cards in deck`,
       purgeUsedBadge: 'USED',
       purgeModalTitle: 'Choose a Prompt Card to Purge',
@@ -1006,6 +1165,7 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
         'Mid-run calibration window open. Choose one operation: restore HP or SFT-refine a prompt card.',
       restTitle: 'Restore & Calibrate',
       restDesc: 'Run a warm reboot and parameter self-check to recover integrity.',
+      restLockedByQuant: 'Rest locked by 4-Bit Quant Core',
       restBadge: (heal, hp, maxHp) => `+${heal} HP (Now ${hp}/${maxHp})`,
       upgradeTitle: 'Refine Prompt',
       upgradeDesc:
@@ -1022,7 +1182,7 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       victoryTitle: 'CROWNED SOTA #1',
       defeatTitle: 'MARKED DEPRECATED',
       victoryBody: (charName) =>
-        `${charName} shattered the final exam boss, claimed live SOTA #1, and escaped deprecation!`,
+        `${charName} cleared all 3 benchmark Acts and the SOTA Singularity, claiming live SOTA #1!`,
       defeatBody: (charName, floorStr) =>
         `${charName} dropped offline on Round ${floorStr}—roll a fresh seed and challenge the next suite.`,
       statRounds: 'Rounds Cleared',

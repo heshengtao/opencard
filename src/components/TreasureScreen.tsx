@@ -67,7 +67,7 @@ export function TreasureScreen({
         </div>
 
         {/* Center Stage: Sculptural Supply Crate on Elevated Hexagonal Dais */}
-        <div className="relative flex flex-col items-center">
+        <div className="ark-enter-up relative flex flex-col items-center">
           <div className="relative flex h-[230px] w-[340px] items-center justify-center md:h-[260px] md:w-[420px]">
             {/* Hexagonal tactical dais + teal/gold telemetry rings */}
             <svg
@@ -132,7 +132,7 @@ export function TreasureScreen({
         </div>
 
         {/* Reward Showcase Plaque */}
-        <div className="mt-6 w-full max-w-[700px]">
+        <div className="ark-enter-up ark-delay-2 mt-6 w-full max-w-[700px]">
           <div className="mb-2 flex items-center justify-center gap-2">
             <span className="h-[4px] w-8 bg-[#F0BE00]" style={{ transform: 'skewX(-22deg)' }} />
             <span className="text-sm font-black tracking-[0.08em] text-[#181A1F]">
