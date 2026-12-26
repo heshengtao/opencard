@@ -3406,12 +3406,6 @@ export function beginEndPlayerTurnPhase(battle: BattleState): BattleState {
     }
   }
 
-  if (player.powers.endTurnBlockToRandomDmg && player.block > 0) {
-    const dmg = player.block;
-    dealDamageToRandomEnemyMut(next, dmg);
-    addEvent(next, 'player', 'spark', `蒙特卡洛 护甲轰击 -${dmg}`);
-  }
-
   if (player.freeTicketHpBillActive && player.cardsPlayedThisTurn > 0) {
     const bill = player.cardsPlayedThisTurn;
     player.hp = Math.max(0, player.hp - bill);
@@ -3700,6 +3694,15 @@ export function startNextPlayerTurn(battle: BattleState): BattleState {
   if (battle.status !== 'ongoing') return battle;
   const next = cloneBattle(battle);
   const player = next.players[0];
+
+  // 蒙特卡洛推演：敌方回合结束时（敌人全部攻击完毕、护甲尚未清空前），以剩余护甲轰击随机敌人，不影响正常护甲留存！
+  if (player.powers.endTurnBlockToRandomDmg && player.block > 0) {
+    const dmg = player.block;
+    dealDamageToRandomEnemyMut(next, dmg);
+    addEvent(next, 'player', 'spark', `蒙特卡洛 剩余护甲轰击 -${dmg}`);
+    checkBattleStatusMut(next);
+    if (next.status !== 'ongoing') return next;
+  }
 
   next.turn += 1;
   player.counters.isTurnOne = 0;

@@ -2305,7 +2305,7 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     expect(m37.enemies[0].block).toBe(0);
     expect(m37.enemies[0].stunned).toBe(true);
 
-    //    - myth_mcts_foresight: turns remaining Armor into random enemy damage at end of turn!
+    //    - myth_mcts_foresight: fires at END OF ENEMY TURN using surviving remaining Armor without clearing Armor retention!
     let mcts = startBattle({
       seed: 803,
       rngState: 803,
@@ -2315,19 +2315,21 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
       maxHp: 76,
       baseEnergy: 5,
       deck: makeDeck(['myth_mcts_foresight']),
-      relics: [],
+      relics: ['checkpoint_anchor'],
       enemyDefIds: ['semantic_grimoire'],
     });
     const mctsHp0 = mcts.enemies[0].hp;
     mcts = {
       ...mcts,
-      enemies: [{ ...mcts.enemies[0], block: 0, traits: [], currentIntent: { type: 'defend', value: 5, label: 'Def' } }],
+      enemies: [{ ...mcts.enemies[0], block: 0, traits: [], currentIntent: { type: 'attack', value: 8, label: 'Atk' } }],
       players: [{ ...mcts.players[0], block: 20, hand: [{ uid: 'mc1', defId: 'myth_mcts_foresight', upgraded: false }] }],
     };
     mcts = playCard(mcts, 'mc1').battle;
     expect(mcts.players[0].powers.endTurnBlockToRandomDmg).toBe(true);
     mcts = endPlayerTurn(mcts);
-    expect(mcts.enemies[0].hp).toBe(mctsHp0 - 20);
+    expect(mcts.players[0].hp).toBe(76); // 8 dmg absorbed by Armor
+    expect(mcts.enemies[0].hp).toBe(mctsHp0 - 12); // remaining 12 Armor blasted enemy AFTER its attack!
+    expect(mcts.players[0].block).toBe(10); // checkpoint_anchor STILL retained 10 Armor cleanly!
 
     //    - myth_scaling_emergence: spends all Compute for AoE (14/E) + Attention(2/E)
     let sc = startBattle({

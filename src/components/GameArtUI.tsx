@@ -1275,8 +1275,8 @@ export function getActivePlayerPowers(
       accentColor: '#059669',
       badgeValue: `${player.block}`,
       description: isEn
-        ? 'At end of turn, convert your remaining Armor into damage against a random enemy.'
-        : '每回合结束时，将剩余护甲转化为对随机敌人的等量伤害。',
+        ? 'At the end of the enemy turn, deal damage equal to your remaining Armor to a random enemy.'
+        : '敌方回合结束时，对随机敌人造成等同于你剩余护甲的伤害。',
     });
   }
   if (p.heavyCardsCostOne) {

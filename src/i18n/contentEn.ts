@@ -985,9 +985,9 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     myth_mcts_foresight: {
       name: 'Monte Carlo Foresight',
-      description: 'System. At end of turn, convert your remaining Armor into damage against a random enemy.',
+      description: 'System. At the end of the enemy turn, deal damage equal to your remaining Armor to a random enemy.',
       upgradeName: 'Monte Carlo Foresight+',
-      upgradeDescription: 'System. At end of turn, convert your remaining Armor into damage against a random enemy.',
+      upgradeDescription: 'System. At the end of the enemy turn, deal damage equal to your remaining Armor to a random enemy.',
     },
     myth_scaling_emergence: {
       name: 'Emergence Threshold',
