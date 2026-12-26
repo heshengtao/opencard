@@ -1,0 +1,1078 @@
+import { useEffect, useRef, useState } from 'react';
+import type { PointerEvent as ReactPointerEvent } from 'react';
+import { createPortal } from 'react-dom';
+import { extractReferencedCards, resolveCard } from '../engine/data/cards';
+import { extractCardKeywords, tokenizeDescription } from '../engine/data/keywords';
+import type { ArtMotif, CardInstance, CardKind, CardRarity, ResolvedCard } from '../engine/types';
+import { useI18n } from '../i18n';
+
+export const CARD_BASE_W = 240;
+export const CARD_BASE_H = 356;
+
+const SIZE_TO_SCALE: Record<'xs' | 'sm' | 'md' | 'lg', number> = {
+  xs: 0.44,
+  sm: 0.62,
+  md: 0.74,
+  lg: 0.96,
+};
+
+const KIND_META: Record<
+  CardKind,
+  {
+    label: string;
+    en: string;
+    pillBg: string;
+    pillText: string;
+    cardTint: string;
+    outerClip: string;
+    outerStrokePts: string;
+    accentPoly: string;
+  }
+> = {
+  // 攻击：锐利斜刃大切角 + 朱红锋刃徽章
+  attack: {
+    label: '攻击',
+    en: 'ATTACK',
+    pillBg: '#E04832',
+    pillText: '#FFFFFF',
+    cardTint: '#FFFDF9',
+    outerClip:
+      'polygon(6px 0, 212px 0, 240px 28px, 240px 344px, 228px 356px, 28px 356px, 0 328px, 0 6px)',
+    outerStrokePts: '6,2 211,2 238,29 238,343 227,354 29,354 2,327 2,6',
+    accentPoly: '204,356 240,320 240,344 228,356',
+  },
+  // 技能：规整对称八角协议框架 + 钴蓝盾牌徽章
+  skill: {
+    label: '技能',
+    en: 'SKILL',
+    pillBg: '#1E3A8A',
+    pillText: '#FFFFFF',
+    cardTint: '#FCFDFD',
+    outerClip:
+      'polygon(14px 0, 226px 0, 240px 14px, 240px 342px, 226px 356px, 14px 356px, 0 342px, 0 14px)',
+    outerStrokePts: '14,2 226,2 238,14 238,342 226,354 14,354 2,342 2,14',
+    accentPoly: '216,356 240,332 240,342 226,356',
+  },
+  // 能力：冠顶双切角 + 圆形核心视窗 + 暖金常驻标识（一眼区分！）
+  power: {
+    label: '能力',
+    en: 'POWER',
+    pillBg: '#181A1F',
+    pillText: '#F0BE00',
+    cardTint: '#FFFBF0',
+    outerClip:
+      'polygon(30px 0, 210px 0, 240px 26px, 240px 334px, 218px 356px, 22px 356px, 0 334px, 0 26px)',
+    outerStrokePts: '30,2 210,2 238,27 238,333 217,354 23,354 2,333 2,27',
+    accentPoly: '202,356 240,318 240,334 218,356',
+  },
+  // 干扰：警戒故障框
+  status: {
+    label: '干扰',
+    en: 'ERROR',
+    pillBg: '#991B1B',
+    pillText: '#FECACA',
+    cardTint: '#FFF5F3',
+    outerClip: 'polygon(0 0, 226px 0, 240px 14px, 240px 356px, 14px 356px, 0 342px)',
+    outerStrokePts: '2,2 225,2 238,15 238,354 15,354 2,341',
+    accentPoly: '214,356 240,330 240,356',
+  },
+};
+
+const RARITY_THEME: Record<
+  CardRarity,
+  {
+    label: string;
+    enLabel: string;
+    borderColor: string;
+    costBg: string;
+    costText: string;
+    titleColor: string;
+    titleUpgraded: string;
+    badgeText: string;
+    cornerFill: string;
+    shadow: string;
+  }
+> = {
+  common: {
+    label: '普通',
+    enLabel: 'COMMON',
+    borderColor: '#64748B',
+    costBg: '#525C6B',
+    costText: '#FFFFFF',
+    titleColor: '#181A1F',
+    titleUpgraded: '#2563EB',
+    badgeText: '#64748B',
+    cornerFill: '#94A3B8',
+    shadow: 'drop-shadow(0 8px 16px rgba(24,26,31,0.18))',
+  },
+  rare: {
+    label: '稀有',
+    enLabel: 'RARE',
+    borderColor: '#2563EB',
+    costBg: '#2563EB',
+    costText: '#FFFFFF',
+    titleColor: '#0F2A56',
+    titleUpgraded: '#1D4ED8',
+    badgeText: '#2563EB',
+    cornerFill: '#3B82F6',
+    shadow: 'drop-shadow(0 10px 20px rgba(37,99,235,0.22))',
+  },
+  epic: {
+    label: '史诗',
+    enLabel: 'EPIC',
+    borderColor: '#7C3AED',
+    costBg: '#7C3AED',
+    costText: '#FFFFFF',
+    titleColor: '#2E1065',
+    titleUpgraded: '#6D28D9',
+    badgeText: '#7C3AED',
+    cornerFill: '#8B5CF6',
+    shadow: 'drop-shadow(0 10px 22px rgba(124,58,237,0.24))',
+  },
+  legendary: {
+    label: '传说',
+    enLabel: 'LEGENDARY',
+    borderColor: '#EA580C',
+    costBg: '#EA580C',
+    costText: '#FFFFFF',
+    titleColor: '#7C2D12',
+    titleUpgraded: '#C2410C',
+    badgeText: '#EA580C',
+    cornerFill: '#F59E0B',
+    shadow: 'drop-shadow(0 12px 24px rgba(234,88,12,0.28))',
+  },
+  status: {
+    label: '干扰',
+    enLabel: 'ERROR',
+    borderColor: '#E04832',
+    costBg: '#181A1F',
+    costText: '#FCA5A5',
+    titleColor: '#881B12',
+    titleUpgraded: '#B91C1C',
+    badgeText: '#E04832',
+    cornerFill: '#E04832',
+    shadow: 'drop-shadow(0 10px 20px rgba(224,72,50,0.24))',
+  },
+};
+
+const ART_FILE_MAP: Record<ArtMotif, string> = {
+  whale_tail: 'whale_tail',
+  deep_wave: 'deep_wave',
+  book_tea: 'book_tea',
+  whale_star: 'whale_star',
+  pages: 'pages',
+  compass: 'compass',
+  knot: 'knot',
+  shield: 'shield',
+  spark: 'spark',
+  prism: 'counter_prism',
+  hourglass: 'hourglass',
+  circuit: 'circuit',
+  eclipse: 'zero_core',
+  feather: 'lora_branch',
+  glitch: 'glitch',
+  guardrail_wall: 'guardrail_wall',
+  counter_prism: 'counter_prism',
+  zero_core: 'zero_core',
+  server_cluster: 'server_cluster',
+  root_terminal: 'root_terminal',
+  lora_branch: 'lora_branch',
+  sota_crown: 'sota_crown',
+  quant_matrix: 'quant_matrix',
+};
+
+/** Distinct vector emblem per card type (Attack = crossed blades, Skill = hex shield, Power = orbital core, Status = glitch warning). */
+function CardKindEmblem({ kind, size = 12 }: { kind: CardKind; size?: number }) {
+  if (kind === 'attack') {
+    return (
+      <svg viewBox="0 0 16 16" width={size} height={size} fill="none">
+        <path
+          d="M13.5 2.5L6 10M13.5 2.5L10.5 2.5M13.5 2.5L13.5 5.5M4.5 8.5L7.5 11.5M2.5 13.5L5.5 10.5"
+          stroke="currentColor"
+          strokeWidth="1.9"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  }
+  if (kind === 'skill') {
+    return (
+      <svg viewBox="0 0 16 16" width={size} height={size} fill="none">
+        <path
+          d="M8 1.8L13.2 4V8.2C13.2 11.3 11 13.4 8 14.5C5 13.4 2.8 11.3 2.8 8.2V4L8 1.8Z"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          fill="currentColor"
+          fillOpacity="0.22"
+        />
+      </svg>
+    );
+  }
+  if (kind === 'power') {
+    return (
+      <svg viewBox="0 0 16 16" width={size} height={size} fill="none">
+        <circle cx="8" cy="8" r="5.5" stroke="currentColor" strokeWidth="1.6" strokeDasharray="3 1.8" />
+        <circle cx="8" cy="8" r="2.4" fill="currentColor" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 16 16" width={size} height={size} fill="none">
+      <path d="M8 2L14.2 13H1.8L8 2Z" stroke="currentColor" strokeWidth="1.6" />
+      <path d="M8 6V9.2M8 11.2V11.8" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** Uniform original-prototype chamfered square Cost Badge so players never mistake cost shapes for different resources. */
+function CostBadge({
+  displayCost,
+  unplayable,
+  bg,
+  color,
+}: {
+  displayCost: number;
+  unplayable: boolean;
+  bg: string;
+  color: string;
+}) {
+  if (unplayable) {
+    return (
+      <div
+        className="flex h-[40px] w-[40px] shrink-0 items-center justify-center font-mono-ui text-[15px] font-bold"
+        style={{
+          backgroundColor: '#181A1F',
+          color: '#FCA5A5',
+          clipPath: 'polygon(6px 0, 40px 0, 40px 34px, 34px 40px, 0 40px, 0 6px)',
+        }}
+      >
+        !
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className="flex h-[44px] w-[44px] shrink-0 items-center justify-center font-display font-bold"
+      style={{
+        clipPath: 'polygon(6px 0, 44px 0, 44px 36px, 36px 44px, 0 44px, 0 6px)',
+        backgroundColor: bg,
+        color,
+        fontSize: '26px',
+        lineHeight: 1,
+      }}
+    >
+      {displayCost}
+    </div>
+  );
+}
+
+interface CardStatusBadgeInfo {
+  id: 'open' | 'perm_open' | 'think_ready' | 'discounted';
+  badge: string;
+  title: string;
+  accent: string;
+  description: string;
+}
+
+/**
+ * Tactile die-cut adhesive vinyl sticker / index tab affixed to the outer top rim of a card
+ * (1:1 modeled on v4_06_card_status_stickers.png — zero overlap with the card illustration!).
+ */
+function CardStatusSticker({ status }: { status: CardStatusBadgeInfo }) {
+  if (status.id === 'open') {
+    // Card 1: Holographic iridescent vinyl barcode sticker tilted slightly on top-right rim
+    return (
+      <div
+        className="relative inline-flex select-none items-center"
+        style={{
+          transform: 'rotate(-5deg)',
+          filter: 'drop-shadow(0 4px 6px rgba(24,26,31,0.34))',
+        }}
+      >
+        {/* Crisp white die-cut vinyl sticker halo */}
+        <div className="rounded-[6px] bg-[#FFFFFF] p-[2.5px]">
+          <div
+            className="relative overflow-hidden rounded-[4px] border-[1.4px] border-[#0284C7] px-2.5 pb-[5px] pt-[3px]"
+            style={{
+              background:
+                'linear-gradient(125deg, #E0F7FF 0%, #BAE6FD 34%, #E9D5FF 68%, #CFFAFE 100%)',
+            }}
+          >
+            {/* Subtle diagonal holographic gloss sheen */}
+            <span
+              className="pointer-events-none absolute -left-2 top-0 h-full w-6 opacity-55"
+              style={{
+                background: 'linear-gradient(90deg, transparent, #FFFFFF, transparent)',
+                transform: 'skewX(-22deg)',
+              }}
+            />
+            <div className="relative z-10 flex flex-col items-end leading-none">
+              <span className="whitespace-nowrap text-[12.5px] font-black tracking-[0.06em] text-[#0C2A4A]">
+                {status.badge}
+              </span>
+              {/* Authentic micro barcode strip along bottom-right edge */}
+              <svg
+                viewBox="0 0 38 5"
+                width={32}
+                height={4}
+                className="mt-[2px] opacity-80"
+                fill="#0369A1"
+              >
+                <rect x="0" y="0" width="2" height="5" />
+                <rect x="4" y="0" width="1" height="5" />
+                <rect x="7" y="0" width="3" height="5" />
+                <rect x="12" y="0" width="1" height="5" />
+                <rect x="15" y="0" width="2" height="5" />
+                <rect x="19" y="0" width="3" height="5" />
+                <rect x="24" y="0" width="1.5" height="5" />
+                <rect x="27" y="0" width="2.5" height="5" />
+                <rect x="31" y="0" width="1" height="5" />
+                <rect x="34" y="0" width="3" height="5" />
+              </svg>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (status.id === 'perm_open') {
+    // Card 2 Left: Deep teal-obsidian gold-foil beveled index tab sticker ('始终开源 ∞')
+    return (
+      <div
+        className="relative inline-flex select-none items-center"
+        style={{
+          transform: 'rotate(-1.5deg)',
+          filter: 'drop-shadow(0 4px 6px rgba(24,26,31,0.34))',
+        }}
+      >
+        <div
+          className="bg-[#FFFFFF] p-[2.5px]"
+          style={{
+            clipPath:
+              'polygon(7px 0, calc(100% - 7px) 0, 100% 7px, 100% calc(100% - 7px), calc(100% - 7px) 100%, 7px 100%, 0 calc(100% - 7px), 0 7px)',
+          }}
+        >
+          <div
+            className="flex items-center gap-1 px-2.5 py-[4px]"
+            style={{
+              background: 'linear-gradient(135deg, #0D3542 0%, #155E75 55%, #0A2730 100%)',
+              clipPath:
+                'polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px)',
+            }}
+          >
+            <span className="inline-block h-2 w-2 rotate-45 bg-[#F0BE00]" />
+            <span className="whitespace-nowrap text-[11.5px] font-black tracking-[0.04em] text-[#FDE047]">
+              {status.badge}
+            </span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (status.id === 'discounted') {
+    // Card 2 Right: Emerald retail price-tag sticker with die-cut white halo & punch hole ('-1 费')
+    return (
+      <div
+        className="relative inline-flex select-none items-center"
+        style={{
+          transform: 'rotate(-6deg)',
+          filter: 'drop-shadow(0 4px 6px rgba(24,26,31,0.3))',
+        }}
+      >
+        <div
+          className="bg-[#FFFFFF] p-[2.5px]"
+          style={{
+            clipPath: 'polygon(5px 0, calc(100% - 9px) 0, 100% 50%, calc(100% - 9px) 100%, 5px 100%, 0 calc(100% - 5px), 0 5px)',
+          }}
+        >
+          <div
+            className="flex items-center gap-1.5 pl-2 pr-3 py-[3.5px]"
+            style={{
+              background: 'linear-gradient(135deg, #047857 0%, #059669 100%)',
+              clipPath: 'polygon(4px 0, calc(100% - 8px) 0, 100% 50%, calc(100% - 8px) 100%, 4px 100%, 0 calc(100% - 4px), 0 4px)',
+            }}
+          >
+            <span className="whitespace-nowrap font-display text-[12px] font-bold tracking-[0.02em] text-[#FFFFFF]">
+              {status.badge}
+            </span>
+            <span className="inline-block h-[5px] w-[5px] rounded-full border-[1.2px] border-[#FFFFFF]/90 bg-[#064E3B]" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Card 3: Mustard-yellow & obsidian tactical adhesive tape sticker ('慢思考就绪')
+  return (
+    <div
+      className="relative inline-flex select-none items-center"
+      style={{
+        transform: 'rotate(2deg)',
+        filter: 'drop-shadow(0 4px 6px rgba(24,26,31,0.34))',
+      }}
+    >
+      <div
+        className="bg-[#FFFFFF] p-[2.5px]"
+        style={{
+          clipPath: 'polygon(10px 0, 100% 0, calc(100% - 8px) 100%, 0 100%)',
+        }}
+      >
+        <div
+          className="relative flex items-center gap-1.5 bg-[#F0BE00] px-2.5 py-[4px]"
+          style={{
+            clipPath: 'polygon(9px 0, 100% 0, calc(100% - 7px) 100%, 0 100%)',
+            borderBottom: '2.5px solid #181A1F',
+            borderRight: '3px solid #181A1F',
+          }}
+        >
+          <span
+            className="inline-block h-3 w-[3px] bg-[#181A1F]"
+            style={{ transform: 'skewX(-18deg)' }}
+          />
+          <span className="whitespace-nowrap text-[11.5px] font-black tracking-[0.05em] text-[#181A1F]">
+            {status.badge}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function CardView({
+  card,
+  instance,
+  defId,
+  effectiveCost,
+  size = 'md',
+  scale,
+  playable = true,
+  selected = false,
+  thinkReady = false,
+  disabled = false,
+  showKeywords = true,
+  onClick,
+  onPointerDown,
+  className = '',
+}: {
+  card?: ResolvedCard;
+  instance?: CardInstance;
+  defId?: string;
+  effectiveCost?: number;
+  size?: 'xs' | 'sm' | 'md' | 'lg';
+  scale?: number;
+  playable?: boolean;
+  selected?: boolean;
+  thinkReady?: boolean;
+  disabled?: boolean;
+  showKeywords?: boolean;
+  onClick?: () => void;
+  onPointerDown?: (e: ReactPointerEvent<HTMLDivElement>) => void;
+  className?: string;
+}) {
+  const { locale, ui, cardNameToId, tCard, tCardDef, tKeywords } = useI18n();
+  const isEn = locale === 'en';
+  const resolved: ResolvedCard = card
+    ? card
+    : tCard(
+        instance
+          ? resolveCard(instance)
+          : resolveCard({
+              uid: 'preview',
+              defId: defId ?? 'ds_whale_leap',
+              upgraded: false,
+            })
+      );
+
+  const s = scale ?? SIZE_TO_SCALE[size];
+  const outerW = Math.round(CARD_BASE_W * s);
+  const outerH = Math.round(CARD_BASE_H * s);
+  const theme = RARITY_THEME[resolved.rarity] ?? RARITY_THEME.common;
+  const kindMeta = KIND_META[resolved.kind] ?? KIND_META.skill;
+  const artFile = ART_FILE_MAP[resolved.artMotif] ?? 'whale_tail';
+
+  const displayCost = effectiveCost !== undefined ? effectiveCost : resolved.cost;
+  const isDiscounted = displayCost < resolved.baseCost;
+  const descLen = resolved.description.length;
+  const descFontSize = isEn
+    ? descLen > 86
+      ? 10.6
+      : descLen > 68
+        ? 11.4
+        : descLen > 48
+          ? 12.2
+          : 13.4
+    : descLen > 42
+      ? 12.1
+      : descLen > 30
+        ? 13.2
+        : descLen > 20
+          ? 14.2
+          : 15.4;
+  const localizedKeywords = tKeywords();
+  const tokens = tokenizeDescription(resolved.description, localizedKeywords, isEn);
+  const keywords = extractCardKeywords(resolved, localizedKeywords, isEn);
+  const referencedCards = showKeywords ? extractReferencedCards(resolved, cardNameToId) : [];
+
+  // Runtime card states rendered as tactile outer-edge stickers + concise hover tooltips!
+  const cardStatuses: CardStatusBadgeInfo[] = [];
+
+  if (resolved.permanentOpenSourced) {
+    cardStatuses.push({
+      id: 'perm_open',
+      badge: ui.card.stickerPermOpen,
+      title: ui.card.stickerPermOpenTitle,
+      accent: '#22D3EE',
+      description: ui.card.stickerPermOpenDesc,
+    });
+  } else if (resolved.openSourced) {
+    cardStatuses.push({
+      id: 'open',
+      badge: ui.card.stickerOpen,
+      title: ui.card.stickerOpenTitle,
+      accent: '#38BDF8',
+      description: ui.card.stickerOpenDesc,
+    });
+  }
+  if (thinkReady) {
+    cardStatuses.push({
+      id: 'think_ready',
+      badge: ui.card.stickerThinkReady,
+      title: ui.card.stickerThinkReadyTitle,
+      accent: '#F0BE00',
+      description: ui.card.stickerThinkReadyDesc,
+    });
+  }
+  if (isDiscounted) {
+    cardStatuses.push({
+      id: 'discounted',
+      badge: ui.card.stickerDiscount(resolved.baseCost - displayCost),
+      title: ui.card.stickerDiscountTitle,
+      accent: '#34D399',
+      description: ui.card.stickerDiscountDesc(resolved.baseCost, displayCost),
+    });
+  }
+
+  const hasPopover = cardStatuses.length > 0 || keywords.length > 0 || referencedCards.length > 0;
+
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const [tooltipPos, setTooltipPos] = useState<{
+    left: number;
+    top: number;
+    side: 'right' | 'left';
+  } | null>(null);
+
+  const shouldRenderTooltip = showKeywords && s >= 0.48 && hasPopover && tooltipPos !== null;
+
+  const updateTooltipPosition = () => {
+    const el = rootRef.current;
+    if (!el || !showKeywords || s < 0.48 || !hasPopover) return;
+    const rect = el.getBoundingClientRect();
+    const tipW = 240;
+    const stH = cardStatuses.length * 86;
+    const kwH = keywords.length * 78;
+    const refH = Math.min(referencedCards.length, 2) * 238;
+    const estH = stH + kwH + refH + 16;
+    const rightSpace = window.innerWidth - rect.right;
+    const side: 'right' | 'left' = rightSpace >= tipW + 22 ? 'right' : 'left';
+    const left = side === 'right' ? rect.right + 14 : Math.max(12, rect.left - tipW - 14);
+    const idealTop = rect.top + 6;
+    const maxTop = window.innerHeight - estH - 12;
+    const top = Math.max(12, Math.min(idealTop, maxTop));
+    setTooltipPos({ left, top, side });
+  };
+
+  useEffect(() => () => setTooltipPos(null), []);
+
+  const strokeColor = selected
+    ? '#E04832'
+    : resolved.openSourced
+      ? '#0284C7'
+      : thinkReady
+        ? '#F0BE00'
+        : theme.borderColor;
+  const filterStyle = selected
+    ? 'drop-shadow(0 16px 28px rgba(224,72,50,0.4))'
+    : resolved.openSourced && thinkReady
+      ? 'drop-shadow(0 0 13px rgba(6,182,212,0.85)) drop-shadow(0 0 10px rgba(240,190,0,0.75))'
+      : resolved.openSourced
+        ? 'drop-shadow(0 0 14px rgba(2,132,199,0.75)) drop-shadow(0 10px 22px rgba(2,132,199,0.28))'
+        : thinkReady
+          ? 'drop-shadow(0 0 12px rgba(240,190,0,0.75)) drop-shadow(0 10px 22px rgba(29,78,216,0.3))'
+          : theme.shadow;
+
+  const costBg = isDiscounted
+    ? '#047857'
+    : playable && !disabled
+      ? theme.costBg
+      : '#6B7280';
+  const costColor = isDiscounted || resolved.upgraded ? '#FFE266' : theme.costText;
+
+  return (
+    <>
+      <div
+        ref={rootRef}
+        onClick={disabled ? undefined : onClick}
+        onPointerDown={(e) => {
+          setTooltipPos(null);
+          if (!disabled && onPointerDown) onPointerDown(e);
+        }}
+        onMouseEnter={updateTooltipPosition}
+        onMouseLeave={() => setTooltipPos(null)}
+        style={{
+          width: `${outerW}px`,
+          height: `${outerH}px`,
+          filter: filterStyle,
+        }}
+        className={[
+          'card-shell relative shrink-0 select-none',
+          playable && !disabled ? 'card-shell-playable cursor-pointer' : '',
+          disabled ? 'opacity-58 cursor-not-allowed' : '',
+          className,
+        ].join(' ')}
+        title={
+          showKeywords && s >= 0.48
+            ? undefined
+            : resolved.unplayable
+              ? ui.card.unplayableTitle(resolved.name)
+              : `${resolved.name} · ${tCardDef(resolved.defId).description}`
+        }
+      >
+        {/* Fixed 240x356 canonical card coordinate space (outer unclipped wrapper hosts tactile die-cut stickers!) */}
+        <div
+          className="relative"
+          style={{
+            width: `${CARD_BASE_W}px`,
+            height: `${CARD_BASE_H}px`,
+            transform: `scale(${s})`,
+            transformOrigin: 'top left',
+          }}
+        >
+        {/* Clipped card body with DISTINCT silhouette per Attack / Skill / Power / Status */}
+        <div
+          className="relative h-full w-full overflow-hidden"
+          style={{
+            clipPath: kindMeta.outerClip,
+            backgroundColor: kindMeta.cardTint,
+          }}
+        >
+          {/* Subtle type-specific background texture */}
+          {resolved.kind === 'attack' && (
+            <div
+              className="pointer-events-none absolute inset-x-0 top-0 h-[58px]"
+              style={{
+                background:
+                  'linear-gradient(135deg, rgba(224,72,50,0.11) 0%, rgba(224,72,50,0.03) 55%, transparent 100%)',
+              }}
+            />
+          )}
+          {resolved.kind === 'skill' && (
+            <div
+              className="pointer-events-none absolute inset-x-0 top-0 h-[58px]"
+              style={{
+                background:
+                  'linear-gradient(180deg, rgba(37,99,235,0.09) 0%, transparent 100%)',
+              }}
+            />
+          )}
+          {resolved.kind === 'power' && (
+            <div
+              className="pointer-events-none absolute inset-0"
+              style={{
+                background:
+                  'radial-gradient(circle at 50% 38%, rgba(240,190,0,0.16) 0%, rgba(240,190,0,0.03) 52%, transparent 72%)',
+              }}
+            />
+          )}
+          {resolved.kind === 'status' && (
+            <div
+              className="pointer-events-none absolute inset-x-0 top-0 h-[8px]"
+              style={{
+                background:
+                  'repeating-linear-gradient(-45deg, #E04832 0 8px, #181A1F 8px 16px)',
+              }}
+            />
+          )}
+
+          {/* HEADER: Distinct-Shape Cost Badge + Crisp Title + Rarity Sublabel */}
+          <div
+            className="absolute flex items-center gap-2.5"
+            style={{
+              left: resolved.kind === 'power' ? '16px' : '12px',
+              right: resolved.kind === 'power' ? '16px' : '14px',
+              top: resolved.kind === 'status' ? '14px' : '11px',
+              height: '46px',
+            }}
+          >
+            <CostBadge
+              displayCost={displayCost}
+              unplayable={resolved.unplayable}
+              bg={costBg}
+              color={costColor}
+            />
+
+            <div className="min-w-0 flex-1">
+              <div
+                className="truncate font-black tracking-[0.02em]"
+                style={{
+                  fontSize: isEn
+                    ? resolved.name.length >= 16
+                      ? '14.5px'
+                      : resolved.name.length >= 12
+                        ? '16px'
+                        : '18px'
+                    : resolved.name.length >= 6
+                      ? '17px'
+                      : '20px',
+                  lineHeight: 1.15,
+                  color: resolved.upgraded ? theme.titleUpgraded : theme.titleColor,
+                }}
+              >
+                {resolved.name}
+              </div>
+              <div
+                className="mt-0.5 flex items-center gap-1.5 font-mono-ui text-[9.5px] font-bold tracking-[0.14em]"
+                style={{ color: theme.badgeText }}
+              >
+                <span>{theme.enLabel}</span>
+                <span className="opacity-40">//</span>
+                <span>{kindMeta.en}</span>
+              </div>
+            </div>
+          </div>
+
+          {/* ART WINDOW: DRAMATICALLY DISTINCT GEOMETRY PER CARD TYPE! */}
+          {resolved.kind === 'power' ? (
+            /* POWER: Iconic Circular Core Window with Orbital Telemetry Ring + Horizontal Alignment Rails */
+            <div
+              className="absolute flex items-center justify-center"
+              style={{ left: '10px', top: '62px', width: '220px', height: '148px' }}
+            >
+              {/* Horizontal blueprint guide lines behind circle */}
+              <div className="pointer-events-none absolute inset-x-2 top-1/2 h-[1.5px] -translate-y-1/2 bg-[#181A1F]/16" />
+              <div className="pointer-events-none absolute inset-x-6 top-1/2 h-[6px] -translate-y-1/2 border-x-[2px] border-[#F0BE00]" />
+              {/* Dashed industrial orbit ring */}
+              <svg
+                viewBox="0 0 156 156"
+                className="pointer-events-none absolute h-[146px] w-[146px]"
+                fill="none"
+              >
+                <circle
+                  cx="78"
+                  cy="78"
+                  r="74"
+                  stroke={theme.borderColor}
+                  strokeWidth="1.6"
+                  strokeDasharray="10 6"
+                  strokeOpacity="0.65"
+                />
+                <circle cx="78" cy="78" r="67" stroke="#181A1F" strokeWidth="2.2" />
+              </svg>
+              <div className="relative h-[130px] w-[130px] overflow-hidden rounded-full bg-[#EDE7D9]">
+                <img
+                  src={`/assets/cards/${artFile}.webp`}
+                  alt={resolved.name}
+                  draggable={false}
+                  className="h-full w-full object-cover"
+                />
+              </div>
+            </div>
+          ) : (
+            /* ATTACK (Aggressive Slanted Blade Frame) vs SKILL (Symmetric Octagonal Frame) vs STATUS */
+            <div
+              className="absolute overflow-hidden"
+              style={{
+                left: '11px',
+                top: '64px',
+                width: '218px',
+                height: '142px',
+                clipPath:
+                  resolved.kind === 'attack'
+                    ? 'polygon(0 0, 218px 0, 218px 114px, 190px 142px, 0 142px)'
+                    : resolved.kind === 'skill'
+                      ? 'polygon(12px 0, 206px 0, 218px 12px, 218px 130px, 206px 142px, 12px 142px, 0 130px, 0 12px)'
+                      : 'polygon(0 0, 218px 0, 218px 142px, 0 142px)',
+                backgroundColor: '#EDE7D9',
+              }}
+            >
+              <img
+                src={`/assets/cards/${artFile}.webp`}
+                alt={resolved.name}
+                draggable={false}
+                className="h-full w-full object-cover"
+              />
+              {/* Attack subtle diagonal crimson edge flash */}
+              {resolved.kind === 'attack' && (
+                <span
+                  className="pointer-events-none absolute bottom-0 right-0 h-[34px] w-[34px] bg-[#E04832]/85"
+                  style={{ clipPath: 'polygon(100% 0, 100% 100%, 0 100%)' }}
+                />
+              )}
+            </div>
+          )}
+
+          {/* PROMINENT CENTER TYPE BANNER DIVIDER (Instant Glance Recognition: ⚔ 攻击 | 🛡 技能 | ◎ 能力) */}
+          <div
+            className="absolute inset-x-3 flex items-center justify-center gap-2"
+            style={{ top: '209px', height: '20px' }}
+          >
+            <span
+              className="h-[1.5px] flex-1"
+              style={{
+                backgroundColor:
+                  resolved.kind === 'attack'
+                    ? 'rgba(224,72,50,0.45)'
+                    : resolved.kind === 'power'
+                      ? 'rgba(240,190,0,0.85)'
+                      : 'rgba(24,26,31,0.2)',
+              }}
+            />
+            <span
+              className="flex items-center gap-1 px-2.5 py-[2px] text-[10.5px] font-black tracking-[0.08em] shadow-2xs"
+              style={{
+                backgroundColor: kindMeta.pillBg,
+                color: kindMeta.pillText,
+                clipPath:
+                  resolved.kind === 'attack'
+                    ? 'polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%)'
+                    : resolved.kind === 'power'
+                      ? 'polygon(8px 0, calc(100% - 8px) 0, 100% 50%, calc(100% - 8px) 100%, 8px 100%, 0 50%)'
+                      : 'polygon(4px 0, calc(100% - 4px) 0, 100% 4px, 100% calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 0 calc(100% - 4px), 0 4px)',
+              }}
+            >
+              <CardKindEmblem kind={resolved.kind} size={11} />
+              <span>{ui.kinds[resolved.kind]}</span>
+            </span>
+            <span
+              className="h-[1.5px] flex-1"
+              style={{
+                backgroundColor:
+                  resolved.kind === 'attack'
+                    ? 'rgba(224,72,50,0.45)'
+                    : resolved.kind === 'power'
+                      ? 'rgba(240,190,0,0.85)'
+                      : 'rgba(24,26,31,0.2)',
+              }}
+            />
+          </div>
+
+          {/* DESCRIPTION AREA */}
+          <div
+            className="absolute flex items-center justify-center overflow-hidden px-3.5 text-center"
+            style={{
+              left: '8px',
+              right: '8px',
+              top: '231px',
+              bottom: '26px',
+              color: '#181A1F',
+            }}
+          >
+            <p
+              className="m-0 font-semibold"
+              style={{
+                fontSize: `${descFontSize}px`,
+                lineHeight: 1.44,
+                wordBreak: 'break-word',
+                textWrap: 'balance',
+              }}
+            >
+              {tokens.map((seg, i) =>
+                seg.keyword ? (
+                  <strong
+                    key={i}
+                    style={{
+                      color: seg.keyword.colorLight,
+                      borderBottom: `1.5px solid ${seg.keyword.colorLight}88`,
+                      fontWeight: 800,
+                      paddingBottom: '0.5px',
+                    }}
+                  >
+                    {seg.text}
+                  </strong>
+                ) : (
+                  <span key={i}>{seg.text}</span>
+                )
+              )}
+            </p>
+          </div>
+
+          {/* Bottom micro-decor: rarity dashes + tag */}
+          <div
+            className="pointer-events-none absolute inset-x-4 bottom-2 flex items-center justify-between font-mono-ui text-[8.5px] font-bold tracking-[0.14em]"
+            style={{ color: 'rgba(24,26,31,0.52)' }}
+          >
+            <span className="flex items-center gap-1">
+              <span
+                className="inline-block h-[4px] w-[14px]"
+                style={{ backgroundColor: theme.borderColor, transform: 'skewX(-24deg)' }}
+              />
+              <span
+                className="inline-block h-[4px] w-[7px]"
+                style={{ backgroundColor: theme.cornerFill, transform: 'skewX(-24deg)' }}
+              />
+              <span
+                className="inline-block h-[4px] w-[4px] bg-[#181A1F]/25"
+                style={{ transform: 'skewX(-24deg)' }}
+              />
+            </span>
+            <span>
+              {resolved.exhaust
+                ? localizedKeywords.find((k) => k.id === 'archive')?.term ?? 'Archive'
+                : resolved.retain
+                  ? localizedKeywords.find((k) => k.id === 'pinned')?.term ?? 'Pinned'
+                  : ui.rarities[resolved.rarity]}
+            </span>
+          </div>
+
+          {/* Crisp closed SVG outer frame matching the card type's silhouette */}
+          <svg
+            viewBox="0 0 240 356"
+            className="pointer-events-none absolute inset-0 h-full w-full"
+            fill="none"
+          >
+            <polygon points={kindMeta.accentPoly} fill={theme.borderColor} fillOpacity="0.88" />
+            {/* Power top crown yellow accent bar */}
+            {resolved.kind === 'power' && (
+              <rect x="62" y="2" width="116" height="4.5" fill="#F0BE00" />
+            )}
+            {/* Attack bold top-right crimson blade slash */}
+            {resolved.kind === 'attack' && (
+              <polygon points="212,0 240,28 240,36 204,0" fill="#E04832" fillOpacity="0.9" />
+            )}
+            <polygon
+              points={kindMeta.outerStrokePts}
+              stroke={strokeColor}
+              strokeWidth={selected ? '5' : resolved.rarity === 'legendary' ? '4.5' : '3.8'}
+              strokeLinejoin="miter"
+            />
+          </svg>
+        </div>
+
+        {/* TACTILE OUTER-EDGE STATUS STICKER TABS (Protrude cleanly along top rim — ZERO art overlap!) */}
+        {cardStatuses.length > 0 && (
+          <div
+            data-card-status-zone="true"
+            className="pointer-events-none absolute -top-[18px] left-[46px] right-[-6px] z-30 flex flex-wrap items-end justify-end gap-1.5"
+          >
+            {cardStatuses.map((st) => (
+              <CardStatusSticker key={st.id} status={st} />
+            ))}
+          </div>
+        )}
+        </div>
+      </div>
+
+      {/* Instant 100% opaque Vertical Stack: Card Status (Top) + Keyword Tooltips + Referenced Card Preview */}
+      {shouldRenderTooltip &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="pointer-events-none fixed z-[150] flex w-[240px] flex-col gap-2.5"
+            style={{
+              left: tooltipPos.left,
+              top: tooltipPos.top,
+            }}
+          >
+            {cardStatuses.length > 0 && (
+              <div
+                className="flex w-full flex-col gap-2"
+                style={{ filter: 'drop-shadow(0 12px 24px rgba(24,26,31,0.26))' }}
+              >
+                {cardStatuses.map((st, idx) => (
+                  <div key={st.id} className="relative overflow-visible">
+                    {idx === 0 && (
+                      <span
+                        className="absolute top-3.5 h-[2px] w-3 bg-[#181A1F]"
+                        style={tooltipPos.side === 'right' ? { left: '-12px' } : { right: '-12px' }}
+                      />
+                    )}
+                    <div className="overflow-hidden border-[1.6px] border-[#181A1F] bg-[#FFFDF8]">
+                      <div className="flex items-center justify-between gap-2 bg-[#181A1F] px-3.5 py-1.5">
+                        <span className="flex items-center gap-2 text-[12.5px] font-black tracking-[0.05em] text-[#FFFDF8]">
+                          <span
+                            className="inline-block h-3.5 w-[3.5px]"
+                            style={{ backgroundColor: st.accent }}
+                          />
+                          {st.title}
+                        </span>
+                        <span className="rounded-full bg-[#FAF6EC] px-2 py-0.5 font-mono-ui text-[9px] font-black tracking-[0.08em] text-[#181A1F]">
+                          {ui.card.statusTag}
+                        </span>
+                      </div>
+                      <p className="bg-[#FFFDF8] px-3.5 py-2 text-[11.5px] font-medium leading-[1.48] text-[#181A1F]">
+                        {st.description}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {keywords.length > 0 && (
+              <div
+                className="flex w-full flex-col gap-2"
+                style={{ filter: 'drop-shadow(0 12px 24px rgba(24,26,31,0.24))' }}
+              >
+                {keywords.map((kw, idx) => (
+                  <div key={kw.id} className="relative overflow-visible">
+                    {idx === 0 && cardStatuses.length === 0 && (
+                      <span
+                        className="absolute top-3.5 h-[2px] w-3 bg-[#181A1F]"
+                        style={tooltipPos.side === 'right' ? { left: '-12px' } : { right: '-12px' }}
+                      />
+                    )}
+                    <div className="overflow-hidden border-[1.6px] border-[#181A1F] bg-[#FFFDF8]">
+                      <div className="flex items-center justify-between gap-2 bg-[#181A1F] px-3.5 py-1.5">
+                        <span className="flex items-center gap-2 text-[12.5px] font-bold tracking-[0.06em] text-[#FFFDF8]">
+                          <span className="inline-block h-2 w-2 bg-[#F0BE00]" />
+                          {kw.term}
+                        </span>
+                        <span className="font-mono-ui text-[9px] font-semibold tracking-[0.14em] text-[#FFFDF8]/60">
+                          {kw.en}
+                        </span>
+                      </div>
+                      <p className="bg-[#FFFDF8] px-3.5 py-2 text-[11.5px] font-medium leading-[1.48] text-[#181A1F]">
+                        {kw.description}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {referencedCards.length > 0 && (
+              <div
+                className="flex flex-col items-center gap-2 border-[1.6px] border-[#181A1F] bg-[#FAF6EC]/96 p-2.5"
+                style={{ filter: 'drop-shadow(0 12px 24px rgba(24,26,31,0.24))' }}
+              >
+                <div className="flex w-full items-center justify-between border-b border-[#181A1F]/16 pb-1.5">
+                  <span className="flex items-center gap-1.5 text-[11px] font-black tracking-[0.08em] text-[#181A1F]">
+                    <span className="inline-block h-2 w-2 bg-[#F0BE00]" />
+                    {ui.card.derivativeTitle}
+                  </span>
+                  <span className="font-mono-ui text-[9px] font-bold tracking-[0.12em] text-[#5B606B]">
+                    DERIVATIVE
+                  </span>
+                </div>
+                <div className="flex flex-col items-center gap-2">
+                  {referencedCards.slice(0, 2).map((refDef) => (
+                    <CardView
+                      key={refDef.id}
+                      defId={refDef.id}
+                      scale={0.6}
+                      playable={false}
+                      showKeywords={false}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>,
+          document.body
+        )}
+    </>
+  );
+}

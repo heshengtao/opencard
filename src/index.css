@@ -1,0 +1,423 @@
+@import "tailwindcss";
+
+:root {
+  --bg-cream: #f5efe0;
+  --bg-cream-deep: #ece3ce;
+  --bg-panel: rgba(255, 253, 248, 0.94);
+  --ink: #181a1f;
+  --ink-soft: #5b606b;
+  --rule: rgba(24, 26, 31, 0.14);
+  --rule-strong: rgba(24, 26, 31, 0.34);
+  --yellow: #f0be00;
+  --yellow-deep: #d8a300;
+  --vermilion: #e04832;
+  --cobalt: #2563eb;
+  --violet: #7c3aed;
+  --orange: #ea580c;
+  --slate: #64748b;
+  --font-sans: "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --font-display: "Chakra Petch", "Noto Sans SC", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  min-height: 100vh;
+  background-color: var(--bg-cream);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+/* Primary light warm-yellow Arknights studio surface */
+.ark-surface {
+  background-color: var(--bg-cream);
+  color: var(--ink);
+  background-image:
+    radial-gradient(ellipse 68% 58% at 14% 8%, rgba(255, 252, 242, 0.85) 0%, transparent 60%),
+    radial-gradient(ellipse 52% 48% at 92% 94%, rgba(240, 190, 0, 0.08) 0%, transparent 55%),
+    linear-gradient(to right, rgba(24, 26, 31, 0.036) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(24, 26, 31, 0.036) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-ui {
+  font-family: var(--font-mono);
+}
+
+/* Arknights chamfered clip utilities */
+.ark-chamfer-sm {
+  clip-path: polygon(
+    0 0,
+    calc(100% - 7px) 0,
+    100% 7px,
+    100% 100%,
+    7px 100%,
+    0 calc(100% - 7px)
+  );
+}
+
+.ark-chamfer-md {
+  clip-path: polygon(
+    0 0,
+    calc(100% - 12px) 0,
+    100% 12px,
+    100% 100%,
+    12px 100%,
+    0 calc(100% - 12px)
+  );
+}
+
+.ark-chamfer-lg {
+  clip-path: polygon(
+    0 0,
+    calc(100% - 18px) 0,
+    100% 18px,
+    100% 100%,
+    18px 100%,
+    0 calc(100% - 18px)
+  );
+}
+
+.ark-chamfer-arrow {
+  clip-path: polygon(
+    0 0,
+    calc(100% - 16px) 0,
+    100% 50%,
+    calc(100% - 16px) 100%,
+    0 100%,
+    0 0
+  );
+}
+
+.ark-chamfer-tr {
+  clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%);
+}
+
+.ark-chamfer-bl {
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 14px 100%, 0 calc(100% - 14px));
+}
+
+.ark-hazard-yellow {
+  background-image: repeating-linear-gradient(
+    -55deg,
+    #f0be00 0px,
+    #f0be00 8px,
+    #181a1f 8px,
+    #181a1f 16px
+  );
+}
+
+.ark-hazard-red {
+  background-image: repeating-linear-gradient(
+    -55deg,
+    #e04832 0px,
+    #e04832 7px,
+    #181a1f 7px,
+    #181a1f 14px
+  );
+}
+
+.card-shell {
+  transition: filter 180ms ease, transform 180ms ease;
+}
+
+.card-shell-playable:hover {
+  filter: drop-shadow(0 18px 28px rgba(24, 26, 31, 0.28))
+    drop-shadow(0 0 1px rgba(240, 190, 0, 0.9));
+}
+
+@keyframes floatSlow {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes pulseRing {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.95;
+  }
+  70% {
+    transform: scale(1.18);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.18);
+    opacity: 0;
+  }
+}
+
+@keyframes popFloat {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 8px) scale(0.88);
+  }
+  16% {
+    opacity: 1;
+    transform: translate(-50%, -10px) scale(1.08);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -48px) scale(0.96);
+  }
+}
+
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ① Draw card fly-in from bottom-left draw pile */
+@keyframes cardDrawIn {
+  0% {
+    opacity: 0;
+    transform: translate(-340px, 110px) rotate(-26deg) scale(0.32);
+  }
+  65% {
+    opacity: 1;
+    transform: translate(6px, -10px) rotate(1.5deg) scale(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0deg) scale(1);
+  }
+}
+
+.animate-draw-in {
+  animation: cardDrawIn 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* ④ Flying card to discard / exhaust */
+@keyframes flyToDiscard {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(0.82) rotate(0deg);
+  }
+  100% {
+    opacity: 0.12;
+    transform: translate(var(--dx), var(--dy)) scale(0.2) rotate(32deg);
+  }
+}
+
+.animate-fly-discard {
+  animation: flyToDiscard 340ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+@keyframes exhaustVanish {
+  0% {
+    opacity: 1;
+    filter: brightness(1);
+    transform: translate(-50%, -50%) scale(0.84);
+  }
+  45% {
+    opacity: 0.9;
+    filter: brightness(1.7) saturate(1.4);
+    transform: translate(-50%, -56%) scale(0.92);
+  }
+  100% {
+    opacity: 0;
+    filter: brightness(2.2) blur(3px);
+    transform: translate(-50%, -74%) scale(0.58);
+  }
+}
+
+.animate-exhaust-vanish {
+  animation: exhaustVanish 420ms ease-out forwards;
+}
+
+/* ⑤ Enemy hit shake & white flash */
+@keyframes enemyHitShake {
+  0% {
+    transform: translateX(0) scale(1);
+    filter: brightness(1);
+  }
+  15% {
+    transform: translateX(-14px) rotate(-2deg) scale(1.04);
+    filter: brightness(1.9) drop-shadow(0 0 18px rgba(224, 72, 50, 0.7));
+  }
+  35% {
+    transform: translateX(12px) rotate(1.6deg) scale(1.01);
+    filter: brightness(1.35);
+  }
+  58% {
+    transform: translateX(-8px) rotate(-1deg);
+    filter: brightness(1.1);
+  }
+  80% {
+    transform: translateX(4px);
+    filter: brightness(1.02);
+  }
+  100% {
+    transform: translateX(0) rotate(0deg) scale(1);
+    filter: brightness(1);
+  }
+}
+
+.animate-enemy-hit {
+  animation: enemyHitShake 420ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+/* Enemy death fade out */
+@keyframes enemyDie {
+  0% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+    filter: brightness(1.5);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.84) translateY(18px);
+    filter: brightness(0.6) blur(4px);
+  }
+}
+
+.animate-enemy-die {
+  animation: enemyDie 380ms ease-in forwards;
+}
+
+/* Enemy lunge left when attacking player */
+@keyframes enemyLunge {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  32% {
+    transform: translateX(-44px) scale(1.05);
+  }
+  55% {
+    transform: translateX(6px);
+  }
+}
+
+.animate-enemy-lunge {
+  animation: enemyLunge 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Player hit shake & lunge right */
+@keyframes playerHit {
+  0% {
+    transform: translateX(0);
+    filter: brightness(1);
+  }
+  20% {
+    transform: translateX(-10px);
+    filter: brightness(1.3) drop-shadow(0 0 18px rgba(224, 72, 50, 0.6));
+  }
+  50% {
+    transform: translateX(8px);
+    filter: brightness(1.1);
+  }
+  100% {
+    transform: translateX(0);
+    filter: brightness(1);
+  }
+}
+
+.animate-player-hit {
+  animation: playerHit 340ms ease-out both;
+}
+
+@keyframes playerLunge {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  35% {
+    transform: translateX(22px) scale(1.03);
+  }
+}
+
+.animate-player-lunge {
+  animation: playerLunge 280ms ease-out both;
+}
+
+/* Slash arc SVG effect */
+@keyframes slashDraw {
+  0% {
+    stroke-dashoffset: 180;
+    opacity: 0;
+    transform: scale(0.82);
+  }
+  20% {
+    opacity: 1;
+  }
+  70% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+    transform: scale(1.06);
+  }
+  100% {
+    stroke-dashoffset: -120;
+    opacity: 0;
+    transform: scale(1.12);
+  }
+}
+
+.animate-slash {
+  stroke-dasharray: 180;
+  animation: slashDraw 340ms ease-out forwards;
+}
+
+/* Targeting dashed arrow march */
+@keyframes dashMarch {
+  to {
+    stroke-dashoffset: -28;
+  }
+}
+
+.animate-dash-march {
+  animation: dashMarch 600ms linear infinite;
+}
+
+.animate-float {
+  animation: floatSlow 4.8s ease-in-out infinite;
+}
+
+.animate-pulse-ring {
+  animation: pulseRing 2.1s ease-out infinite;
+}
+
+.animate-pop-float {
+  animation: popFloat 1.15s ease-out forwards;
+}
+
+.animate-fade-in-up {
+  animation: fadeInUp 0.35s ease-out both;
+}
+
+/* Clean modern scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(24, 26, 31, 0.05);
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(24, 26, 31, 0.28);
+  border-radius: 2px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(240, 190, 0, 0.85);
+}

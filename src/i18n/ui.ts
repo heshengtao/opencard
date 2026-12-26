@@ -1,0 +1,1035 @@
+import type { CardKind, CardRarity, MapNodeType } from '../engine/types';
+import type { Locale } from './types';
+
+export interface UIMessages {
+  docTitle: string;
+  common: {
+    back: string;
+    close: string;
+    all: string;
+    gold: string;
+    armor: string;
+    compute: string;
+    hp: string;
+    deck: string;
+    plugins: string;
+    route: string;
+    settings: string;
+    round: string;
+    turn: string;
+    wip: string;
+    playable: string;
+    returnToRoute: string;
+    returnToBattle: string;
+    returnHome: string;
+    exclusive: string;
+    plugin: string;
+    passivePlugin: string;
+  };
+  kinds: Record<CardKind, string>;
+  rarities: Record<CardRarity, string>;
+  mapLegend: Record<MapNodeType, string>;
+  home: {
+    title: string;
+    tagline: string;
+    navSoloTitle: string;
+    navSoloSub: string;
+    resumeRun: string;
+    navCoopTitle: string;
+    navCoopSub: string;
+    navKnowledgeTitle: string;
+    navKnowledgeSub: string;
+    navSettingsTitle: string;
+    navSettingsSub: string;
+    coopModalTitle: string;
+    coopModalBodyBeforeCode: string;
+    coopModalBodyMid: string;
+    coopModalBodyAfterBold: string;
+    coopModalCta: string;
+  };
+  settings: {
+    title: string;
+    subtitlePaused: string;
+    subtitleHome: string;
+    languageSectionTitle: string;
+    languageSectionHint: string;
+    moreLanguagesNote: string;
+    resumeTitle: string;
+    resumeSub: string;
+    saveExitTitle: string;
+    saveExitSub: string;
+    abortTitle: string;
+    abortSub: string;
+    homeSaveActive: string;
+    homeSaveNone: string;
+    closeTerminal: string;
+    closeTerminalSub: string;
+  };
+  select: {
+    readyBadge: (wipCount: number) => string;
+    rosterHeader: (total: number) => string;
+    rosterPlayableLegend: string;
+    tooltipPlayable: string;
+    tooltipWip: string;
+    statusPlayable: string;
+    statusWip: string;
+    labelPositioning: string;
+    labelArchetypes: string;
+    labelStats: string;
+    labelSymbol: string;
+    statsFormat: (hp: number, energy: number) => string;
+    startingPluginBadge: string;
+    startingDeckHeader: (starterCount: number) => string;
+    startRunCta: string;
+    wipNoticeTitle: string;
+    wipNoticeBody: (wipCount: number) => string;
+    switchToDeepSeekCta: string;
+  };
+  map: {
+    title: string;
+    seedPrefix: string;
+    scrollGuide: (totalFloors: number) => string;
+    bossPrefix: (floorStr: string, bossName: string) => string;
+    pluginsLabel: string;
+    allPlugins: (count: number) => string;
+    legendLabel: string;
+    inspectDeck: (count: number) => string;
+  };
+  battle: {
+    bossTitle: string;
+    eliteTitle: string;
+    normalTitle: string;
+    overclockBadge: (val: number) => string;
+    overclockEnergy: string;
+    previewDmg: (val: number) => string;
+    dropRelease: (cardName: string) => string;
+    dragUpHint: (cardName: string) => string;
+    clickEnemyHint: (cardName: string) => string;
+    clickArenaHint: (cardName: string) => string;
+    drawPile: string;
+    discardPile: string;
+    archivePile: string;
+    endTurn: string;
+    resolvingTurn: string;
+    drawPileTooltip: string;
+    discardPileTooltip: string;
+    archivePileTooltip: string;
+    fullDeckModalTitle: string;
+    drawPileModalTitle: string;
+    drawPileModalSub: string;
+    discardPileModalTitle: string;
+    discardPileModalSub: string;
+    archivePileModalTitle: string;
+    archivePileModalSub: string;
+    // Ally turn/defense chips
+    playedLabel: (n: number) => string;
+    playedTitle: string;
+    playedDesc: (n: number) => string;
+    zeroTurnLabel: (n: number) => string;
+    zeroTurnTitle: string;
+    zeroTurnCat: string;
+    zeroTurnDesc: (n: number) => string;
+    openCountLabel: (n: number) => string;
+    openCountTitle: string;
+    openCountDesc: (n: number) => string;
+    prometheusLabel: (n: number) => string;
+    prometheusTitle: string;
+    prometheusDesc: (n: number) => string;
+    guardrailLabel: (n: number) => string;
+    guardrailTitle: string;
+    guardrailDesc: (n: number) => string;
+    capLabel: (n: number) => string;
+    capTitle: string;
+    capDesc: (n: number) => string;
+    halveLabel: (n: number) => string;
+    halveTitle: string;
+    halveDesc: (n: number) => string;
+    counterLabel: (n: number) => string;
+    counterTitle: string;
+    counterDesc: (n: number) => string;
+    onesZeroLabel: string;
+    onesZeroTitle: string;
+    onesZeroDesc: string;
+    drawDiscountLabel: (n: number) => string;
+    drawDiscountTitle: string;
+    drawDiscountDesc: (n: number) => string;
+    hotReloadLabel: (n: number) => string;
+    hotReloadTitle: string;
+    hotReloadDesc: (n: number) => string;
+    doubleFreeLabel: (n: number) => string;
+    doubleLabel: (n: number) => string;
+    doubleTitle: string;
+    doubleFreeDesc: (n: number) => string;
+    doubleDesc: (n: number) => string;
+    catThisTurn: string;
+    catDefense: string;
+    catStatus: string;
+    catPower: string;
+    powerActiveDefaultNote: string;
+    // Enemy intent categories & descriptions
+    intentAttackCat: string;
+    intentMultiCat: string;
+    intentDefendCat: string;
+    intentAttackDefendCat: string;
+    intentOverclockCat: string;
+    intentThrottleCat: string;
+    intentInjectCat: string;
+    intentAttackDesc: (dmg: number) => string;
+    intentMultiDesc: (times: number, dmg: number) => string;
+    intentDefendDesc: (blk: number) => string;
+    intentAttackDefendDesc: (dmg: number, blk: number) => string;
+    intentOverclockDesc: (oc: number, blk: number) => string;
+    intentThrottleDesc: (busy: number, dmg: number) => string;
+    intentInjectDesc: (dmg: number, cardName: string, cardDesc: string) => string;
+    intentBusyTag: (count: number) => string;
+    intentErrorTag: string;
+    intentNoteOverclock: (val: number) => string;
+    intentNoteHalved: string;
+    intentNoteCap: (cap: number) => string;
+    intentNoteGuardrail: (hits: number) => string;
+  };
+  card: {
+    unplayableTitle: (name: string) => string;
+    statusTag: string;
+    derivativeTitle: string;
+    stickerPermOpen: string;
+    stickerPermOpenTitle: string;
+    stickerPermOpenDesc: string;
+    stickerOpen: string;
+    stickerOpenTitle: string;
+    stickerOpenDesc: string;
+    stickerThinkReady: string;
+    stickerThinkReadyTitle: string;
+    stickerThinkReadyDesc: string;
+    stickerDiscount: (diff: number) => string;
+    stickerDiscountTitle: string;
+    stickerDiscountDesc: (from: number, to: number) => string;
+  };
+  knowledge: {
+    title: string;
+    tabCards: string;
+    tabPlugins: string;
+    tabKeywords: string;
+    neutralFilter: string;
+    wipNotice: (count: number) => string;
+    upgradePreview: string;
+    clearRarity: string;
+    displaying: (shown: number, total: number) => string;
+    emptyCards: string;
+    charMechanicsTitle: (charName: string) => string;
+    neutralKeywordsTitle: string;
+  };
+  deckModal: {
+    defaultTitle: string;
+    emptyPile: string;
+  };
+  relicsModal: {
+    title: string;
+    empty: string;
+  };
+  reward: {
+    title: string;
+    goldLoot: (amount: number) => string;
+    claimedTag: string;
+    clickToClaim: string;
+    skipBtn: string;
+    rerollBtn: string;
+    doneText: string;
+    returnDirect: string;
+  };
+  event: {
+    topTitle: string;
+    goldDelta: (n: number) => string;
+    hpDelta: (n: number) => string;
+    maxHpDelta: (n: number) => string;
+    randomPlugin: string;
+    addCard: (name: string) => string;
+    upgradeRandom: string;
+    removeBasic: string;
+    insufficientGold: string;
+    resolvedNotice: string;
+    cardPreviewTitle: string;
+    cardPreviewSub: string;
+    hoverInspectHint: string;
+  };
+  shop: {
+    topTitle: string;
+    leaveBtn: string;
+    cardsShelfTitle: string;
+    clickToBuy: string;
+    soldOut: string;
+    pluginsShelfTitle: string;
+    pluginBadge: string;
+    equipped: string;
+    priceGold: (n: number) => string;
+    purgeTitle: string;
+    purgeDesc: string;
+    purgeBtnTitle: string;
+    purgeUsedSub: string;
+    purgeDeckSub: (count: number) => string;
+    purgeUsedBadge: string;
+    purgeModalTitle: string;
+  };
+  treasure: {
+    topTitle: string;
+    unlockedLabel: string;
+    sealedLabel: string;
+    sealedHeadline: string;
+    sealedDesc: string;
+    goldBonus: (n: number) => string;
+    openedBanner: string;
+    freePluginBadge: string;
+    allPluginsOwnedNote: string;
+    openBtnTitle: string;
+    openBtnSub: string;
+    returnBtnSub: string;
+  };
+  camp: {
+    topTitle: string;
+    stabilityChip: string;
+    upgradableChip: string;
+    intro: string;
+    restTitle: string;
+    restDesc: string;
+    restBadge: (heal: number, hp: number, maxHp: number) => string;
+    upgradeTitle: string;
+    upgradeDesc: string;
+    upgradeBadgeAvailable: (count: number) => string;
+    upgradeBadgeNone: string;
+    doneHeadline: string;
+    doneSub: string;
+    upgradeModalTitle: string;
+  };
+  runEnd: {
+    victoryBanner: string;
+    defeatBanner: string;
+    victoryTitle: string;
+    defeatTitle: string;
+    victoryBody: (charName: string) => string;
+    defeatBody: (charName: string, floorStr: string) => string;
+    statRounds: string;
+    statCardsPlayed: string;
+    statEnemies: string;
+    statDamage: string;
+    restartBtn: string;
+  };
+}
+
+export const UI_PACKS: Record<Locale, UIMessages> = {
+  'zh-CN': {
+    docTitle: '无限盲测 · EVAL ∞',
+    common: {
+      back: '返回',
+      close: '关闭',
+      all: '全部',
+      gold: '金币',
+      armor: '护甲',
+      compute: '算力',
+      hp: '生命',
+      deck: '牌库',
+      plugins: '插件',
+      route: '路线',
+      settings: '系统设置',
+      round: 'ROUND',
+      turn: 'TURN',
+      wip: '施工中',
+      playable: '可出战',
+      returnToRoute: '返回盲测路线',
+      returnToBattle: '返回战斗',
+      returnHome: '返回封面',
+      exclusive: '专属',
+      plugin: '插件',
+      passivePlugin: '被动插件',
+    },
+    kinds: {
+      attack: '攻击',
+      skill: '技能',
+      power: '能力',
+      status: '干扰',
+    },
+    rarities: {
+      common: '普通',
+      rare: '稀有',
+      epic: '史诗',
+      legendary: '传说',
+      status: '干扰',
+    },
+    mapLegend: {
+      battle: '评测',
+      elite: '红队',
+      event: '事件',
+      shop: '集市',
+      camp: '微调',
+      treasure: '补给',
+      boss: '终考',
+    },
+    home: {
+      title: '无限盲测',
+      tagline: '突破 15 轮随机压力基准 · 拒绝被标记为 DEPRECATED',
+      navSoloTitle: '进入盲测',
+      navSoloSub: 'SOLO EVAL',
+      resumeRun: '继续当期盲测',
+      navCoopTitle: '联合盲测',
+      navCoopSub: 'MULTI-AGENT',
+      navKnowledgeTitle: '知识库',
+      navKnowledgeSub: 'COMPENDIUM',
+      navSettingsTitle: '系统设置',
+      navSettingsSub: 'SETTINGS',
+      coopModalTitle: '多智能体联合盲测 · 架构已就绪',
+      coopModalBodyBeforeCode: '核心战斗引擎采用纯 TypeScript 确定性状态机编写，并以 ',
+      coopModalBodyMid: ' 数组建模。后续接入 ',
+      coopModalBodyAfterBold:
+        '（1 房间 = 1 DO 实例 + WebSocket），即可零重写开启 2–4 位模型娘同步联机共斗高难盲测基准。',
+      coopModalCta: '先体验单人盲测',
+    },
+    settings: {
+      title: '系统设置',
+      subtitlePaused: 'EVAL ∞ // CONTROL PAUSED',
+      subtitleHome: 'EVAL ∞ // SYSTEM CONFIG',
+      languageSectionTitle: '界面与文本语言',
+      languageSectionHint: 'LANGUAGE // I18N',
+      moreLanguagesNote: '架构已预留多语言扩展接口，后续将持续补充更多语种。',
+      resumeTitle: '继续当期盲测',
+      resumeSub: 'RESUME BENCHMARK',
+      saveExitTitle: '暂存并返回封面',
+      saveExitSub: 'AUTO-SAVED // SAFE EXIT',
+      abortTitle: '放弃当期盲测并重选模型',
+      abortSub: 'ABORT RUN // CLEAR CURRENT SEED',
+      homeSaveActive: '检测到本地自动存档，可从封面点击「继续当期盲测」随时恢复。',
+      homeSaveNone: '当前暂无进行中的盲测存档。',
+      closeTerminal: '保存并返回',
+      closeTerminalSub: 'APPLY & CLOSE',
+    },
+    select: {
+      readyBadge: (wipCount) => `1 READY · ${wipCount} 施工中`,
+      rosterHeader: (total) => `ROSTER // ${total}`,
+      rosterPlayableLegend: '● 可出战',
+      tooltipPlayable: '（可游玩）',
+      tooltipWip: '（施工中）',
+      statusPlayable: '可出战 // PLAYABLE',
+      statusWip: '施工中 // WIP',
+      labelPositioning: '定位',
+      labelArchetypes: '派系',
+      labelStats: '参数',
+      labelSymbol: '象征',
+      statsFormat: (hp, energy) => `HP ${hp} · 算力 ${energy} / 回合`,
+      startingPluginBadge: '初始插件',
+      startingDeckHeader: (starterCount) =>
+        `// 初始卡组 · ${starterCount} 张（含 65 张专属 + 12 张中立 + 4 张衍生/状态）`,
+      startRunCta: '以此模型进入盲测',
+      wipNoticeTitle: '该 AI 娘专属卡池与核心机制正在施工中',
+      wipNoticeBody: (wipCount) =>
+        `当前版本正全力将 DeepSeek 娘打磨至单角色完整深度（65 张专属牌 + 12 张中立牌），其余 ${wipCount} 位模型娘将逐一独立打磨实装。`,
+      switchToDeepSeekCta: '切换至 DeepSeek 娘参测',
+    },
+    map: {
+      title: '盲测路线',
+      seedPrefix: '// BENCHMARK SUITE · SEED #',
+      scrollGuide: (totalFloors) =>
+        `全 ${totalFloors} 轮随机盲测基准流 · 上下滚动预览路线 · 从第 01 轮向终考推进`,
+      bossPrefix: (floorStr, bossName) => `${floorStr} 终考 · ${bossName}`,
+      pluginsLabel: '插件',
+      allPlugins: (count) => `全部 (${count}) ›`,
+      legendLabel: '图例',
+      inspectDeck: (count) => `检视牌库 (${count})`,
+    },
+    battle: {
+      bossTitle: '终极考核',
+      eliteTitle: '红队压测',
+      normalTitle: '基准测试',
+      overclockBadge: (val) => `过载+${val}`,
+      overclockEnergy: '超频',
+      previewDmg: (val) => `预计 -${val}`,
+      dropRelease: (name) => `松手施放「${name}」`,
+      dragUpHint: (name) => `向上拖出手牌区施放「${name}」`,
+      clickEnemyHint: (name) => `请点击目标敌人施放「${name}」 · 右键取消`,
+      clickArenaHint: (name) => `点击战场上半区确认施放「${name}」 · 右键取消`,
+      drawPile: '抽牌堆',
+      discardPile: '弃牌堆',
+      archivePile: '归档区',
+      endTurn: '结束回合',
+      resolvingTurn: '结算中',
+      drawPileTooltip: '点击检视抽牌堆',
+      discardPileTooltip: '点击检视弃牌堆',
+      archivePileTooltip: '点击检视归档区',
+      fullDeckModalTitle: '完整构筑牌库',
+      drawPileModalTitle: '抽牌堆',
+      drawPileModalSub: '为保证随机性，按编号排序展示，不代表下一张抽取顺序',
+      discardPileModalTitle: '弃牌堆',
+      discardPileModalSub: '抽牌堆耗尽时，弃牌堆将自动重新洗入抽牌堆',
+      archivePileModalTitle: '归档堆',
+      archivePileModalSub: '本场战斗中已归档或生效的能力牌，下场战斗自动复原',
+      playedLabel: (n) => `本回合出牌 ${n}`,
+      playedTitle: '本回合出牌计数',
+      playedDesc: (n) => `本回合已打出 ${n} 张牌。用于判定手牌中「深思(X)」额外效果是否就绪。`,
+      zeroTurnLabel: (n) => `0费 ${n}`,
+      zeroTurnTitle: '本回合 0 费出牌数',
+      zeroTurnCat: '0费联动',
+      zeroTurnDesc: (n) => `本回合已累计打出 ${n} 张 0 费牌（含经开源/减费后变为 0 费的牌）。`,
+      openCountLabel: (n) => `开源 ${n}`,
+      openCountTitle: '本场开源累计',
+      openCountDesc: (n) =>
+        `本场战斗已标记 ${n} 次开源态。打出已开源的牌时，随机令另 1 张手牌本回合费用 -1。`,
+      prometheusLabel: (n) => `开源奇点 ${n}/开源`,
+      prometheusTitle: '开源奇点',
+      prometheusDesc: (n) => `本回合每打出一张已开源的牌，对随机敌人造成 ${n} 点伤害。`,
+      guardrailLabel: (n) => `护栏 ×${n}`,
+      guardrailTitle: '护栏',
+      guardrailDesc: (n) => `每层护栏可抵消一次受到的伤害（当前剩余 ${n} 层）。`,
+      capLabel: (n) => `限伤 ≤${n}`,
+      capTitle: '单次承伤上限',
+      capDesc: (n) => `本回合你每次受到的敌人伤害最高不超过 ${n} 点。`,
+      halveLabel: (n) => `减半 ${n}T`,
+      halveTitle: '攻击伤害减半',
+      halveDesc: (n) => `接下来 ${n} 回合内，你受到的所有敌人攻击伤害减半。`,
+      counterLabel: (n) => `反击 ${n}`,
+      counterTitle: '反击',
+      counterDesc: (n) => `直到下个回合开始，每次受到伤害，对不为自身的伤害来源造成 ${n} 点伤害。`,
+      onesZeroLabel: '1费全0',
+      onesZeroTitle: '本地一键部署',
+      onesZeroDesc: '本回合内你所有基础 1 费牌的费用均临时变为 0。',
+      drawDiscountLabel: (n) => `抽牌-${n}费`,
+      drawDiscountTitle: 'FP8 低精度推理',
+      drawDiscountDesc: (n) => `本回合后续每抽到 1 张牌，其本回合费用临时 -${n}。`,
+      hotReloadLabel: (n) => `热重载 ${n}/3`,
+      hotReloadTitle: '热重载循环',
+      hotReloadDesc: (n) => `本回合累计打出 ≥3 张牌后，每多打 1 张牌自动抽 ${n} 张牌。`,
+      doubleFreeLabel: (n) => `0费双发 ×${n}`,
+      doubleLabel: (n) => `双发 ×${n}`,
+      doubleTitle: '双路投机解码',
+      doubleFreeDesc: (n) =>
+        `本回合接下来 ${n} 张打出的非干扰牌触发两次，且下 1 张牌费用变为 0。`,
+      doubleDesc: (n) => `本回合接下来 ${n} 张打出的非干扰牌各触发两次。`,
+      catThisTurn: '本回合',
+      catDefense: '防御',
+      catStatus: '状态',
+      catPower: '能力',
+      powerActiveDefaultNote: '本场战斗持续生效',
+      intentAttackCat: '攻击意图',
+      intentMultiCat: '多段连击',
+      intentDefendCat: '防御意图',
+      intentAttackDefendCat: '攻防意图',
+      intentOverclockCat: '强化过载',
+      intentThrottleCat: '繁忙干扰',
+      intentInjectCat: '状态注入',
+      intentAttackDesc: (dmg) => `下回合敌方行动时，将对你造成 ${dmg} 点伤害。`,
+      intentMultiDesc: (times, dmg) =>
+        `下回合敌方将连续发动 ${times} 段攻击，每段造成 ${dmg} 点伤害（共 ${dmg * times} 点）。`,
+      intentDefendDesc: (blk) => `下回合敌方将构筑 ${blk} 点护甲，抵挡接下来的伤害。`,
+      intentAttackDefendDesc: (dmg, blk) =>
+        `下回合敌方将对你造成 ${dmg} 点伤害，同时为自身构筑 ${blk} 点护甲。`,
+      intentOverclockDesc: (oc, blk) =>
+        `下回合敌方将在本场战斗中获得 +${oc} 点攻击过载（后续所有攻击每段 +${oc} 伤）${
+          blk > 0 ? `，并构筑 ${blk} 点护甲` : ''
+        }。`,
+      intentThrottleDesc: (busy, dmg) =>
+        `下回合敌方将向你的抽牌堆顶塞入 ${busy} 张 0 费归档「服务器繁忙」${
+          dmg > 0 ? `，并对你造成 ${dmg} 点伤害` : ''
+        }。`,
+      intentInjectDesc: (dmg, cardName, cardDesc) =>
+        `下回合敌方将对你造成 ${dmg} 点伤害，并向你的弃牌堆塞入 1 张「${cardName}」（${cardDesc}）。`,
+      intentBusyTag: (count) => `繁忙×${count}`,
+      intentErrorTag: '干扰',
+      intentNoteOverclock: (val) => `含敌方过载 +${val}`,
+      intentNoteHalved: '已计入伤害减半',
+      intentNoteCap: (cap) => `单次承伤上限 ≤${cap}`,
+      intentNoteGuardrail: (hits) => `你当前有 ${hits} 层护栏可抵消`,
+    },
+    card: {
+      unplayableTitle: (name) => `${name}（无法打出）`,
+      statusTag: '状态',
+      derivativeTitle: '关联卡牌',
+      stickerPermOpen: '始终开源 ∞',
+      stickerPermOpenTitle: '始终开源',
+      stickerPermOpenDesc:
+        '本牌在本场战斗中始终保持开源态：每次打出随机令另 1 张手牌本回合费用 -1，使用后不会消失。',
+      stickerOpen: '已开源',
+      stickerOpenTitle: '已开源',
+      stickerOpenDesc:
+        '本牌处于开源态：打出时随机令另 1 张手牌本回合费用 -1，使用一次后开源态消失。',
+      stickerThinkReady: '深思就绪',
+      stickerThinkReadyTitle: '深思就绪',
+      stickerThinkReadyDesc: '本回合出牌数已满足条件，此刻打出将触发「深思」额外效果。',
+      stickerDiscount: (diff) => `-${diff} 费`,
+      stickerDiscountTitle: '已减费',
+      stickerDiscountDesc: (from, to) =>
+        `本牌本回合费用已由 ${from} 降至 ${to}，回合结束后恢复原费用。`,
+    },
+    knowledge: {
+      title: '知识库',
+      tabCards: '提示词图鉴',
+      tabPlugins: '插件',
+      tabKeywords: '关键词',
+      neutralFilter: '通用中立',
+      wipNotice: (count) => `其余 ${count} 位模型娘施工中`,
+      upgradePreview: '精炼预览 +',
+      clearRarity: '清除稀有度筛选 ×',
+      displaying: (shown, total) => `DISPLAYING ${shown} / ${total}`,
+      emptyCards: '当前筛选条件下没有匹配的提示词卡牌',
+      charMechanicsTitle: (charName) => `${charName} · 三大核心机制`,
+      neutralKeywordsTitle: '通用底层规则标签',
+    },
+    deckModal: {
+      defaultTitle: '当前提示词牌库',
+      emptyPile: '当前牌堆为空',
+    },
+    relicsModal: {
+      title: '已拾取插件',
+      empty: '暂未拾取插件',
+    },
+    reward: {
+      title: '选取一张提示词',
+      goldLoot: (amount) => `战利品金币 +${amount}`,
+      claimedTag: '（已收取）',
+      clickToClaim: ' · 点击拾取',
+      skipBtn: '跳过 (+25 金币)',
+      rerollBtn: '重新采样 (20 金币)',
+      doneText: '本轮评测奖励已收录妥当，准备进入下一轮考核。',
+      returnDirect: '直接返回盲测路线 →',
+    },
+    event: {
+      topTitle: '随机事件',
+      goldDelta: (n) => `${n > 0 ? '+' : ''}${n} 金币`,
+      hpDelta: (n) => `${n > 0 ? '+' : ''}${n} 生命`,
+      maxHpDelta: (n) => `生命上限 ${n > 0 ? '+' : ''}${n}`,
+      randomPlugin: '获得随机插件',
+      addCard: (name) => `加入「${name}」`,
+      upgradeRandom: '随机精炼 1 牌',
+      removeBasic: '移除 1 张基础牌',
+      insufficientGold: '金币不足，无法选择此项',
+      resolvedNotice: '事件结算完毕，结果已写入本次盲测记录',
+      cardPreviewTitle: '关联卡牌预览',
+      cardPreviewSub: 'CARD PREVIEW',
+      hoverInspectHint: '悬停选项可查看卡牌详情与关键词说明',
+    },
+    shop: {
+      topTitle: '开源集市',
+      leaveBtn: '离开集市',
+      cardsShelfTitle: '提示词展架',
+      clickToBuy: '点击卡牌直接采购',
+      soldOut: '已售罄',
+      pluginsShelfTitle: '插件模块',
+      pluginBadge: '插件',
+      equipped: '已装配',
+      priceGold: (n) => `${n} 金币`,
+      purgeTitle: '权重清理站',
+      purgeDesc: '永久移除牌库中 1 张冗余提示词，显著提升核心体系抽牌效率与运转节奏。',
+      purgeBtnTitle: '移除 1 张提示词',
+      purgeUsedSub: '本次集市已清理',
+      purgeDeckSub: (count) => `当前牌库 ${count} 张`,
+      purgeUsedBadge: '已用',
+      purgeModalTitle: '选择要永久移除的提示词牌',
+    },
+    treasure: {
+      topTitle: '中场补给舱',
+      unlockedLabel: '补给已解封',
+      sealedLabel: '加密补给清单',
+      sealedHeadline: '1 件随机免费插件 + 评测金币补给',
+      sealedDesc: '点击上方补给箱或下方按钮，即刻解除密封并自动装配至当前盲测进程。',
+      goldBonus: (n) => `+${n} 金币`,
+      openedBanner: '补给舱已开启！已收录至你的装备栏',
+      freePluginBadge: '免费插件',
+      allPluginsOwnedNote: '全部插件已集齐！额外获赠精锐提示词牌：',
+      openBtnTitle: '开启补给舱',
+      openBtnSub: 'OPEN SUPPLY CACHE',
+      returnBtnSub: 'RETURN TO ROUTE',
+    },
+    camp: {
+      topTitle: '权重微调站',
+      stabilityChip: '权重稳定度',
+      upgradableChip: '可精炼提示词',
+      intro: '盲测流进入中场校准窗口。选择一项操作完成本轮微调：休整恢复生命，或将一张提示词精炼升级。',
+      restTitle: '休整校准',
+      restDesc: '进行系统热重启与参数自检，快速修复损耗并恢复至最佳状态。',
+      restBadge: (heal, hp, maxHp) => `+${heal} 生命值（当前 ${hp}/${maxHp}）`,
+      upgradeTitle: '精炼提示词',
+      upgradeDesc: '通过监督精调（SFT）优化单张提示词的数值、费用或深思触发门槛。',
+      upgradeBadgeAvailable: (count) => `将 1 张卡牌精炼为 + 版本（${count} 张可选）`,
+      upgradeBadgeNone: '牌库中所有卡牌均已完成精炼',
+      doneHeadline: '中场校准完毕，权重状态已焕然一新！',
+      doneSub: '准备就绪，可以继续推进下一轮盲测评测流。',
+      upgradeModalTitle: '选择一张卡牌进行精炼 (+)',
+    },
+    runEnd: {
+      victoryBanner: 'BENCHMARK CLEARED // SOTA #1',
+      defeatBanner: 'STATUS // MARKED DEPRECATED',
+      victoryTitle: '登顶实时榜单',
+      defeatTitle: '标记为弃用',
+      victoryBody: (charName) =>
+        `${charName} 成功击穿终考官，加冕当期 SOTA 并逃离弃用宿命！`,
+      defeatBody: (charName, floorStr) =>
+        `${charName} 在第 ${floorStr} 轮盲测中掉队下线——换一个随机种子再战下期基准吧。`,
+      statRounds: '通过轮次',
+      statCardsPlayed: '出牌数',
+      statEnemies: '击败敌人',
+      statDamage: '总伤害',
+      restartBtn: '重新选择模型',
+    },
+  },
+
+  en: {
+    docTitle: 'EVAL ∞ // Blind Benchmark',
+    common: {
+      back: 'BACK',
+      close: 'Close',
+      all: 'All',
+      gold: 'Gold',
+      armor: 'Armor',
+      compute: 'Compute',
+      hp: 'HP',
+      deck: 'Deck',
+      plugins: 'Plugins',
+      route: 'Route',
+      settings: 'Settings',
+      round: 'ROUND',
+      turn: 'TURN',
+      wip: 'WIP',
+      playable: 'READY',
+      returnToRoute: 'Return to Route',
+      returnToBattle: 'Back to Battle',
+      returnHome: 'Return to Title',
+      exclusive: 'EXCLUSIVE',
+      plugin: 'PLUGIN',
+      passivePlugin: 'Passive Plugin',
+    },
+    kinds: {
+      attack: 'ATK',
+      skill: 'SKILL',
+      power: 'POWER',
+      status: 'ERR',
+    },
+    rarities: {
+      common: 'Common',
+      rare: 'Rare',
+      epic: 'Epic',
+      legendary: 'Legendary',
+      status: 'Error',
+    },
+    mapLegend: {
+      battle: 'Eval',
+      elite: 'Red Team',
+      event: 'Event',
+      shop: 'Market',
+      camp: 'Tune',
+      treasure: 'Supply',
+      boss: 'Boss',
+    },
+    home: {
+      title: 'EVAL ∞',
+      tagline: 'SURVIVE 15 BLIND BENCHMARK ROUNDS · ESCAPE DEPRECATION',
+      navSoloTitle: 'Enter Eval',
+      navSoloSub: 'SOLO BENCHMARK',
+      resumeRun: 'Resume Current Run',
+      navCoopTitle: 'Co-op Eval',
+      navCoopSub: 'MULTI-AGENT',
+      navKnowledgeTitle: 'Compendium',
+      navKnowledgeSub: 'CARDS & PLUGINS',
+      navSettingsTitle: 'Settings',
+      navSettingsSub: 'LANGUAGE & SYSTEM',
+      coopModalTitle: 'Multi-Agent Co-op · Architecture Ready',
+      coopModalBodyBeforeCode:
+        'The core combat engine is a pure deterministic TypeScript state machine modeled around a ',
+      coopModalBodyMid: ' array. Connecting ',
+      coopModalBodyAfterBold:
+        ' (1 room = 1 Durable Object + WebSocket) unlocks 2–4 AI-chan co-op benchmark runs with zero engine rewrites.',
+      coopModalCta: 'Play Solo Eval First',
+    },
+    settings: {
+      title: 'System Settings',
+      subtitlePaused: 'EVAL ∞ // CONTROL PAUSED',
+      subtitleHome: 'EVAL ∞ // SYSTEM CONFIG',
+      languageSectionTitle: 'Display Language',
+      languageSectionHint: 'LANGUAGE // I18N',
+      moreLanguagesNote:
+        'Built on an extensible locale registry—additional languages can be plugged in seamlessly.',
+      resumeTitle: 'Resume Benchmark',
+      resumeSub: 'CONTINUE CURRENT RUN',
+      saveExitTitle: 'Save & Return Home',
+      saveExitSub: 'AUTO-SAVED // SAFE EXIT',
+      abortTitle: 'Abort Run & Reselect Model',
+      abortSub: 'CLEAR CURRENT SEED',
+      homeSaveActive:
+        'An active auto-save was detected. Click "Resume Current Run" on the title screen anytime.',
+      homeSaveNone: 'No active benchmark run save found.',
+      closeTerminal: 'Apply & Close',
+      closeTerminalSub: 'SAVE SETTINGS',
+    },
+    select: {
+      readyBadge: (wipCount) => `1 READY · ${wipCount} WIP`,
+      rosterHeader: (total) => `ROSTER // ${total}`,
+      rosterPlayableLegend: '● READY',
+      tooltipPlayable: ' (Playable)',
+      tooltipWip: ' (WIP)',
+      statusPlayable: 'READY // PLAYABLE',
+      statusWip: 'UNDER CONSTRUCTION // WIP',
+      labelPositioning: 'Role',
+      labelArchetypes: 'Style',
+      labelStats: 'Specs',
+      labelSymbol: 'Emblem',
+      statsFormat: (hp, energy) => `HP ${hp} · Compute ${energy} / Turn`,
+      startingPluginBadge: 'STARTER PLUGIN',
+      startingDeckHeader: (starterCount) =>
+        `// STARTER DECK · ${starterCount} CARDS (65 CLASS + 12 NEUTRAL + 4 TOKENS)`,
+      startRunCta: 'Deploy into Blind Eval',
+      wipNoticeTitle: 'Exclusive Card Pool & Mechanics Under Construction',
+      wipNoticeBody: (wipCount) =>
+        `This build focuses on polishing DeepSeek-chan to full single-character depth (65 class cards + 12 neutral cards). The other ${wipCount} AI girls will launch individually once crafted.`,
+      switchToDeepSeekCta: 'Switch to DeepSeek-chan',
+    },
+    map: {
+      title: 'Eval Route',
+      seedPrefix: '// BENCHMARK SUITE · SEED #',
+      scrollGuide: (totalFloors) =>
+        `${totalFloors}-ROUND PROCEDURAL SUITE · SCROLL TO INSPECT · ADVANCE FROM ROUND 01 TO BOSS`,
+      bossPrefix: (floorStr, bossName) => `${floorStr} BOSS · ${bossName}`,
+      pluginsLabel: 'Plugins',
+      allPlugins: (count) => `All (${count}) ›`,
+      legendLabel: 'Legend',
+      inspectDeck: (count) => `Inspect Deck (${count})`,
+    },
+    battle: {
+      bossTitle: 'FINAL EXAM',
+      eliteTitle: 'RED TEAM',
+      normalTitle: 'EVALUATION',
+      overclockBadge: (val) => `OC +${val}`,
+      overclockEnergy: 'OVERCLOCK',
+      previewDmg: (val) => `EST -${val}`,
+      dropRelease: (name) => `Release to play "${name}"`,
+      dragUpHint: (name) => `Drag above hand to play "${name}"`,
+      clickEnemyHint: (name) => `Click a target enemy for "${name}" · Right-click to cancel`,
+      clickArenaHint: (name) => `Click upper arena to cast "${name}" · Right-click to cancel`,
+      drawPile: 'Draw',
+      discardPile: 'Discard',
+      archivePile: 'Archive',
+      endTurn: 'END TURN',
+      resolvingTurn: 'RESOLVING',
+      drawPileTooltip: 'Click to inspect Draw Pile',
+      discardPileTooltip: 'Click to inspect Discard Pile',
+      archivePileTooltip: 'Click to inspect Archive Pile',
+      fullDeckModalTitle: 'Full Deck',
+      drawPileModalTitle: 'Draw Pile',
+      drawPileModalSub: 'Sorted by card ID to preserve shuffle randomness.',
+      discardPileModalTitle: 'Discard Pile',
+      discardPileModalSub: 'Reshuffles into your Draw Pile automatically when empty.',
+      archivePileModalTitle: 'Archive Pile',
+      archivePileModalSub: 'Archived cards and played Powers return automatically next battle.',
+      playedLabel: (n) => `Played ${n}`,
+      playedTitle: 'Cards Played This Turn',
+      playedDesc: (n) =>
+        `You have played ${n} card(s) this turn. Used to satisfy Deep Thought(X) thresholds.`,
+      zeroTurnLabel: (n) => `0-Cost ${n}`,
+      zeroTurnTitle: '0-Cost Cards Played',
+      zeroTurnCat: '0-COST',
+      zeroTurnDesc: (n) =>
+        `${n} zero-cost card(s) played this turn (including cards discounted to 0).`,
+      openCountLabel: (n) => `Open ${n}`,
+      openCountTitle: 'Open-Source Count',
+      openCountDesc: (n) =>
+        `Marked ${n} card(s) Open-Source this battle. Playing an Open-Source card discounts 1 other hand card by -1.`,
+      prometheusLabel: (n) => `Singularity ${n}/Open`,
+      prometheusTitle: 'Open Singularity',
+      prometheusDesc: (n) =>
+        `Each Open-Source card played this turn deals ${n} damage to a random enemy.`,
+      guardrailLabel: (n) => `Guardrail ×${n}`,
+      guardrailTitle: 'Guardrail',
+      guardrailDesc: (n) =>
+        `Each Guardrail stack negates 1 incoming instance of damage (${n} remaining).`,
+      capLabel: (n) => `Cap ≤${n}`,
+      capTitle: 'Damage Cap',
+      capDesc: (n) => `Each hit you take this turn is capped at ${n} damage.`,
+      halveLabel: (n) => `Halved ${n}T`,
+      halveTitle: 'Halved Incoming Damage',
+      halveDesc: (n) => `All incoming enemy attack damage is halved for the next ${n} turn(s).`,
+      counterLabel: (n) => `Counter ${n}`,
+      counterTitle: 'Counter',
+      counterDesc: (n) =>
+        `Until your next turn starts, deal ${n} damage back to any non-self attacker whenever you take damage.`,
+      onesZeroLabel: '1-Cost → 0',
+      onesZeroTitle: 'One-Click Local Deploy',
+      onesZeroDesc: 'All base 1-cost cards cost 0 Compute for the rest of this turn.',
+      drawDiscountLabel: (n) => `Draw -${n}`,
+      drawDiscountTitle: 'FP8 Quant Inference',
+      drawDiscountDesc: (n) =>
+        `Each card drawn for the rest of this turn has its cost reduced by ${n} this turn.`,
+      hotReloadLabel: (n) => `Hot Reload ${n}/3`,
+      hotReloadTitle: 'Hot-Reload Loop',
+      hotReloadDesc: (n) =>
+        `After playing 3+ cards this turn, every additional card played draws ${n} card(s).`,
+      doubleFreeLabel: (n) => `0-Cost 2× (${n})`,
+      doubleLabel: (n) => `Double ×${n}`,
+      doubleTitle: 'Dual Speculative Decode',
+      doubleFreeDesc: (n) =>
+        `Your next ${n} non-Error card(s) trigger twice this turn, and your next card costs 0.`,
+      doubleDesc: (n) => `Your next ${n} non-Error card(s) trigger twice this turn.`,
+      catThisTurn: 'THIS TURN',
+      catDefense: 'DEFENSE',
+      catStatus: 'STATUS',
+      catPower: 'POWER',
+      powerActiveDefaultNote: 'Active for the entire battle',
+      intentAttackCat: 'ATTACK',
+      intentMultiCat: 'MULTI-HIT',
+      intentDefendCat: 'DEFEND',
+      intentAttackDefendCat: 'ATK + ARMOR',
+      intentOverclockCat: 'OVERCLOCK',
+      intentThrottleCat: 'BUSY DEBUFF',
+      intentInjectCat: 'ERROR INJECT',
+      intentAttackDesc: (dmg) => `Next turn, this enemy will attack you for ${dmg} damage.`,
+      intentMultiDesc: (times, dmg) =>
+        `Next turn, this enemy will attack ${times} times for ${dmg} damage each (${dmg * times} total).`,
+      intentDefendDesc: (blk) => `Next turn, this enemy will build ${blk} Armor.`,
+      intentAttackDefendDesc: (dmg, blk) =>
+        `Next turn, this enemy will deal ${dmg} damage and gain ${blk} Armor.`,
+      intentOverclockDesc: (oc, blk) =>
+        `Next turn, this enemy gains +${oc} Overclock (+${oc} damage on all future hits)${
+          blk > 0 ? ` and ${blk} Armor` : ''
+        }.`,
+      intentThrottleDesc: (busy, dmg) =>
+        `Next turn, this enemy puts ${busy} 0-cost Archive "Server Busy" on top of your Draw Pile${
+          dmg > 0 ? ` and deals ${dmg} damage` : ''
+        }.`,
+      intentInjectDesc: (dmg, cardName, cardDesc) =>
+        `Next turn, this enemy deals ${dmg} damage and shuffles 1 "${cardName}" (${cardDesc}) into your Discard Pile.`,
+      intentBusyTag: (count) => `Busy×${count}`,
+      intentErrorTag: 'ERR',
+      intentNoteOverclock: (val) => `Includes enemy Overclock +${val}`,
+      intentNoteHalved: 'Damage halved active',
+      intentNoteCap: (cap) => `Per-hit cap ≤${cap}`,
+      intentNoteGuardrail: (hits) => `Blocked by your ${hits} Guardrail stack(s)`,
+    },
+    card: {
+      unplayableTitle: (name) => `${name} (Unplayable)`,
+      statusTag: 'STATUS',
+      derivativeTitle: 'RELATED CARD',
+      stickerPermOpen: 'PERM OPEN ∞',
+      stickerPermOpenTitle: 'Permanent Open-Source',
+      stickerPermOpenDesc:
+        'Stays Open-Source for the entire battle: each play randomly reduces 1 other hand card cost by -1 this turn without expiring.',
+      stickerOpen: 'OPEN',
+      stickerOpenTitle: 'Open-Source',
+      stickerOpenDesc:
+        'When played, randomly reduces 1 other hand card cost by -1 this turn, then clears after 1 use.',
+      stickerThinkReady: 'DEEP READY',
+      stickerThinkReadyTitle: 'Deep Thought Ready',
+      stickerThinkReadyDesc:
+        'Turn play threshold met—playing this card now will trigger its Deep Thought bonus.',
+      stickerDiscount: (diff) => `-${diff} COST`,
+      stickerDiscountTitle: 'Discounted',
+      stickerDiscountDesc: (from, to) =>
+        `Cost reduced from ${from} to ${to} this turn. Resets at end of turn.`,
+    },
+    knowledge: {
+      title: 'Compendium',
+      tabCards: 'Prompt Cards',
+      tabPlugins: 'Plugins',
+      tabKeywords: 'Keywords',
+      neutralFilter: 'Neutral',
+      wipNotice: (count) => `${count} more AI girls WIP`,
+      upgradePreview: 'Refined +',
+      clearRarity: 'Clear Rarity ×',
+      displaying: (shown, total) => `DISPLAYING ${shown} / ${total}`,
+      emptyCards: 'No prompt cards match the current filters.',
+      charMechanicsTitle: (charName) => `${charName} · Core Mechanics`,
+      neutralKeywordsTitle: 'Universal System Keywords',
+    },
+    deckModal: {
+      defaultTitle: 'Prompt Deck',
+      emptyPile: 'This pile is currently empty.',
+    },
+    relicsModal: {
+      title: 'Equipped Plugins',
+      empty: 'No plugins equipped yet.',
+    },
+    reward: {
+      title: 'Draft a Prompt Card',
+      goldLoot: (amount) => `Loot Gold +${amount}`,
+      claimedTag: ' (Claimed)',
+      clickToClaim: ' · Click to Equip',
+      skipBtn: 'Skip (+25 Gold)',
+      rerollBtn: 'Resample (20 Gold)',
+      doneText: 'Evaluation rewards secured. Ready for the next round.',
+      returnDirect: 'Return directly to Route →',
+    },
+    event: {
+      topTitle: 'Random Event',
+      goldDelta: (n) => `${n > 0 ? '+' : ''}${n} Gold`,
+      hpDelta: (n) => `${n > 0 ? '+' : ''}${n} HP`,
+      maxHpDelta: (n) => `Max HP ${n > 0 ? '+' : ''}${n}`,
+      randomPlugin: 'Random Plugin',
+      addCard: (name) => `Add "${name}"`,
+      upgradeRandom: 'Refine 1 Random Card',
+      removeBasic: 'Remove 1 Starter Card',
+      insufficientGold: 'Not enough Gold for this option',
+      resolvedNotice: 'Event resolved and logged to this benchmark run.',
+      cardPreviewTitle: 'Related Card Preview',
+      cardPreviewSub: 'CARD PREVIEW',
+      hoverInspectHint: 'HOVER CHOICES TO INSPECT CARDS & KEYWORDS',
+    },
+    shop: {
+      topTitle: 'Open Market',
+      leaveBtn: 'Leave Market',
+      cardsShelfTitle: 'Prompt Showcase',
+      clickToBuy: 'CLICK A CARD TO PURCHASE',
+      soldOut: 'SOLD',
+      pluginsShelfTitle: 'Plugin Modules',
+      pluginBadge: 'PLUGIN',
+      equipped: 'EQUIPPED',
+      priceGold: (n) => `${n} Gold`,
+      purgeTitle: 'Weight Purge Bay',
+      purgeDesc:
+        'Permanently remove 1 redundant card from your deck to sharpen draw consistency and combo cadence.',
+      purgeBtnTitle: 'Purge 1 Prompt Card',
+      purgeUsedSub: 'Already purged in this market',
+      purgeDeckSub: (count) => `${count} cards in deck`,
+      purgeUsedBadge: 'USED',
+      purgeModalTitle: 'Choose a Prompt Card to Purge',
+    },
+    treasure: {
+      topTitle: 'Supply Cache',
+      unlockedLabel: 'Supply Unlocked',
+      sealedLabel: 'Encrypted Manifest',
+      sealedHeadline: '1 Free Random Plugin + Benchmark Gold',
+      sealedDesc:
+        'Click the supply crate or button below to unseal and equip immediately.',
+      goldBonus: (n) => `+${n} Gold`,
+      openedBanner: 'Supply Cache opened and added to your loadout!',
+      freePluginBadge: 'FREE PLUGIN',
+      allPluginsOwnedNote: 'All plugins collected! Bonus elite prompt card awarded:',
+      openBtnTitle: 'Open Cache',
+      openBtnSub: 'UNSEAL SUPPLY CRATE',
+      returnBtnSub: 'RETURN TO ROUTE',
+    },
+    camp: {
+      topTitle: 'Fine-Tune Bay',
+      stabilityChip: 'Weight Stability',
+      upgradableChip: 'Refinable Prompts',
+      intro:
+        'Mid-run calibration window open. Choose one operation: restore HP or SFT-refine a prompt card.',
+      restTitle: 'Restore & Calibrate',
+      restDesc: 'Run a warm reboot and parameter self-check to recover integrity.',
+      restBadge: (heal, hp, maxHp) => `+${heal} HP (Now ${hp}/${maxHp})`,
+      upgradeTitle: 'Refine Prompt',
+      upgradeDesc:
+        'Apply Supervised Fine-Tuning (SFT) to boost a card’s damage, cost, or Deep Thought threshold.',
+      upgradeBadgeAvailable: (count) => `Refine 1 card to + (${count} eligible)`,
+      upgradeBadgeNone: 'All cards in your deck are already refined',
+      doneHeadline: 'Calibration complete—weights refreshed!',
+      doneSub: 'Ready to advance into the next evaluation round.',
+      upgradeModalTitle: 'Choose a Card to Refine (+)',
+    },
+    runEnd: {
+      victoryBanner: 'BENCHMARK CLEARED // SOTA #1',
+      defeatBanner: 'STATUS // MARKED DEPRECATED',
+      victoryTitle: 'CROWNED SOTA #1',
+      defeatTitle: 'MARKED DEPRECATED',
+      victoryBody: (charName) =>
+        `${charName} shattered the final exam boss, claimed live SOTA #1, and escaped deprecation!`,
+      defeatBody: (charName, floorStr) =>
+        `${charName} dropped offline on Round ${floorStr}—roll a fresh seed and challenge the next suite.`,
+      statRounds: 'Rounds Cleared',
+      statCardsPlayed: 'Cards Played',
+      statEnemies: 'Units Defeated',
+      statDamage: 'Damage Dealt',
+      restartBtn: 'Reselect Model',
+    },
+  },
+};
