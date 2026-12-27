@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
+import type { CSSProperties } from 'react';
 import { Archive, BookOpen, ChevronsRight, Layers, Map as MapIcon, RotateCcw, Settings } from 'lucide-react';
+import { computeArrowGeometry, computeArrowHeadPoints, computeHandFanLayout } from '../ui/mobileLayout';
+import { isFinePointer } from '../ui/pointerEnv';
+import { useBattleCardInteraction } from './useBattleCardInteraction';
 import {
   canPlayCard,
   getCardEffectiveCost,
@@ -13,8 +16,9 @@ import { getActDef, TOTAL_ACTS } from '../engine/data/acts';
 import { resolveCard } from '../engine/data/cards';
 import type { BattleState, CardInstance, EnemyState, RunState } from '../engine/types';
 import { useI18n } from '../i18n';
-import { ArkFrame } from './ArkShapes';
+import { ArkFrame, PORTRAIT_CROP } from './ArkShapes';
 import { CardView } from './CardView';
+import { ScaledBox } from './ScaledBox';
 import { DeckModal } from './DeckModal';
 import { ShardIcon } from './EditorialDecor';
 import {
@@ -70,11 +74,6 @@ interface SlashFx {
   targetUid: string;
 }
 
-interface DyingEnemy {
-  enemy: EnemyState;
-  expiresAt: number;
-}
-
 const DEATH_SHARDS: Array<{ sx: string; sy: string; sr: string; color: string; size: number }> = [
   { sx: '-78px', sy: '-54px', sr: '-140deg', color: '#E04832', size: 16 },
   { sx: '86px', sy: '-62px', sr: '165deg', color: '#F0BE00', size: 14 },
@@ -83,6 +82,8 @@ const DEATH_SHARDS: Array<{ sx: string; sy: string; sr: string; color: string; s
   { sx: '-44px', sy: '-92px', sr: '-210deg', color: '#F0BE00', size: 11 },
   { sx: '46px', sy: '68px', sr: '190deg', color: '#181A1F', size: 12 },
 ];
+
+const DEATH_HOLD_MS = 860;
 
 export function BattleScreen({
   run,
@@ -123,22 +124,7 @@ export function BattleScreen({
   const kwOpenSource = tKeywords().find((k) => k.id === 'open_source')?.term ?? 'Open-Source';
 
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
-  const [selectedCardUid, setSelectedCardUid] = useState<string | null>(null);
-  const [selectedAnchor, setSelectedAnchor] = useState<{ x: number; y: number } | null>(null);
-  const [pointerPos, setPointerPos] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [selectedEnemyUid, setSelectedEnemyUid] = useState<string | null>(livingEnemies[0]?.uid ?? null);
-  const [hoveredEnemyUid, setHoveredEnemyUid] = useState<string | null>(null);
-
-  const [dragState, setDragState] = useState<{
-    cardUid: string;
-    startX: number;
-    startY: number;
-    x: number;
-    y: number;
-    vx: number;
-    isOutsideHand: boolean;
-    isTargeting: boolean;
-  } | null>(null);
 
   const [pileView, setPileView] = useState<'draw' | 'discard' | 'exhaust' | 'deck' | null>(null);
   const [showMapPreview, setShowMapPreview] = useState(false);
@@ -147,14 +133,18 @@ export function BattleScreen({
   const [endingTurn, setEndingTurn] = useState(false);
   const [archivePickedUids, setArchivePickedUids] = useState<string[]>([]);
   const [viewportW, setViewportW] = useState(() => (typeof window === 'undefined' ? 1440 : window.innerWidth));
+  const [viewportH, setViewportH] = useState(() => (typeof window === 'undefined' ? 900 : window.innerHeight));
+  const isCompact = viewportW < 1024;
+  const compactLandscape = isCompact && viewportW > viewportH;
 
   useEffect(() => {
     setArchivePickedUids([]);
   }, [battle.pendingHandChoice]);
 
   // Animation states
-  const [drawAnimUids, setDrawAnimUids] = useState<Map<string, number>>(() => new Map());
-  const seenUidsRef = useRef<Set<string>>(new Set());
+  const [drawAnims, setDrawAnims] = useState<Map<string, { gen: number; delay: number }>>(() => new Map());
+  const prevHandUidsRef = useRef<Set<string> | null>(null);
+  const drawGenCounterRef = useRef<number>(1);
   const [flyingCards, setFlyingCards] = useState<FlyingCard[]>([]);
   const [transferCards, setTransferCards] = useState<TransferCardFx[]>([]);
   const seenTransferIdsRef = useRef<Set<number>>(new Set());
@@ -168,10 +158,9 @@ export function BattleScreen({
   const [playerHit, setPlayerHit] = useState(false);
   const [playerLunge, setPlayerLunge] = useState(false);
   const [chipHp, setChipHp] = useState<Record<string, number>>({});
-  const [dyingEnemies, setDyingEnemies] = useState<DyingEnemy[]>([]);
+  const [dyingUntil, setDyingUntil] = useState<Record<string, number>>({});
   const prevEnemiesRef = useRef<Map<string, EnemyState>>(new Map());
   const prevPlayerHpRef = useRef<number>(player.hp);
-  const prevTurnRef = useRef<number>(battle.turn);
   const battleRef = useRef<BattleState>(battle);
   battleRef.current = battle;
   const finalizedRef = useRef(false);
@@ -199,26 +188,33 @@ export function BattleScreen({
     }, 780);
   };
 
-  // Defer moving to Reward / Victory / Defeat screen until final enemy death shatter completes!
+  // Defer moving to Reward / Victory / Defeat screen until final enemy HP=0 and death shatter are seen!
   useEffect(() => {
     if (!onFinalizeBattle || finalizedRef.current) return;
     if (battle.status === 'victory' || battle.status === 'defeat') {
       finalizedRef.current = true;
-      triggerTurnBanner(
-        battle.status === 'victory' ? 'SECTOR CLEARED' : 'SIGNAL LOST',
-        battle.status === 'victory'
-          ? locale === 'en'
-            ? 'VICTORY'
-            : '战斗胜利'
-          : locale === 'en'
-            ? 'DEFEAT'
-            : '推演中止',
-        battle.status === 'victory' ? '#F0BE00' : '#E04832'
-      );
-      const t = window.setTimeout(() => {
+      const status = battle.status;
+      const bannerTimer = window.setTimeout(() => {
+        if (!mountedRef.current) return;
+        triggerTurnBanner(
+          status === 'victory' ? 'SECTOR CLEARED' : 'SIGNAL LOST',
+          status === 'victory'
+            ? locale === 'en'
+              ? 'VICTORY'
+              : '战斗胜利'
+            : locale === 'en'
+              ? 'DEFEAT'
+              : '推演中止',
+          status === 'victory' ? '#F0BE00' : '#E04832'
+        );
+      }, 520);
+      const finalizeTimer = window.setTimeout(() => {
         if (mountedRef.current) onFinalizeBattle();
-      }, 820);
-      return () => window.clearTimeout(t);
+      }, 1060);
+      return () => {
+        window.clearTimeout(bannerTimer);
+        window.clearTimeout(finalizeTimer);
+      };
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [battle.status]);
@@ -317,48 +313,33 @@ export function BattleScreen({
     }
   }, [battle.cardTransfers]);
 
-  const getPlayThresholdY = () => {
-    const handTop = handZoneRef.current?.getBoundingClientRect().top;
-    const fallback = typeof window === 'undefined' ? 600 : window.innerHeight - 255;
-    return handTop !== undefined ? Math.min(handTop - 10, fallback) : fallback;
-  };
-
   useEffect(() => {
-    const onResize = () => setViewportW(window.innerWidth);
+    const onResize = () => {
+      setViewportW(window.innerWidth);
+      setViewportH(window.innerHeight);
+    };
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
   useEffect(() => {
-    const newEntries: [string, number][] = [];
-    let delayIdx = 0;
-    const isNewTurn = battle.turn !== prevTurnRef.current;
-    if (isNewTurn) {
-      prevTurnRef.current = battle.turn;
-      seenUidsRef.current.clear();
-    }
-    for (const c of player.hand) {
-      if (!seenUidsRef.current.has(c.uid)) {
-        seenUidsRef.current.add(c.uid);
-        newEntries.push([c.uid, delayIdx++ * 58]);
-      }
-    }
-    if (newEntries.length > 0) {
-      setDrawAnimUids((prev) => {
-        const next = new Map(prev);
-        for (const [uid, d] of newEntries) next.set(uid, d);
-        return next;
-      });
-      const clearTimer = window.setTimeout(() => {
-        setDrawAnimUids((prev) => {
-          const next = new Map(prev);
-          for (const [uid] of newEntries) next.delete(uid);
-          return next;
-        });
-      }, 650 + newEntries.length * 60);
-      return () => window.clearTimeout(clearTimer);
-    }
-  }, [player.hand, battle.turn]);
+    const currentUids = new Set(player.hand.map((c) => c.uid));
+    const prev = prevHandUidsRef.current;
+    prevHandUidsRef.current = currentUids;
+
+    const entering = prev === null ? player.hand : player.hand.filter((c) => !prev.has(c.uid));
+    if (entering.length === 0) return;
+
+    const additions = new Map<string, { gen: number; delay: number }>();
+    entering.forEach((c, idx) => {
+      additions.set(c.uid, { gen: drawGenCounterRef.current++, delay: idx * 58 });
+    });
+    setDrawAnims((old) => {
+      const next = new Map(old);
+      additions.forEach((v, k) => next.set(k, v));
+      return next;
+    });
+  }, [player.hand]);
 
   useEffect(() => {
     if (!selectedEnemyUid || !livingEnemies.some((e) => e.uid === selectedEnemyUid)) {
@@ -368,7 +349,7 @@ export function BattleScreen({
 
   useEffect(() => {
     const hitUids: string[] = [];
-    const newlyDead: EnemyState[] = [];
+    const newlyDeadUids: string[] = [];
     const nextChip: Record<string, number> = { ...chipHp };
 
     for (const e of battle.enemies) {
@@ -380,7 +361,7 @@ export function BattleScreen({
         nextChip[e.uid] = e.hp;
       }
       if (prev && prev.alive && !e.alive) {
-        newlyDead.push(prev);
+        newlyDeadUids.push(e.uid);
       }
       prevEnemiesRef.current.set(e.uid, e);
     }
@@ -410,14 +391,27 @@ export function BattleScreen({
       setChipHp(nextChip);
     }
 
-    if (newlyDead.length > 0) {
-      const exp = Date.now() + 740;
-      setDyingEnemies((prev) => [...prev, ...newlyDead.map((enemy) => ({ enemy, expiresAt: exp }))]);
+    if (newlyDeadUids.length > 0) {
+      const exp = Date.now() + DEATH_HOLD_MS;
+      setDyingUntil((prev) => {
+        const next = { ...prev };
+        for (const uid of newlyDeadUids) next[uid] = exp;
+        return next;
+      });
       window.setTimeout(() => {
         if (mountedRef.current) {
-          setDyingEnemies((prev) => prev.filter((d) => d.expiresAt > Date.now()));
+          const now = Date.now();
+          setDyingUntil((prev) => {
+            let changed = false;
+            const next: Record<string, number> = {};
+            for (const [uid, t] of Object.entries(prev)) {
+              if (t > now) next[uid] = t;
+              else changed = true;
+            }
+            return changed ? next : prev;
+          });
         }
-      }, 760);
+      }, DEATH_HOLD_MS + 40);
     }
 
     if (player.hp < prevPlayerHpRef.current) {
@@ -441,7 +435,7 @@ export function BattleScreen({
       startY,
       dx: targetX - startX,
       dy: targetY - startY,
-      exhaust: resolved.kind === 'power' || resolved.exhaust,
+      exhaust: resolved.kind === 'power' || resolved.exhaust || resolved.giftCard,
       delayMs,
     };
     setFlyingCards((prev) => [...prev, fc]);
@@ -450,165 +444,49 @@ export function BattleScreen({
     }, 460 + delayMs);
   };
 
-  const executePlayCard = (cardUid: string, targetEnemyUid?: string, originX?: number, originY?: number) => {
-    if (endingTurn) return;
-    const inst = player.hand.find((c) => c.uid === cardUid);
-    if (!inst || !canPlayCard(battle, cardUid)) return;
-    spawnFlyingCard(inst, originX ?? window.innerWidth * 0.54, originY ?? window.innerHeight * 0.52);
-    onPlayCard(cardUid, targetEnemyUid);
-    setSelectedCardUid(null);
-    setSelectedAnchor(null);
-    setHoveredIdx(null);
-  };
-
-  // Track pointer + Escape cancel when a card is click-selected (aiming mode)
-  useEffect(() => {
-    if (!selectedCardUid) return;
-    const onMove = (e: PointerEvent) => {
-      setPointerPos({ x: e.clientX, y: e.clientY });
-      const hitEl = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-enemy-uid]');
-      setHoveredEnemyUid(hitEl?.getAttribute('data-enemy-uid') ?? null);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setSelectedCardUid(null);
-        setSelectedAnchor(null);
-        setHoveredEnemyUid(null);
-      }
-    };
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [selectedCardUid]);
+  const {
+    shouldBlockClick,
+    gesture,
+    phase: gesturePhase,
+    activeGesture,
+    clearInteraction,
+    handleCardPointerDown,
+    handleEnemyClick,
+    handleArenaClick,
+    confirmAim,
+  } = useBattleCardInteraction({
+    battle,
+    endingTurn,
+    enabled:
+      battle.status === 'ongoing' &&
+      !battle.pendingHandChoice &&
+      pileView === null &&
+      !showSettings &&
+      !showRelics &&
+      !showMapPreview,
+    selectedEnemyUid,
+    onSelectEnemy: (uid) => setSelectedEnemyUid(uid),
+    onBeforePlay: (inst, ox, oy) => spawnFlyingCard(inst, ox, oy),
+    onPlayCard: (uid, target) => onPlayCard(uid, target),
+    getHandBandRect: () => handZoneRef.current?.getBoundingClientRect() ?? null,
+  });
 
   useEffect(() => {
-    if (!dragState) return;
-    const inst = player.hand.find((c) => c.uid === dragState.cardUid);
-    const resolved = inst ? resolveCard(inst) : null;
-
-    const onMove = (e: PointerEvent) => {
-      const playThresholdY = getPlayThresholdY();
-      const isOutsideHand = e.clientY < playThresholdY && dragState.startY - e.clientY > 48;
-      const hitEl = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-enemy-uid]');
-      setHoveredEnemyUid(hitEl?.getAttribute('data-enemy-uid') ?? null);
-      setDragState((prev) =>
-        prev
-          ? {
-              ...prev,
-              vx: e.clientX - prev.x,
-              x: e.clientX,
-              y: e.clientY,
-              isOutsideHand,
-              isTargeting: Boolean(resolved && resolved.target === 'enemy' && isOutsideHand),
-            }
-          : null
-      );
-    };
-
-    const onUp = (e: PointerEvent) => {
-      const dist = Math.hypot(e.clientX - dragState.startX, e.clientY - dragState.startY);
-      const playThresholdY = getPlayThresholdY();
-      const isOutsideHand = e.clientY < playThresholdY && dragState.startY - e.clientY > 75;
-
-      if (inst && resolved && dist >= 10) {
-        // Drag release: STRICTLY require dragging outside hand zone (and ONTO an enemy for single-target!)
-        if (isOutsideHand) {
-          if (resolved.target === 'enemy') {
-            const hitEl = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-enemy-uid]');
-            const hitUid = hitEl?.getAttribute('data-enemy-uid') ?? null;
-            if (hitUid) {
-              executePlayCard(inst.uid, hitUid, e.clientX, e.clientY);
-            }
-          } else {
-            executePlayCard(inst.uid, undefined, e.clientX, e.clientY);
-          }
-        }
-      } else if (dist < 10 && inst && resolved && canPlayCard(battle, inst.uid)) {
-        // Simple click inside hand NEVER auto-casts! Only toggles selection / target-aiming mode.
-        setSelectedCardUid((prev) => {
-          if (prev === inst.uid) {
-            setSelectedAnchor(null);
-            return null;
-          }
-          setSelectedAnchor({ x: dragState.startX, y: Math.min(dragState.startY - 60, window.innerHeight - 235) });
-          setPointerPos({ x: e.clientX, y: e.clientY });
-          return inst.uid;
-        });
-      }
-      setHoveredEnemyUid(null);
-      setDragState(null);
-    };
-
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setHoveredEnemyUid(null);
-        setDragState(null);
-      }
-    };
-
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('keydown', onKey);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dragState, battle, player.hand, livingEnemies, selectedEnemyUid, endingTurn]);
-
-  const handleCardPointerDown = (e: ReactPointerEvent<HTMLDivElement>, cardUid: string) => {
-    if (e.button !== 0 || endingTurn || !canPlayCard(battle, cardUid)) return;
-    e.preventDefault();
-    e.stopPropagation();
-    setDragState({
-      cardUid,
-      startX: e.clientX,
-      startY: e.clientY,
-      x: e.clientX,
-      y: e.clientY,
-      vx: 0,
-      isOutsideHand: false,
-      isTargeting: false,
-    });
-  };
-
-  const handleEnemyClick = (enemy: EnemyState) => {
-    if (!enemy.alive || endingTurn) return;
-    setSelectedEnemyUid(enemy.uid);
-    if (selectedCardUid && canPlayCard(battle, selectedCardUid)) {
-      const selInst = player.hand.find((c) => c.uid === selectedCardUid);
-      const selRes = selInst ? resolveCard(selInst) : null;
-      if (selRes && selRes.target === 'enemy') {
-        executePlayCard(selectedCardUid, enemy.uid);
-      } else if (selRes) {
-        executePlayCard(selectedCardUid, undefined);
-      }
+    if (
+      battle.status !== 'ongoing' ||
+      battle.pendingHandChoice ||
+      pileView !== null ||
+      showSettings ||
+      showRelics ||
+      showMapPreview
+    ) {
+      clearInteraction();
     }
-  };
+  }, [battle.status, battle.pendingHandChoice, pileView, showSettings, showRelics, showMapPreview, clearInteraction]);
 
-  const handleArenaClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!selectedCardUid || dragState || endingTurn) return;
-    const selInst = player.hand.find((c) => c.uid === selectedCardUid);
-    const selRes = selInst ? resolveCard(selInst) : null;
-    if (!selRes) {
-      setSelectedCardUid(null);
-      setSelectedAnchor(null);
-      return;
-    }
-    // If clicking empty arena above hand with a non-targeted card selected -> confirm cast!
-    if (selRes.target !== 'enemy' && e.clientY < getPlayThresholdY() && e.clientY > 56) {
-      executePlayCard(selectedCardUid, undefined, e.clientX, e.clientY);
-    } else {
-      // Clicking empty space while aiming a single-target card cancels selection safely
-      setSelectedCardUid(null);
-      setSelectedAnchor(null);
-      setHoveredEnemyUid(null);
-    }
-  };
+  const draggedCardForRender = activeGesture
+    ? player.hand.find((c) => c.uid === activeGesture.cardUid) ?? null
+    : null;
 
   const sleepMs = (ms: number) =>
     new Promise<void>((resolve) => {
@@ -618,7 +496,7 @@ export function BattleScreen({
   const handleEndTurnClick = async () => {
     if (endingTurn || battle.status !== 'ongoing' || battle.pendingHandChoice) return;
     setEndingTurn(true);
-    setSelectedCardUid(null);
+    clearInteraction();
     setHoveredIdx(null);
 
     const retainAll = player.retainHandThisTurn || player.powers.infiniteContextHandMax > 0;
@@ -731,39 +609,6 @@ export function BattleScreen({
           : pileView === 'deck'
             ? fullDeck
             : [];
-
-  const draggedCard = dragState ? player.hand.find((c) => c.uid === dragState.cardUid) : null;
-  const draggedResolved = draggedCard ? tCard(resolveCard(draggedCard)) : null;
-  const selectedCard = selectedCardUid ? player.hand.find((c) => c.uid === selectedCardUid) : null;
-  const selectedResolved = selectedCard ? tCard(resolveCard(selectedCard)) : null;
-  const handCount = player.hand.length;
-
-  const leftReserve = viewportW >= 1280 ? 220 : viewportW >= 1024 ? 180 : 136;
-  const rightReserve = viewportW >= 1280 ? 345 : viewportW >= 1024 ? 320 : 280;
-  const availHandW = Math.max(260, viewportW - leftReserve - rightReserve);
-  const rawScale = viewportW >= 1360 ? (handCount >= 7 ? 0.6 : 0.67) : viewportW >= 1080 ? 0.58 : 0.48;
-  const naturalTotalW = handCount > 0 ? Math.round(240 * rawScale) * handCount - Math.max(0, handCount - 1) * 16 : 0;
-  const baseScale =
-    naturalTotalW > availHandW && handCount >= 5
-      ? Math.max(0.44, rawScale * Math.min(1, (availHandW + (handCount - 1) * 32) / (handCount * 240 * rawScale)))
-      : rawScale;
-  const singleCardW = Math.round(240 * baseScale);
-  const maxOverlap =
-    handCount > 1 ? Math.floor((availHandW - singleCardW) / (handCount - 1) - singleCardW) : 0;
-  const naturalOverlap = handCount >= 7 ? -34 : handCount === 6 ? -18 : -6;
-  const cardOverlap = handCount > 1 ? Math.min(naturalOverlap, Math.max(-singleCardW + 48, maxOverlap)) : 0;
-
-  const isClickTargeting = Boolean(
-    !dragState && selectedCardUid && selectedResolved && selectedResolved.target === 'enemy' && selectedAnchor
-  );
-  const arrowStartX = dragState ? dragState.startX : selectedAnchor?.x ?? 0;
-  const arrowStartY = dragState
-    ? Math.min(dragState.startY - 60, window.innerHeight - 240)
-    : selectedAnchor?.y ?? 0;
-  const arrowEndX = dragState ? dragState.x : pointerPos.x;
-  const arrowEndY = dragState ? dragState.y : pointerPos.y;
-  const arrowCtrlX = (arrowStartX + arrowEndX) / 2;
-  const arrowCtrlY = Math.min(arrowStartY, arrowEndY) - 120;
 
   // Build active turn/defense status chips (all hoverable with crisp localized tooltips!)
   const mechanicBadges: {
@@ -942,21 +787,226 @@ export function BattleScreen({
   // Collect ALL active Power cards currently running on the ally for iconic hoverable badges
   const activePowers = getActivePlayerPowers(player, locale);
 
+  const layoutMode: 'desktop' | 'compact-portrait' | 'compact-landscape' = !isCompact
+    ? 'desktop'
+    : compactLandscape
+      ? 'compact-landscape'
+      : 'compact-portrait';
+  const handCount = player.hand.length;
+  const leftReserve = viewportW >= 1280 ? 220 : viewportW >= 1024 ? 180 : 136;
+  const rightReserve = viewportW >= 1280 ? 345 : viewportW >= 1024 ? 320 : 280;
+  const handBoxCssHeight = isCompact
+    ? compactLandscape
+      ? Math.round(Math.max(94, Math.min(130, viewportH * 0.32)))
+      : Math.round(Math.max(150, Math.min(236, viewportH * (viewportH < 700 ? 0.29 : 0.28))))
+    : Math.round(Math.max(220, Math.min(306, viewportH * 0.34)));
+  const handLeftPx = isCompact
+    ? compactLandscape
+      ? Math.max(248, Math.round(viewportW * 0.29))
+      : 10
+    : leftReserve;
+  const handRightPx = isCompact
+    ? compactLandscape
+      ? Math.max(214, Math.round(viewportW * 0.25))
+      : 10
+    : rightReserve;
+  const fanAvailableW = Math.max(120, viewportW - handLeftPx - handRightPx);
+  const desktopPreferredScale =
+    viewportW >= 1360
+      ? handCount >= 7
+        ? 0.6
+        : 0.67
+      : viewportW >= 1080
+        ? 0.58
+        : 0.48;
+  const fanLayout = computeHandFanLayout({
+    count: handCount,
+    availableWidth: fanAvailableW,
+    availableHeight: handBoxCssHeight,
+    mode: layoutMode,
+    preferredScale: !isCompact ? desktopPreferredScale : undefined,
+  });
+
+  const activeCard = activeGesture
+    ? player.hand.find((c) => c.uid === activeGesture.cardUid) ?? null
+    : null;
+  const activeCardRaw = activeCard ? resolveCard(activeCard) : null;
+  const activeResolved = activeCardRaw ? tCard(activeCardRaw) : null;
+  const hoveredEnemyUid = activeGesture?.targetEnemyUid ?? null;
+  const isTargetedAim = Boolean(
+    activeCardRaw?.target === 'enemy' &&
+      activeGesture &&
+      (gesturePhase === 'dragging' || gesturePhase === 'aiming')
+  );
+  const isAoeAim = Boolean(
+    activeCardRaw?.target === 'all_enemies' &&
+      activeGesture &&
+      (gesturePhase === 'aiming' || (gesturePhase === 'dragging' && activeGesture.inCastZone))
+  );
+  const statusStripTopCss = `calc(${compactLandscape ? 38 : 44}px + env(safe-area-inset-top, 0px))`;
+  // Compact player HUD strip geometry (anchored directly above hand fan in portrait; above-left of fan on landscape).
+  const hudStripHeightPx = compactLandscape ? 64 : 78;
+  const hudStripWidthPx = compactLandscape ? 236 : Math.max(220, viewportW - 16);
+  const hudStripLeftPx = 8;
+  const fanBottomOffsetPx = compactLandscape ? 6 : 58;
+  const hudBottomOffsetPx = compactLandscape
+    ? 60
+    : fanBottomOffsetPx + Math.round(fanLayout.visualTopFromBottom) + 8;
+  const portraitEnemyClearancePx = viewportH < 700 ? 16 : 28;
+  const visibleEnemies = battle.enemies.filter((e) => e.alive || dyingUntil[e.uid] !== undefined);
+
+  // Exact desktop OrnateHpBar (native 25px height, unshrunk text) on row 1; EnergyDisplay row-scaled on row 2.
+  const energyCellCount = Math.max(Math.max(0, player.energy), player.maxEnergy);
+  const energyCanonicalW = energyCellCount > 0 ? 20 * energyCellCount + 102 : 102;
+  const energyRowMaxW = compactLandscape
+    ? hudStripWidthPx - 16 - 40 - 12
+    : hudStripWidthPx - 16 - 50 - 12;
+  const energyRowScale = Math.min(0.9, energyRowMaxW / energyCanonicalW);
+  const avatarCrop =
+    PORTRAIT_CROP[(run.characterId || 'deepseek') as keyof typeof PORTRAIT_CROP] ??
+    PORTRAIT_CROP.deepseek;
+  const hudStatusBadges = mechanicBadges.length > 0
+    ? mechanicBadges.slice(0, 3).map((b) => ({ kind: 'm' as const, b }))
+    : activePowers.slice(0, 2).map((pw) => ({ kind: 'p' as const, pw }));
+
+  // Single real hand-card lift/drag (no clones, no ghost slots): press and drag share identical scale & continuous offset.
+  const COMPACT_PRESS_SCALE = 1.26;
+  const DESKTOP_PRESS_SCALE = 1.18;
+  const AIM_LIFT = isCompact ? 16 : 24;
+  const AIM_SCALE = isCompact ? 1.14 : 1.15;
+  const compactCardMotion = (g: { x: number; y: number; startX: number; startY: number }, targetedWithArrow: boolean) =>
+    targetedWithArrow
+      ? { dx: (g.x - g.startX) * 0.2, ty: -24 }
+      : { dx: g.x - g.startX, ty: (g.y - g.startY) - 32 };
+  const desktopCardMotion = (g: { x: number; y: number; startX: number; startY: number }, targetedWithArrow: boolean) =>
+    targetedWithArrow
+      ? { dx: (g.x - g.startX) * 0.25, ty: -32 }
+      : { dx: g.x - g.startX, ty: (g.y - g.startY) - 32 };
+
+  const activeCardIdx = activeGesture
+    ? player.hand.findIndex((c) => c.uid === activeGesture.cardUid)
+    : -1;
+  const activeHandPos = activeCardIdx >= 0 ? fanLayout.cards[activeCardIdx] : null;
+  const handRectForArrow = activeGesture ? handZoneRef.current?.getBoundingClientRect() ?? null : null;
+
+  const arrowGeo =
+    activeGesture && activeResolved
+      ? computeArrowGeometry(
+          handRectForArrow && activeHandPos
+            ? (() => {
+                const anchorX = handRectForArrow.left + handRectForArrow.width / 2 + activeHandPos.x;
+                const anchorBottomY = handRectForArrow.bottom - activeHandPos.bottom;
+                const targetedWithArrow = activeCardRaw?.target === 'enemy';
+                if (gesturePhase === 'dragging') {
+                  const m = isCompact
+                    ? compactCardMotion(activeGesture, targetedWithArrow)
+                    : desktopCardMotion(activeGesture, targetedWithArrow);
+                  const pressScale = isCompact ? COMPACT_PRESS_SCALE : DESKTOP_PRESS_SCALE;
+                  const visualH = fanLayout.cardHeight * pressScale;
+                  const cx = anchorX + m.dx;
+                  const topY = anchorBottomY + m.ty - visualH;
+                  return { x: cx, y: topY, width: 0, height: 0 };
+                }
+                const visualH = fanLayout.cardHeight * AIM_SCALE;
+                const cx = anchorX;
+                const topY = handRectForArrow.bottom - (activeHandPos.bottom + AIM_LIFT) - visualH;
+                return { x: cx, y: topY, width: 0, height: 0 };
+              })()
+            : {
+                x: activeGesture.origin.x + activeGesture.origin.width / 2,
+                y: activeGesture.origin.y,
+                width: 0,
+                height: 0,
+              },
+          { x: activeGesture.aimX, y: activeGesture.aimY }
+        )
+      : null;
+  const arrowPath = arrowGeo
+    ? `M ${arrowGeo.startX} ${arrowGeo.startY} Q ${arrowGeo.ctrlX} ${arrowGeo.ctrlY} ${arrowGeo.endX} ${arrowGeo.endY}`
+    : '';
+  const arrowHeadPoints = arrowGeo
+    ? computeArrowHeadPoints(arrowGeo)
+        .map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`)
+        .join(' ')
+    : '';
+
+  const drawDockButtonJsx = (
+    <button
+      type="button"
+      ref={drawPileRef}
+      data-dock-control="true"
+      onClick={(e) => { e.stopPropagation(); setPileView('draw'); }}
+      title={ui.battle.drawPileTooltip}
+      className={`group relative flex cursor-pointer items-center transition-transform duration-150 hover:-translate-y-0.5 ${drawPilePulse === 'warn' ? 'animate-pile-pulse-warn' : drawPilePulse === 'gold' ? 'animate-pile-pulse-gold' : ''}`}
+    >
+      <span className="pointer-events-none -mr-2.5 h-[76px] w-[18px] bg-[#F0BE00]" style={{ clipPath: 'polygon(10px 0, 100% 0, 100% 100%, 0 100%, 0 14px)' }} />
+      <ArkFrame chamfer={{ tl: 12, tr: 6, br: 6, bl: 12 }} fill="#FFFDF8" stroke="#181A1F" strokeWidth={1.7} className="h-[76px] w-[112px]">
+        <div className="flex h-full w-full flex-col items-center justify-center gap-0.5 px-2 text-[#181A1F]">
+          <Layers size={18} strokeWidth={2.3} />
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-[12px] font-black">{ui.battle.drawPile}</span>
+            <span className="font-display text-[20px] font-bold leading-none text-[#E04832]">{player.drawPile.length}</span>
+          </div>
+          <span className="font-mono-ui text-[8.5px] font-bold tracking-[0.16em] text-[#5B606B]">DRAW PILE</span>
+        </div>
+      </ArkFrame>
+    </button>
+  );
+
+  const rightDockButtonsJsx = (
+    <>
+      <button type="button" ref={discardPileRef} data-dock-control="true" onClick={(e) => { e.stopPropagation(); setPileView('discard'); }} title={ui.battle.discardPileTooltip} className={`cursor-pointer transition-transform duration-150 hover:-translate-y-0.5 ${discardPilePulse === 'warn' ? 'animate-pile-pulse-warn' : discardPilePulse === 'gold' ? 'animate-pile-pulse-gold' : ''}`}>
+        <ArkFrame chamfer={{ tl: 8, tr: 6, br: 6, bl: 8 }} fill="#FFFDF8" stroke="#181A1F" strokeWidth={1.6} className="h-[76px] w-[78px]">
+          <div className="flex h-full w-full flex-col items-center justify-center gap-0.5 text-[#181A1F]">
+            <RotateCcw size={16} strokeWidth={2.3} />
+            <span className="text-[11px] font-black">{ui.battle.discardPile}</span>
+            <span className="font-display text-[18px] font-bold leading-none text-[#E04832]">{player.discardPile.length}</span>
+          </div>
+        </ArkFrame>
+      </button>
+      <button type="button" data-dock-control="true" onClick={(e) => { e.stopPropagation(); setPileView('exhaust'); }} title={ui.battle.archivePileTooltip} className="cursor-pointer transition-transform duration-150 hover:-translate-y-0.5">
+        <ArkFrame chamfer={{ tl: 6, tr: 6, br: 6, bl: 6 }} fill={player.exhaustPile.length > 0 ? '#FFF7F5' : '#FAF6EC'} stroke={player.exhaustPile.length > 0 ? '#E04832' : 'rgba(24,26,31,0.42)'} strokeWidth={1.6} className="h-[76px] w-[72px]">
+          <div className="flex h-full w-full flex-col items-center justify-center gap-0.5 text-[#181A1F]">
+            <Archive size={16} strokeWidth={2.2} />
+            <span className="text-[11px] font-black">{ui.battle.archivePile}</span>
+            <span className="font-display text-[18px] font-bold leading-none text-[#181A1F]">{player.exhaustPile.length}</span>
+          </div>
+        </ArkFrame>
+      </button>
+      <button type="button" data-dock-control="true" onClick={(e) => { e.stopPropagation(); handleEndTurnClick(); }} disabled={endingTurn || Boolean(battle.pendingHandChoice) || battle.status !== 'ongoing'} className="group relative flex cursor-pointer items-center transition-transform duration-150 hover:-translate-y-1 active:translate-y-0 disabled:cursor-wait disabled:opacity-65">
+        <ArkFrame chamfer={{ tl: 8, tr: 12, br: 12, bl: 6 }} fill="#181A1F" stroke="#181A1F" strokeWidth={1.8} className="h-[76px] w-[154px]">
+          <div className="flex h-full w-full flex-col items-center justify-center px-3">
+            <ChevronsRight size={18} strokeWidth={2.6} className="text-[#F0BE00]" />
+            <span className="text-[16px] font-black leading-tight text-[#F0BE00]">{endingTurn ? ui.battle.resolvingTurn : ui.battle.endTurn}</span>
+            <span className="mt-0.5 font-mono-ui text-[8.5px] font-bold tracking-[0.18em] text-[#FFFFFF]/80">END TURN</span>
+          </div>
+        </ArkFrame>
+        <span className="pointer-events-none -ml-2.5 h-[76px] w-[18px] bg-[#F0BE00]" style={{ clipPath: 'polygon(0 0, calc(100% - 10px) 0, 100% 14px, 100% 100%, 0 100%)' }} />
+      </button>
+    </>
+  );
+
   return (
     <div
       onClick={handleArenaClick}
-      onContextMenu={(e) => {
-        if (selectedCardUid || dragState) {
+      onClickCapture={(e) => {
+        if (shouldBlockClick()) {
           e.preventDefault();
-          setSelectedCardUid(null);
-          setSelectedAnchor(null);
-          setDragState(null);
-          setHoveredEnemyUid(null);
+          e.stopPropagation();
         }
       }}
-      className="ark-surface relative h-screen min-h-[680px] w-full overflow-hidden select-none"
+      onContextMenu={(e) => {
+        if (gesture) {
+          e.preventDefault();
+          clearInteraction();
+        }
+      }}
+      data-screen="battle"
+      data-layout-mode={layoutMode}
+      data-gesture={gesturePhase}
+      className="battle-root ark-surface relative h-full min-h-0 w-full flex-1 touch-manipulation select-none overflow-hidden"
     >
-      {/* Bespoke sunlit normal / elite / per-Boss architectural stage background */}
+      {/* Full-bleed battle art; hand floats directly on top of it. */}
       <img
         src={battle.stageBg || '/assets/bg/arena_sky_atrium.webp'}
         alt=""
@@ -966,143 +1016,186 @@ export function BattleScreen({
       <div
         className="pointer-events-none absolute inset-0"
         style={{
-          background:
-            'linear-gradient(to bottom, rgba(245,239,224,0.34) 0%, transparent 16%, transparent 74%, rgba(245,239,224,0.52) 100%)',
+          background: isCompact
+            ? 'linear-gradient(to bottom, rgba(245,239,224,0.42) 0%, rgba(245,239,224,0.04) 20%, rgba(245,239,224,0.02) 64%, rgba(245,239,224,0.42) 100%)'
+            : 'linear-gradient(to bottom, rgba(245,239,224,0.34) 0%, transparent 16%, transparent 74%, rgba(245,239,224,0.52) 100%)',
         }}
       />
 
-      {/* ===== TOP FROSTED CREAM BAR ===== */}
-      <header className="ark-enter-top relative z-30 flex h-[56px] items-center justify-between border-b-[1.5px] border-[#181A1F]/18 bg-[#FAF6EC]/92 pl-0 pr-5 backdrop-blur-sm md:pr-7">
-        <div className="flex items-center gap-3.5">
-          <div className="relative flex h-[56px] items-center pl-7 pr-2">
-            <span
-              className="pointer-events-none absolute left-0 top-0 h-[34px] w-[34px] bg-[#F0BE00]"
-              style={{ clipPath: 'polygon(0 0, 100% 0, 0 100%)' }}
-            />
-            <span className="flex items-center gap-2 whitespace-nowrap font-display text-[17px] font-bold tracking-[0.04em] text-[#181A1F] lg:text-[19px]">
+      {/* ===== UNIFIED TOP HUD ===== */}
+      {!isCompact ? (
+        <header
+          data-battle-topbar="true"
+          className="ark-enter-top relative z-30 flex h-[56px] shrink-0 items-center justify-between border-b-[1.5px] border-[#181A1F]/18 bg-[#FAF6EC]/92 pl-0 pr-7 backdrop-blur-sm"
+        >
+          <div className="flex min-w-0 items-center gap-3.5">
+            <div className="relative flex h-[56px] shrink-0 items-center pl-7 pr-2">
               <span
-                className="px-1.5 py-[1px] font-mono-ui text-[9.5px] font-black tracking-[0.12em] text-[#FFFFFF]"
-                style={{ backgroundColor: getActDef(run.act ?? 1).accentColor }}
-              >
-                {getActDef(run.act ?? 1).shortLabel}/{TOTAL_ACTS}
-              </span>
-              <span>
-                {String(floor).padStart(2, '0')} <span className="text-[#5B606B]">//</span>{' '}
-                {battle.nodeType === 'boss'
-                  ? ui.battle.bossTitle
-                  : battle.nodeType === 'elite'
-                    ? ui.battle.eliteTitle
-                    : ui.battle.normalTitle}
-              </span>
-              {battle.nodeType === 'boss' && (
-                <span className="bg-[#E04832] px-2 py-0.5 font-mono-ui text-[10px] font-black tracking-[0.14em] text-[#FFFFFF]">
-                  BOSS
+                className="pointer-events-none absolute left-0 top-0 h-[34px] w-[34px] bg-[#F0BE00]"
+                style={{ clipPath: 'polygon(0 0, 100% 0, 0 100%)' }}
+              />
+              <span className="flex items-center gap-2 whitespace-nowrap font-display text-[17px] font-bold tracking-[0.04em] text-[#181A1F] xl:text-[19px]">
+                <span
+                  className="px-1.5 py-[1px] font-mono-ui text-[9.5px] font-black tracking-[0.12em] text-[#FFFFFF]"
+                  style={{ backgroundColor: getActDef(run.act ?? 1).accentColor }}
+                >
+                  {getActDef(run.act ?? 1).shortLabel}/{TOTAL_ACTS}
                 </span>
-              )}
-              {battle.nodeType === 'elite' && (
-                <span className="bg-[#D97706] px-2 py-0.5 font-mono-ui text-[10px] font-black tracking-[0.14em] text-[#FFFFFF]">
-                  ELITE
+                <span>
+                  {String(floor).padStart(2, '0')} <span className="text-[#5B606B]">//</span>{' '}
+                  {battle.nodeType === 'boss'
+                    ? ui.battle.bossTitle
+                    : battle.nodeType === 'elite'
+                      ? ui.battle.eliteTitle
+                      : ui.battle.normalTitle}
                 </span>
-              )}
-              <span className="text-[#181A1F]/35">·</span>
-              <span className="text-[#E04832]">
-                {ui.common.turn} {battle.turn}
+                {battle.nodeType === 'boss' && (
+                  <span className="bg-[#E04832] px-2 py-0.5 font-mono-ui text-[10px] font-black tracking-[0.14em] text-[#FFFFFF]">BOSS</span>
+                )}
+                {battle.nodeType === 'elite' && (
+                  <span className="bg-[#D97706] px-2 py-0.5 font-mono-ui text-[10px] font-black tracking-[0.14em] text-[#FFFFFF]">ELITE</span>
+                )}
+                <span className="text-[#181A1F]/35">·</span>
+                <span className="text-[#E04832]">{ui.common.turn} {battle.turn}</span>
               </span>
+            </div>
+
+            <div className="flex min-w-0 items-center gap-1.5 overflow-x-auto no-scrollbar">
+              {player.relics.map((rid) => (
+                <RelicBadge
+                  key={rid}
+                  relicId={rid}
+                  size={36}
+                  exhausted={(player.exhaustedRelics ?? []).includes(rid)}
+                  onClick={() => setShowRelics(true)}
+                />
+              ))}
+              {(player.blessings ?? []).map((b) => (
+                <BlessingBadge key={b.id} blessing={b} />
+              ))}
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-3">
+            <div className="flex items-center gap-2" title={ui.common.gold}>
+              <ShardIcon size={22} />
+              <span className="font-display text-[22px] font-bold text-[#181A1F]">{gold + battle.bonusGoldEarned}</span>
+            </div>
+            <span className="h-6 w-[1.5px] bg-[#181A1F]/18" />
+            <button type="button" onClick={(e) => { e.stopPropagation(); setShowMapPreview(true); }} className="cursor-pointer transition-transform hover:-translate-y-0.5">
+              <ArkFrame chamfer={{ tl: 7, tr: 7, br: 7, bl: 7 }} fill="#FFFDF8" stroke="rgba(24,26,31,0.42)" strokeWidth={1.3} className="h-[38px]">
+                <span className="flex items-center gap-2 whitespace-nowrap px-4 text-[13px] font-black tracking-[0.06em] text-[#181A1F]">
+                  <MapIcon size={16} strokeWidth={2.2} />
+                  <span>{ui.common.route}</span>
+                </span>
+              </ArkFrame>
+            </button>
+            <button type="button" onClick={(e) => { e.stopPropagation(); setPileView('deck'); }} className="cursor-pointer transition-transform hover:-translate-y-0.5">
+              <ArkFrame chamfer={{ tl: 7, tr: 7, br: 7, bl: 7 }} fill="#FFFDF8" stroke="rgba(24,26,31,0.42)" strokeWidth={1.3} className="h-[38px]">
+                <span className="flex items-center gap-2 whitespace-nowrap px-4 text-[13px] font-black tracking-[0.06em] text-[#181A1F]">
+                  <BookOpen size={16} strokeWidth={2.2} />
+                  <span>{ui.common.deck}</span>
+                  <span className="font-display text-[15px] font-bold text-[#E04832]">{fullDeck.length}</span>
+                </span>
+              </ArkFrame>
+            </button>
+            <span className="h-6 w-[1.5px] bg-[#181A1F]/18" />
+            <button type="button" onClick={(e) => { e.stopPropagation(); setShowSettings(true); }} title={ui.common.settings} aria-label={ui.common.settings} className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center text-[#181A1F] transition-transform duration-200 hover:rotate-45">
+              <Settings size={22} strokeWidth={2.4} />
+            </button>
+          </div>
+        </header>
+      ) : (
+        <header
+          data-battle-topbar="true"
+          style={{
+            paddingTop: 'env(safe-area-inset-top, 0px)',
+            paddingLeft: 'max(0.5rem, env(safe-area-inset-left, 0px))',
+            paddingRight: 'max(0.5rem, env(safe-area-inset-right, 0px))',
+            background: 'linear-gradient(to bottom, rgba(250,246,236,0.9) 0%, rgba(250,246,236,0.52) 100%)',
+          }}
+          className="battle-compact-topbar relative z-40 flex shrink-0 items-center justify-between gap-1.5 text-[#181A1F]"
+        >
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span
+              className="shrink-0 px-1.5 py-0.5 font-mono-ui text-[8.5px] font-black text-[#FFFFFF]"
+              style={{ backgroundColor: getActDef(run.act ?? 1).accentColor }}
+            >
+              {getActDef(run.act ?? 1).shortLabel.replace('ACT ', '')}/{TOTAL_ACTS}
+            </span>
+            <span className="min-w-0 truncate font-display text-[12.5px] font-bold text-[#181A1F]">
+              {String(floor).padStart(2, '0')}·{battle.nodeType === 'boss' ? ui.battle.bossTitle : battle.nodeType === 'elite' ? ui.battle.eliteTitle : ui.battle.normalTitle}
+            </span>
+            <span className="shrink-0 font-display text-[11px] font-black text-[#E04832]">
+              {ui.common.turn} {battle.turn}
             </span>
           </div>
 
-          <span className="hidden h-6 w-[1.5px] bg-[#181A1F]/18 md:inline-block" />
+          <div className="flex shrink-0 items-center gap-1">
+            <span className="flex h-8 items-center gap-0.5 px-1 font-display text-[13px] font-bold text-[#181A1F]" title={ui.common.gold}>
+              <ShardIcon size={14} />
+              {gold + battle.bonusGoldEarned}
+            </span>
+            <button
+              type="button"
+              onClick={(e) => { e.stopPropagation(); setShowMapPreview(true); }}
+              aria-label={ui.common.route}
+              title={ui.common.route}
+              className="touch-safe-button flex cursor-pointer items-center justify-center"
+            >
+              <ArkFrame chamfer={{ tl: 7, tr: 7, br: 7, bl: 7 }} fill="#FFFDF8" stroke="rgba(24,26,31,0.42)" strokeWidth={1.3} className="h-[32px] w-[34px]">
+                <MapIcon size={15} strokeWidth={2.2} className="text-[#181A1F]" />
+              </ArkFrame>
+            </button>
+            <button
+              type="button"
+              onClick={(e) => { e.stopPropagation(); setPileView('deck'); }}
+              aria-label={ui.common.deck}
+              title={ui.common.deck}
+              className="touch-safe-button flex cursor-pointer items-center justify-center"
+            >
+              <ArkFrame chamfer={{ tl: 7, tr: 7, br: 7, bl: 7 }} fill="#FFFDF8" stroke="rgba(24,26,31,0.42)" strokeWidth={1.3} className="h-[32px]">
+                <span className="flex items-center gap-1 px-2 text-[#181A1F]">
+                  <BookOpen size={13} strokeWidth={2.2} />
+                  <span className="font-display text-[12px] font-bold text-[#E04832]">{fullDeck.length}</span>
+                </span>
+              </ArkFrame>
+            </button>
+            <button
+              type="button"
+              onClick={(e) => { e.stopPropagation(); setShowSettings(true); }}
+              aria-label={ui.common.settings}
+              title={ui.common.settings}
+              className="touch-safe-button flex h-8 w-8 items-center justify-center text-[#181A1F]"
+            >
+              <Settings size={18} strokeWidth={2.3} />
+            </button>
+          </div>
+        </header>
+      )}
 
-          <div className="hidden items-center gap-1.5 md:flex">
-            {player.relics.map((rid) => (
+      {/* Compact slim relic/status rail under top HUD (desktop keeps badges in top bar + hero). */}
+      {isCompact && (
+        <div
+          data-battle-status-strip="true"
+          data-battle-hud="true"
+          style={{ top: statusStripTopCss }}
+          className="pointer-events-none absolute left-2 right-2 z-20 flex h-[26px] items-center"
+        >
+          <div className="pointer-events-auto flex max-w-full items-center gap-1 overflow-x-auto py-0.5 no-scrollbar">
+            {player.relics.slice(0, 8).map((rid) => (
               <RelicBadge
                 key={rid}
                 relicId={rid}
-                size={38}
+                size={24}
                 exhausted={(player.exhaustedRelics ?? []).includes(rid)}
                 onClick={() => setShowRelics(true)}
               />
             ))}
-            {(player.blessings ?? []).map((b) => (
-              <BlessingBadge key={b.id} blessing={b} />
+            {(player.blessings ?? []).slice(0, 4).map((b) => (
+              <BlessingBadge key={b.id} blessing={b} className="h-5 px-1.5 text-[8px]" />
             ))}
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2" title={ui.common.gold}>
-            <ShardIcon size={22} />
-            <span className="font-display text-[22px] font-bold text-[#181A1F]">
-              {gold + battle.bonusGoldEarned}
-            </span>
-          </div>
-
-          <span className="h-6 w-[1.5px] bg-[#181A1F]/18" />
-
-          <button
-            onClick={() => setShowMapPreview(true)}
-            className="cursor-pointer transition-transform hover:-translate-y-0.5"
-          >
-            <ArkFrame
-              chamfer={{ tl: 7, tr: 7, br: 7, bl: 7 }}
-              fill="#FFFDF8"
-              stroke="rgba(24,26,31,0.42)"
-              strokeWidth={1.3}
-              className="h-[38px]"
-            >
-              <span className="flex items-center gap-2 whitespace-nowrap px-4 text-[13px] font-black tracking-[0.06em] text-[#181A1F]">
-                <MapIcon size={16} strokeWidth={2.2} />
-                <span>{ui.common.route}</span>
-              </span>
-            </ArkFrame>
-          </button>
-
-          <button
-            onClick={() => setPileView('deck')}
-            className="cursor-pointer transition-transform hover:-translate-y-0.5"
-          >
-            <ArkFrame
-              chamfer={{ tl: 7, tr: 7, br: 7, bl: 7 }}
-              fill="#FFFDF8"
-              stroke="rgba(24,26,31,0.42)"
-              strokeWidth={1.3}
-              className="h-[38px]"
-            >
-              <span className="flex items-center gap-2 whitespace-nowrap px-4 text-[13px] font-black tracking-[0.06em] text-[#181A1F]">
-                <BookOpen size={16} strokeWidth={2.2} />
-                <span>{ui.common.deck}</span>
-                <span className="font-display text-[15px] font-bold text-[#E04832]">
-                  {fullDeck.length}
-                </span>
-              </span>
-            </ArkFrame>
-          </button>
-
-          <span className="h-6 w-[1.5px] bg-[#181A1F]/18" />
-
-          <button
-            onClick={() => setShowSettings(true)}
-            title={ui.common.settings}
-            className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center text-[#181A1F] transition-transform duration-200 hover:rotate-45"
-          >
-            <Settings size={22} strokeWidth={2.4} />
-          </button>
-        </div>
-      </header>
-
-      {/* ===== POKÉMON-PERSPECTIVE HERO COLUMN (Ally HP + Shield + Energy Centered DIRECTLY ABOVE Hero Sprite!) ===== */}
-      <div
-        ref={heroStageRef}
-        className="ark-enter-left pointer-events-none absolute bottom-[5.5%] left-[1.5%] z-20 flex w-[32vw] max-w-[390px] flex-col items-center md:left-[2.5%]"
-      >
-        {/* Ally HUD directly centered over character's head (pointer-events-auto so status & power tooltips work!) */}
-        <div className="pointer-events-auto relative z-30 mb-2 flex flex-col items-center gap-1.5">
-          {/* Operator Name + Hoverable Turn/Defense Status Chips */}
-          <div className="flex max-w-[375px] flex-wrap items-center justify-center gap-1.5">
-            <span className="border-l-[4px] border-[#F0BE00] bg-[#FFFDF8]/92 px-2.5 py-0.5 text-[12px] font-black tracking-[0.06em] text-[#181A1F] shadow-xs">
-              {char.name}
-            </span>
-            {mechanicBadges.map((b) => (
+            {mechanicBadges.slice(0, 4).map((b) => (
               <AllyStatusChip
                 key={b.key}
                 label={b.label}
@@ -1113,92 +1206,109 @@ export function BattleScreen({
                 color={b.color}
               />
             ))}
+            {activePowers.slice(0, 4).map((power) => (
+              <ActivePowerBadge key={power.id} power={power} />
+            ))}
           </div>
+        </div>
+      )}
 
-          {/* Slanted HP Bar + Slanted Shield Badge directly over character */}
-          <OrnateHpBar
-            hp={player.hp}
-            maxHp={player.maxHp}
-            block={player.block}
-            width={208}
-            tone="player"
-          />
-
-          {/* Slanted Mustard-Yellow Energy Cells + 算力 X/X directly beneath HP bar */}
-          <EnergyDisplay energy={player.energy} maxEnergy={player.maxEnergy} />
-
-          {/* Active Power Card Badges (appear whenever Power cards are played; hover for exact live effect!) */}
-          {activePowers.length > 0 && (
-            <div className="mt-0.5 flex max-w-[380px] flex-wrap items-center justify-center gap-1.5">
-              {activePowers.map((pw) => (
-                <ActivePowerBadge key={pw.id} power={pw} />
+      {/* ===== DESKTOP HERO COLUMN (compact uses avatar inside player HUD strip instead of full-body sprite) ===== */}
+      {!isCompact && (
+        <div
+          ref={heroStageRef}
+          className={`ark-enter-left pointer-events-none absolute bottom-[5.5%] left-[2.5%] z-20 flex w-[32vw] max-w-[390px] flex-col items-center`}
+        >
+          <div data-battle-hud="true" className="pointer-events-auto relative z-30 mb-2 flex flex-col items-center gap-1.5">
+            <div className="flex max-w-[375px] flex-wrap items-center justify-center gap-1.5">
+              <span className="border-l-[4px] border-[#F0BE00] bg-[#FFFDF8]/92 px-2.5 py-0.5 text-[12px] font-black tracking-[0.06em] text-[#181A1F] shadow-xs">
+                {char.name}
+              </span>
+              {mechanicBadges.map((b) => (
+                <AllyStatusChip
+                  key={b.key}
+                  label={b.label}
+                  title={b.title}
+                  category={b.category}
+                  description={b.description}
+                  bg={b.bg}
+                  color={b.color}
+                />
               ))}
             </div>
-          )}
-        </div>
-
-        {/* Character Sprite + Bold Floor Reticle */}
-        <div
-          className={`relative flex h-[50vh] max-h-[455px] w-full items-end justify-center md:h-[53vh] ${
-            playerHit ? 'animate-player-hit' : playerLunge ? 'animate-player-lunge' : ''
-          }`}
-        >
-          <svg
-            viewBox="0 0 380 124"
-            className="pointer-events-none absolute -bottom-5 w-[100%] opacity-95"
-            fill="none"
-          >
-            <ellipse cx="190" cy="64" rx="174" ry="48" stroke="#2B303A" strokeWidth="4" strokeOpacity="0.58" />
-            <ellipse cx="190" cy="64" rx="142" ry="37" fill="#323844" fillOpacity="0.18" />
-            <ellipse cx="190" cy="64" rx="148" ry="39" stroke="#F0BE00" strokeWidth="7" strokeDasharray="62 24 38 22" />
-            <ellipse cx="190" cy="64" rx="106" ry="26" stroke="#181A1F" strokeWidth="2" strokeOpacity="0.45" strokeDasharray="8 6" />
-            <path d="M10 64H48M332 64H370M190 12V28M190 100V116" stroke="#F0BE00" strokeWidth="5.5" />
-            <path d="M190 12V28M190 100V116" stroke="#181A1F" strokeWidth="1.5" strokeOpacity="0.5" />
-          </svg>
-
-          <img
-            src={char.sprite}
-            alt={char.name}
-            draggable={false}
-            className="animate-float relative z-10 h-full w-auto object-contain object-bottom drop-shadow-[0_18px_24px_rgba(24,26,31,0.22)]"
-          />
-
-          {/* Floating player combat events (vertically staggered so multiple triggers never collide) */}
-          {battle.events
-            .filter((ev) => ev.target === 'player')
-            .map((ev, idx) => (
-              <div
-                key={ev.id}
-                className="animate-pop-float pointer-events-none absolute left-[92%] z-40 whitespace-nowrap font-display text-lg font-bold tracking-wider"
-                style={{
-                  top: `${12 + idx * 10}%`,
-                  color:
-                    ev.kind === 'damage'
-                      ? '#E04832'
-                      : ev.kind === 'block'
-                        ? '#2563EB'
-                        : ev.kind === 'spark'
-                          ? '#7C3AED'
-                          : '#B45309',
-                  textShadow:
-                    '0 2px 0 #FFFDF8, 0 -1px 0 #FFFDF8, 1px 0 0 #FFFDF8, -1px 0 0 #FFFDF8, 0 4px 10px rgba(24,26,31,0.28)',
-                }}
-              >
-                {tCombatPopup(ev.text)}
+            <OrnateHpBar hp={player.hp} maxHp={player.maxHp} block={player.block} width={208} tone="player" />
+            <EnergyDisplay energy={player.energy} maxEnergy={player.maxEnergy} />
+            {activePowers.length > 0 && (
+              <div className="mt-0.5 flex max-w-[380px] flex-wrap items-center justify-center gap-1.5">
+                {activePowers.map((pw) => (
+                  <ActivePowerBadge key={pw.id} power={pw} />
+                ))}
               </div>
-            ))}
-        </div>
-      </div>
+            )}
+          </div>
 
-      {/* ===== POKÉMON-PERSPECTIVE MID-BACKGROUND ENEMIES ===== */}
-      <div className="ark-enter-right absolute right-[4%] top-[12%] z-20 flex w-[54vw] max-w-[740px] flex-wrap items-end justify-center gap-8 md:right-[6%] md:top-[13%] md:justify-around">
-        {[...livingEnemies, ...dyingEnemies.map((d) => d.enemy)].map((enemy) => {
+          <div className={`relative flex h-[53vh] max-h-[455px] w-full items-end justify-center ${playerHit ? 'animate-player-hit' : playerLunge ? 'animate-player-lunge' : ''}`}>
+            <svg viewBox="0 0 380 124" className="pointer-events-none absolute -bottom-5 w-[100%] opacity-95" fill="none">
+              <ellipse cx="190" cy="64" rx="174" ry="48" stroke="#2B303A" strokeWidth="4" strokeOpacity="0.58" />
+              <ellipse cx="190" cy="64" rx="142" ry="37" fill="#323844" fillOpacity="0.18" />
+              <ellipse cx="190" cy="64" rx="148" ry="39" stroke="#F0BE00" strokeWidth="7" strokeDasharray="62 24 38 22" />
+              <ellipse cx="190" cy="64" rx="106" ry="26" stroke="#181A1F" strokeWidth="2" strokeOpacity="0.45" strokeDasharray="8 6" />
+            </svg>
+            <img
+              src={char.sprite}
+              alt={char.name}
+              data-player-sprite="true"
+              draggable={false}
+              className="animate-float relative z-10 w-auto max-w-full object-contain object-bottom drop-shadow-[0_18px_24px_rgba(24,26,31,0.22)]"
+              style={{ height: '100%' }}
+            />
+            {battle.events
+              .filter((ev) => ev.target === 'player')
+              .map((ev, idx) => (
+                <div
+                  key={ev.id}
+                  className="animate-pop-float pointer-events-none absolute left-[88%] z-40 whitespace-nowrap font-display text-base font-bold tracking-wider lg:text-lg"
+                  style={{
+                    top: `${12 + idx * 10}%`,
+                    color: ev.kind === 'damage' ? '#E04832' : ev.kind === 'block' ? '#2563EB' : ev.kind === 'spark' ? '#7C3AED' : '#B45309',
+                    textShadow: '0 2px 0 #FFFDF8, 0 -1px 0 #FFFDF8, 1px 0 0 #FFFDF8, -1px 0 0 #FFFDF8, 0 4px 10px rgba(24,26,31,0.28)',
+                  }}
+                >
+                  {tCombatPopup(ev.text)}
+                </div>
+              ))}
+          </div>
+        </div>
+      )}
+
+      {/* ===== UNIFIED ENEMIES (same VFX, target reticles, preview and data-enemy-uid on all sizes) ===== */}
+      <div
+      style={
+        isCompact
+          ? {
+              left: '4%',
+              right: '4%',
+              top: `calc(${compactLandscape ? 64 : 74}px + env(safe-area-inset-top, 0px))`,
+              bottom: compactLandscape
+                ? `calc(${Math.max(Math.round(hudBottomOffsetPx + hudStripHeightPx + 6), Math.round(fanBottomOffsetPx + handBoxCssHeight + 6))}px + env(safe-area-inset-bottom, 0px))`
+                : `calc(${Math.round(hudBottomOffsetPx + hudStripHeightPx + portraitEnemyClearancePx)}px + env(safe-area-inset-bottom, 0px))`,
+              gap: compactLandscape ? '6px' : '4px',
+            }
+          : undefined
+      }
+        className={
+          isCompact
+            ? 'ark-enter-right absolute z-20 flex flex-wrap items-end justify-center content-end'
+            : 'ark-enter-right absolute right-[4%] top-[12%] z-20 flex w-[54vw] max-w-[740px] flex-wrap items-end justify-center gap-8 md:right-[6%] md:top-[13%] md:justify-around'
+        }
+      >
+        {visibleEnemies.map((enemy) => {
           const locEnemy = tEnemy(enemy.defId);
           const enemyDisplayName = locEnemy?.name ?? enemy.name;
           const isDying = !enemy.alive;
           const isSelected = enemy.uid === selectedEnemyUid;
-          const isAimingEnemy = Boolean(dragState?.isTargeting || isClickTargeting);
-          const isHoveredTarget = isAimingEnemy && hoveredEnemyUid === enemy.uid;
+          const isHoveredTarget = Boolean(enemy.alive && isTargetedAim && hoveredEnemyUid === enemy.uid);
+          const isAoeHighlight = Boolean(enemy.alive && isAoeAim);
           const isHit = hitEnemyUids.has(enemy.uid);
           const isActing = actingEnemy?.uid === enemy.uid;
           const actingAnimClass = isActing
@@ -1213,176 +1323,159 @@ export function BattleScreen({
           const intentDmg = getIntentPreviewDamage(enemy, player, battle.enemies);
           const isBoss = enemy.tier === 'boss';
           const delayedHp = Math.max(enemy.hp, chipHp[enemy.uid] ?? enemy.hp);
-
-          const activeAttackCard = draggedResolved ?? selectedResolved;
           const previewHitDmg =
-            isHoveredTarget && activeAttackCard
-              ? previewCardDamage(player, activeAttackCard, enemy, battle.enemies)
+            (isHoveredTarget || isAoeHighlight) && activeResolved
+              ? previewCardDamage(player, activeResolved, enemy, battle.enemies)
               : null;
+          const targetState = isHoveredTarget ? 'hover' : isAoeHighlight ? 'aoe' : 'none';
+          const enemyCount = Math.max(1, visibleEnemies.length);
+          const compactHpW = compactLandscape
+            ? isBoss
+              ? 132
+              : enemyCount >= 3
+                ? 102
+                : 122
+            : enemyCount >= 3
+              ? 108
+              : enemyCount === 2
+                ? 140
+                : 176;
+          const compactSpriteH = compactLandscape
+            ? isBoss
+              ? Math.min(102, Math.round(viewportH * 0.26))
+              : Math.min(88, Math.round(viewportH * 0.23))
+            : enemyCount >= 3
+              ? Math.min(124, Math.round(viewportH * 0.175))
+              : enemyCount === 2
+                ? Math.min(154, Math.round(viewportH * 0.21))
+                : isBoss
+                  ? Math.min(180, Math.round(viewportH * 0.26))
+                  : Math.min(168, Math.round(viewportH * 0.235));
 
           return (
             <div
               key={enemy.uid}
               data-enemy-uid={enemy.alive ? enemy.uid : undefined}
+              data-enemy-dying={isDying ? 'true' : undefined}
+              data-dying-uid={isDying ? enemy.uid : undefined}
+              data-target-state={targetState}
               onClick={(ev) => {
                 ev.stopPropagation();
-                handleEnemyClick(enemy);
+                if (enemy.alive) handleEnemyClick(enemy);
               }}
+              style={
+                isCompact
+                  ? {
+                      flex: '1 1 0',
+                      minWidth: 0,
+                      maxWidth: enemyCount === 1 ? (isBoss ? 270 : 236) : 250,
+                    }
+                  : undefined
+              }
               className={[
                 'relative flex flex-col items-center transition-transform duration-150',
                 enemy.alive ? 'cursor-pointer' : 'pointer-events-none',
-                isActing
-                  ? 'z-30 scale-[1.06]'
-                  : isHoveredTarget
-                    ? 'scale-105'
-                    : selectedCardUid && enemy.alive
-                      ? 'hover:scale-105'
-                      : '',
+                isActing ? 'z-30 scale-[1.06]' : isHoveredTarget ? 'scale-[1.04]' : '',
               ].join(' ')}
             >
-              {/* Acting Spotlight Pill during Sequential Enemy Phase */}
               {isActing && enemy.alive && (
-                <div className="mb-1 flex items-center gap-1.5 border border-[#181A1F] bg-[#181A1F] px-2.5 py-0.5 font-mono-ui text-[9.5px] font-black tracking-[0.14em] text-[#F0BE00] shadow-md">
+                <div className="mb-1 flex items-center gap-1.5 border border-[#181A1F] bg-[#181A1F] px-2 py-0.5 font-mono-ui text-[9px] font-black text-[#F0BE00] shadow-md">
                   <span className="inline-block h-2 w-2 animate-ping rounded-full bg-[#E04832]" />
                   <span>{locale === 'en' ? 'ACTING' : '正在行动'}</span>
                 </div>
               )}
 
-              {/* Enemy Intent Banner — Distinct Icons + Instant Hover Detail Tooltip */}
-              {enemy.alive && (
-                <EnemyIntentBadge enemy={enemy} player={player} intentDmg={intentDmg} />
-              )}
+              {enemy.alive && <EnemyIntentBadge enemy={enemy} player={player} intentDmg={intentDmg} compact={isCompact} />}
 
-              {/* Enemy HP Bar + Tier Plaque (BOSS / ELITE) + Overclock Status */}
-              {enemy.alive && (
-                <div className="mb-2 flex flex-col items-center">
+              {!isCompact && (
+                <div className={`mb-2 flex flex-col items-center ${isDying ? 'animate-death-hud-fade' : ''}`}>
                   <OrnateHpBar
-                    hp={enemy.hp}
+                    hp={isDying ? 0 : enemy.hp}
                     maxHp={enemy.maxHp}
-                    delayedHp={delayedHp}
-                    block={enemy.block}
+                    delayedHp={isDying ? 0 : delayedHp}
+                    block={isDying ? 0 : enemy.block}
                     width={isBoss ? 252 : enemy.tier === 'elite' ? 222 : 196}
                     tone={isBoss ? 'boss' : 'enemy'}
                     showHeart={false}
                   />
                   <div className="mt-1 flex flex-wrap items-center justify-center gap-1.5">
-                    {isBoss && (
-                      <span className="border border-[#181A1F] bg-[#E04832] px-1.5 py-0.5 font-mono-ui text-[9.5px] font-black tracking-[0.12em] text-[#FFFDF8]">
-                        BOSS
-                      </span>
-                    )}
-                    {enemy.tier === 'elite' && (
-                      <span className="border border-[#181A1F] bg-[#D97706] px-1.5 py-0.5 font-mono-ui text-[9.5px] font-black tracking-[0.12em] text-[#FFFDF8]">
-                        ELITE
-                      </span>
-                    )}
-                    <span className="border-l-[3px] border-[#181A1F] bg-[#FFFDF8]/95 px-2.5 py-0.5 text-[11.5px] font-black tracking-[0.05em] text-[#181A1F] shadow-xs">
-                      {enemyDisplayName}
-                    </span>
-                    {enemy.overclock > 0 && (
-                      <span className="bg-[#F0BE00] px-1.5 py-0.5 font-mono-ui text-[10px] font-bold text-[#181A1F]">
-                        {ui.battle.overclockBadge(enemy.overclock)}
-                      </span>
-                    )}
+                    {enemy.alive && isBoss && <span className="border border-[#181A1F] bg-[#E04832] px-1.5 py-0.5 font-mono-ui text-[9.5px] font-black text-[#FFFDF8]">BOSS</span>}
+                    {enemy.alive && enemy.tier === 'elite' && <span className="border border-[#181A1F] bg-[#D97706] px-1.5 py-0.5 font-mono-ui text-[9.5px] font-black text-[#FFFDF8]">ELITE</span>}
+                    <span className="border-l-[3px] border-[#181A1F] bg-[#FFFDF8]/95 px-2.5 py-0.5 text-[11.5px] font-black text-[#181A1F] shadow-xs">{enemyDisplayName}</span>
+                    {enemy.alive && enemy.overclock > 0 && <span className="bg-[#F0BE00] px-1.5 py-0.5 font-mono-ui text-[10px] font-bold text-[#181A1F]">{ui.battle.overclockBadge(enemy.overclock)}</span>}
                   </div>
-                  <EnemyTraitBadges enemy={enemy} player={player} />
+                  {enemy.alive && <EnemyTraitBadges enemy={enemy} player={player} />}
                 </div>
               )}
 
-              {/* Enemy Construct Sprite + Floor Reticle + Tactical Death Shatter */}
-              <div
-                className={[
-                  'relative flex items-center justify-center',
-                  isDying
-                    ? 'animate-enemy-die'
-                    : isHit
-                      ? 'animate-enemy-hit'
-                      : actingAnimClass,
-                ].join(' ')}
-              >
+              {isCompact && (
+                <div className={`mb-1 flex w-full flex-col items-center ${isDying ? 'animate-death-hud-fade' : ''}`}>
+                  <OrnateHpBar
+                    hp={isDying ? 0 : enemy.hp}
+                    maxHp={enemy.maxHp}
+                    delayedHp={isDying ? 0 : delayedHp}
+                    block={isDying ? 0 : enemy.block}
+                    width={Math.max(56, compactHpW - (enemy.alive && enemy.block > 0 ? 48 : 0))}
+                    tone={isBoss ? 'boss' : 'enemy'}
+                    showHeart={false}
+                  />
+                  <div className="mt-1 flex max-w-full flex-wrap items-center justify-center gap-1">
+                    {enemy.alive && isBoss && <span className="bg-[#E04832] px-1 py-[1px] font-mono-ui text-[7.5px] font-black text-white">BOSS</span>}
+                    {enemy.alive && enemy.tier === 'elite' && <span className="bg-[#D97706] px-1 py-[1px] font-mono-ui text-[7.5px] font-black text-white">ELITE</span>}
+                    <span className="max-w-full truncate border-l-[3px] border-[#181A1F] bg-[#FFFDF8]/95 px-1.5 py-[1px] text-[10.5px] font-black text-[#181A1F] shadow-xs">
+                      {enemyDisplayName}
+                    </span>
+                    {enemy.alive && enemy.overclock > 0 && (
+                      <span className="bg-[#F0BE00] px-1 font-mono-ui text-[8px] font-bold text-[#181A1F]">{enemy.overclock}</span>
+                    )}
+                    {previewHitDmg !== null && (
+                      <span className="border border-[#181A1F] bg-[#E04832] px-1.5 py-[1px] font-display text-[11px] font-bold leading-tight text-[#FFFDF8] shadow-md">
+                        -{previewHitDmg}
+                      </span>
+                    )}
+                  </div>
+                  {enemy.alive && (
+                    <div className="mt-0.5 flex max-h-[20px] max-w-full items-center justify-center overflow-hidden">
+                      <EnemyTraitBadges enemy={enemy} player={player} />
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div className={`relative flex w-full items-center justify-center ${isDying ? 'animate-enemy-die' : isHit ? 'animate-enemy-hit' : actingAnimClass}`}>
                 {enemy.alive && (
-                  <svg
-                    viewBox="0 0 260 64"
-                    className="pointer-events-none absolute -bottom-2 w-[88%]"
-                    fill="none"
-                  >
-                    <ellipse
-                      cx="130"
-                      cy="34"
-                      rx="116"
-                      ry="20"
-                      stroke={isActing ? '#F0BE00' : '#E04832'}
-                      strokeWidth={isActing ? '3.4' : '2.2'}
-                      strokeOpacity={isActing ? '0.92' : '0.48'}
-                    />
+                  <svg viewBox="0 0 260 64" className="pointer-events-none absolute -bottom-2 w-[88%]" fill="none">
+                    <ellipse cx="130" cy="34" rx="116" ry="20" stroke={isActing || isHoveredTarget ? '#E04832' : '#E04832'} strokeWidth={isActing || isHoveredTarget ? '3.2' : '2'} strokeOpacity={isHoveredTarget ? '0.95' : '0.48'} />
                     <ellipse cx="130" cy="34" rx="82" ry="12" stroke="#181A1F" strokeWidth="1.2" strokeOpacity="0.3" strokeDasharray="5 5" />
                   </svg>
                 )}
 
-                {(isActing || isHoveredTarget || (isSelected && livingEnemies.length > 1 && !dragState)) &&
-                  enemy.alive && (
-                    <span className="pointer-events-none absolute -inset-3">
-                      <span
-                        className="absolute left-0 top-0 h-5 w-5 border-l-[3.5px] border-t-[3.5px]"
-                        style={{ borderColor: isActing ? '#F0BE00' : '#E04832' }}
-                      />
-                      <span
-                        className="absolute right-0 top-0 h-5 w-5 border-r-[3.5px] border-t-[3.5px]"
-                        style={{ borderColor: isActing ? '#F0BE00' : '#E04832' }}
-                      />
-                      <span
-                        className="absolute bottom-0 left-0 h-5 w-5 border-b-[3.5px] border-l-[3.5px]"
-                        style={{ borderColor: isActing ? '#F0BE00' : '#E04832' }}
-                      />
-                      <span
-                        className="absolute bottom-0 right-0 h-5 w-5 border-b-[3.5px] border-r-[3.5px]"
-                        style={{ borderColor: isActing ? '#F0BE00' : '#E04832' }}
-                      />
-                    </span>
-                  )}
+                {(isActing || isHoveredTarget || isAoeHighlight || (isSelected && livingEnemies.length > 1 && !activeGesture)) && enemy.alive && (
+                  <span className="pointer-events-none absolute -inset-2">
+                    <span className="absolute left-0 top-0 h-5 w-5 border-l-[3.5px] border-t-[3.5px]" style={{ borderColor: isActing ? '#F0BE00' : isAoeHighlight ? '#2563EB' : '#E04832' }} />
+                    <span className="absolute right-0 top-0 h-5 w-5 border-r-[3.5px] border-t-[3.5px]" style={{ borderColor: isActing ? '#F0BE00' : isAoeHighlight ? '#2563EB' : '#E04832' }} />
+                    <span className="absolute bottom-0 left-0 h-5 w-5 border-b-[3.5px] border-l-[3.5px]" style={{ borderColor: isActing ? '#F0BE00' : isAoeHighlight ? '#2563EB' : '#E04832' }} />
+                    <span className="absolute bottom-0 right-0 h-5 w-5 border-b-[3.5px] border-r-[3.5px]" style={{ borderColor: isActing ? '#F0BE00' : isAoeHighlight ? '#2563EB' : '#E04832' }} />
+                  </span>
+                )}
 
                 <img
-                  src={enemy.sprite ?? '/assets/enemies/origami_sentinel_v3.png'}
+                  src={enemy.sprite ?? '/assets/enemies/origami_sentinel_v3.webp'}
                   alt={enemyDisplayName}
                   draggable={false}
-                  className={`relative z-10 w-auto object-contain drop-shadow-[0_18px_28px_rgba(24,26,31,0.22)] ${
-                    isHit || isDying || isActing ? '' : 'animate-float'
-                  } ${isBoss ? 'max-h-[250px] md:max-h-[290px]' : 'max-h-[180px] md:max-h-[225px]'}`}
-                  style={{ animationDelay: '0.6s' }}
+                  className={`relative z-10 w-auto max-w-full object-contain drop-shadow-[0_18px_28px_rgba(24,26,31,0.22)] ${!isHit && !isDying && !isActing ? 'animate-float' : ''} ${
+                    isCompact ? '' : isBoss ? 'max-h-[250px] xl:max-h-[290px]' : 'max-h-[180px] xl:max-h-[225px]'
+                  }`}
+                  style={isCompact ? { maxHeight: `${compactSpriteH}px` } : undefined}
                 />
 
-                {/* Dramatic Arknights Tactical Disintegration VFX when Enemy Dies! */}
                 {isDying && (
                   <div className="pointer-events-none absolute inset-0 z-30 overflow-visible">
-                    {/* Diagonal vermilion-gold tactical cut beam */}
-                    <div
-                      className="animate-death-slice absolute left-1/2 top-1/2 h-[6px] w-[240px]"
-                      style={{
-                        background:
-                          'linear-gradient(90deg, transparent 0%, #E04832 22%, #FFFDF8 50%, #F0BE00 78%, transparent 100%)',
-                        boxShadow: '0 0 18px rgba(224,72,50,0.85)',
-                      }}
-                    />
-                    {/* 6 geometric shatter triangles bursting outward */}
+                    <div className="animate-death-slice absolute left-1/2 top-1/2 h-[6px] w-[240px]" style={{ background: 'linear-gradient(90deg, transparent 0%, #E04832 22%, #FFFDF8 50%, #F0BE00 78%, transparent 100%)' }} />
                     {DEATH_SHARDS.map((sh, sidx) => (
-                      <span
-                        key={sidx}
-                        className="animate-death-shard absolute left-1/2 top-1/2"
-                        style={
-                          {
-                            width: `${sh.size}px`,
-                            height: `${sh.size}px`,
-                            backgroundColor: sh.color,
-                            clipPath: 'polygon(50% 0%, 100% 100%, 0% 82%)',
-                            '--sx': sh.sx,
-                            '--sy': sh.sy,
-                            '--sr': sh.sr,
-                          } as CSSProperties
-                        }
-                      />
+                      <span key={sidx} className="animate-death-shard absolute left-1/2 top-1/2" style={{ width: sh.size, height: sh.size, backgroundColor: sh.color, clipPath: 'polygon(50% 0%, 100% 100%, 0% 82%)', '--sx': sh.sx, '--sy': sh.sy, '--sr': sh.sr } as CSSProperties} />
                     ))}
-                    {/* Holographic termination micro-stamp */}
-                    <div className="animate-death-stamp absolute left-1/2 top-1/2 whitespace-nowrap border border-[#181A1F] bg-[#181A1F] px-3 py-1 font-mono-ui text-[10px] font-black tracking-[0.18em] text-[#F0BE00] shadow-lg">
+                    <div className="animate-death-stamp absolute left-1/2 top-1/2 whitespace-nowrap border border-[#181A1F] bg-[#181A1F] px-3 py-1 font-mono-ui text-[10px] font-black text-[#F0BE00] shadow-lg">
                       {locale === 'en' ? 'UNIT TERMINATED' : 'UNIT // 瓦解'}
                     </div>
                   </div>
@@ -1391,27 +1484,9 @@ export function BattleScreen({
                 {slashList
                   .filter((s) => s.targetUid === enemy.uid)
                   .map((s) => (
-                    <svg
-                      key={s.id}
-                      viewBox="0 0 180 180"
-                      className="pointer-events-none absolute inset-0 z-20 m-auto h-[170px] w-[170px]"
-                    >
-                      <path
-                        d="M24 148 Q92 84 156 26"
-                        stroke="#181A1F"
-                        strokeWidth="8"
-                        strokeLinecap="round"
-                        fill="none"
-                        className="animate-slash"
-                      />
-                      <path
-                        d="M24 148 Q92 84 156 26"
-                        stroke="#F0BE00"
-                        strokeWidth="4"
-                        strokeLinecap="round"
-                        fill="none"
-                        className="animate-slash"
-                      />
+                    <svg key={s.id} viewBox="0 0 180 180" className="pointer-events-none absolute inset-0 z-20 m-auto h-[170px] w-[170px]">
+                      <path d="M24 148 Q92 84 156 26" stroke="#181A1F" strokeWidth="8" strokeLinecap="round" fill="none" className="animate-slash" />
+                      <path d="M24 148 Q92 84 156 26" stroke="#F0BE00" strokeWidth="4" strokeLinecap="round" fill="none" className="animate-slash" />
                     </svg>
                   ))}
 
@@ -1420,18 +1495,10 @@ export function BattleScreen({
                   .map((ev) => (
                     <div
                       key={ev.id}
-                      className="animate-pop-float pointer-events-none absolute left-1/2 top-1/3 z-30 whitespace-nowrap font-display text-2xl font-bold"
+                      className="animate-pop-float pointer-events-none absolute left-1/2 top-1/3 z-30 whitespace-nowrap font-display text-xl font-bold lg:text-2xl"
                       style={{
-                        color:
-                          ev.kind === 'damage'
-                            ? '#E04832'
-                            : ev.kind === 'spark'
-                              ? '#7C3AED'
-                              : ev.kind === 'block'
-                                ? '#2563EB'
-                                : '#B45309',
-                        textShadow:
-                          '0 2px 0 #FFFDF8, 0 -2px 0 #FFFDF8, 2px 0 0 #FFFDF8, -2px 0 0 #FFFDF8, 0 5px 12px rgba(24,26,31,0.3)',
+                        color: ev.kind === 'damage' ? '#E04832' : ev.kind === 'spark' ? '#7C3AED' : ev.kind === 'block' ? '#2563EB' : '#B45309',
+                        textShadow: '0 2px 0 #FFFDF8, 0 -2px 0 #FFFDF8, 2px 0 0 #FFFDF8, -2px 0 0 #FFFDF8, 0 5px 12px rgba(24,26,31,0.3)',
                       }}
                     >
                       {tCombatPopup(ev.text)}
@@ -1439,7 +1506,7 @@ export function BattleScreen({
                   ))}
               </div>
 
-              {previewHitDmg !== null && (
+              {!isCompact && previewHitDmg !== null && (
                 <div className="pointer-events-none mt-2 border border-[#181A1F] bg-[#E04832] px-3 py-0.5 font-display text-xs font-bold text-[#FFFDF8] shadow-md">
                   {ui.battle.previewDmg(previewHitDmg)}
                 </div>
@@ -1449,415 +1516,457 @@ export function BattleScreen({
         })}
       </div>
 
-      {/* Drop-zone / Cast-confirm hint banner positioned cleanly in open floor space above hand (never overlaps enemy intent!) */}
-      {((dragState && draggedResolved && draggedResolved.target !== 'enemy') ||
-        (selectedCardUid && selectedResolved && !dragState)) && (
+      {/* Invisible cast-zone geometry marker (geometry checks also read handZoneRef directly). */}
+      <div
+        data-cast-zone="arena"
+        aria-hidden="true"
+        className="pointer-events-none absolute left-0 right-0"
+        style={{
+          top: statusStripTopCss,
+          bottom: compactLandscape ? handBoxCssHeight + 6 : handBoxCssHeight + 60,
+        }}
+      />
+
+      {/* ===== FLOATING DOCKS (exact desktop ArkFrame + yellow-wing components on all sizes) ===== */}
+      {!isCompact ? (
+        <>
+          <div data-battle-hud="true" className="ark-enter-up absolute bottom-5 left-6 z-40 flex items-end">
+            {drawDockButtonJsx}
+          </div>
+          <div data-battle-hud="true" className="ark-enter-up absolute bottom-5 right-6 z-40 flex items-end gap-2">
+            {rightDockButtonsJsx}
+          </div>
+        </>
+      ) : (
         <div
-          className="pointer-events-none fixed bottom-[284px] z-40 flex justify-center"
-          style={{ left: `${leftReserve}px`, right: `${rightReserve}px` }}
+          data-battle-hud="true"
+          style={{
+            paddingBottom: 'calc(5px + env(safe-area-inset-bottom, 0px))',
+            paddingLeft: 'max(8px, env(safe-area-inset-left, 0px))',
+            paddingRight: 'max(8px, env(safe-area-inset-right, 0px))',
+          }}
+          className="pointer-events-none absolute inset-x-0 bottom-0 z-40 flex items-end justify-between gap-2"
         >
-          {dragState && draggedResolved ? (
-            <ArkFrame
-              chamfer={{ tl: 10, tr: 10, br: 10, bl: 10 }}
-              fill={dragState.isOutsideHand ? '#F0BE00' : 'rgba(255,253,248,0.92)'}
-              stroke="#181A1F"
-              strokeWidth={1.8}
-              shadow="drop-shadow(0 8px 18px rgba(24,26,31,0.18))"
-            >
-              <span className="px-7 py-2 text-xs font-black tracking-[0.1em] text-[#181A1F]">
-                {dragState.isOutsideHand
-                  ? ui.battle.dropRelease(draggedResolved.name)
-                  : ui.battle.dragUpHint(draggedResolved.name)}
-              </span>
-            </ArkFrame>
-          ) : selectedResolved ? (
-            <ArkFrame
-              chamfer={{ tl: 10, tr: 10, br: 10, bl: 10 }}
-              fill={selectedResolved.target === 'enemy' ? '#E04832' : '#F0BE00'}
-              stroke="#181A1F"
-              strokeWidth={1.8}
-              shadow="drop-shadow(0 8px 18px rgba(24,26,31,0.2))"
-            >
-              <span
-                className="px-7 py-2 text-xs font-black tracking-[0.08em]"
-                style={{ color: selectedResolved.target === 'enemy' ? '#FFFFFF' : '#181A1F' }}
-              >
-                {selectedResolved.target === 'enemy'
-                  ? ui.battle.clickEnemyHint(selectedResolved.name)
-                  : ui.battle.clickArenaHint(selectedResolved.name)}
-              </span>
-            </ArkFrame>
-          ) : null}
+          <div className="pointer-events-auto shrink-0">
+            <ScaledBox width={120} height={76} scale={compactLandscape ? 0.62 : 0.66}>
+              {drawDockButtonJsx}
+            </ScaledBox>
+          </div>
+          <div className="pointer-events-auto shrink-0">
+            <ScaledBox width={328} height={76} scale={compactLandscape ? 0.6 : 0.62}>
+              <div className="flex h-[76px] w-[328px] items-end gap-2">{rightDockButtonsJsx}</div>
+            </ScaledBox>
+          </div>
         </div>
       )}
 
-      {/* ===== SYMMETRICAL BOTTOM-LEFT DOCK: DRAW PILE (Matches Right Wing Height & Geometry 1:1!) ===== */}
-      <div className="ark-enter-up absolute bottom-4 left-4 z-40 flex items-end md:bottom-5 md:left-6">
-        <button
-          ref={drawPileRef}
-          onClick={() => setPileView('draw')}
-          title={ui.battle.drawPileTooltip}
-          className={`group relative flex cursor-pointer items-center transition-transform duration-150 hover:-translate-y-0.5 ${
-            drawPilePulse === 'warn'
-              ? 'animate-pile-pulse-warn'
-              : drawPilePulse === 'gold'
-                ? 'animate-pile-pulse-gold'
-                : ''
-          }`}
+      {isCompact && (
+        <div
+          ref={heroStageRef}
+          data-player-hud-strip="true"
+          data-battle-hud="true"
+          style={{
+            left: hudStripLeftPx,
+            right: compactLandscape ? undefined : hudStripLeftPx,
+            width: compactLandscape ? hudStripWidthPx : undefined,
+            height: hudStripHeightPx,
+            bottom: `calc(${Math.round(hudBottomOffsetPx)}px + env(safe-area-inset-bottom, 0px))`,
+            zIndex: 35,
+            backgroundColor: 'transparent',
+          }}
+          className="pointer-events-auto absolute select-none"
         >
-          {/* Outer mirrored tactical yellow diagonal wing */}
-          <span
-            className="pointer-events-none -mr-2.5 h-[76px] w-[18px] bg-[#F0BE00] transition-colors group-hover:bg-[#E04832]"
-            style={{ clipPath: 'polygon(10px 0, 100% 0, 100% 100%, 0 100%, 0 14px)' }}
-          />
-          <ArkFrame
-            chamfer={{ tl: 12, tr: 6, br: 6, bl: 12 }}
-            fill="#FFFDF8"
-            stroke="#181A1F"
-            strokeWidth={1.7}
-            shadow="drop-shadow(0 8px 18px rgba(24,26,31,0.16))"
-            className="h-[76px] w-[112px]"
-          >
-            <div className="flex h-full w-full flex-col items-center justify-center gap-0.5 px-2 text-[#181A1F]">
-              <Layers size={18} strokeWidth={2.3} className="text-[#181A1F]" />
-              <div className="flex items-baseline gap-1.5">
-                <span className="text-[12px] font-black tracking-[0.06em]">{ui.battle.drawPile}</span>
-                <span className="font-display text-[20px] font-bold leading-none text-[#E04832]">
-                  {player.drawPile.length}
-                </span>
+          <div className={`flex h-full w-full items-start ${compactLandscape ? 'gap-2.5' : 'gap-3'}`}>
+            {/* Left column: angled ArkFrame avatar on top, status counters directly underneath */}
+            <div className={`flex shrink-0 flex-col items-start ${compactLandscape ? 'w-[40px]' : 'w-[50px]'}`}>
+              <div
+                data-player-avatar="true"
+                className={compactLandscape ? 'h-[40px] w-[40px]' : 'h-[50px] w-[50px]'}
+              >
+                <ArkFrame
+                  chamfer={{ tl: 9, tr: 3, br: 9, bl: 3 }}
+                  fill="#FFFDF8"
+                  stroke="#181A1F"
+                  strokeWidth={1.8}
+                  shadow="drop-shadow(0 4px 10px rgba(24,26,31,0.22))"
+                  className="h-full w-full"
+                >
+                  <div
+                    className="h-full w-full overflow-hidden bg-[#EDE7D9]"
+                    style={{
+                      clipPath: compactLandscape
+                        ? 'polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px)'
+                        : 'polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px)',
+                    }}
+                  >
+                    <img
+                      src={char.sprite}
+                      alt={char.name}
+                      draggable={false}
+                      className="pointer-events-none h-full w-full object-cover"
+                      style={{
+                        objectPosition: avatarCrop.chipOrigin,
+                        transform: `scale(${avatarCrop.chipScale})`,
+                        transformOrigin: avatarCrop.chipOrigin,
+                      }}
+                    />
+                  </div>
+                </ArkFrame>
               </div>
-              <span className="font-mono-ui text-[8.5px] font-bold tracking-[0.16em] text-[#5B606B]">
-                DRAW PILE
-              </span>
-            </div>
-          </ArkFrame>
-        </button>
-      </div>
 
-      {/* ===== BOTTOM-CENTER: SPACIOUS FANNED HAND ===== */}
+              <div
+                data-player-status-badges="true"
+                style={{ width: compactLandscape ? 178 : Math.min(250, viewportW - 30) }}
+                className="mt-1.5 flex flex-nowrap items-center gap-1"
+              >
+                {hudStatusBadges.length > 0 ? (
+                  hudStatusBadges.map((item) =>
+                    item.kind === 'm' ? (
+                      <span key={item.b.key} className="shrink-0 whitespace-nowrap">
+                        <AllyStatusChip
+                          label={item.b.label}
+                          title={item.b.title}
+                          category={item.b.category}
+                          description={item.b.description}
+                          bg={item.b.bg}
+                          color={item.b.color}
+                        />
+                      </span>
+                    ) : (
+                      <ActivePowerBadge key={item.pw.id} power={item.pw} />
+                    )
+                  )
+                ) : (
+                  <span className="border border-[#181A1F]/35 bg-[#FFFDF8]/90 px-1.5 py-[1px] text-[9px] font-black leading-tight text-[#3A3F4B] shadow-xs">
+                    {char.name}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Right column (aligned with avatar top): HP bar row + EnergyDisplay row, no enclosing white plate */}
+            <div className="flex min-w-0 flex-1 flex-col gap-1 pt-[1px]">
+              <div data-hud-hp-wrap="true" className="flex w-fit items-center">
+                <OrnateHpBar
+                  hp={player.hp}
+                  maxHp={player.maxHp}
+                  block={player.block}
+                  width={compactLandscape ? 112 : 156}
+                  tone="player"
+                  className="drop-shadow-[0_2px_6px_rgba(24,26,31,0.18)]"
+                />
+              </div>
+              <div data-hud-energy-wrap="true" className="flex w-full items-center">
+                <ScaledBox width={energyCanonicalW} height={24} scale={energyRowScale}>
+                  <EnergyDisplay energy={player.energy} maxEnergy={player.maxEnergy} />
+                </ScaledBox>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {isCompact && battle.events.some((ev) => ev.target === 'player') && (
+        <div
+          className="pointer-events-none absolute z-40 whitespace-nowrap font-display text-base font-bold"
+          style={{
+            left: Math.max(12, hudStripLeftPx + 46),
+            bottom: `calc(${Math.round(hudBottomOffsetPx + hudStripHeightPx + 2)}px + env(safe-area-inset-bottom, 0px))`,
+          }}
+        >
+          {battle.events
+            .filter((ev) => ev.target === 'player')
+            .map((ev, idx) => (
+              <div
+                key={ev.id}
+                className="animate-pop-float"
+                style={{
+                  marginTop: `${idx * 4}px`,
+                  color: ev.kind === 'damage' ? '#E04832' : ev.kind === 'block' ? '#2563EB' : ev.kind === 'spark' ? '#7C3AED' : '#B45309',
+                  textShadow: '0 2px 0 #FFFDF8, 0 -1px 0 #FFFDF8, 1px 0 0 #FFFDF8, -1px 0 0 #FFFDF8, 0 4px 10px rgba(24,26,31,0.28)',
+                }}
+              >
+                {tCombatPopup(ev.text)}
+              </div>
+            ))}
+        </div>
+      )}
+
+      {/* ===== TRANSPARENT FLOATING HAND FAN (identical CardView & geometry language on desktop and mobile) ===== */}
       <div
         ref={handZoneRef}
+        data-testid="battle-hand-zone"
+        data-hand-scale={fanLayout.scale.toFixed(3)}
+        data-fan-step={fanLayout.stepX.toFixed(2)}
         onClick={(e) => e.stopPropagation()}
-        className="pointer-events-none absolute bottom-4 z-30 flex items-end justify-center md:bottom-5"
-        style={{ left: `${leftReserve}px`, right: `${rightReserve}px` }}
+        className="pointer-events-none absolute z-30"
+        style={
+          isCompact
+            ? {
+                left: handLeftPx,
+                right: handRightPx,
+                bottom: compactLandscape
+                  ? 'calc(6px + env(safe-area-inset-bottom, 0px))'
+                  : `calc(${fanBottomOffsetPx}px + env(safe-area-inset-bottom, 0px))`,
+                height: handBoxCssHeight,
+                zIndex: gesture && (gesturePhase === 'pressing' || gesturePhase === 'dragging') ? 46 : 30,
+              }
+            : {
+                left: leftReserve,
+                right: rightReserve,
+                bottom: 20,
+                height: handBoxCssHeight,
+              }
+        }
       >
-        <div className="pointer-events-auto flex items-end justify-center">
-          {player.hand.map((inst, idx) => {
-            const resolved = resolveCard(inst);
-            const effCost = getCardEffectiveCost(player, resolved);
-            const playable = !endingTurn && canPlayCard(battle, inst.uid);
-            const selected = selectedCardUid === inst.uid;
-            const isHovered = hoveredIdx === idx && !dragState && !endingTurn;
-            const isDragging = dragState?.cardUid === inst.uid;
-            const mid = (handCount - 1) / 2;
-            const offset = idx - mid;
+        {player.hand.map((inst, idx) => {
+          const resolved = resolveCard(inst);
+          const effCost = getCardEffectiveCost(player, resolved);
+          const playable = !endingTurn && canPlayCard(battle, inst.uid);
+          const selected = gesture?.cardUid === inst.uid && (gesturePhase === 'aiming' || gesturePhase === 'pressing' || gesturePhase === 'dragging');
+          const isHovered = hoveredIdx === idx && !gesture && !endingTurn;
+          const isDraggingSource = gesture?.cardUid === inst.uid && gesturePhase === 'dragging';
+          const isActiveTouchCard = Boolean(isCompact && gesture && gesture.cardUid === inst.uid && (gesturePhase === 'pressing' || gesturePhase === 'dragging'));
+          const pos = fanLayout.cards[idx];
+          if (!pos) return null;
+          const animInfo = drawAnims.get(inst.uid);
 
-            let spreadX = 0;
-            if (hoveredIdx !== null && hoveredIdx !== idx && !dragState) {
-              spreadX = idx < hoveredIdx ? -20 : 20;
+          let cardBottomCss: string | number = pos.bottom;
+          let cardTransform = '';
+          let cardTransition: string | undefined = undefined;
+          let cardZ = isHovered ? 80 : isDraggingSource ? 45 : pos.zIndex;
+          let cardOpacity = 1;
+
+          const isAimingCard = Boolean(gesture && gesture.cardUid === inst.uid && gesturePhase === 'aiming');
+          if (isCompact) {
+            // Mobile: the actual card lifts and grows upward from its bottom edge; release springs back to rest pose.
+            if (isActiveTouchCard && gesture) {
+              const m = compactCardMotion(gesture, resolved.target === 'enemy');
+              cardTransform = `translateX(-50%) translate3d(${m.dx.toFixed(1)}px, ${m.ty.toFixed(1)}px, 0) rotate(0deg) scale(${COMPACT_PRESS_SCALE})`;
+              cardTransition = gesturePhase === 'dragging' ? 'none' : 'transform 150ms cubic-bezier(0.22, 1, 0.36, 1)';
+              cardZ = 98;
+            } else if (isAimingCard) {
+              cardBottomCss = pos.bottom + AIM_LIFT;
+              cardTransform = `translateX(-50%) rotate(0deg) scale(${AIM_SCALE})`;
+              cardTransition = 'transform 160ms cubic-bezier(0.22, 1, 0.36, 1), bottom 160ms cubic-bezier(0.22, 1, 0.36, 1)';
+              cardZ = 96;
+            } else {
+              cardTransform = `translateX(-50%) rotate(${pos.rotation}deg) scale(1)`;
+              cardTransition = 'transform 190ms cubic-bezier(0.22, 1, 0.36, 1)';
+              cardZ = pos.zIndex;
             }
-
-            const rot = isHovered || selected ? 0 : offset * (handCount > 5 ? 2.1 : 2.8);
-            const liftY = isHovered ? -36 : selected ? -26 : Math.abs(offset) * 4;
-            const zIdx = isHovered ? 60 : selected ? 50 : 10 + idx;
+            cardOpacity = 1;
+          } else if (
+            gesture &&
+            gesture.cardUid === inst.uid &&
+            (gesturePhase === 'pressing' || gesturePhase === 'dragging')
+          ) {
+            const m = desktopCardMotion(gesture, resolved.target === 'enemy');
+            cardBottomCss = pos.bottom;
+            cardTransform = `translateX(-50%) translate3d(${m.dx.toFixed(1)}px, ${m.ty.toFixed(1)}px, 0) rotate(0deg) scale(${DESKTOP_PRESS_SCALE})`;
+            cardTransition =
+              gesturePhase === 'dragging'
+                ? 'none'
+                : 'transform 190ms cubic-bezier(0.22, 1, 0.36, 1)';
+            cardZ = 98;
+            cardOpacity = 1;
+          } else if (isAimingCard) {
+            cardBottomCss = pos.bottom + AIM_LIFT;
+            cardTransform = `translateX(-50%) rotate(0deg) scale(${AIM_SCALE})`;
+            cardTransition = 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1), bottom 180ms cubic-bezier(0.22, 1, 0.36, 1)';
+            cardZ = 96;
+            cardOpacity = 1;
+          } else {
             const hoverScale = isHovered ? 1.15 : 1;
+            const rot = isHovered ? 0 : pos.rotation;
+            const lift = isHovered ? 24 : 0;
+            cardBottomCss = pos.bottom + lift;
+            cardTransform = `translateX(-50%) rotate(${rot}deg) scale(${hoverScale})`;
+            cardTransition = 'transform 190ms cubic-bezier(0.22, 1, 0.36, 1), opacity 150ms ease-out';
+            cardOpacity = 1;
+          }
 
-            const drawDelay = drawAnimUids.get(inst.uid);
-            const isDrawing = drawDelay !== undefined;
-
-            const cardStyle: CSSProperties = {
-              marginLeft: idx === 0 ? 0 : `${cardOverlap}px`,
-              transform: `translate(${spreadX}px, ${liftY}px) rotate(${rot}deg) scale(${hoverScale})`,
-              zIndex: zIdx,
-              opacity: isDragging ? 0.22 : 1,
-            };
-
-            return (
+          return (
+            <div
+              key={inst.uid}
+              data-hand-card={inst.uid}
+              data-card-target={resolved.target}
+              className="battle-hand-card absolute select-none"
+              style={{
+                left: `calc(50% + ${pos.x}px)`,
+                bottom: cardBottomCss,
+                width: fanLayout.cardWidth,
+                height: fanLayout.cardHeight,
+                transform: cardTransform,
+                transition: cardTransition,
+                transformOrigin: '50% 100%',
+                zIndex: cardZ,
+                opacity: cardOpacity,
+              }}
+              onPointerEnter={(e) => {
+                if (
+                  e.pointerType === 'mouse' &&
+                  isFinePointer() &&
+                  !(e.nativeEvent as PointerEvent & { sourceCapabilities?: { firesTouchEvents?: boolean } }).sourceCapabilities?.firesTouchEvents
+                ) {
+                  setHoveredIdx(idx);
+                }
+              }}
+              onPointerLeave={(e) => {
+                if (e.pointerType === 'mouse') setHoveredIdx((prev) => (prev === idx ? null : prev));
+              }}
+            >
               <div
-                key={inst.uid}
-                style={cardStyle}
-                onMouseEnter={() => setHoveredIdx(idx)}
-                onMouseLeave={() => setHoveredIdx((prev) => (prev === idx ? null : prev))}
-                className="shrink-0 transition-all duration-200 ease-out"
+                key={animInfo ? animInfo.gen : 'static'}
+                className={`flex w-full items-center justify-center ${animInfo ? 'animate-draw-in' : ''}`}
+                style={animInfo ? { animationDelay: `${animInfo.delay}ms` } : undefined}
               >
-                <div
-                  className={isDrawing ? 'animate-draw-in' : ''}
-                  style={isDrawing ? { animationDelay: `${drawDelay}ms` } : undefined}
-                >
-                  <CardView
-                    instance={inst}
-                    effectiveCost={effCost}
-                    scale={baseScale}
-                    playable={playable}
-                    thinkReady={playable && isCardThinkReady(player, resolved)}
-                    disabled={!playable}
-                    selected={selected}
-                    onPointerDown={(e) => handleCardPointerDown(e, inst.uid)}
-                  />
-                </div>
+                <CardView
+                  instance={inst}
+                  effectiveCost={effCost}
+                  scale={fanLayout.scale}
+                  playable={playable}
+                  thinkReady={playable && isCardThinkReady(player, resolved)}
+                  disabled={!playable}
+                  selected={selected || (isDraggingSource && activeCardRaw?.target === 'enemy')}
+                  showKeywords={false}
+                  nativeTitle={false}
+                  onPointerDown={(e) => handleCardPointerDown(e, inst.uid)}
+                />
               </div>
-            );
-          })}
-        </div>
+            </div>
+          );
+        })}
       </div>
 
-      {/* ===== SYMMETRICAL BOTTOM-RIGHT DOCK: DISCARD + ARCHIVE + END TURN (Unified 76px Baseline!) ===== */}
-      <div className="ark-enter-up absolute bottom-4 right-4 z-40 flex items-end gap-2 md:bottom-5 md:right-6">
-        <button
-          ref={discardPileRef}
-          onClick={() => setPileView('discard')}
-          title={ui.battle.discardPileTooltip}
-          className={`cursor-pointer transition-transform duration-150 hover:-translate-y-0.5 ${
-            discardPilePulse === 'warn'
-              ? 'animate-pile-pulse-warn'
-              : discardPilePulse === 'gold'
-                ? 'animate-pile-pulse-gold'
-                : ''
-          }`}
+      {/* Contextual cast / target hint pill (floating, compact; no permanent instruction bar). */}
+      {activeGesture && activeResolved && (
+        <div
+          data-aim-hint="true"
+          className="pointer-events-none fixed left-1/2 z-[58] flex w-full max-w-[430px] -translate-x-1/2 items-center justify-center px-2"
+          style={{
+            top: compactLandscape
+              ? 'calc(64px + env(safe-area-inset-top, 0px))'
+              : `calc(${isCompact ? 74 : 72}px + env(safe-area-inset-top, 0px))`,
+          }}
         >
-          <ArkFrame
-            chamfer={{ tl: 8, tr: 6, br: 6, bl: 8 }}
-            fill="#FFFDF8"
-            stroke="#181A1F"
-            strokeWidth={1.6}
-            shadow="drop-shadow(0 8px 16px rgba(24,26,31,0.14))"
-            className="h-[76px] w-[78px]"
-          >
-            <div className="flex h-full w-full flex-col items-center justify-center gap-0.5 text-[#181A1F]">
-              <RotateCcw size={16} strokeWidth={2.3} />
-              <span className="text-[11px] font-black tracking-[0.04em]">{ui.battle.discardPile}</span>
-              <span className="font-display text-[18px] font-bold leading-none text-[#E04832]">
-                {player.discardPile.length}
-              </span>
-            </div>
-          </ArkFrame>
-        </button>
-
-        <button
-          onClick={() => setPileView('exhaust')}
-          title={ui.battle.archivePileTooltip}
-          className="cursor-pointer transition-transform duration-150 hover:-translate-y-0.5"
-        >
-          <ArkFrame
-            chamfer={{ tl: 6, tr: 6, br: 6, bl: 6 }}
-            fill={player.exhaustPile.length > 0 ? '#FFF7F5' : '#FAF6EC'}
-            stroke={player.exhaustPile.length > 0 ? '#E04832' : 'rgba(24,26,31,0.42)'}
-            strokeWidth={1.6}
-            shadow="drop-shadow(0 8px 16px rgba(24,26,31,0.12))"
-            className="h-[76px] w-[72px]"
-          >
-            <div className="flex h-full w-full flex-col items-center justify-center gap-0.5 text-[#181A1F]">
-              <Archive
-                size={16}
-                strokeWidth={2.2}
-                className={player.exhaustPile.length > 0 ? 'text-[#E04832]' : 'text-[#5B606B]'}
-              />
-              <span className="text-[11px] font-black tracking-[0.04em]">{ui.battle.archivePile}</span>
-              <span
-                className="font-display text-[18px] font-bold leading-none"
-                style={{ color: player.exhaustPile.length > 0 ? '#E04832' : '#5B606B' }}
+          <div className="pointer-events-auto flex max-w-full items-center gap-2 border border-[#181A1F]/60 bg-[#FFFDF8]/95 px-2.5 py-1.5 shadow-md backdrop-blur-xs" onClick={(e) => e.stopPropagation()}>
+            <span className="h-3 w-1 shrink-0 bg-[#F0BE00]" />
+            <span className="truncate text-[10.5px] font-bold text-[#181A1F]">
+              {activeCardRaw?.target === 'enemy'
+                ? gesturePhase === 'aiming'
+                  ? isCompact
+                    ? `轻点怪物释放「${activeResolved.name}」`
+                    : ui.battle.clickEnemyHint(activeResolved.name)
+                  : activeGesture.targetEnemyUid
+                    ? ui.battle.dropRelease(activeResolved.name)
+                    : isCompact
+                      ? '拖到怪物身上释放'
+                      : ui.battle.dragUpHint(activeResolved.name)
+                : gesturePhase === 'aiming'
+                  ? isCompact
+                    ? '轻点战场空白或确认释放'
+                    : ui.battle.clickArenaHint(activeResolved.name)
+                  : activeGesture.inCastZone
+                    ? ui.battle.dropRelease(activeResolved.name)
+                    : ui.battle.dragUpHint(activeResolved.name)}
+            </span>
+            {gesturePhase === 'aiming' && activeCardRaw?.target !== 'enemy' && (
+              <button
+                type="button"
+                data-aim-confirm="true"
+                onClick={(e) => { e.stopPropagation(); confirmAim(); }}
+                className="touch-safe-button shrink-0 bg-[#181A1F] px-2.5 py-1 text-[10.5px] font-black text-[#F0BE00]"
               >
-                {player.exhaustPile.length}
-              </span>
-            </div>
-          </ArkFrame>
-        </button>
+                {isCompact ? '释放' : '确认施放'}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
-        <button
-          onClick={handleEndTurnClick}
-          disabled={endingTurn || Boolean(battle.pendingHandChoice)}
-          className="group relative flex cursor-pointer items-center transition-transform duration-150 hover:-translate-y-1 active:translate-y-0 disabled:cursor-wait disabled:opacity-65"
-        >
-          <ArkFrame
-            chamfer={{ tl: 8, tr: 12, br: 12, bl: 6 }}
-            fill="#181A1F"
-            stroke="#181A1F"
-            strokeWidth={1.8}
-            shadow="drop-shadow(0 10px 22px rgba(24,26,31,0.28))"
-            className="h-[76px] w-[144px] md:w-[154px]"
-          >
-            <div className="flex h-full w-full flex-col items-center justify-center px-3">
-              <ChevronsRight
-                size={18}
-                strokeWidth={2.6}
-                className="text-[#F0BE00] transition-transform group-hover:translate-x-0.5"
-              />
-              <span className="text-[16px] font-black leading-tight tracking-[0.06em] text-[#F0BE00]">
-                {endingTurn ? ui.battle.resolvingTurn : ui.battle.endTurn}
-              </span>
-              <span className="font-mono-ui mt-0.5 text-[8.5px] font-bold tracking-[0.18em] text-[#FFFFFF]/80">
-                END TURN
-              </span>
-            </div>
-          </ArkFrame>
-          {/* Mirrored outer tactical yellow diagonal wing matching left Draw Pile! */}
-          <span
-            className="pointer-events-none -ml-2.5 h-[76px] w-[18px] bg-[#F0BE00] transition-colors group-hover:bg-[#E04832]"
-            style={{ clipPath: 'polygon(0 0, calc(100% - 10px) 0, 100% 14px, 100% 100%, 0 100%)' }}
-          />
-        </button>
-      </div>
-
-      {/* ④ Flying Cards Overlay (Play -> Discard/Archive) */}
+      {/* ===== SHARED FLYING / TRANSFER / TURN BANNER VFX (rendered once for desktop AND mobile) ===== */}
       {flyingCards.map((fc) => (
         <div
           key={fc.id}
-          className={`pointer-events-none fixed z-50 ${
-            fc.exhaust ? 'animate-exhaust-vanish' : 'animate-fly-discard'
-          }`}
-          style={
-            {
-              left: fc.startX,
-              top: fc.startY,
-              animationDelay: `${fc.delayMs}ms`,
-              '--dx': `${fc.dx}px`,
-              '--dy': `${fc.dy}px`,
-            } as CSSProperties
-          }
+          className={`pointer-events-none fixed z-50 ${fc.exhaust ? 'animate-exhaust-vanish' : 'animate-fly-discard'}`}
+          style={{ left: fc.startX, top: fc.startY, animationDelay: `${fc.delayMs}ms`, '--dx': `${fc.dx}px`, '--dy': `${fc.dy}px` } as CSSProperties}
         >
-          <CardView instance={fc.instance} scale={0.56} playable />
+          <CardView instance={fc.instance} scale={isCompact ? 0.44 : 0.56} playable showKeywords={false} nativeTitle={false} />
         </div>
       ))}
 
-      {/* ⑤ Parabolic Card Transfer Arcs (Enemy/Player -> Draw Busy, Enemy -> Discard Status, Discard -> Draw Reshuffle!) */}
       {transferCards.map((tc) => (
         <div
           key={tc.id}
           className="animate-card-transfer pointer-events-none fixed z-[55]"
-          style={
-            {
-              left: tc.startX,
-              top: tc.startY,
-              marginLeft: tc.style === 'shuffle' ? '-34px' : '-64px',
-              marginTop: tc.style === 'shuffle' ? '-48px' : '-92px',
-              animationDelay: `${tc.delayMs}ms`,
-              '--tx': `${tc.tx}px`,
-              '--ty': `${tc.ty}px`,
-              '--arc': `${tc.arc}px`,
-            } as CSSProperties
-          }
+          style={{
+            left: tc.startX,
+            top: tc.startY,
+            marginLeft: tc.style === 'shuffle' ? '-34px' : '-64px',
+            marginTop: tc.style === 'shuffle' ? '-48px' : '-92px',
+            animationDelay: `${tc.delayMs}ms`,
+            '--tx': `${tc.tx}px`,
+            '--ty': `${tc.ty}px`,
+            '--arc': `${tc.arc}px`,
+          } as CSSProperties}
         >
           {tc.style === 'shuffle' ? (
             <div className="relative flex h-[96px] w-[68px] flex-col items-center justify-center overflow-hidden border-[2px] border-[#F0BE00] bg-[#181A1F] shadow-[0_10px_22px_rgba(24,26,31,0.45)]">
               <span className="absolute inset-x-0 top-0 h-[4px] bg-[#F0BE00]" />
-              <span className="font-display text-[13px] font-black tracking-[0.12em] text-[#F0BE00]">
-                EVAL
-              </span>
-              <span className="font-mono-ui text-[8px] font-bold tracking-[0.18em] text-[#FFFDF8]/70">
-                SHUFFLE
-              </span>
+              <span className="font-display text-[13px] font-black text-[#F0BE00]">EVAL</span>
+              <span className="font-mono-ui text-[8px] font-bold text-[#FFFDF8]/70">SHUFFLE</span>
             </div>
           ) : (
-            <div
-              className="rounded-sm"
-              style={{
-                filter:
-                  tc.style === 'busy'
-                    ? 'drop-shadow(0 0 14px rgba(217,119,6,0.85))'
-                    : tc.style === 'status'
-                      ? 'drop-shadow(0 0 14px rgba(124,58,237,0.85))'
-                      : 'drop-shadow(0 8px 16px rgba(24,26,31,0.35))',
-              }}
-            >
-              <CardView
-                instance={{
-                  uid: `tf_${tc.id}`,
-                  defId: tc.cardDefId,
-                  upgraded: Boolean(tc.upgraded),
-                }}
-                scale={0.52}
-                playable={false}
-                showKeywords={false}
-              />
+            <div style={{ filter: tc.style === 'busy' ? 'drop-shadow(0 0 14px rgba(217,119,6,0.85))' : tc.style === 'status' ? 'drop-shadow(0 0 14px rgba(124,58,237,0.85))' : 'drop-shadow(0 8px 16px rgba(24,26,31,0.35))' }}>
+              <CardView instance={{ uid: `tf_${tc.id}`, defId: tc.cardDefId, upgraded: Boolean(tc.upgraded) }} scale={isCompact ? 0.42 : 0.52} playable={false} showKeywords={false} nativeTitle={false} />
             </div>
           )}
         </div>
       ))}
 
-      {/* ⑥ Arknights Tactical Turn / Phase Ribbon Banner */}
       {turnBanner && (
-        <div
-          key={turnBanner.id}
-          className="animate-turn-banner pointer-events-none fixed inset-x-0 top-[44%] z-[60] flex items-center justify-center"
-        >
-          <div className="relative flex w-full max-w-[540px] items-center justify-center gap-4 border-y-[2px] border-[#181A1F] bg-[#181A1F]/92 px-10 py-3 shadow-[0_14px_34px_rgba(24,26,31,0.38)]">
-            <span
-              className="h-6 w-2 shrink-0"
-              style={{ backgroundColor: turnBanner.accent, transform: 'skewX(-20deg)' }}
-            />
-            <span
-              className="font-mono-ui text-[11px] font-black tracking-[0.26em]"
-              style={{ color: turnBanner.accent }}
-            >
-              {turnBanner.code}
-            </span>
+        <div key={turnBanner.id} className="animate-turn-banner pointer-events-none fixed inset-x-0 top-[44%] z-[60] flex items-center justify-center">
+          <div className={`relative flex w-full items-center justify-center border-y-[2px] border-[#181A1F] bg-[#181A1F]/92 shadow-[0_14px_34px_rgba(24,26,31,0.38)] ${isCompact ? 'max-w-[360px] gap-2 px-4 py-2.5' : 'max-w-[540px] gap-4 px-10 py-3'}`}>
+            <span className="h-6 w-2 shrink-0" style={{ backgroundColor: turnBanner.accent, transform: 'skewX(-20deg)' }} />
+            <span className={`font-mono-ui font-black tracking-[0.2em] ${isCompact ? 'text-[9px]' : 'text-[11px]'}`} style={{ color: turnBanner.accent }}>{turnBanner.code}</span>
             <span className="h-4 w-[1px] bg-[#FFFDF8]/30" />
-            <span className="font-display text-[22px] font-black tracking-[0.14em] text-[#FFFDF8]">
-              {turnBanner.label}
-            </span>
-            <span
-              className="h-6 w-2 shrink-0"
-              style={{ backgroundColor: turnBanner.accent, transform: 'skewX(-20deg)' }}
-            />
+            <span className={`font-display font-black tracking-[0.1em] text-[#FFFDF8] ${isCompact ? 'text-[17px]' : 'text-[22px]'}`}>{turnBanner.label}</span>
+            <span className="h-6 w-2 shrink-0" style={{ backgroundColor: turnBanner.accent, transform: 'skewX(-20deg)' }} />
           </div>
         </div>
       )}
 
-      {/* ③ Dragged Card / Bezier Targeting Arrow (Drag OR Click-to-Aim!) */}
-      {(dragState && draggedCard && draggedResolved) || isClickTargeting ? (
-        <>
-          {dragState?.isTargeting || isClickTargeting ? (
-            <>
-              {dragState && draggedCard && (
-                <div
-                  className="pointer-events-none fixed z-40"
-                  style={{
-                    left: arrowStartX,
-                    top: arrowStartY + 46,
-                    transform: 'translate(-50%, -50%)',
-                  }}
-                >
-                  <CardView instance={draggedCard} scale={0.68} playable selected />
-                </div>
-              )}
-              <svg className="pointer-events-none fixed inset-0 z-50 h-full w-full">
-                <defs>
-                  <marker
-                    id="targetArrowHead"
-                    markerWidth="12"
-                    markerHeight="12"
-                    refX="8"
-                    refY="6"
-                    orient="auto"
-                  >
-                    <path d="M0,1 L10,6 L0,11 Z" fill={hoveredEnemyUid ? '#E04832' : '#181A1F'} />
-                  </marker>
-                </defs>
-                <path
-                  d={`M ${arrowStartX} ${arrowStartY} Q ${arrowCtrlX} ${arrowCtrlY} ${arrowEndX} ${arrowEndY}`}
-                  stroke={hoveredEnemyUid ? '#E04832' : '#181A1F'}
-                  strokeWidth="4.5"
-                  strokeDasharray="10 6"
-                  fill="none"
-                  strokeLinecap="round"
-                  markerEnd="url(#targetArrowHead)"
-                  className="animate-dash-march"
-                />
-              </svg>
-            </>
-          ) : dragState && draggedCard ? (
-            <div
-              className="pointer-events-none fixed z-50"
-              style={{
-                left: dragState.x,
-                top: dragState.y,
-                transform: `translate(-50%, -62%) rotate(${Math.max(-14, Math.min(14, dragState.vx * 0.45))}deg)`,
-              }}
-            >
-              <CardView instance={draggedCard} scale={0.7} playable selected />
-            </div>
-          ) : null}
-        </>
+      {/* ===== SHARED DRAG / TARGET ARROW & FOLLOW GHOST ===== */}
+      {activeGesture && draggedCardForRender && activeCardRaw?.target === 'enemy' && arrowGeo ? (
+        <svg className="pointer-events-none fixed inset-0 z-50 h-full w-full" aria-hidden="true">
+          <path d={arrowPath} stroke="#FFFDF8" strokeOpacity="0.82" strokeWidth="10" fill="none" strokeLinecap="round" />
+          <path
+            data-target-arrow="true"
+            d={arrowPath}
+            stroke={hoveredEnemyUid ? '#E04832' : '#181A1F'}
+            strokeWidth="4.5"
+            strokeDasharray="10 6"
+            fill="none"
+            strokeLinecap="round"
+            className="animate-dash-march"
+          />
+          <circle
+            cx={arrowGeo.startX}
+            cy={arrowGeo.startY}
+            r="5"
+            fill={hoveredEnemyUid ? '#E04832' : '#181A1F'}
+            stroke="#FFFDF8"
+            strokeWidth="2"
+          />
+          <polygon
+            points={arrowHeadPoints}
+            fill={hoveredEnemyUid ? '#E04832' : '#181A1F'}
+            stroke="#FFFDF8"
+            strokeWidth="1.5"
+            strokeLinejoin="round"
+          />
+        </svg>
       ) : null}
 
       {pileView && (
@@ -1887,7 +1996,10 @@ export function BattleScreen({
       )}
 
       {showMapPreview && (
-        <div className="fixed inset-0 z-[65]">
+        <div
+          className="fixed inset-0 z-[60] flex flex-col overflow-hidden bg-[#F5EFE0]"
+          onClick={(e) => e.stopPropagation()}
+        >
           <MapScreen
             run={run}
             previewMode
@@ -1908,77 +2020,55 @@ export function BattleScreen({
 
       {battle.pendingHandChoice && onResolveHandChoice && (
         <div
+          data-modal="hand-choice"
           onClick={(e) => e.stopPropagation()}
-          className="fixed inset-0 z-[72] flex items-center justify-center bg-[#181A1F]/70 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-[72] flex items-center justify-center overflow-hidden bg-[#181A1F]/70 p-2.5 backdrop-blur-xs sm:p-4"
         >
-          <div className="flex max-h-[88vh] w-full max-w-[1060px] flex-col border-[2px] border-[#181A1F] bg-[#FAF6EC] shadow-[0_24px_60px_rgba(24,26,31,0.45)]">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b-[1.6px] border-[#181A1F]/18 bg-[#181A1F] px-6 py-4 text-[#FFFDF8]">
-              <div className="flex items-center gap-3">
-                <span className="h-6 w-[5px] bg-[#F0BE00]" />
-                <div>
-                  <h2 className="text-lg font-black tracking-[0.06em]">
+          <div className="flex h-[88dvh] max-h-[720px] w-full max-w-[1060px] flex-col overflow-hidden border-[2px] border-[#181A1F] bg-[#FAF6EC] shadow-[0_24px_60px_rgba(24,26,31,0.45)]">
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b-[1.5px] border-[#181A1F]/18 bg-[#181A1F] px-3 py-2.5 text-[#FFFDF8] sm:px-6 sm:py-4">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span className="h-6 w-[5px] shrink-0 bg-[#F0BE00]" />
+                <div className="min-w-0">
+                  <h2 className="truncate text-sm font-black tracking-[0.04em] sm:text-lg">
                     {battle.pendingHandChoice.sourceCardName} · {ui.battle.archiveChoiceTitle}
                   </h2>
-                  <p className="mt-0.5 font-mono-ui text-[11px] text-[#FFFDF8]/72">
+                  <p className="mt-0.5 line-clamp-2 font-mono-ui text-[10px] text-[#FFFDF8]/72 sm:text-[11px]">
                     {battle.pendingHandChoice.reward === 'block_per_archived'
-                      ? ui.battle.archiveChoiceSubBlock(
-                          battle.pendingHandChoice.max,
-                          battle.pendingHandChoice.rewardValue ?? 4
-                        )
+                      ? ui.battle.archiveChoiceSubBlock(battle.pendingHandChoice.max, battle.pendingHandChoice.rewardValue ?? 4)
                       : battle.pendingHandChoice.reward === 'rice_and_open_per_archived'
-                        ? ui.battle.archiveChoiceSubRice(
-                            Boolean(battle.pendingHandChoice.upgradedRice)
-                          )
+                        ? ui.battle.archiveChoiceSubRice(Boolean(battle.pendingHandChoice.upgradedRice))
                         : ui.battle.archiveChoiceSub(player.hand.length)}
                   </p>
                 </div>
               </div>
-              <span className="bg-[#F0BE00] px-3 py-1 font-mono-ui text-xs font-black text-[#181A1F]">
+              <span className="shrink-0 bg-[#F0BE00] px-2.5 py-1 font-mono-ui text-[10px] font-black text-[#181A1F] sm:text-xs">
                 {battle.pendingHandChoice.max < player.hand.length
-                  ? ui.battle.archiveChoiceSelectedMax(
-                      archivePickedUids.length,
-                      battle.pendingHandChoice.max
-                    )
+                  ? ui.battle.archiveChoiceSelectedMax(archivePickedUids.length, battle.pendingHandChoice.max)
                   : ui.battle.archiveChoiceSelected(archivePickedUids.length)}
               </span>
             </div>
 
-            <div className="flex-1 overflow-y-auto px-6 py-6">
-              <div className="flex flex-wrap items-start justify-center gap-5">
+            <div className="game-scroll min-h-0 flex-1 px-3 py-3 sm:px-6 sm:py-5">
+              <div className="flex flex-wrap items-start justify-center gap-2.5 sm:gap-5">
                 {player.hand.map((inst) => {
                   const isPicked = archivePickedUids.includes(inst.uid);
                   const maxAllowed = battle.pendingHandChoice?.max ?? player.hand.length;
                   const canToggleOn = isPicked || archivePickedUids.length < maxAllowed;
                   const resolved = resolveCard(inst);
                   const effCost = getCardEffectiveCost(player, resolved);
+                  const s = isCompact ? (player.hand.length > 6 ? 0.46 : 0.56) : 0.68;
                   return (
                     <div
                       key={inst.uid}
                       onClick={() => {
                         if (!canToggleOn) return;
-                        setArchivePickedUids((prev) =>
-                          prev.includes(inst.uid)
-                            ? prev.filter((id) => id !== inst.uid)
-                            : [...prev, inst.uid]
-                        );
+                        setArchivePickedUids((prev) => prev.includes(inst.uid) ? prev.filter((id) => id !== inst.uid) : [...prev, inst.uid]);
                       }}
-                      className={`relative transition-transform duration-150 ${
-                        isPicked
-                          ? 'cursor-pointer -translate-y-2 scale-[1.03]'
-                          : canToggleOn
-                            ? 'cursor-pointer hover:-translate-y-1'
-                            : 'cursor-not-allowed opacity-50'
-                      }`}
+                      className={`relative ${isPicked ? 'cursor-pointer -translate-y-1' : canToggleOn ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'}`}
                     >
-                      <CardView
-                        instance={inst}
-                        effectiveCost={effCost}
-                        scale={0.68}
-                        playable
-                        selected={isPicked}
-                      />
+                      <CardView instance={inst} effectiveCost={effCost} scale={s} playable selected={isPicked} showKeywords={false} nativeTitle={false} />
                       {isPicked && (
-                        <div className="pointer-events-none absolute -top-2.5 left-1/2 z-40 -translate-x-1/2 border-[1.6px] border-[#181A1F] bg-[#E04832] px-2.5 py-0.5 font-mono-ui text-[10.5px] font-black tracking-[0.1em] text-[#FFFFFF] shadow-md">
+                        <div className="pointer-events-none absolute -top-2 left-1/2 z-40 -translate-x-1/2 border border-[#181A1F] bg-[#E04832] px-2 py-0.5 font-mono-ui text-[9px] font-black text-white shadow-md">
                           {ui.battle.archiveChoiceTag}
                         </div>
                       )}
@@ -1988,25 +2078,20 @@ export function BattleScreen({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t-[1.6px] border-[#181A1F]/18 bg-[#FFFDF8] px-6 py-3.5">
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[#181A1F]/18 bg-[#FFFDF8] px-3 py-2.5 sm:px-6 sm:py-3.5">
               <button
+                type="button"
                 onClick={() => setArchivePickedUids([])}
                 disabled={archivePickedUids.length === 0}
-                className="cursor-pointer border-[1.4px] border-[#181A1F]/30 bg-[#FAF6EC] px-4 py-2 text-xs font-black text-[#181A1F] hover:border-[#181A1F] disabled:cursor-not-allowed disabled:opacity-40"
+                className="touch-safe-button cursor-pointer border border-[#181A1F]/30 bg-[#FAF6EC] px-3 py-2 text-[11px] font-black text-[#181A1F] disabled:opacity-40"
               >
                 {ui.battle.archiveChoiceClear}
               </button>
-              <div className="flex items-center gap-3">
-                <button
-                  onClick={() => onResolveHandChoice([])}
-                  className="cursor-pointer border-[1.5px] border-[#181A1F] bg-[#FFFDF8] px-5 py-2.5 text-xs font-black tracking-[0.06em] text-[#181A1F] hover:bg-[#FAF6EC]"
-                >
+              <div className="flex items-center gap-2">
+                <button type="button" onClick={() => onResolveHandChoice([])} className="touch-safe-button cursor-pointer border border-[#181A1F] bg-[#FFFDF8] px-3 py-2 text-[11px] font-black text-[#181A1F]">
                   {ui.battle.archiveChoiceSkip}
                 </button>
-                <button
-                  onClick={() => onResolveHandChoice(archivePickedUids)}
-                  className="cursor-pointer border-[1.5px] border-[#181A1F] bg-[#E04832] px-6 py-2.5 text-xs font-black tracking-[0.08em] text-[#FFFFFF] shadow-sm transition-transform hover:-translate-y-0.5"
-                >
+                <button type="button" onClick={() => onResolveHandChoice(archivePickedUids)} className="touch-safe-button cursor-pointer border border-[#181A1F] bg-[#E04832] px-3.5 py-2 text-[11px] font-black text-white">
                   {ui.battle.archiveChoiceConfirm(archivePickedUids.length)}
                 </button>
               </div>

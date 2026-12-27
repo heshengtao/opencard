@@ -16,9 +16,9 @@ export type CharacterId =
 
 export type PlayableCharacterId = 'deepseek';
 
-export type CardKind = 'attack' | 'skill' | 'power' | 'status';
+export type CardKind = 'attack' | 'skill' | 'power' | 'status' | 'gift';
 
-export type CardRarity = 'basic' | 'common' | 'rare' | 'epic' | 'legendary' | 'mythic' | 'status';
+export type CardRarity = 'basic' | 'common' | 'rare' | 'epic' | 'legendary' | 'mythic' | 'special' | 'status';
 
 export type CardTarget = 'enemy' | 'all_enemies' | 'self';
 
@@ -61,6 +61,8 @@ export interface CardEffect {
     | 'block' // 获得护甲
     | 'draw'
     | 'energy'
+    | 'draw_to_hand_limit' // 将手牌补至当前手牌上限（礼品卡：超市购物卡）
+    | 'refill_energy' // 算力回复至本回合算力上限（礼品卡：额度重置卡）
     | 'heal'
     // DeepSeek: 繁忙（将 0 费归档「服务器繁忙」放到抽牌堆顶）
     | 'busy_top' // 塞入 value 张「服务器繁忙」到抽牌堆顶
@@ -221,6 +223,10 @@ export interface CardDef {
   unplayable?: boolean; // 不可执行
   isToken?: boolean; // 衍生/状态牌，不进入选牌奖励池
   starter?: boolean;
+  /** 礼品卡：一次性消耗品，打出一次后从整局牌库永久移除 */
+  giftCard?: boolean;
+  /** 礼品卡在商店的基础售价（金币） */
+  shopPrice?: number;
   upgrade?: {
     name?: string;
     cost?: number;
@@ -243,6 +249,8 @@ export interface CardInstance {
   permanentOpenSourced?: boolean;
   /** 临时归档标记（如「AGI 奇点时刻」「开源分叉宇宙」生成的 0 费镜像副本） */
   tempExhaust?: boolean;
+  /** 礼品卡已打出消耗标记：不可从归档区回收，并在结算/打出时从 run.deck 移除 */
+  consumed?: boolean;
 }
 
 export interface ResolvedCard {
@@ -264,6 +272,7 @@ export interface ResolvedCard {
   unplayable: boolean;
   upgraded: boolean;
   isToken: boolean;
+  giftCard: boolean;
   openSourced: boolean;
   permanentOpenSourced: boolean;
   tempDiscounted: boolean;
@@ -649,6 +658,7 @@ export interface ShopItemRelic {
 export interface ShopState {
   cards: ShopItemCard[];
   relics: ShopItemRelic[];
+  giftCards?: ShopItemCard[];
   purgePrice: number;
   purgeUsed: boolean;
 }
@@ -788,6 +798,7 @@ export interface RunState {
   treasure: TreasureState | null;
   seenEventIds: string[];
   campDone: boolean;
+  campCardChoices?: string[];
   nextUid: number;
   stats: {
     turnsPlayed: number;

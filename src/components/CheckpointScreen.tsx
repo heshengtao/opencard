@@ -17,12 +17,18 @@ import {
 } from 'lucide-react';
 import { CARDS, extractReferencedCards, resolveCard } from '../engine/data/cards';
 import { formatCheckpointText } from '../engine/data/checkpoints';
-import type { CheckpointIconKind } from '../engine/data/checkpoints';
+import type {
+  AncientPioneerDef,
+  CheckpointIconKind,
+  CheckpointOptionDef,
+} from '../engine/data/checkpoints';
 import { extractCardKeywords, tokenizeDescription } from '../engine/data/keywords';
 import type { KeywordDef } from '../engine/data/keywords';
 import { RELIC_RARITY_COLOR } from '../engine/data/relics';
 import type { CheckpointOptionRoll, RunState } from '../engine/types';
 import { useI18n } from '../i18n';
+import { isFinePointer } from '../ui/pointerEnv';
+import { useViewportSize } from '../ui/useViewportSize';
 import { ArkFrame } from './ArkShapes';
 import { CardView } from './CardView';
 import { OrnatePlaqueButton, RelicVectorGlyph } from './GameArtUI';
@@ -198,16 +204,8 @@ function OptionVisualShowcase({
   );
 }
 
-function CheckpointChoiceCard({
-  roll,
-  index,
-  onChoose,
-}: {
-  roll: CheckpointOptionRoll;
-  index: number;
-  onChoose: (optionId: string) => void;
-}) {
-  const { locale, ui, cardNameToId, tCard, tCardDef, tRelic, tBlessing, tCheckpointOption, tKeywords } =
+function useCheckpointOptionInspection(roll: CheckpointOptionRoll) {
+  const { locale, cardNameToId, tCard, tCardDef, tRelic, tBlessing, tCheckpointOption, tKeywords } =
     useI18n();
   const isEn = locale === 'en';
   const def = tCheckpointOption(roll.id);
@@ -218,11 +216,6 @@ function CheckpointChoiceCard({
     roll,
     (id) => tCardDef(id).name,
     (id) => tRelic(id).name
-  );
-
-  const btnRef = useRef<HTMLButtonElement | null>(null);
-  const [tipPos, setTipPos] = useState<{ left: number; top: number; side: 'left' | 'right' } | null>(
-    null
   );
 
   const previewCards = (roll.cardIds ?? []).map((id) =>
@@ -339,7 +332,63 @@ function CheckpointChoiceCard({
   const cardScale = isDualCards ? 0.5 : isDense || previewRelics.length > 0 ? 0.52 : 0.66;
   const subCardScale = isDense ? 0.44 : 0.5;
 
+  return {
+    isEn,
+    localizedKeywords,
+    def,
+    benefitText,
+    previewCards,
+    previewRelics,
+    previewBlessing,
+    penaltyCards,
+    keywords,
+    shownKeywords,
+    shownRefCards,
+    isDualCards,
+    cardScale,
+    subCardScale,
+    hasTooltip,
+    renderHighlightedCopy,
+  };
+}
+
+function CheckpointChoiceCard({
+  roll,
+  index,
+  onChoose,
+  compact = false,
+}: {
+  roll: CheckpointOptionRoll;
+  index: number;
+  onChoose: (optionId: string) => void;
+  compact?: boolean;
+}) {
+  const { ui } = useI18n();
+  const { isCompactLandscape, height } = useViewportSize();
+  const btnRef = useRef<HTMLButtonElement | null>(null);
+  const [tipPos, setTipPos] = useState<{ left: number; top: number; side: 'left' | 'right' } | null>(
+    null
+  );
+  const {
+    isEn,
+    localizedKeywords,
+    def,
+    benefitText,
+    previewCards,
+    previewRelics,
+    previewBlessing,
+    penaltyCards,
+    shownKeywords,
+    shownRefCards,
+    isDualCards,
+    cardScale,
+    subCardScale,
+    hasTooltip,
+    renderHighlightedCopy,
+  } = useCheckpointOptionInspection(roll);
+
   const openTip = () => {
+    if (!isFinePointer()) return;
     const el = btnRef.current;
     if (!el || !hasTooltip) return;
     const rect = el.getBoundingClientRect();
@@ -378,6 +427,8 @@ function CheckpointChoiceCard({
           ? '#181A1F'
           : 'rgba(24,26,31,0.34)';
 
+  const compactBarH = isCompactLandscape ? 70 : height < 640 ? 76 : 80;
+
   return (
     <>
       <button
@@ -392,7 +443,12 @@ function CheckpointChoiceCard({
         onMouseLeave={() => setTipPos(null)}
         onFocus={openTip}
         onBlur={() => setTipPos(null)}
-        className="group relative w-full cursor-pointer text-left transition-transform duration-150 hover:translate-x-1"
+        style={compact ? { height: compactBarH } : undefined}
+        className={
+          compact
+            ? 'touch-safe-button group relative block w-full shrink-0 cursor-pointer text-left transition-transform duration-150 active:scale-[0.995]'
+            : 'group relative w-full cursor-pointer text-left transition-transform duration-150 hover:translate-x-1'
+        }
       >
         <ArkFrame
           chamfer={{ tl: 10, tr: 18, br: 16, bl: 10 }}
@@ -404,8 +460,107 @@ function CheckpointChoiceCard({
               ? 'drop-shadow(0 8px 18px rgba(190,18,60,0.14))'
               : 'drop-shadow(0 6px 14px rgba(24,26,31,0.08))'
           }
-          className="w-full"
+          className={compact ? 'h-full w-full' : 'w-full'}
         >
+          {compact ? (
+            <div className="relative flex h-full w-full flex-row items-stretch overflow-hidden">
+              <span
+                className="pointer-events-none absolute bottom-0 right-0 h-full w-28 opacity-45"
+                style={{
+                  background:
+                    def.tier === 'mythic'
+                      ? 'linear-gradient(125deg, transparent 48%, rgba(254,226,226,0.9) 100%)'
+                      : def.tier === 'overclock'
+                        ? 'linear-gradient(125deg, transparent 48%, rgba(254,243,199,0.85) 100%)'
+                        : 'linear-gradient(125deg, transparent 48%, rgba(236,253,245,0.85) 100%)',
+                }}
+              />
+
+              {/* LEFT: Yellow slanted 01 corner tab (absolute) + truly centered OptionVisualShowcase */}
+              <div className="relative z-10 h-full w-[52px] shrink-0 border-r border-dashed border-[#181A1F]/18">
+                <div className="pointer-events-none absolute left-0 top-0 z-20 flex items-center">
+                  <span
+                    className="flex h-[15px] w-[32px] items-center justify-center bg-[#F0BE00] pr-1 font-display text-[10px] font-black leading-none text-[#181A1F]"
+                    style={{ clipPath: 'polygon(0 0, 100% 0, 82% 100%, 0 100%)' }}
+                  >
+                    {String(index + 1).padStart(2, '0')}
+                  </span>
+                  <span
+                    className="ml-0.5 inline-block h-[15px] w-[3px] bg-[#F0BE00]/65"
+                    style={{ transform: 'skewX(-18deg)' }}
+                  />
+                </div>
+                <div data-option-icon className="absolute inset-0 flex items-center justify-center">
+                  <CompactOptionVisual
+                    tier={def.tier}
+                    iconKind={def.iconKind}
+                    roll={roll}
+                    size={isCompactLandscape ? 38 : 42}
+                  />
+                </div>
+              </div>
+
+              {/* CENTER: Bold Title + Benefit Copy */}
+              <div className="relative z-10 flex min-w-0 flex-1 flex-col justify-center px-2 py-1">
+                <div className="line-clamp-1 text-[13px] font-black leading-[1.25] tracking-[0.02em] text-[#181A1F] transition-colors group-hover:text-[#BE123C]">
+                  {def.name}
+                </div>
+                <p className="m-0 mt-1 line-clamp-2 text-[10px] font-semibold leading-[1.32] text-[#2B2F38]">
+                  {benefitText}
+                </p>
+              </div>
+
+              {/* RIGHT: Tier Ribbon Badge + Red Tradeoff / Penalty Callout */}
+              <div
+                className={`relative z-10 flex shrink-0 flex-col justify-center gap-1 border-l border-[#181A1F]/12 px-1.5 py-1 ${
+                  isCompactLandscape ? 'w-[124px]' : 'w-[94px]'
+                }`}
+              >
+                <div className="flex h-[14px] shrink-0 items-center overflow-hidden">
+                  {def.tier === 'safe' && (
+                    <span
+                      className="inline-flex items-center gap-0.5 whitespace-nowrap bg-[#4D7C0F] px-1.5 font-mono-ui text-[8.5px] font-black leading-[14px] text-[#FFFFFF]"
+                      style={{ clipPath: 'polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%)' }}
+                    >
+                      <Sparkles size={9} />
+                      <span>{ui.checkpoint.tierSafe}</span>
+                    </span>
+                  )}
+                  {def.tier === 'overclock' && (
+                    <span
+                      className="inline-flex items-center gap-0.5 whitespace-nowrap bg-[#EA580C] px-1.5 font-mono-ui text-[8.5px] font-black leading-[14px] text-[#FFFFFF]"
+                      style={{ clipPath: 'polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%)' }}
+                    >
+                      <Zap size={9} />
+                      <span>{ui.checkpoint.tierOverclock}</span>
+                    </span>
+                  )}
+                  {def.tier === 'mythic' && (
+                    <span
+                      className="inline-flex items-center gap-0.5 whitespace-nowrap px-1.5 font-mono-ui text-[8.5px] font-black leading-[14px] text-[#FDE047]"
+                      style={{
+                        background: 'linear-gradient(120deg, #9F1239 0%, #BE123C 75%, #B45309 100%)',
+                        clipPath: 'polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%)',
+                      }}
+                    >
+                      <Crown size={9} />
+                      <span>{ui.checkpoint.tierMythic}</span>
+                    </span>
+                  )}
+                </div>
+
+                {def.tradeoffText ? (
+                  <span className="line-clamp-3 text-[9px] font-bold leading-[1.25] text-[#991B1B]">
+                    {renderHighlightedCopy(def.tradeoffText)}
+                  </span>
+                ) : (
+                  <span className="line-clamp-2 font-mono-ui text-[8.5px] font-bold leading-[1.3] text-[#3F6212]">
+                    {isEn ? 'NO PENALTY' : '无额外代价'}
+                  </span>
+                )}
+              </div>
+            </div>
+          ) : (
           <div className="relative flex w-full flex-col overflow-hidden sm:flex-row sm:items-stretch">
             {/* Subtle warm diagonal right-edge shading matching v5_01_checkpoint_ui_proto.png */}
             <span
@@ -572,6 +727,7 @@ function CheckpointChoiceCard({
               )}
             </div>
           </div>
+          )}
         </ArkFrame>
       </button>
 
@@ -755,6 +911,192 @@ function CheckpointChoiceCard({
   );
 }
 
+function CompactOptionVisual({
+  tier,
+  iconKind,
+  roll,
+  size,
+}: {
+  tier: 'safe' | 'overclock' | 'mythic';
+  iconKind: CheckpointIconKind;
+  roll: CheckpointOptionRoll;
+  size: number;
+}) {
+  return (
+    <div
+      className="relative flex shrink-0 items-center justify-center overflow-hidden"
+      style={{ width: size, height: size }}
+    >
+      <div
+        className="shrink-0"
+        style={{ transform: `scale(${size / 78})`, transformOrigin: 'center center' }}
+      >
+        <OptionVisualShowcase tier={tier} iconKind={iconKind} roll={roll} />
+      </div>
+    </div>
+  );
+}
+
+function CompactCheckpointUnresolved({
+  options,
+  pioneer,
+  onChoose,
+  isCompactLandscape,
+}: {
+  options: CheckpointOptionRoll[];
+  pioneer: AncientPioneerDef;
+  onChoose: (optionId: string) => void;
+  isCompactLandscape: boolean;
+}) {
+  const { locale, ui } = useI18n();
+  const hintText =
+    locale === 'en' ? 'Tap a bar to choose' : '轻点横条直接选择';
+
+  if (isCompactLandscape) {
+    return (
+      <div className="flex w-full flex-col items-center justify-center">
+        {/* Top compact horizontal intro strip over full-bleed pioneer artwork */}
+        <div
+          data-intro-block
+          className="flex w-full shrink-0 items-center gap-3 border-l-[3px] border-[#F0BE00] bg-[#FAF6EC]/90 px-3 py-1.5 shadow-sm backdrop-blur-[2px]"
+        >
+          <div className="w-[236px] shrink-0">
+            <h1 className="m-0 line-clamp-1 font-display text-[18px] font-black leading-tight tracking-[0.04em] text-[#181A1F]">
+              {ui.checkpoint.headerCode}
+            </h1>
+            <div className="mt-0.5 line-clamp-1 text-[10.5px] font-bold leading-tight text-[#4A4F5A]">
+              {pioneer.name}{' '}
+              <span className="font-mono-ui text-[9px] font-medium text-[#5B606B]">
+                // {pioneer.code}
+              </span>
+            </div>
+          </div>
+          <p
+            data-intro-body
+            className="m-0 min-w-0 flex-1 line-clamp-2 border-l border-[#181A1F]/15 pl-3 text-[11.5px] font-medium leading-[1.35] text-[#2B2F38]"
+          >
+            {pioneer.quote}
+          </p>
+        </div>
+
+        {/* Below: 3 vertical-stacked horizontal bars */}
+        <div className="mt-2 flex w-full flex-col items-stretch gap-2">
+          {options.map((opt, idx) => (
+            <CheckpointChoiceCard
+              key={opt.id}
+              roll={opt}
+              index={idx}
+              onChoose={onChoose}
+              compact
+            />
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex w-full flex-col items-center justify-center">
+      {/* Compact readable cream scrim intro over full-bleed pioneer artwork */}
+      <div
+        data-intro-block
+        className="w-full shrink-0 border-l-[3px] border-[#F0BE00] bg-[#FAF6EC]/90 px-3 py-2 shadow-sm backdrop-blur-[2px]"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="m-0 shrink-0 font-display text-[20px] font-black leading-[1.2] tracking-[0.04em] text-[#181A1F]">
+            {ui.checkpoint.headerCode}
+          </h1>
+          <span className="truncate font-mono-ui text-[9.5px] font-bold text-[#5B606B]">
+            {pioneer.code}
+          </span>
+        </div>
+        <div className="mt-1 flex items-center justify-between gap-2 text-[11px] font-bold leading-tight">
+          <span className="min-w-0 truncate text-[#181A1F]">{pioneer.name}</span>
+          <span className="flex shrink-0 items-center gap-1 font-mono-ui text-[9px] font-bold text-[#5B606B]">
+            <span className="inline-block h-1.5 w-1.5 shrink-0 bg-[#F0BE00]" />
+            <span>{hintText}</span>
+          </span>
+        </div>
+        <p
+          data-intro-body
+          className="m-0 mt-1.5 line-clamp-3 text-[13px] font-medium leading-[1.42] text-[#2B2F38]"
+        >
+          {pioneer.quote}
+        </p>
+      </div>
+
+      <div className="mt-2.5 flex w-full shrink-0 flex-col items-stretch gap-2">
+        {options.map((opt, idx) => (
+          <CheckpointChoiceCard
+            key={opt.id}
+            roll={opt}
+            index={idx}
+            onChoose={onChoose}
+            compact
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function CompactCheckpointResolved({
+  resolvedDef,
+  resolvedOutcome,
+  onLeave,
+  isCompactLandscape,
+}: {
+  resolvedDef?: CheckpointOptionDef;
+  resolvedOutcome: string;
+  onLeave: () => void;
+  isCompactLandscape: boolean;
+}) {
+  const { ui } = useI18n();
+
+  return (
+    <div className="flex min-h-0 w-full flex-1 items-center justify-center py-1">
+      <ArkFrame
+        chamfer={{ tl: 14, tr: 0, br: 14, bl: 0 }}
+        fill="#FFFDF8"
+        stroke="#181A1F"
+        strokeWidth={1.8}
+        shadow="drop-shadow(0 16px 32px rgba(24,26,31,0.16))"
+        className={`w-full ${isCompactLandscape ? 'max-w-[620px]' : 'max-w-[380px]'}`}
+      >
+        <div className="flex w-full flex-col gap-2.5 p-3.5">
+          <div className="inline-flex w-fit max-w-full items-center gap-1.5 border border-[#0D9488] bg-[#E8FBF5] px-2.5 py-1 text-[10.5px] font-black leading-tight text-[#0F766E]">
+            <CheckCircle2 size={13} className="shrink-0" />
+            <span className="line-clamp-2">{ui.checkpoint.resolvedNotice}</span>
+          </div>
+          <h1 className="m-0 line-clamp-2 text-[18px] font-black leading-tight text-[#181A1F]">
+            {resolvedDef ? resolvedDef.name : ui.checkpoint.topTitle}
+          </h1>
+          {resolvedDef && (
+            <div className="line-clamp-1 font-mono-ui text-[9.5px] font-bold tracking-[0.14em] text-[#D97706]">
+              CONTRACT SEALED // {resolvedDef.enName}
+            </div>
+          )}
+          <div className="border-l-[3px] border-[#F0BE00] bg-[#FAF6EC] px-3 py-2 text-[12.5px] font-semibold leading-[1.55] text-[#2B2F38]">
+            <p className={`m-0 ${isCompactLandscape ? 'line-clamp-3' : 'line-clamp-5'}`}>
+              {resolvedOutcome}
+            </p>
+          </div>
+          <div data-primary-cta className="w-full flex justify-center">
+            <OrnatePlaqueButton
+              variant="primary"
+              onClick={onLeave}
+              className="h-[46px] px-8"
+              icon={<ArrowRight size={16} />}
+            >
+              {ui.checkpoint.departBtn}
+            </OrnatePlaqueButton>
+          </div>
+        </div>
+      </ArkFrame>
+    </div>
+  );
+}
+
 /**
  * Floor 00 Model Checkpoint (Ancient Pioneer 3-Choice Starting Blessing Screen)
  * Faithfully implements v5_01_checkpoint_ui_proto.png in sunlit warm-ivory Arknights design.
@@ -769,6 +1111,7 @@ export function CheckpointScreen({
   onLeave: () => void;
 }) {
   const { ui, tPioneer, tCheckpointOption, tCardDef, tRelic } = useI18n();
+  const { isCompact, isCompactLandscape } = useViewportSize();
   if (!run.activeCheckpoint) return null;
 
   const cp = run.activeCheckpoint;
@@ -787,8 +1130,62 @@ export function CheckpointScreen({
         )
       : cp.resolvedSummary;
 
+  if (isCompact) {
+    return (
+      <div
+        data-screen="checkpoint"
+        className="ark-surface relative h-full min-h-0 w-full flex-1 overflow-hidden select-none flex flex-col"
+      >
+        <img
+          data-screen-bg="true"
+          src={pioneer.backdrop}
+          alt=""
+          draggable={false}
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+        />
+        <div
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background: isCompactLandscape
+              ? 'linear-gradient(to bottom, rgba(245,239,224,0.62) 0%, rgba(245,239,224,0.24) 38%, rgba(245,239,224,0.34) 100%)'
+              : 'linear-gradient(to bottom, rgba(245,239,224,0.74) 0%, rgba(245,239,224,0.44) 25%, rgba(245,239,224,0.16) 52%, rgba(245,239,224,0.32) 100%)',
+          }}
+        />
+
+        <RunTopBar
+          run={run}
+          title={ui.checkpoint.topTitle}
+          enTitle="MODEL CHECKPOINT"
+          accentColor={pioneer.accentColor}
+        />
+
+        <main
+          className={`relative z-20 flex min-h-0 w-full flex-1 flex-col justify-center overflow-hidden pb-2 pt-2 ${
+            isCompactLandscape ? 'px-4' : 'px-2.5'
+          }`}
+        >
+          {resolvedOutcome ? (
+            <CompactCheckpointResolved
+              resolvedDef={resolvedDef}
+              resolvedOutcome={resolvedOutcome}
+              onLeave={onLeave}
+              isCompactLandscape={isCompactLandscape}
+            />
+          ) : (
+            <CompactCheckpointUnresolved
+              options={cp.options}
+              pioneer={pioneer}
+              onChoose={onChoose}
+              isCompactLandscape={isCompactLandscape}
+            />
+          )}
+        </main>
+      </div>
+    );
+  }
+
   return (
-    <div className="ark-surface relative flex min-h-screen w-full flex-col overflow-hidden select-none">
+    <div data-screen="checkpoint" className="ark-surface relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden select-none">
       {/* Subtle sunlit architectural ambiance */}
       <div
         className="pointer-events-none absolute inset-0"
@@ -805,7 +1202,7 @@ export function CheckpointScreen({
         accentColor={pioneer.accentColor}
       />
 
-      <main className="relative z-20 mx-auto flex w-full max-w-[1320px] flex-1 items-center justify-center px-4 py-5 md:px-8">
+      <main className="relative z-20 mx-auto flex min-h-0 w-full max-w-[1320px] flex-1 items-center justify-center overflow-y-auto overscroll-contain px-4 py-5 md:px-8">
         <div className="grid w-full grid-cols-1 items-stretch gap-5 lg:grid-cols-12">
           {/* LEFT 5 COLS (~41%): Tall Sunlit Chamfered Ancient Pioneer Monolith Showcase */}
           <div className="ark-enter-left relative min-h-[320px] lg:col-span-5 lg:min-h-[580px]">

@@ -107,6 +107,7 @@ export interface UIMessages {
     dragUpHint: (cardName: string) => string;
     clickEnemyHint: (cardName: string) => string;
     clickArenaHint: (cardName: string) => string;
+    mobileHandHint: string;
     drawPile: string;
     discardPile: string;
     archivePile: string;
@@ -297,6 +298,8 @@ export interface UIMessages {
     topTitle: string;
     leaveBtn: string;
     cardsShelfTitle: string;
+    giftShelfTitle: string;
+    giftShelfHint: string;
     clickToBuy: string;
     soldOut: string;
     pluginsShelfTitle: string;
@@ -339,6 +342,16 @@ export interface UIMessages {
     upgradeDesc: string;
     upgradeBadgeAvailable: (count: number) => string;
     upgradeBadgeNone: string;
+    pruneTitle: string;
+    pruneDesc: (cost: number) => string;
+    pruneBadge: (cost: number) => string;
+    pruneLockedBadge: (cost: number) => string;
+    pruneModalTitle: (cost: number) => string;
+    draftTitle: string;
+    draftDesc: string;
+    draftBadge: string;
+    draftModalTitle: string;
+    draftModalSub: string;
     doneHeadline: string;
     doneSub: string;
     upgradeModalTitle: string;
@@ -389,6 +402,7 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       skill: '技能',
       power: '能力',
       status: '干扰',
+      gift: '礼品',
     },
     rarities: {
       basic: '基础',
@@ -397,6 +411,7 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       epic: '史诗',
       legendary: '传说',
       mythic: '神话',
+      special: '特殊',
       status: '干扰',
     },
     relicRarities: {
@@ -498,6 +513,7 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       dragUpHint: (name) => `向上拖出手牌区施放「${name}」`,
       clickEnemyHint: (name) => `请点击目标敌人施放「${name}」 · 右键取消`,
       clickArenaHint: (name) => `点击战场上半区确认施放「${name}」 · 右键取消`,
+      mobileHandHint: '按住卡牌放大 · 拖出手牌区施放',
       drawPile: '抽牌堆',
       discardPile: '弃牌堆',
       archivePile: '归档区',
@@ -704,6 +720,8 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       topTitle: '开源集市',
       leaveBtn: '离开集市',
       cardsShelfTitle: '提示词展架',
+      giftShelfTitle: '礼品卡专区',
+      giftShelfHint: '一次性消耗 · 打出后从本局牌库移除',
       clickToBuy: '点击卡牌直接采购',
       soldOut: '已售罄',
       pluginsShelfTitle: '插件模块',
@@ -737,15 +755,25 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       topTitle: '权重微调站',
       stabilityChip: '权重稳定度',
       upgradableChip: '可精炼提示词',
-      intro: '盲测流进入中场校准窗口。选择一项操作完成本轮微调：休整恢复生命，或将一张提示词精炼升级。',
-      restTitle: '休整校准',
-      restDesc: '进行系统热重启与参数自检，快速修复损耗并恢复至最佳状态。',
-      restLockedByQuant: '4-Bit 量化核心已锁定休整回血',
-      restBadge: (heal, hp, maxHp) => `+${heal} 生命值（当前 ${hp}/${maxHp}）`,
-      upgradeTitle: '精炼提示词',
+      intro: '盲测流进入中场校准窗口。四项校准方案任选其一：全参微调回血、提示词微调升级、剪枝删牌扣血，或 LORA 微调选牌。',
+      restTitle: '全量微调',
+      restDesc: '开放全量参数重新校准与热修复，大幅恢复当前损耗的生命值。',
+      restLockedByQuant: '已锁定',
+      restBadge: (heal) => `+${heal} 生命`,
+      upgradeTitle: '提示词微调',
       upgradeDesc: '通过监督精调（SFT）优化单张提示词的数值、费用或深思触发门槛。',
-      upgradeBadgeAvailable: (count) => `将 1 张卡牌精炼为 + 版本（${count} 张可选）`,
-      upgradeBadgeNone: '牌库中所有卡牌均已完成精炼',
+      upgradeBadgeAvailable: (count) => `${count} 张可升级`,
+      upgradeBadgeNone: '无可升级',
+      pruneTitle: '剪枝',
+      pruneDesc: (cost) => `移除牌库中 1 张冗余卡牌优化牌序，代价是失去 ${cost} 点生命。`,
+      pruneBadge: (cost) => `-${cost} 生命删牌`,
+      pruneLockedBadge: () => `生命不足`,
+      pruneModalTitle: (cost) => `剪枝：移除 1 张牌（失去 ${cost} 生命）`,
+      draftTitle: 'LORA微调',
+      draftDesc: '挂载低秩适配模块定向扩展能力，从随机候选提示词中挑选新牌。',
+      draftBadge: '三选一',
+      draftModalTitle: 'LORA微调：选择 1 张提示词',
+      draftModalSub: '挑选 1 张加入牌库，或关闭窗口改选其它微调方案',
       doneHeadline: '中场校准完毕，权重状态已焕然一新！',
       doneSub: '准备就绪，可以继续推进下一轮盲测评测流。',
       upgradeModalTitle: '选择一张卡牌进行精炼 (+)',
@@ -797,6 +825,7 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       skill: 'SKILL',
       power: 'POWER',
       status: 'ERR',
+      gift: 'GIFT',
     },
     rarities: {
       basic: 'Basic',
@@ -805,6 +834,7 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       epic: 'Epic',
       legendary: 'Legendary',
       mythic: 'Mythic',
+      special: 'Special',
       status: 'Error',
     },
     relicRarities: {
@@ -909,6 +939,7 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       dragUpHint: (name) => `Drag above hand to play "${name}"`,
       clickEnemyHint: (name) => `Click a target enemy for "${name}" · Right-click to cancel`,
       clickArenaHint: (name) => `Click upper arena to cast "${name}" · Right-click to cancel`,
+      mobileHandHint: 'Press and hold to inspect · drag out of hand to play',
       drawPile: 'Draw',
       discardPile: 'Discard',
       archivePile: 'Archive',
@@ -1126,6 +1157,8 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       topTitle: 'Open Market',
       leaveBtn: 'Leave Market',
       cardsShelfTitle: 'Prompt Showcase',
+      giftShelfTitle: 'Gift Vouchers',
+      giftShelfHint: 'ONE-SHOT · Removed from deck once played',
       clickToBuy: 'CLICK A CARD TO PURCHASE',
       soldOut: 'SOLD',
       pluginsShelfTitle: 'Plugin Modules',
@@ -1162,16 +1195,26 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       stabilityChip: 'Weight Stability',
       upgradableChip: 'Refinable Prompts',
       intro:
-        'Mid-run calibration window open. Choose one operation: restore HP or SFT-refine a prompt card.',
-      restTitle: 'Restore & Calibrate',
-      restDesc: 'Run a warm reboot and parameter self-check to recover integrity.',
-      restLockedByQuant: 'Rest locked by 4-Bit Quant Core',
-      restBadge: (heal, hp, maxHp) => `+${heal} HP (Now ${hp}/${maxHp})`,
-      upgradeTitle: 'Refine Prompt',
+        'Mid-run calibration window open. Pick one of four: Full Fine-Tuning (heal), Prompt Tuning (upgrade), Pruning (remove for HP), or LoRA Tuning (draft).',
+      restTitle: 'Full Tune',
+      restDesc: 'Full-parameter recalibration and warm repair to restore lost HP.',
+      restLockedByQuant: 'Locked',
+      restBadge: (heal) => `+${heal} HP`,
+      upgradeTitle: 'Prompt Tuning',
       upgradeDesc:
         'Apply Supervised Fine-Tuning (SFT) to boost a card’s damage, cost, or Deep Thought threshold.',
-      upgradeBadgeAvailable: (count) => `Refine 1 card to + (${count} eligible)`,
-      upgradeBadgeNone: 'All cards in your deck are already refined',
+      upgradeBadgeAvailable: (count) => `${count} upgradable`,
+      upgradeBadgeNone: 'None',
+      pruneTitle: 'Pruning',
+      pruneDesc: (cost) => `Remove 1 card from your deck to slim draws, losing ${cost} HP.`,
+      pruneBadge: (cost) => `-${cost} HP · Remove 1`,
+      pruneLockedBadge: () => `Not enough HP`,
+      pruneModalTitle: (cost) => `Pruning: Remove 1 Card (-${cost} HP)`,
+      draftTitle: 'LoRA Tuning',
+      draftDesc: 'Mount a low-rank adapter module to learn 1 new prompt card from 3 candidates.',
+      draftBadge: 'Pick 1 of 3',
+      draftModalTitle: 'LoRA Tuning: Choose 1 Prompt',
+      draftModalSub: 'Pick 1 card to add to your deck, or close to choose another option',
       doneHeadline: 'Calibration complete—weights refreshed!',
       doneSub: 'Ready to advance into the next evaluation round.',
       upgradeModalTitle: 'Choose a Card to Refine (+)',

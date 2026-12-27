@@ -1001,6 +1001,86 @@ export const CONTENT_EN: ContentTranslationPack = {
       upgradeName: 'Trillion-Param Overload+',
       upgradeDescription: 'All cards with base cost ≥2 cost 1 for the rest of this battle.',
     },
+    gift_game_topup: {
+      name: 'Game Point Card',
+      description: 'Deal 30 damage. Remove from deck after play.',
+    },
+    gift_supermarket: {
+      name: 'Supermarket Gift Card',
+      description: 'Fill your hand to the hand limit. Remove from deck after play.',
+    },
+    gift_quota_reset: {
+      name: 'Cloud Compute Card',
+      description: 'Refill Compute to this turn’s maximum. Remove from deck after play.',
+    },
+    gift_king_meal: {
+      name: 'Buffet Voucher',
+      description: 'Restore 30 HP. Remove from deck after play.',
+    },
+    gift_gym_pass: {
+      name: 'Gym Pass',
+      description: 'Gain 30 Armor. Remove from deck after play.',
+    },
+    gift_coffee: {
+      name: 'Coffee Gift Card',
+      description: 'Gain 2 Compute. Remove from deck after play.',
+    },
+    gift_data_topup: {
+      name: 'Data Top-Up Card',
+      description: 'Draw 6 cards. Remove from deck after play.',
+    },
+    gift_storewide: {
+      name: 'Storewide Coupon',
+      description: 'Deal 25 damage to ALL enemies. Remove from deck after play.',
+    },
+    gift_arcade: {
+      name: 'Arcade Prepaid Card',
+      description: 'Deal 10 damage 3 times. Remove from deck after play.',
+    },
+    gift_fireworks: {
+      name: 'Concert Ticket',
+      description: 'Deal 40 damage to ALL enemies. Remove from deck after play.',
+    },
+    gift_iron_tally: {
+      name: 'Extended Warranty Card',
+      description: 'Gain 3 Guardrail. Remove from deck after play.',
+    },
+    gift_free_order: {
+      name: 'Free-Order Coupon',
+      description: 'Give 3 random hand cards 0 Cost this turn. Remove from deck after play.',
+    },
+    gift_double_cashback: {
+      name: 'Buy-1-Get-1 Voucher',
+      description: 'Your next card triggers twice. Remove from deck after play.',
+    },
+    gift_bone_sale: {
+      name: '50% Off Coupon',
+      description: 'Ignore Armor and halve target’s current HP (max 45 vs Bosses). Remove from deck after play.',
+    },
+    gift_closure_order: {
+      name: 'Bookstore Gift Card',
+      description: 'Reduce cost of each card drawn this turn by 1, then draw 3 cards. Remove from deck after play.',
+    },
+    gift_insurance: {
+      name: 'Travel Insurance Card',
+      description: 'Halve incoming attack damage for the next 2 turns. Remove from deck after play.',
+    },
+    gift_self_defense: {
+      name: 'Milk Tea Gift Card',
+      description: 'Restore 16 HP and gain 16 Armor. Remove from deck after play.',
+    },
+    gift_repost_like: {
+      name: 'VIP Trial Pass',
+      description: 'All base 1-cost cards cost 0 this turn, and draw 2 cards. Remove from deck after play.',
+    },
+    gift_stab_vest: {
+      name: 'Boxing Trial Pass',
+      description: 'Gain 15 Armor and 18 Counter this turn. Remove from deck after play.',
+    },
+    gift_fiber_boost: {
+      name: 'Broadband Boost Card',
+      description: 'Whenever you play a card this turn, draw 1 card. Remove from deck after play.',
+    },
   },
 
   enemies: {

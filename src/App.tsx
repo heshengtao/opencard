@@ -6,6 +6,7 @@ import { CharacterSelectScreen } from './components/CharacterSelectScreen';
 import { CheckpointScreen } from './components/CheckpointScreen';
 import { DeckModal } from './components/DeckModal';
 import { EventScreen } from './components/EventScreen';
+import { GameShell } from './components/GameShell';
 import { HomeScreen } from './components/HomeScreen';
 import { KnowledgeBaseScreen } from './components/KnowledgeBaseScreen';
 import { MapScreen } from './components/MapScreen';
@@ -16,9 +17,12 @@ import { ShopScreen } from './components/ShopScreen';
 import { TreasureScreen } from './components/TreasureScreen';
 import {
   buyShopCard,
+  buyShopGiftCard,
   buyShopRelic,
+  campDraftCard,
   campRest,
   campUpgradeCard,
+  campPruneCard,
   chooseCheckpointOption,
   chooseEventOption,
   claimRewardRelic,
@@ -58,8 +62,16 @@ function buildDevSandboxRun(): RunState | null {
   if (mode !== 'powers') return null;
   const fresh = createInitialRun('deepseek', 2026);
   const firstNode = fresh.map.find((n) => n.floor === 1);
+  const originNode = fresh.map.find((n) => n.floor === 0);
   if (!firstNode) return null;
-  const inBattle = enterMapNode(fresh, firstNode.id);
+  const originNextIds = originNode?.nextIds ?? [];
+  const targetNodeId =
+    originNode && originNextIds.includes(firstNode.id) ? firstNode.id : originNextIds[0];
+  if (!targetNodeId) return null;
+  const inBattle = enterMapNode(
+    originNode ? { ...fresh, currentNodeId: originNode.id } : fresh,
+    targetNodeId
+  );
   if (!inBattle.battle) return inBattle;
   const sandboxHand = [
     { uid: 'sb_1', defId: 'ds_zero_ping_power', upgraded: false },
@@ -98,6 +110,10 @@ export default function App() {
       </Suspense>
     );
   }
+  return <GameApp />;
+}
+
+function GameApp() {
   const [devSandbox] = useState<RunState | null>(() => buildDevSandboxRun());
   const [showBootIntro, setShowBootIntro] = useState<boolean>(() => !devSandbox);
   const [savedRun, setSavedRun] = useState<RunState | null>(() => loadRun());
@@ -258,6 +274,8 @@ export default function App() {
           run={run}
           onRest={() => updateRun((r) => campRest(r))}
           onUpgrade={(uid) => updateRun((r) => campUpgradeCard(r, uid))}
+          onPrune={(uid) => updateRun((r) => campPruneCard(r, uid))}
+          onDraft={(defId) => updateRun((r) => campDraftCard(r, defId))}
           onLeave={() => updateRun((r) => returnToMap(r))}
         />
       );
@@ -278,6 +296,7 @@ export default function App() {
         <ShopScreen
           run={run}
           onBuyCard={(id) => updateRun((r) => buyShopCard(r, id))}
+          onBuyGift={(id) => updateRun((r) => buyShopGiftCard(r, id))}
           onBuyRelic={(id) => updateRun((r) => buyShopRelic(r, id))}
           onPurgeCard={(uid) => updateRun((r) => purgeShopCard(r, uid))}
           onLeave={() => updateRun((r) => returnToMap(r))}
@@ -344,9 +363,11 @@ export default function App() {
 
   return (
     <>
-      <div key={activeViewKey} className="ark-enter-screen min-h-screen w-full">
-        {renderScreen()}
-      </div>
+      <GameShell>
+        <div key={activeViewKey} className="game-screen ark-enter-screen">
+          {renderScreen()}
+        </div>
+      </GameShell>
       <ArkTransitionCurtain
         transitionId={transitionState.id}
         viewKey={transitionState.key}

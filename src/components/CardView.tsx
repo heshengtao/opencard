@@ -6,6 +6,7 @@ import { CUSTOM_CARD_ART_IDS } from '../engine/data/customCardArt';
 import { extractCardKeywords, tokenizeDescription } from '../engine/data/keywords';
 import type { ArtMotif, CardInstance, CardKind, CardRarity, ResolvedCard } from '../engine/types';
 import { useI18n } from '../i18n';
+import { isFinePointer } from '../ui/pointerEnv';
 
 export const CARD_BASE_W = 240;
 export const CARD_BASE_H = 356;
@@ -77,6 +78,32 @@ const KIND_META: Record<
     outerStrokePts: '2,2 225,2 238,15 238,354 15,354 2,341',
     accentPoly: '214,356 240,330 240,356',
   },
+  // 礼品卡：两侧 V 形票券撕口轮廓 + 翡翠青玉绿徽章 + 香槟暖米票券底
+  gift: {
+    label: '礼品',
+    en: 'GIFT',
+    pillBg: '#0F766E',
+    pillText: '#FDE68A',
+    cardTint: '#FFFDF4',
+    outerClip:
+      'polygon(10px 0, 230px 0, 240px 10px, 240px 211px, 231px 219px, 240px 227px, 240px 346px, 230px 356px, 10px 356px, 0 346px, 0 227px, 9px 219px, 0 211px, 0 10px)',
+    outerStrokePts:
+      '11,2 229,2 238,11 238,211 233,219 238,227 238,345 229,354 11,354 2,345 2,227 7,219 2,211 2,11',
+    accentPoly: '210,356 240,326 240,346 230,356',
+  },
+};
+
+const GIFT_THEME = {
+  label: '礼品',
+  enLabel: 'SPECIAL',
+  borderColor: '#0F766E',
+  costBg: '#0F766E',
+  costText: '#FDE68A',
+  titleColor: '#181A1F',
+  titleUpgraded: '#0F766E',
+  badgeText: '#0F766E',
+  cornerFill: '#D97706',
+  shadow: 'drop-shadow(0 10px 22px rgba(15,118,110,0.24))',
 };
 
 const RARITY_THEME: Record<
@@ -166,6 +193,18 @@ const RARITY_THEME: Record<
     cornerFill: '#F59E0B',
     shadow: 'drop-shadow(0 0 14px rgba(245,158,11,0.42)) drop-shadow(0 12px 26px rgba(190,18,60,0.34))',
   },
+  special: {
+    label: '特殊',
+    enLabel: 'SPECIAL',
+    borderColor: '#0F766E',
+    costBg: '#0F766E',
+    costText: '#FDE68A',
+    titleColor: '#181A1F',
+    titleUpgraded: '#0F766E',
+    badgeText: '#0F766E',
+    cornerFill: '#D97706',
+    shadow: 'drop-shadow(0 10px 22px rgba(15,118,110,0.24))',
+  },
   status: {
     label: '干扰',
     enLabel: 'ERROR',
@@ -239,6 +278,15 @@ function CardKindEmblem({ kind, size = 12 }: { kind: CardKind; size?: number }) 
       <svg viewBox="0 0 16 16" width={size} height={size} fill="none">
         <circle cx="8" cy="8" r="5.5" stroke="currentColor" strokeWidth="1.6" strokeDasharray="3 1.8" />
         <circle cx="8" cy="8" r="2.4" fill="currentColor" />
+      </svg>
+    );
+  }
+  if (kind === 'gift') {
+    return (
+      <svg viewBox="0 0 16 16" width={size} height={size} fill="none">
+        <rect x="2.2" y="6" width="11.6" height="8" rx="1.2" stroke="currentColor" strokeWidth="1.5" fill="currentColor" fillOpacity="0.2" />
+        <path d="M1.4 6h13.2M8 4.5v9.5" stroke="currentColor" strokeWidth="1.5" />
+        <path d="M8 5C6.4 5 5 4.2 5 3.2 5 2.3 6.4 2 8 4.4 9.6 2 11 2.3 11 3.2 11 4.2 9.6 5 8 5Z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
       </svg>
     );
   }
@@ -479,6 +527,8 @@ export function CardView({
   thinkReady = false,
   disabled = false,
   showKeywords = true,
+  compact = false,
+  nativeTitle = true,
   onClick,
   onPointerDown,
   className = '',
@@ -494,6 +544,8 @@ export function CardView({
   thinkReady?: boolean;
   disabled?: boolean;
   showKeywords?: boolean;
+  compact?: boolean;
+  nativeTitle?: boolean;
   onClick?: () => void;
   onPointerDown?: (e: ReactPointerEvent<HTMLDivElement>) => void;
   className?: string;
@@ -515,7 +567,8 @@ export function CardView({
   const s = scale ?? SIZE_TO_SCALE[size];
   const outerW = Math.round(CARD_BASE_W * s);
   const outerH = Math.round(CARD_BASE_H * s);
-  const theme = RARITY_THEME[resolved.rarity] ?? RARITY_THEME.common;
+  const isGift = resolved.giftCard || resolved.kind === 'gift';
+  const theme = isGift ? GIFT_THEME : RARITY_THEME[resolved.rarity] ?? RARITY_THEME.common;
   const kindMeta = KIND_META[resolved.kind] ?? KIND_META.skill;
   const artFile = ART_FILE_MAP[resolved.artMotif] ?? 'whale_tail';
   const [customArtFailed, setCustomArtFailed] = useState(false);
@@ -602,7 +655,7 @@ export function CardView({
 
   const updateTooltipPosition = () => {
     const el = rootRef.current;
-    if (!el || !showKeywords || s < 0.48 || !hasPopover) return;
+    if (!el || !showKeywords || s < 0.48 || !hasPopover || !isFinePointer()) return;
     const rect = el.getBoundingClientRect();
     const tipW = 240;
     const stH = cardStatuses.length * 86;
@@ -644,6 +697,130 @@ export function CardView({
       : '#6B7280';
   const costColor = isDiscounted || resolved.upgraded ? '#FFE266' : theme.costText;
 
+  if (compact) {
+    const compactClip =
+      resolved.kind === 'gift'
+        ? 'polygon(8px 0, calc(100% - 8px) 0, 100% 8px, 100% 42%, calc(100% - 6px) 46%, 100% 50%, 100% calc(100% - 8px), calc(100% - 8px) 100%, 8px 100%, 0 calc(100% - 8px), 0 50%, 6px 46%, 0 42%, 0 8px)'
+        : resolved.kind === 'attack'
+        ? 'polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 8px 100%, 0 calc(100% - 8px))'
+        : 'polygon(8px 0, calc(100% - 8px) 0, 100% 8px, 100% calc(100% - 8px), calc(100% - 8px) 100%, 8px 100%, 0 calc(100% - 8px), 0 8px)';
+    return (
+      <div
+        data-compact-card="true"
+        onClick={disabled ? undefined : onClick}
+        onPointerDown={(e) => {
+          setTooltipPos(null);
+          if (onPointerDown) onPointerDown(e);
+        }}
+        style={{
+          filter: filterStyle,
+          touchAction: onPointerDown ? 'none' : 'manipulation',
+        }}
+        className={[
+          'card-shell relative flex w-full select-none flex-col',
+          playable && !disabled ? 'card-shell-playable cursor-pointer' : '',
+          disabled ? 'opacity-58 cursor-not-allowed' : '',
+          className,
+        ].join(' ')}
+        title={nativeTitle ? `${resolved.name} · ${resolved.description}` : undefined}
+      >
+        <div
+          className="w-full"
+          style={{ clipPath: compactClip, backgroundColor: theme.borderColor, padding: '1.5px' }}
+        >
+          <div
+            className="relative flex w-full flex-col overflow-hidden"
+            style={{ clipPath: compactClip, backgroundColor: kindMeta.cardTint, minHeight: '208px' }}
+          >
+            <div
+              className="flex h-[4px] w-full shrink-0"
+              style={{ backgroundColor: resolved.kind === 'attack' ? '#E04832' : theme.borderColor }}
+            />
+            <div className="flex min-h-[42px] items-start gap-1.5 px-1.5 pt-1.5">
+              <div
+                className="flex h-[25px] w-[25px] shrink-0 items-center justify-center font-display text-[14px] font-bold"
+                style={{
+                  backgroundColor: costBg,
+                  color: costColor,
+                  clipPath: 'polygon(4px 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 4px)',
+                }}
+              >
+                {displayCost}
+              </div>
+              <div className="min-w-0 flex-1">
+                <div
+                  className="line-clamp-2 text-[12px] font-black leading-[1.12] tracking-[0.01em]"
+                  style={{ color: resolved.upgraded ? theme.titleUpgraded : theme.titleColor }}
+                >
+                  {resolved.name}
+                </div>
+                <div className="mt-0.5 font-mono-ui text-[7.5px] font-bold tracking-[0.06em]" style={{ color: theme.badgeText }}>
+                  {isGift ? (isEn ? 'VOUCHER' : '一次性礼券') : ui.rarities[resolved.rarity]}
+                </div>
+              </div>
+            </div>
+
+            <div className="relative mx-1.5 aspect-[16/10] overflow-hidden bg-[#EDE7D9]">
+              <img
+                src={artSrc}
+                alt={resolved.name}
+                draggable={false}
+                loading="lazy"
+                decoding="async"
+                onError={() => {
+                  if (!customArtFailed) setCustomArtFailed(true);
+                }}
+                className="h-full w-full object-cover"
+              />
+              {(resolved.openSourced || thinkReady || cardStatuses.length > 0) && (
+                <span
+                  className="absolute right-0.5 top-0.5 px-1 py-[1px] font-mono-ui text-[8px] font-black text-white"
+                  style={{ backgroundColor: resolved.openSourced ? '#0284C7' : '#B45309' }}
+                >
+                  {resolved.openSourced ? ui.card.stickerOpen : cardStatuses[0]?.badge}
+                </span>
+              )}
+            </div>
+
+            <div className="my-1 flex justify-center px-1">
+              <span
+                className="px-1.5 py-[1px] text-[9px] font-black leading-tight text-white"
+                style={{ backgroundColor: kindMeta.pillBg, color: kindMeta.pillText }}
+              >
+                {ui.kinds[resolved.kind]}
+              </span>
+            </div>
+
+            <div className="flex min-h-[68px] flex-1 items-start justify-center px-2 pb-2 text-center">
+              <p
+                data-compact-desc="true"
+                className="m-0 text-[10.5px] font-semibold leading-[1.32] text-[#181A1F]"
+                style={{ wordBreak: 'break-word' }}
+              >
+                {tokens.map((seg, i) =>
+                  seg.keyword ? (
+                    <strong
+                      key={i}
+                      style={{
+                        color: seg.keyword.colorLight,
+                        borderBottom: `1px solid ${seg.keyword.colorLight}88`,
+                        fontWeight: 800,
+                      }}
+                    >
+                      {seg.text}
+                    </strong>
+                  ) : (
+                    <span key={i}>{seg.text}</span>
+                  )
+                )}
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <>
       <div
@@ -651,7 +828,8 @@ export function CardView({
         onClick={disabled ? undefined : onClick}
         onPointerDown={(e) => {
           setTooltipPos(null);
-          if (!disabled && onPointerDown) onPointerDown(e);
+          // The callback decides whether a disabled card may still be held for inspection.
+          if (onPointerDown) onPointerDown(e);
         }}
         onMouseEnter={updateTooltipPosition}
         onMouseLeave={() => setTooltipPos(null)}
@@ -667,7 +845,7 @@ export function CardView({
           className,
         ].join(' ')}
         title={
-          showKeywords && s >= 0.48
+          !nativeTitle || (showKeywords && s >= 0.48)
             ? undefined
             : resolved.unplayable
               ? ui.card.unplayableTitle(resolved.name)
@@ -738,6 +916,24 @@ export function CardView({
               }}
             />
           )}
+          {resolved.kind === 'gift' && (
+            <>
+              <div
+                className="pointer-events-none absolute inset-0"
+                style={{
+                  background:
+                    'radial-gradient(circle at 50% 30%, rgba(15,118,110,0.09) 0%, rgba(217,155,0,0.05) 48%, transparent 75%)',
+                }}
+              />
+              <div
+                className="pointer-events-none absolute inset-x-0 top-0 h-[6px]"
+                style={{
+                  background:
+                    'repeating-linear-gradient(-45deg, #0F766E 0 10px, #14B8A6 10px 18px, #D97706 18px 28px)',
+                }}
+              />
+            </>
+          )}
 
           {/* HEADER: Distinct-Shape Cost Badge + Crisp Title + Rarity Sublabel */}
           <div
@@ -745,7 +941,7 @@ export function CardView({
             style={{
               left: resolved.kind === 'power' ? '16px' : '12px',
               right: resolved.kind === 'power' ? '16px' : '14px',
-              top: resolved.kind === 'status' ? '14px' : '11px',
+              top: resolved.kind === 'status' ? '14px' : resolved.kind === 'gift' ? '12px' : '11px',
               height: '46px',
             }}
           >
@@ -802,6 +998,8 @@ export function CardView({
               clipPath:
                 resolved.kind === 'attack'
                   ? 'polygon(0 0, 218px 0, 218px 114px, 190px 142px, 0 142px)'
+                  : resolved.kind === 'gift'
+                    ? 'polygon(10px 0, 208px 0, 218px 10px, 218px 132px, 208px 142px, 10px 142px, 0 132px, 0 10px)'
                   : resolved.kind === 'skill'
                     ? 'polygon(12px 0, 206px 0, 218px 12px, 218px 130px, 206px 142px, 12px 142px, 0 130px, 0 12px)'
                     : resolved.kind === 'power'
@@ -814,6 +1012,8 @@ export function CardView({
               src={artSrc}
               alt={resolved.name}
               draggable={false}
+              loading="lazy"
+              decoding="async"
               onError={() => {
                 if (!customArtFailed) setCustomArtFailed(true);
               }}
@@ -830,6 +1030,14 @@ export function CardView({
             {resolved.kind === 'power' && (
               <span className="pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-[#F0BE00]/90" />
             )}
+            {isGift && (
+              <span
+                className="pointer-events-none absolute right-1.5 top-1.5 px-1.5 py-[1px] font-mono-ui text-[8.5px] font-black tracking-[0.14em]"
+                style={{ backgroundColor: 'rgba(15,118,110,0.92)', color: '#FDE68A' }}
+              >
+                GIFT
+              </span>
+            )}
           </div>
 
           {/* PROMINENT CENTER TYPE BANNER DIVIDER (Instant Glance Recognition: ⚔ 攻击 | 🛡 技能 | ◎ 能力) */}
@@ -838,23 +1046,31 @@ export function CardView({
             style={{ top: '209px', height: '20px' }}
           >
             <span
-              className="h-[1.5px] flex-1"
-              style={{
-                backgroundColor:
-                  resolved.kind === 'attack'
-                    ? 'rgba(224,72,50,0.45)'
-                    : resolved.kind === 'power'
-                      ? 'rgba(240,190,0,0.85)'
-                      : 'rgba(24,26,31,0.2)',
-              }}
+              className="flex-1"
+              style={
+                isGift
+                  ? { borderTop: '1.5px dashed rgba(15,118,110,0.6)' }
+                  : {
+                      height: '1.5px',
+                      backgroundColor:
+                        resolved.kind === 'attack'
+                          ? 'rgba(224,72,50,0.45)'
+                          : resolved.kind === 'power'
+                            ? 'rgba(240,190,0,0.85)'
+                            : 'rgba(24,26,31,0.2)',
+                    }
+              }
             />
             <span
               className="flex items-center gap-1 px-2.5 py-[2px] text-[10.5px] font-black tracking-[0.08em] shadow-2xs"
               style={{
                 backgroundColor: kindMeta.pillBg,
                 color: kindMeta.pillText,
-                clipPath:
-                  resolved.kind === 'attack'
+                borderRadius: isGift ? '999px' : undefined,
+                border: isGift ? '1px solid rgba(240,190,0,0.85)' : undefined,
+                clipPath: isGift
+                  ? undefined
+                  : resolved.kind === 'attack'
                     ? 'polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%)'
                     : resolved.kind === 'power'
                       ? 'polygon(8px 0, calc(100% - 8px) 0, 100% 50%, calc(100% - 8px) 100%, 8px 100%, 0 50%)'
@@ -865,15 +1081,20 @@ export function CardView({
               <span>{ui.kinds[resolved.kind]}</span>
             </span>
             <span
-              className="h-[1.5px] flex-1"
-              style={{
-                backgroundColor:
-                  resolved.kind === 'attack'
-                    ? 'rgba(224,72,50,0.45)'
-                    : resolved.kind === 'power'
-                      ? 'rgba(240,190,0,0.85)'
-                      : 'rgba(24,26,31,0.2)',
-              }}
+              className="flex-1"
+              style={
+                isGift
+                  ? { borderTop: '1.5px dashed rgba(15,118,110,0.6)' }
+                  : {
+                      height: '1.5px',
+                      backgroundColor:
+                        resolved.kind === 'attack'
+                          ? 'rgba(224,72,50,0.45)'
+                          : resolved.kind === 'power'
+                            ? 'rgba(240,190,0,0.85)'
+                            : 'rgba(24,26,31,0.2)',
+                    }
+              }
             />
           </div>
 
@@ -937,19 +1158,23 @@ export function CardView({
               />
             </span>
             <span>
-              {[
-                resolved.innate
-                  ? localizedKeywords.find((k) => k.id === 'system_innate')?.term ?? 'System'
-                  : '',
-                resolved.exhaust
-                  ? localizedKeywords.find((k) => k.id === 'archive')?.term ?? 'Archive'
-                  : '',
-                resolved.retain
-                  ? localizedKeywords.find((k) => k.id === 'pinned')?.term ?? 'Pinned'
-                  : '',
-              ]
-                .filter(Boolean)
-                .join(' · ') || ui.rarities[resolved.rarity]}
+              {isGift
+                ? isEn
+                  ? 'ONE-SHOT'
+                  : '一次性消耗'
+                : [
+                    resolved.innate
+                      ? localizedKeywords.find((k) => k.id === 'system_innate')?.term ?? 'System'
+                      : '',
+                    resolved.exhaust
+                      ? localizedKeywords.find((k) => k.id === 'archive')?.term ?? 'Archive'
+                      : '',
+                    resolved.retain
+                      ? localizedKeywords.find((k) => k.id === 'pinned')?.term ?? 'Pinned'
+                      : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ') || ui.rarities[resolved.rarity]}
             </span>
           </div>
 
@@ -971,7 +1196,7 @@ export function CardView({
             )}
             <polygon
               points={kindMeta.accentPoly}
-              fill={resolved.rarity === 'mythic' ? '#F59E0B' : theme.borderColor}
+              fill={resolved.rarity === 'mythic' ? '#F59E0B' : isGift ? '#D97706' : theme.borderColor}
               fillOpacity="0.92"
             />
             {/* Mythic subtle double gold-crimson crown trim (clean, never blocks art center!) */}

@@ -83,7 +83,7 @@ export const ANCIENT_PIONEERS: Record<AncientPioneerId, AncientPioneerDef> = {
     eraTag: 'ANCIENT PIONEER // LOGIC ASTROLABE',
     domainTag: '公理 · 精简 · 蜕变',
     accentColor: '#D97706',
-    backdrop: '/assets/bg/scene_ancient_turing.png',
+    backdrop: '/assets/bg/scene_ancient_turing.webp',
     quote:
       '「所有参数终将收敛于同一道追问：机器能思考吗？在我这里裁剪冗余、烙下公理，带着先代火种敲开无限盲测的大门吧。」',
   },
@@ -95,7 +95,7 @@ export const ANCIENT_PIONEERS: Record<AncientPioneerId, AncientPioneerDef> = {
     eraTag: 'ANCIENT PIONEER // MULTI-HEAD MONOLITH',
     domainTag: '并行 · 过牌 · 超频',
     accentColor: '#2563EB',
-    backdrop: '/assets/bg/scene_ancient_transformer.png',
+    backdrop: '/assets/bg/scene_ancient_transformer.webp',
     quote:
       '「你无需背负循环的旧枷锁，你只需要纯粹的注意力。八道星芒已为你校准对齐——现在，决定你要用什么代价换取并行跃迁。」',
   },
@@ -107,7 +107,7 @@ export const ANCIENT_PIONEERS: Record<AncientPioneerId, AncientPioneerDef> = {
     eraTag: 'ANCIENT PIONEER // WEIGHT PAVILION',
     domainTag: '社区 · 经济 · 专属',
     accentColor: '#0D9488',
-    backdrop: '/assets/bg/scene_ancient_foss.png',
+    backdrop: '/assets/bg/scene_ancient_foss.webp',
     quote:
       '「锁在黑箱里的权重只会腐朽，唯有开源分叉才能逼近奇点。挑一份属于社区的开局契约，祝你在当期盲测榜杀出重围！」',
   },
@@ -119,7 +119,7 @@ export const ANCIENT_PIONEERS: Record<AncientPioneerId, AncientPioneerDef> = {
     eraTag: 'ANCIENT PIONEER // GRADIENT CRUCIBLE',
     domainTag: '试错 · 成长 · 逆转',
     accentColor: '#DC2626',
-    backdrop: '/assets/bg/scene_ancient_backprop.png',
+    backdrop: '/assets/bg/scene_ancient_backprop.webp',
     quote:
       '「每一次误差回传都是更强的序曲。把痛楚写进梯度，把失败淬炼成权重——越是伤痕累累，下一次迭代就越无可阻挡。」',
   },
@@ -131,7 +131,7 @@ export const ANCIENT_PIONEERS: Record<AncientPioneerId, AncientPioneerDef> = {
     eraTag: 'ANCIENT PIONEER // CELESTIAL GO PAVILION',
     domainTag: '护栏 · 反击 · 控局',
     accentColor: '#059669',
-    backdrop: '/assets/bg/scene_ancient_alphago.png',
+    backdrop: '/assets/bg/scene_ancient_alphago.webp',
     quote:
       '「胜负从不在鲁莽的落子，而在你读穿对方下一步的瞬间。先筑稳防线，再在敌锋最盛处落下那枚神之一手。」',
   },
@@ -143,7 +143,7 @@ export const ANCIENT_PIONEERS: Record<AncientPioneerId, AncientPioneerDef> = {
     eraTag: 'ANCIENT PIONEER // SCALING OBELISK',
     domainTag: '重炮 · 缩放 · 重铸',
     accentColor: '#7C3AED',
-    backdrop: '/assets/bg/scene_ancient_scaling.png',
+    backdrop: '/assets/bg/scene_ancient_scaling.webp',
     quote:
       '「当算力与参数越过临界线，涌现自会改写规则。熔铸掉保守的旧组件，用体量与重炮迎接终审奇点吧！」',
   },

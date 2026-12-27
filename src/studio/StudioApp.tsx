@@ -173,6 +173,7 @@ const RARITY_LABEL: Record<CardRarity, string> = {
   epic: '史诗',
   legendary: '传说',
   mythic: '神话',
+  special: '特殊',
   status: '干扰',
 };
 
@@ -183,6 +184,7 @@ const RARITY_DOT: Record<CardRarity, string> = {
   epic: '#7C3AED',
   legendary: '#EA580C',
   mythic: '#BE123C',
+  special: '#0F766E',
   status: '#E04832',
 };
 
@@ -315,6 +317,7 @@ function specToResolvedCard(spec: StudioCardSpec, upgraded: boolean): ResolvedCa
     unplayable: spec.unplayable,
     upgraded: hasUpgrade,
     isToken: spec.isToken,
+    giftCard: spec.kind === 'gift',
     openSourced: false,
     permanentOpenSourced: false,
     tempDiscounted: false,
@@ -582,7 +585,7 @@ export default function StudioApp() {
       title: '草稿单位',
       maxHp: 50,
       tier: 'normal',
-      sprite: '/assets/enemies/enemy_prompt_hydra.png',
+      sprite: '/assets/enemies/enemy_prompt_hydra.webp',
       arenaBg: '',
       motif: 'hydra',
       intents: [
@@ -832,6 +835,8 @@ export default function StudioApp() {
                 <option value="rare">稀有</option>
                 <option value="epic">史诗</option>
                 <option value="legendary">传说</option>
+                <option value="mythic">神话</option>
+                <option value="special">特殊</option>
                 <option value="status">干扰/状态</option>
               </select>
             </div>
@@ -990,6 +995,7 @@ export default function StudioApp() {
                     <option value="skill">技能</option>
                     <option value="power">能力</option>
                     <option value="status">干扰</option>
+                    <option value="gift">礼品</option>
                   </select>
                 </label>
 

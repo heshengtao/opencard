@@ -26,15 +26,19 @@ import { RunEndScreen } from '../components/RunEndScreen';
 import { ShopScreen } from '../components/ShopScreen';
 import { TreasureScreen } from '../components/TreasureScreen';
 import { startBattle } from '../engine/battle';
+import { CARDS, GIFT_CARD_IDS, MYTHIC_CARD_IDS } from '../engine/data/cards';
 import { ENEMIES } from '../engine/data/enemies';
 import { EVENTS } from '../engine/data/events';
 import { RELICS } from '../engine/data/relics';
 import { generateActMap, hasUnavoidableMidNode } from '../engine/map';
 import {
   buyShopCard,
+  buyShopGiftCard,
   buyShopRelic,
+  campDraftCard,
   campRest,
   campUpgradeCard,
+  campPruneCard,
   chooseCheckpointOption,
   chooseEventOption,
   claimRewardRelic,
@@ -110,6 +114,32 @@ const HAND_PRESETS: Record<
       { defId: 'neu_root_override', upgraded: true },
     ],
   },
+  mythic_test: {
+    label: '神话卡实战测试',
+    desc: '起手 6 张代表性神话超模卡与 6 点算力，直接测试先民神话卡效果与视觉表现。',
+    energy: 6,
+    cards: [
+      { defId: 'myth_agi_singularity' },
+      { defId: 'myth_attention_origin' },
+      { defId: 'myth_turing_pass' },
+      { defId: 'myth_zero_shot_god' },
+      { defId: 'myth_move_37' },
+      { defId: 'myth_scaling_emergence' },
+    ],
+  },
+  gift_test: {
+    label: '礼品卡测试',
+    desc: '起手多张一次性礼品卡与 4 点算力，验证新卡面、插图与打出移除规则。',
+    energy: 4,
+    cards: [
+      { defId: 'gift_game_topup' },
+      { defId: 'gift_supermarket' },
+      { defId: 'gift_quota_reset' },
+      { defId: 'gift_closure_order' },
+      { defId: 'gift_self_defense' },
+      { defId: 'gift_repost_like' },
+    ],
+  },
   starter: {
     label: '标准初始卡组',
     desc: '使用 DeepSeek 娘原始 10 张初始卡组与 3/3 算力进行原汁原味对局测试。',
@@ -122,7 +152,8 @@ export function buildBattleSandboxRun(
   enemyIds: string[],
   presetKey: string,
   relicIds: string[],
-  customEnemyOverride?: StudioEnemySpec
+  customEnemyOverride?: StudioEnemySpec,
+  extraCardIds: string[] = []
 ): RunState {
   const firstDef = customEnemyOverride ?? ENEMIES[enemyIds[0]] ?? ENEMIES.semantic_grimoire;
   const nodeType: 'battle' | 'elite' | 'boss' =
@@ -161,8 +192,12 @@ export function buildBattleSandboxRun(
     }
   }
 
-  if (preset.cards.length > 0) {
-    const hand: CardInstance[] = preset.cards.map((c, idx) => ({
+  const combinedCards: Array<{ defId: string; upgraded?: boolean; openSourced?: boolean }> = [
+    ...preset.cards,
+    ...extraCardIds.map((defId) => ({ defId })),
+  ];
+  if (combinedCards.length > 0) {
+    const hand: CardInstance[] = combinedCards.map((c, idx) => ({
       uid: `sb_${idx + 1}`,
       defId: c.defId,
       upgraded: Boolean(c.upgraded),
@@ -211,6 +246,7 @@ export function StudioSandboxPanel({
   const [secondEnemyId, setSecondEnemyId] = useState<string>('');
   const [presetKey, setPresetKey] = useState<string>('open_source_test');
   const [selectedRelics, setSelectedRelics] = useState<string[]>(['deep_weights', 'think_crystal']);
+  const [extraHandCards, setExtraHandCards] = useState<string[]>([]);
   const [selectedEventId, setSelectedEventId] = useState<string>(events[0]?.id ?? EVENTS[0].id);
   const [mapSeed, setMapSeed] = useState<number>(2026);
   const [selChar, setSelChar] = useState<CharacterId>('deepseek');
@@ -240,10 +276,15 @@ export function StudioSandboxPanel({
             { id: 'sc_3', defId: 'ds_r1_zero_mode', price: 135, sold: false },
             { id: 'sc_4', defId: 'ds_prometheus', price: 135, sold: false },
           ],
+          giftCards: [
+            { id: 'sg_0', defId: 'gift_game_topup', price: 55, sold: false },
+            { id: 'sg_1', defId: 'gift_supermarket', price: 75, sold: false },
+          ],
           relics: [
             { id: 'sr_0', relicId: 'vip_api_key', price: 120, sold: false },
             { id: 'sr_1', relicId: 'think_crystal', price: 135, sold: false },
             { id: 'sr_2', relicId: 'r1_full_weights', price: 150, sold: false },
+            { id: 'sr_3', relicId: 'deep_weights', price: 95, sold: false },
           ],
           purgePrice: 60,
           purgeUsed: false,
@@ -315,7 +356,7 @@ export function StudioSandboxPanel({
     };
 
     return (
-      <div className="fixed inset-0 z-[60] flex flex-col overflow-auto bg-[#F5EFE0]">
+      <div className="fixed inset-0 z-[60] flex flex-col overflow-hidden bg-[#F5EFE0]">
         {/* Compact floating Studio Sandbox toolbar positioned cleanly below top HUD bar so it never blocks plugins! */}
         <div className="fixed right-5 top-[62px] z-[80] flex items-center gap-2 border-[1.6px] border-[#181A1F] bg-[#181A1F]/95 px-3.5 py-1.5 text-[11px] font-bold text-[#FFFDF8] shadow-xl">
           <span className="h-2 w-2 bg-[#F0BE00]" />
@@ -352,7 +393,7 @@ export function StudioSandboxPanel({
           </button>
         </div>
 
-        <div className="flex-1">
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           {activeSandbox.kind === 'battle' && activeSandbox.run.battle && (
             <BattleScreen
               run={activeSandbox.run}
@@ -372,7 +413,7 @@ export function StudioSandboxPanel({
                 const override = enemies.find((e) => e.id === selectedEnemyId);
                 onLaunch({
                   kind: 'battle',
-                  run: buildBattleSandboxRun(enc, presetKey, selectedRelics, override),
+                  run: buildBattleSandboxRun(enc, presetKey, selectedRelics, override, extraHandCards),
                   label: activeSandbox.label,
                 });
               }}
@@ -396,6 +437,7 @@ export function StudioSandboxPanel({
             <ShopScreen
               run={activeSandbox.run}
               onBuyCard={(id) => updateRun((r) => buyShopCard(r, id))}
+              onBuyGift={(id) => updateRun((r) => buyShopGiftCard(r, id))}
               onBuyRelic={(id) => updateRun((r) => buyShopRelic(r, id))}
               onPurgeCard={(uid) => updateRun((r) => purgeShopCard(r, uid))}
               onLeave={onClose}
@@ -413,6 +455,8 @@ export function StudioSandboxPanel({
               run={activeSandbox.run}
               onRest={() => updateRun((r) => campRest(r))}
               onUpgrade={(uid) => updateRun((r) => campUpgradeCard(r, uid))}
+              onPrune={(uid) => updateRun((r) => campPruneCard(r, uid))}
+              onDraft={(defId) => updateRun((r) => campDraftCard(r, defId))}
               onLeave={onClose}
             />
           )}
@@ -489,7 +533,7 @@ export function StudioSandboxPanel({
               const override = enemies.find((e) => e.id === selectedEnemyId);
               onLaunch({
                 kind: 'battle',
-                run: buildBattleSandboxRun(enc, presetKey, selectedRelics, override),
+                run: buildBattleSandboxRun(enc, presetKey, selectedRelics, override, extraHandCards),
                 label: `战斗测试：${override?.name ?? selectedEnemyId}`,
               });
             }}
@@ -576,6 +620,80 @@ export function StudioSandboxPanel({
                 );
               })}
             </div>
+          </div>
+        </div>
+
+        {/* Quick-append Mythic / Gift cards into starting sandbox hand */}
+        <div className="mt-4 space-y-2 border-t border-[#181A1F]/12 pt-3 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-bold">
+              附加测试手牌（神话 / 礼品卡 · 已选 {extraHandCards.length} 张）
+            </span>
+            {extraHandCards.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setExtraHandCards([])}
+                className="cursor-pointer border border-[#181A1F]/25 px-2 py-0.5 text-[10.5px] font-bold text-[#5B606B] hover:border-[#181A1F] hover:text-[#181A1F]"
+              >
+                清空附加手牌
+              </button>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-1.5 rounded-none border border-[#BE123C]/25 bg-[#FFF1F2]/60 p-2">
+            <span className="self-center px-1 font-mono-ui text-[10px] font-black text-[#9F1239]">
+              神话:
+            </span>
+            {MYTHIC_CARD_IDS.map((id) => {
+              const def = CARDS[id];
+              if (!def) return null;
+              const on = extraHandCards.includes(id);
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() =>
+                    setExtraHandCards((prev) =>
+                      on ? prev.filter((c) => c !== id) : [...prev, id]
+                    )
+                  }
+                  className={`cursor-pointer border px-2 py-0.5 text-[10.5px] font-bold ${
+                    on
+                      ? 'border-[#9F1239] bg-[#BE123C] text-[#FDE047]'
+                      : 'border-[#BE123C]/30 bg-[#FFFDF8] text-[#881337] hover:border-[#BE123C]'
+                  }`}
+                >
+                  {def.name}
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex flex-wrap gap-1.5 border border-[#0F766E]/25 bg-[#F0FDFA]/70 p-2">
+            <span className="self-center px-1 font-mono-ui text-[10px] font-black text-[#0F766E]">
+              礼品:
+            </span>
+            {GIFT_CARD_IDS.map((id) => {
+              const def = CARDS[id];
+              if (!def) return null;
+              const on = extraHandCards.includes(id);
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() =>
+                    setExtraHandCards((prev) =>
+                      on ? prev.filter((c) => c !== id) : [...prev, id]
+                    )
+                  }
+                  className={`cursor-pointer border px-2 py-0.5 text-[10.5px] font-bold ${
+                    on
+                      ? 'border-[#0F766E] bg-[#0F766E] text-[#FDE68A]'
+                      : 'border-[#0F766E]/30 bg-[#FFFDF8] text-[#115E59] hover:border-[#0F766E]'
+                  }`}
+                >
+                  {def.name}
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>

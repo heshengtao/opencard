@@ -33,19 +33,19 @@ export interface StudioEventSpec {
 }
 
 export const AVAILABLE_ENEMY_SPRITES = [
-  { label: '语义窥探者 (origami_sentinel_v3)', value: '/assets/enemies/origami_sentinel_v3.png' },
-  { label: '语境残页 (enemy_context_page)', value: '/assets/enemies/enemy_context_page.png' },
-  { label: '过拟合哨兵 (enemy_overfit_sentinel)', value: '/assets/enemies/enemy_overfit_sentinel.png' },
-  { label: '词元窃贼 (enemy_token_thief)', value: '/assets/enemies/enemy_token_thief.png' },
-  { label: '延迟蓄能塔 (enemy_latency_turret)', value: '/assets/enemies/enemy_latency_turret.png' },
-  { label: '注入多头蛇 (enemy_prompt_hydra)', value: '/assets/enemies/enemy_prompt_hydra.png' },
-  { label: '爬虫收割机 (enemy_crawler_drone)', value: '/assets/enemies/enemy_crawler_drone.png' },
-  { label: '审查编织者 (enemy_hallucination_loom)', value: '/assets/enemies/enemy_hallucination_loom.png' },
-  { label: '红队仲裁官 (enemy_redteam_arbiter)', value: '/assets/enemies/enemy_redteam_arbiter.png' },
-  { label: '注入母体 · α (enemy_hydra_alpha)', value: '/assets/enemies/enemy_hydra_alpha.png' },
-  { label: '429 限流魔像 (boss_429_v3)', value: '/assets/enemies/boss_429_v3.png' },
-  { label: '对齐奇点 RLHF-Ω (boss_alignment_core)', value: '/assets/enemies/boss_alignment_core.png' },
-  { label: '榜单裁决者 SOTA-0 (boss_benchmark_overlord)', value: '/assets/enemies/boss_benchmark_overlord.png' },
+  { label: '语义窥探者 (origami_sentinel_v3)', value: '/assets/enemies/origami_sentinel_v3.webp' },
+  { label: '语境残页 (enemy_context_page)', value: '/assets/enemies/enemy_context_page.webp' },
+  { label: '过拟合哨兵 (enemy_overfit_sentinel)', value: '/assets/enemies/enemy_overfit_sentinel.webp' },
+  { label: '词元窃贼 (enemy_token_thief)', value: '/assets/enemies/enemy_token_thief.webp' },
+  { label: '延迟蓄能塔 (enemy_latency_turret)', value: '/assets/enemies/enemy_latency_turret.webp' },
+  { label: '注入多头蛇 (enemy_prompt_hydra)', value: '/assets/enemies/enemy_prompt_hydra.webp' },
+  { label: '爬虫收割机 (enemy_crawler_drone)', value: '/assets/enemies/enemy_crawler_drone.webp' },
+  { label: '审查编织者 (enemy_hallucination_loom)', value: '/assets/enemies/enemy_hallucination_loom.webp' },
+  { label: '红队仲裁官 (enemy_redteam_arbiter)', value: '/assets/enemies/enemy_redteam_arbiter.webp' },
+  { label: '注入母体 · α (enemy_hydra_alpha)', value: '/assets/enemies/enemy_hydra_alpha.webp' },
+  { label: '429 限流魔像 (boss_429_v3)', value: '/assets/enemies/boss_429_v3.webp' },
+  { label: '对齐奇点 RLHF-Ω (boss_alignment_core)', value: '/assets/enemies/boss_alignment_core.webp' },
+  { label: '榜单裁决者 SOTA-0 (boss_benchmark_overlord)', value: '/assets/enemies/boss_benchmark_overlord.webp' },
 ];
 
 export const AVAILABLE_STAGE_BGS = [
@@ -91,7 +91,7 @@ export function defaultEnemySpecs(): StudioEnemySpec[] {
       title: e.title,
       maxHp: e.maxHp,
       tier: e.tier,
-      sprite: e.sprite ?? '/assets/enemies/origami_sentinel_v3.png',
+      sprite: e.sprite ?? '/assets/enemies/origami_sentinel_v3.webp',
       arenaBg: e.arenaBg ?? '',
       motif: e.motif,
       intents: e.intents.map((it) => ({ ...it })),

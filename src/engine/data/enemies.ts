@@ -15,7 +15,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     title: '流量饥渴 · 浮空折纸棱柱',
     maxHp: 42,
     tier: 'normal',
-    sprite: '/assets/enemies/origami_sentinel_v3.png',
+    sprite: '/assets/enemies/origami_sentinel_v3.webp',
     motif: 'grimoire',
     traits: [{ id: 'traffic_hunger', value: 10 }],
     intents: [
@@ -30,7 +30,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     title: '集群共振 · 散落分片',
     maxHp: 22,
     tier: 'normal',
-    sprite: '/assets/enemies/enemy_context_page.png',
+    sprite: '/assets/enemies/enemy_context_page.webp',
     motif: 'page',
     traits: [{ id: 'cluster_sync', value: 2 }],
     intents: [
@@ -45,7 +45,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     title: '过拟合学习 · 执念方碑',
     maxHp: 56,
     tier: 'normal',
-    sprite: '/assets/enemies/enemy_overfit_sentinel.png',
+    sprite: '/assets/enemies/enemy_overfit_sentinel.webp',
     motif: 'sentinel',
     traits: [{ id: 'overfit_memory', value: 4 }],
     intents: [
@@ -60,7 +60,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     title: 'Token 暗刺 · 冗长注脚',
     maxHp: 38,
     tier: 'normal',
-    sprite: '/assets/enemies/enemy_token_thief.png',
+    sprite: '/assets/enemies/enemy_token_thief.webp',
     motif: 'thief',
     traits: [{ id: 'token_siphon', value: 12 }],
     intents: [
@@ -74,7 +74,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     title: '注入裂口 · 越狱三联链',
     maxHp: 48,
     tier: 'normal',
-    sprite: '/assets/enemies/enemy_prompt_hydra.png',
+    sprite: '/assets/enemies/enemy_prompt_hydra.webp',
     motif: 'hydra',
     traits: [{ id: 'injection_rift', value: 1 }],
     intents: [
@@ -90,7 +90,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     maxHp: 42,
     tier: 'normal',
     startingBlock: 16,
-    sprite: '/assets/enemies/enemy_crawler_drone.png',
+    sprite: '/assets/enemies/enemy_crawler_drone.webp',
     motif: 'crawler',
     traits: [{ id: 'captcha_shield', value: 16 }],
     intents: [
@@ -105,7 +105,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     title: '散热暴露 · 高耗时重炮',
     maxHp: 60,
     tier: 'normal',
-    sprite: '/assets/enemies/enemy_latency_turret.png',
+    sprite: '/assets/enemies/enemy_latency_turret.webp',
     motif: 'turret',
     traits: [{ id: 'overheat_expose', value: 5 }],
     intents: [
@@ -124,7 +124,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     title: '精英 · 白嫖审计官',
     maxHp: 96,
     tier: 'elite',
-    sprite: '/assets/enemies/enemy_redteam_arbiter.png',
+    sprite: '/assets/enemies/enemy_redteam_arbiter.webp',
     motif: 'arbiter',
     traits: [{ id: 'zero_audit', value: 3, secondaryValue: 4 }],
     intents: [
@@ -140,7 +140,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     title: '精英 · 幻觉增殖织机',
     maxHp: 84,
     tier: 'elite',
-    sprite: '/assets/enemies/enemy_hallucination_loom.png',
+    sprite: '/assets/enemies/enemy_hallucination_loom.webp',
     motif: 'weaver',
     traits: [{ id: 'summon_shards', value: 2 }],
     intents: [
@@ -157,7 +157,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     maxHp: 108,
     tier: 'elite',
     startingBlock: 26,
-    sprite: '/assets/enemies/enemy_hydra_alpha.png',
+    sprite: '/assets/enemies/enemy_hydra_alpha.webp',
     motif: 'hydra',
     traits: [{ id: 'oom_sleep', value: 2 }],
     intents: [
@@ -176,7 +176,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     title: '首领 · QPS 速率闸门',
     maxHp: 145,
     tier: 'boss',
-    sprite: '/assets/enemies/boss_429_v3.png',
+    sprite: '/assets/enemies/boss_429_v3.webp',
     arenaBg: '/assets/bg/boss_429_arena.webp',
     motif: 'boss_429',
     traits: [{ id: 'qps_limiter', value: 6, secondaryValue: 5 }],
@@ -194,7 +194,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     title: '首领 · 双相价值对齐核心',
     maxHp: 155,
     tier: 'boss',
-    sprite: '/assets/enemies/boss_alignment_core.png',
+    sprite: '/assets/enemies/boss_alignment_core.webp',
     arenaBg: '/assets/bg/boss_alignment_arena.webp',
     motif: 'boss_alignment',
     traits: [{ id: 'rlhf_dual_phase', value: 50 }],
@@ -215,7 +215,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     title: '首领 · 动态盲测主脑',
     maxHp: 170,
     tier: 'boss',
-    sprite: '/assets/enemies/boss_benchmark_overlord.png',
+    sprite: '/assets/enemies/boss_benchmark_overlord.webp',
     arenaBg: '/assets/bg/boss_overlord_arena.webp',
     motif: 'boss_overlord',
     traits: [{ id: 'benchmark_exam' }],
@@ -235,7 +235,7 @@ export const SUMMON_ENEMIES: Record<string, EnemyDef> = {
     title: '分片 · 幻觉回声',
     maxHp: 18,
     tier: 'normal',
-    sprite: '/assets/enemies/enemy_context_page.png',
+    sprite: '/assets/enemies/enemy_context_page.webp',
     motif: 'page',
     traits: [{ id: 'shard_link', value: 50 }],
     intents: [

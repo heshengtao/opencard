@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Check, Cpu, Heart, Settings } from 'lucide-react';
+import { ArrowLeft, BookOpen, Check, Cpu, Heart, Settings } from 'lucide-react';
 import { getActDef, TOTAL_ACTS } from '../engine/data/acts';
 import { getSelectableNodeIds, TOTAL_FLOORS } from '../engine/map';
 import type { MapNode, MapNodeType, RunState } from '../engine/types';
@@ -8,6 +8,7 @@ import { ArkFrame, PORTRAIT_CROP } from './ArkShapes';
 import { MapNodeIcon } from './EditorialDecor';
 import { BlessingBadge, OrnatePlaqueButton, RelicBadge } from './GameArtUI';
 import { RelicsModal } from './RelicsModal';
+import { useViewportSize } from '../ui/useViewportSize';
 
 const LEGEND_TYPES: { type: MapNodeType; color: string }[] = [
   { type: 'checkpoint', color: '#D97706' },
@@ -20,9 +21,9 @@ const LEGEND_TYPES: { type: MapNodeType; color: string }[] = [
   { type: 'boss', color: '#E04832' },
 ];
 
-function EventHexIcon() {
+function EventHexIcon({ size = 18 }: { size?: number }) {
   return (
-    <svg viewBox="0 0 24 24" width={18} height={18} fill="none">
+    <svg viewBox="0 0 24 24" width={size} height={size} fill="none">
       <polygon points="12,2 21,7 21,17 12,22 3,17 3,7" fill="#5D6470" />
       <text
         x="12"
@@ -39,9 +40,9 @@ function EventHexIcon() {
   );
 }
 
-function EliteTriIcon() {
+function EliteTriIcon({ size = 19 }: { size?: number }) {
   return (
-    <svg viewBox="0 0 28 24" width={19} height={17} fill="#FFFFFF">
+    <svg viewBox="0 0 28 24" width={size} height={size * (17 / 19)} fill="#FFFFFF">
       <polygon points="14,2 19,11 9,11" />
       <polygon points="8,13 13,22 3,22" />
       <polygon points="20,13 25,22 15,22" />
@@ -107,10 +108,12 @@ export function MapScreen({
   const { ui, tCharacter, tMapNodeLabel } = useI18n();
   const [showRelics, setShowRelics] = useState(false);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const { isCompact } = useViewportSize();
   const char = tCharacter(run.characterId);
   const crop = PORTRAIT_CROP[char.id];
-  const selectable = new Set(
-    previewMode ? [] : getSelectableNodeIds(run.map, run.currentNodeId)
+  const selectable = useMemo(
+    () => new Set(previewMode ? [] : getSelectableNodeIds(run.map, run.currentNodeId)),
+    [run.map, run.currentNodeId, previewMode]
   );
   const nodeMap = useMemo(
     () => new Map<string, MapNode>(run.map.map((n) => [n.id, n])),
@@ -131,6 +134,7 @@ export function MapScreen({
   // Smoothly auto-scroll vertical 00..15 floor canvas to center on the player's current / next floor!
   const hasOriginFloor = useMemo(() => run.map.some((n) => n.floor === 0), [run.map]);
   const canvasHeight = (totalFloors + (hasOriginFloor ? 1 : 0)) * 102;
+  const mobileCanvasHeight = (totalFloors + (hasOriginFloor ? 1 : 0)) * 88;
   useEffect(() => {
     const el = scrollContainerRef.current;
     if (!el) return;
@@ -138,6 +142,22 @@ export function MapScreen({
       run.currentNodeId === null && hasOriginFloor
         ? 0
         : Math.min(totalFloors, Math.max(1, run.floor + 1));
+    if (isCompact) {
+      const floorNodes = run.map.filter((n) => n.floor === focusFloor);
+      const focusNode = floorNodes.find((n) => selectable.has(n.id)) ?? floorNodes[0];
+      if (!focusNode) return;
+      const nodeEl = el.querySelector<HTMLElement>(
+        `[data-map-node="${CSS.escape(focusNode.id)}"]`
+      );
+      if (!nodeEl) return;
+      const scrollerRect = el.getBoundingClientRect();
+      const nodeRect = nodeEl.getBoundingClientRect();
+      const nodeCenterInContent =
+        el.scrollTop + (nodeRect.top - scrollerRect.top) + nodeRect.height / 2;
+      const targetPx = nodeCenterInContent - el.clientHeight * 0.65;
+      el.scrollTo({ top: Math.max(0, targetPx), behavior: 'auto' });
+      return;
+    }
     const focusNodes = run.map.filter((n) => n.floor === focusFloor);
     const avgY =
       focusNodes.length > 0
@@ -145,25 +165,7 @@ export function MapScreen({
         : 95;
     const targetPx = (avgY / 100) * canvasHeight - el.clientHeight * 0.62;
     el.scrollTo({ top: Math.max(0, targetPx), behavior: 'smooth' });
-  }, [run.currentNodeId, run.floor, run.map, totalFloors, canvasHeight, hasOriginFloor]);
-
-  // Compute exact Y coordinate per floor for aligned ROUND 00..15 guides
-  const floorRows = useMemo(() => {
-    const mapY = new Map<number, number[]>();
-    for (const n of run.map) {
-      const arr = mapY.get(n.floor) ?? [];
-      arr.push(n.y);
-      mapY.set(n.floor, arr);
-    }
-    const minFloor = hasOriginFloor ? 0 : 1;
-    const floors: number[] = [];
-    for (let f = totalFloors; f >= minFloor; f--) floors.push(f);
-    return floors.map((floor) => {
-      const ys = mapY.get(floor) ?? [96 - ((floor - minFloor) / Math.max(1, totalFloors - minFloor)) * 91];
-      const avgY = ys.reduce((a, b) => a + b, 0) / ys.length;
-      return { floor, y: avgY };
-    });
-  }, [run.map, totalFloors, hasOriginFloor]);
+  }, [run.currentNodeId, run.floor, run.map, totalFloors, canvasHeight, hasOriginFloor, isCompact, selectable]);
 
   // Clean non-crossing transit edges + diamond junction markers
   const { edges, junctions } = useMemo(() => {
@@ -204,9 +206,61 @@ export function MapScreen({
   }, [run.map, run.currentNodeId, nodeMap, previewMode, selectable]);
 
   return (
-    <div className="ark-surface relative flex h-screen min-h-[680px] w-full flex-col overflow-hidden">
+    <div data-screen="map" className="ark-surface relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden">
+      {/* Touch-friendly compact header for phones and tablets below the desktop breakpoint */}
+      <header
+        data-map-header="true"
+        style={{
+          paddingTop: 'env(safe-area-inset-top, 0px)',
+          paddingLeft: 'max(0.5rem, env(safe-area-inset-left, 0px))',
+          paddingRight: 'max(0.5rem, env(safe-area-inset-right, 0px))',
+        }}
+        className="relative z-30 flex h-[calc(48px+env(safe-area-inset-top,0px))] shrink-0 items-center justify-between gap-2 border-b border-[#181A1F]/16 bg-[#FAF6EC]/95 backdrop-blur-xs lg:hidden"
+      >
+        <button
+          onClick={previewMode && onClosePreview ? onClosePreview : onGoHome}
+          className="shrink-0 cursor-pointer"
+        >
+          <ArkFrame
+            chamfer={{ tl: 8, tr: 8, br: 8, bl: 8 }}
+            fill="#DFDDD4"
+            stroke="rgba(24,26,31,0.28)"
+            strokeWidth={1.2}
+            className="h-9"
+          >
+            <span className="flex items-center gap-1.5 whitespace-nowrap px-2.5 text-[11px] font-black tracking-[0.06em] text-[#181A1F]">
+              <ArrowLeft size={13} strokeWidth={2.5} />
+              <span>{previewMode ? ui.common.returnToBattle : ui.common.back}</span>
+            </span>
+          </ArkFrame>
+        </button>
+
+        <div className="flex min-w-0 flex-1 items-center gap-1.5">
+          <span
+            className="shrink-0 whitespace-nowrap px-1.5 py-0.5 font-mono-ui text-[8.5px] font-black tracking-[0.08em] text-[#FFFFFF]"
+            style={{ backgroundColor: getActDef(run.act ?? 1).accentColor }}
+          >
+            {getActDef(run.act ?? 1).shortLabel}/{TOTAL_ACTS}
+          </span>
+          <h1 className="truncate text-[15px] font-black tracking-[0.04em] text-[#181A1F]">
+            {getActDef(run.act ?? 1).name}
+          </h1>
+        </div>
+
+        {onOpenSettings && (
+          <button
+            onClick={onOpenSettings}
+            title={ui.common.settings}
+            aria-label={ui.common.settings}
+            className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center text-[#181A1F]"
+          >
+            <Settings size={19} strokeWidth={2.4} />
+          </button>
+        )}
+      </header>
+
       {/* Top light Arknights header bar */}
-      <header className="relative z-30 flex h-[58px] shrink-0 items-center justify-between border-b-[1.5px] border-[#181A1F]/18 bg-[#FAF6EC]/94 px-5 backdrop-blur-xs md:px-8">
+      <header data-map-header="true" className="relative z-30 hidden h-[58px] shrink-0 items-center justify-between border-b-[1.5px] border-[#181A1F]/18 bg-[#FAF6EC]/94 px-5 backdrop-blur-xs lg:flex lg:px-8">
         <div className="flex items-center gap-4">
           <button
             onClick={previewMode && onClosePreview ? onClosePreview : onGoHome}
@@ -217,7 +271,7 @@ export function MapScreen({
               fill="#DFDDD4"
               stroke="rgba(24,26,31,0.28)"
               strokeWidth={1.2}
-              className="h-[34px]"
+              className="h-[36px] xl:h-[34px]"
             >
               <span className="flex items-center gap-1.5 whitespace-nowrap px-4 text-xs font-black tracking-[0.08em] text-[#181A1F]">
                 <ArrowLeft size={14} strokeWidth={2.5} />
@@ -280,52 +334,73 @@ export function MapScreen({
       </header>
 
       {/* Main split: Left Scrollable 15-Floor Topology | Right Operator Dossier */}
-      <div className="relative flex min-h-0 flex-1 flex-col md:flex-row">
+      <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
         {/* Left Scrollable Topology Viewport */}
         <div
           ref={scrollContainerRef}
-          className="relative min-h-0 flex-1 overflow-auto px-4 py-6 md:px-8"
+          data-scroll-region="map"
+          className={[
+            'relative min-h-0 flex-1',
+            isCompact
+              ? 'overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y px-2 py-3'
+              : 'lg:overflow-auto px-8 py-6',
+          ].join(' ')}
         >
           <img
-            src="/assets/decor/tower_blueprint_v3.png"
+            src="/assets/decor/tower_blueprint_v3.webp"
             alt=""
             draggable={false}
-            className="pointer-events-none fixed bottom-0 right-[370px] z-0 h-[84vh] w-auto select-none object-contain mix-blend-multiply opacity-20"
+            className="pointer-events-none fixed bottom-0 right-[370px] z-0 hidden h-[84vh] w-auto select-none object-contain opacity-20 mix-blend-multiply lg:block"
           />
 
-          <div className="mx-auto mb-3 flex w-full min-w-[620px] max-w-[880px] items-center justify-between border-b border-[#181A1F]/14 pb-2">
-            <div className="inline-flex items-center gap-2">
-              <span className="inline-block h-3.5 w-[4px] bg-[#F0BE00]" style={{ transform: 'skewX(-22deg)' }} />
-              <span className="font-mono-ui text-[10.5px] font-bold tracking-[0.12em] text-[#181A1F]">
-                {ui.map.scrollGuide(totalFloors)}
-              </span>
-            </div>
+          {/* Shared scroll guide bar (compact round counter on phones, full guide on desktop) */}
+          <div
+            className={[
+              'mx-auto flex w-full items-center justify-between border-b border-[#181A1F]/14',
+              isCompact ? 'mb-2.5 gap-2 pb-2' : 'mb-3 max-w-[960px] pb-2',
+            ].join(' ')}
+          >
+            {isCompact ? (
+              <>
+                <span className="flex items-center gap-2 font-mono-ui text-[10px] font-black tracking-[0.1em] text-[#181A1F]">
+                  <span className="inline-block h-3.5 w-[4px] bg-[#F0BE00]" style={{ transform: 'skewX(-22deg)' }} />
+                  {ui.common.round} {String(run.floor).padStart(2, '0')} / {String(totalFloors).padStart(2, '0')}
+                </span>
+                <span className="flex items-center gap-0.5">
+                  {Array.from({ length: totalFloors }).map((_, i) => (
+                    <span
+                      key={i}
+                      className="h-2 w-1.5"
+                      style={{
+                        transform: 'skewX(-18deg)',
+                        backgroundColor: i < Math.max(1, run.floor) ? '#F0BE00' : '#D4D0C5',
+                      }}
+                    />
+                  ))}
+                </span>
+              </>
+            ) : (
+              <div className="inline-flex items-center gap-2">
+                <span className="inline-block h-3.5 w-[4px] bg-[#F0BE00]" style={{ transform: 'skewX(-22deg)' }} />
+                <span className="font-mono-ui text-[10.5px] font-bold tracking-[0.12em] text-[#181A1F]">
+                  {ui.map.scrollGuide(totalFloors)}
+                </span>
+              </div>
+            )}
           </div>
 
-          {/* Tall 15-Floor Interactive Metro-Topology Canvas (guaranteed min-w so 4 columns NEVER overlap!) */}
+          {/* Unified Metro-Topology Canvas: identical JSX & topology structure on mobile and desktop */}
           <div
-            className="relative z-20 mx-auto w-full min-w-[620px] max-w-[880px]"
-            style={{ height: `${canvasHeight}px` }}
+            data-map-topology="true"
+            className={
+              isCompact
+                ? 'relative z-20 w-full'
+                : 'relative z-20 mx-auto w-full max-w-[960px]'
+            }
+            style={{ height: `${isCompact ? mobileCanvasHeight : canvasHeight}px` }}
           >
-            {/* Aligned SECTOR 01..15 row labels & dotted guides */}
-            <div className="pointer-events-none absolute inset-0">
-              {floorRows.map(({ floor, y }) => (
-                <div
-                  key={floor}
-                  className="absolute inset-x-0 flex items-center gap-2"
-                  style={{ top: `${y}%`, transform: 'translateY(-50%)' }}
-                >
-                  <span className="flex w-[84px] shrink-0 items-center gap-1.5 font-mono-ui text-[10px] font-bold tracking-[0.1em] text-[#4A4F5A]">
-                    <span className="inline-block h-1.5 w-1.5 bg-[#F0BE00]" />
-                    ROUND {String(floor).padStart(2, '0')}
-                  </span>
-                  <span className="h-px flex-1 border-b border-dashed border-[#181A1F]/14" />
-                </div>
-              ))}
-            </div>
-
-            {/* Inner node-graph area cleanly offset right of SECTOR labels */}
-            <div className="relative ml-[94px] h-full w-[calc(100%-106px)]">
+            {/* Inner node-graph area uses full topology width (left ROUND label column removed) */}
+            <div className="relative h-full w-full">
               <svg
                 viewBox="0 0 1000 1000"
                 preserveAspectRatio="none"
@@ -424,29 +499,52 @@ export function MapScreen({
                 return (
                   <button
                     key={node.id}
+                    type="button"
+                    data-map-node={node.id}
                     onClick={() => isSelectable && onEnterNode(node.id)}
                     disabled={!isSelectable}
+                    aria-current={isCurrent ? 'step' : undefined}
                     style={{
                       left: `${node.x}%`,
                       top: `${node.y}%`,
                       transform: 'translate(-50%, -50%)',
                     }}
                     className={[
-                      'group absolute flex items-center justify-center transition-transform duration-150',
+                      'group touch-safe-button absolute flex items-center justify-center transition-transform duration-150',
                       isSelectable ? 'z-30 cursor-pointer hover:scale-106' : 'z-20 cursor-default',
                     ].join(' ')}
                   >
                     {isSelectable && (
-                      <span className="pointer-events-none absolute -inset-2">
-                        <span className="absolute left-0 top-0 h-3 w-3 border-l-[3px] border-t-[3px] border-[#E04832]" />
-                        <span className="absolute right-0 top-0 h-3 w-3 border-r-[3px] border-t-[3px] border-[#E04832]" />
-                        <span className="absolute bottom-0 left-0 h-3 w-3 border-b-[3px] border-l-[3px] border-[#E04832]" />
-                        <span className="absolute bottom-0 right-0 h-3 w-3 border-b-[3px] border-r-[3px] border-[#E04832]" />
+                      <span className={`pointer-events-none absolute ${isCompact ? '-inset-1' : '-inset-2'}`}>
+                        <span
+                          className={`absolute left-0 top-0 border-l-[#E04832] border-t-[#E04832] ${
+                            isCompact ? 'h-2 w-2 border-l-2 border-t-2' : 'h-3 w-3 border-l-[3px] border-t-[3px]'
+                          }`}
+                        />
+                        <span
+                          className={`absolute right-0 top-0 border-r-[#E04832] border-t-[#E04832] ${
+                            isCompact ? 'h-2 w-2 border-r-2 border-t-2' : 'h-3 w-3 border-r-[3px] border-t-[3px]'
+                          }`}
+                        />
+                        <span
+                          className={`absolute bottom-0 left-0 border-b-[#E04832] border-l-[#E04832] ${
+                            isCompact ? 'h-2 w-2 border-b-2 border-l-2' : 'h-3 w-3 border-b-[3px] border-l-[3px]'
+                          }`}
+                        />
+                        <span
+                          className={`absolute bottom-0 right-0 border-b-[#E04832] border-r-[#E04832] ${
+                            isCompact ? 'h-2 w-2 border-b-2 border-r-2' : 'h-3 w-3 border-b-[3px] border-r-[3px]'
+                          }`}
+                        />
                       </span>
                     )}
 
                     {isCurrent && !isSelectable && (
-                      <span className="pointer-events-none absolute -inset-1.5 border-2 border-[#F0BE00]" />
+                      <span
+                        className={`pointer-events-none absolute border-2 border-[#F0BE00] ${
+                          isCompact ? '-inset-1' : '-inset-1.5'
+                        }`}
+                      />
                     )}
 
                     {isCheckpoint ? (
@@ -457,20 +555,36 @@ export function MapScreen({
                         stroke={hexStroke}
                         strokeWidth={2.5}
                         shadow={shadow}
-                        className="h-[46px] min-w-[238px]"
+                        className={isCompact ? 'h-[40px] min-w-[168px]' : 'h-[46px] min-w-[238px]'}
                       >
-                        <div className="flex items-center justify-center gap-2.5 px-6">
+                        <div
+                          className={
+                            isCompact
+                              ? 'flex items-center justify-center gap-1.5 px-3'
+                              : 'flex items-center justify-center gap-2.5 px-6'
+                          }
+                        >
                           {node.cleared ? (
-                            <Check size={16} strokeWidth={3.2} color="#F0BE00" />
+                            <Check size={isCompact ? 13 : 16} strokeWidth={3.2} color="#F0BE00" />
                           ) : (
-                            <MapNodeIcon type="checkpoint" size={18} color="#F0BE00" />
+                            <MapNodeIcon type="checkpoint" size={isCompact ? 14 : 18} color="#F0BE00" />
                           )}
-                          <span className="h-4 w-[1px] bg-[#F0BE00]/45" />
-                          <span className="whitespace-nowrap text-[14px] font-black tracking-[0.08em] text-[#FFFDF8]">
+                          <span className={`${isCompact ? 'h-3' : 'h-4'} w-[1px] bg-[#F0BE00]/45`} />
+                          <span
+                            className={`whitespace-nowrap font-black text-[#FFFDF8] ${
+                              isCompact
+                                ? 'text-[11px] tracking-[0.04em]'
+                                : 'text-[14px] tracking-[0.08em]'
+                            }`}
+                          >
                             00 · {nodeDisplayLabel}
                           </span>
                           {!node.cleared && (
-                            <span className="bg-[#F0BE00] px-1.5 py-[1px] font-mono-ui text-[9px] font-black text-[#181A1F]">
+                            <span
+                              className={`bg-[#F0BE00] py-[1px] font-mono-ui font-black text-[#181A1F] ${
+                                isCompact ? 'px-1 text-[7.5px]' : 'px-1.5 text-[9px]'
+                              }`}
+                            >
                               ORIGIN
                             </span>
                           )}
@@ -485,12 +599,22 @@ export function MapScreen({
                         strokeWidth={2.6}
                         cornerAccent="hazard-boss"
                         shadow={shadow}
-                        className="h-[56px] min-w-[310px]"
+                        className={isCompact ? 'h-[46px] min-w-[196px]' : 'h-[56px] min-w-[310px]'}
                       >
-                        <div className="flex items-center gap-3 px-7">
-                          <MapNodeIcon type="boss" size={22} color="#E04832" />
-                          <span className="h-5 w-[1px] bg-[#FFFDF8]/35" />
-                          <span className="whitespace-nowrap text-[15px] font-black tracking-[0.08em] text-[#FFFFFF]">
+                        <div
+                          className={
+                            isCompact ? 'flex items-center gap-2 px-4' : 'flex items-center gap-3 px-7'
+                          }
+                        >
+                          <MapNodeIcon type="boss" size={isCompact ? 17 : 22} color="#E04832" />
+                          <span className={`${isCompact ? 'h-4' : 'h-5'} w-[1px] bg-[#FFFDF8]/35`} />
+                          <span
+                            className={`whitespace-nowrap font-black text-[#FFFFFF] ${
+                              isCompact
+                                ? 'text-[12px] tracking-[0.04em]'
+                                : 'text-[15px] tracking-[0.08em]'
+                            }`}
+                          >
                             {ui.map.bossPrefix(floorStr, nodeDisplayLabel)}
                           </span>
                         </div>
@@ -505,13 +629,21 @@ export function MapScreen({
                         leftSplitFill={leftSplitFill}
                         leftSplitRatio={0.4}
                         shadow={shadow}
-                        className="h-[36px] min-w-[104px]"
+                        className={isCompact ? 'h-[34px] min-w-[62px]' : 'h-[36px] min-w-[104px]'}
                       >
                         <div className="flex w-full items-center">
-                          <span className="flex w-[38%] items-center justify-center pl-1">
-                            <EliteTriIcon />
+                          <span
+                            className={`flex w-[38%] items-center justify-center ${
+                              isCompact ? 'pl-0.5' : 'pl-1'
+                            }`}
+                          >
+                            <EliteTriIcon size={isCompact ? 11 : 19} />
                           </span>
-                          <span className="flex flex-1 items-center justify-center whitespace-nowrap pr-2.5 text-[11.5px] font-black tracking-[0.04em] text-[#181A1F]">
+                          <span
+                            className={`flex flex-1 items-center justify-center whitespace-nowrap font-black tracking-[0.04em] text-[#181A1F] ${
+                              isCompact ? 'pr-1 text-[10px]' : 'pr-2.5 text-[11.5px]'
+                            }`}
+                          >
                             {nodeDisplayLabel}
                           </span>
                         </div>
@@ -524,20 +656,30 @@ export function MapScreen({
                         stroke={hexStroke}
                         strokeWidth={1.8}
                         shadow={shadow}
-                        className="h-[36px] min-w-[94px]"
+                        className={isCompact ? 'h-[34px] min-w-[60px]' : 'h-[36px] min-w-[94px]'}
                       >
                         <div
-                          className="flex items-center justify-center gap-1.5 px-3.5"
+                          className={`flex items-center justify-center ${
+                            isCompact ? 'gap-1 px-1.5' : 'gap-1.5 px-3.5'
+                          }`}
                           style={{ color: textColor }}
                         >
                           {node.cleared ? (
-                            <Check size={14} strokeWidth={3.2} color="#FFFFFF" />
+                            <Check size={isCompact ? 11 : 14} strokeWidth={3.2} color="#FFFFFF" />
                           ) : isEvent ? (
-                            <EventHexIcon />
+                            <EventHexIcon size={isCompact ? 12 : 18} />
                           ) : (
-                            <MapNodeIcon type={node.type} size={14} color={isTreasure ? '#0F766E' : '#181A1F'} />
+                            <MapNodeIcon
+                              type={node.type}
+                              size={isCompact ? 12 : 14}
+                              color={isTreasure ? '#0F766E' : '#181A1F'}
+                            />
                           )}
-                          <span className="whitespace-nowrap text-[12px] font-black tracking-[0.04em]">
+                          <span
+                            className={`whitespace-nowrap font-black tracking-[0.04em] ${
+                              isCompact ? 'text-[10px]' : 'text-[12px]'
+                            }`}
+                          >
                             {nodeDisplayLabel}
                           </span>
                         </div>
@@ -551,8 +693,8 @@ export function MapScreen({
         </div>
 
         {/* Right Architectural Operator Dossier Panel */}
-        <aside className="relative z-20 flex w-full shrink-0 flex-col justify-between border-t-[1.5px] border-[#181A1F]/18 bg-[#FFFDF8]/96 p-5 shadow-[-8px_0_24px_rgba(24,26,31,0.05)] md:w-[356px] md:border-l-[1.5px] md:border-t-0 md:p-6">
-          <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto pr-1">
+        <aside className="relative z-20 hidden w-full shrink-0 flex-col justify-between border-t-[1.5px] border-[#181A1F]/18 bg-[#FFFDF8]/96 p-4 shadow-[-8px_0_24px_rgba(24,26,31,0.05)] lg:flex lg:min-h-0 lg:w-[356px] lg:overflow-hidden lg:border-l-[1.5px] lg:border-t-0 lg:p-6">
+          <div className="flex min-h-0 flex-1 flex-col gap-5 pr-1 lg:overflow-y-auto">
             <div className="relative pt-2">
               <span
                 className="pointer-events-none absolute left-0 top-0 z-20 h-3.5 w-3.5 bg-[#F0BE00]"
@@ -658,7 +800,7 @@ export function MapScreen({
                 </span>
                 <button
                   onClick={() => setShowRelics(true)}
-                  className="cursor-pointer font-mono-ui text-[10px] font-bold tracking-[0.1em] text-[#5B606B] hover:text-[#181A1F]"
+                  className="flex min-h-[36px] cursor-pointer items-center px-2 font-mono-ui text-[10px] font-bold tracking-[0.1em] text-[#5B606B] hover:text-[#181A1F]"
                 >
                   {ui.map.allPlugins(run.relics.length)}
                 </button>
@@ -704,9 +846,10 @@ export function MapScreen({
             </div>
           </div>
 
-          <div className="mt-4 space-y-2.5 pt-2">
+          <div className="mt-4 shrink-0 space-y-2.5 pt-2">
             <button
               onClick={onOpenDeck}
+              data-map-open-deck="true"
               className="w-full cursor-pointer transition-transform duration-150 hover:-translate-y-0.5"
             >
               <ArkFrame
@@ -739,6 +882,71 @@ export function MapScreen({
             )}
           </div>
         </aside>
+      </div>
+
+      {/* Fixed mobile command dock: status, plugins and deck reachable without scrolling the route list. */}
+      <div
+        data-map-mobile-dock="true"
+        style={{
+          paddingBottom: 'env(safe-area-inset-bottom, 0px)',
+          paddingLeft: 'max(0.625rem, env(safe-area-inset-left, 0px))',
+          paddingRight: 'max(0.625rem, env(safe-area-inset-right, 0px))',
+        }}
+        className="relative z-30 flex h-[calc(54px+env(safe-area-inset-bottom,0px))] shrink-0 items-center justify-between gap-2 border-t border-[#181A1F]/16 bg-[#FAF6EC]/95 lg:hidden"
+      >
+        <div className="flex min-w-0 items-center gap-2.5 font-display text-[12px] font-bold text-[#181A1F]">
+          <span className="flex items-center gap-1">
+            <span className="h-2 w-2 rounded-full bg-[#E04832]" />
+            {run.hp}
+            <span className="text-[10px] font-medium text-[#5B606B]">/{run.maxHp}</span>
+          </span>
+          <span className="flex items-center gap-1">
+            <span className="h-2.5 w-1.5 bg-[#F0BE00]" />
+            {run.gold}
+          </span>
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setShowRelics(true)}
+            aria-label={ui.common.plugins}
+            className="touch-safe-button flex h-10 cursor-pointer items-center"
+          >
+            <ArkFrame
+              chamfer={{ tl: 8, tr: 4, br: 8, bl: 4 }}
+              fill="#FFFDF8"
+              stroke="#181A1F"
+              strokeWidth={1.4}
+              className="h-full"
+            >
+              <span className="flex items-center gap-1.5 whitespace-nowrap px-2.5 text-[11px] font-black text-[#181A1F]">
+                <Cpu size={13} strokeWidth={2.4} className="text-[#D49B00]" />
+                <span>{ui.common.plugins}</span>
+                <span className="font-display text-[11px] font-bold text-[#5B606B]">{run.relics.length}</span>
+              </span>
+            </ArkFrame>
+          </button>
+          <button
+            type="button"
+            onClick={onOpenDeck}
+            data-map-open-deck="true"
+            className="touch-safe-button flex h-10 cursor-pointer items-center"
+          >
+            <ArkFrame
+              chamfer={{ tl: 8, tr: 4, br: 8, bl: 4 }}
+              fill="#1D2026"
+              stroke="#1D2026"
+              strokeWidth={1.4}
+              cornerAccent="yellow-br"
+              className="h-full"
+            >
+              <span className="flex items-center gap-1.5 px-3 text-[11.5px] font-black text-[#FFFFFF]">
+                <BookOpen size={14} className="text-[#F0BE00]" />
+                <span>{ui.map.inspectDeck(run.deck.length)}</span>
+              </span>
+            </ArkFrame>
+          </button>
+        </div>
       </div>
 
       {showRelics && (

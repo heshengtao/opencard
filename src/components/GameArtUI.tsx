@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { ReactNode, RefObject, PointerEvent as ReactPointerEvent, MouseEvent as ReactMouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Archive,
@@ -29,8 +29,57 @@ import {
 import { RELIC_RARITY_COLOR } from '../engine/data/relics';
 import type { EnemyState, PlayerState, RunBlessingState } from '../engine/types';
 import { useI18n } from '../i18n';
+import { isFinePointer } from '../ui/pointerEnv';
 import type { Locale } from '../i18n';
 import { ArkFrame } from './ArkShapes';
+
+
+function useTouchTooltipDismiss(
+  open: boolean,
+  close: () => void,
+  ref: RefObject<HTMLElement | null>
+) {
+  useEffect(() => {
+    if (!open || typeof document === 'undefined') return;
+    const onDocPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (target && ref.current && !ref.current.contains(target)) close();
+    };
+    document.addEventListener('pointerdown', onDocPointerDown, true);
+    return () => document.removeEventListener('pointerdown', onDocPointerDown, true);
+  }, [open, close, ref]);
+}
+
+let lastTouchPointerTs = 0;
+
+function touchTipHandlers(
+  tipOpen: boolean,
+  openTip: () => void,
+  closeTip: () => void,
+  onAction?: () => void,
+  activateOnTap = true
+) {
+  return {
+    onPointerDown: (e: ReactPointerEvent<HTMLElement>) => {
+      if (e.pointerType === 'touch') lastTouchPointerTs = Date.now();
+      if (e.pointerType === 'touch' || !isFinePointer()) {
+        e.stopPropagation();
+        if (activateOnTap) {
+          if (tipOpen) closeTip();
+          else openTip();
+        }
+      }
+    },
+    onClick: (e: ReactMouseEvent<HTMLElement>) => {
+      // Badges must never bubble clicks to enclosing cards or enemy target containers.
+      e.stopPropagation();
+      if (onAction) {
+        closeTip();
+        onAction();
+      }
+    },
+  };
+}
 
 const PAINTED_RELIC_IDS = new Set([
   // DeepSeek Exclusive (10)
@@ -96,7 +145,7 @@ export function RelicVectorGlyph({
   if (PAINTED_RELIC_IDS.has(relicId) && !imgFailed) {
     return (
       <img
-        src={`/assets/relics/${relicId}.png`}
+        src={`/assets/relics/${relicId}.webp`}
         alt={def.name}
         draggable={false}
         onError={() => setImgFailed(true)}
@@ -263,6 +312,7 @@ export function RelicBadge({
   };
 
   useEffect(() => () => setTipPos(null), []);
+  useTouchTooltipDismiss(Boolean(tipPos), () => setTipPos(null), ref);
 
   const cut = Math.max(6, Math.round(size * 0.16));
 
@@ -270,9 +320,15 @@ export function RelicBadge({
     <>
       <div
         ref={ref}
-        onMouseEnter={openTip}
-        onMouseLeave={() => setTipPos(null)}
-        onClick={onClick}
+        onMouseEnter={() => { if (isFinePointer()) openTip(); }}
+        onMouseLeave={() => { if (isFinePointer() && Date.now() - lastTouchPointerTs > 700) setTipPos(null); }}
+        {...touchTipHandlers(
+          Boolean(tipPos),
+          openTip,
+          () => setTipPos(null),
+          onClick,
+          !onClick
+        )}
         style={{ width: `${size}px`, height: `${size}px` }}
         className={`relative shrink-0 transition-transform duration-150 hover:scale-106 ${
           exhausted ? 'opacity-50 grayscale' : ''
@@ -449,7 +505,7 @@ export function EnergyDisplay({
         })}
       </div>
       <div
-        className="flex h-[24px] items-center px-3 text-[12px] font-black tracking-[0.06em] shadow-xs"
+        className="flex h-[24px] items-center whitespace-nowrap px-3 text-[12px] font-black tracking-[0.06em] shadow-xs"
         style={{
           transform: 'skewX(-18deg)',
           backgroundColor: isOverclock ? '#E04832' : '#F0BE00',
@@ -477,6 +533,7 @@ export function OrnatePlaqueButton({
   active = false,
   variant = 'secondary',
   className = '',
+  contentClassName,
   disabled = false,
 }: {
   iconSrc?: string;
@@ -486,6 +543,7 @@ export function OrnatePlaqueButton({
   active?: boolean;
   variant?: 'primary' | 'secondary' | 'dark' | 'danger';
   className?: string;
+  contentClassName?: string;
   disabled?: boolean;
 }) {
   const isDark = active || variant === 'dark' || variant === 'primary';
@@ -513,7 +571,7 @@ export function OrnatePlaqueButton({
     <button
       onClick={onClick}
       disabled={disabled}
-      className={`group inline-flex cursor-pointer items-center justify-center transition-transform duration-150 hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 ${className}`}
+      className={`touch-safe-button group inline-flex min-w-0 max-w-full cursor-pointer items-center justify-center transition-transform duration-150 hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 ${className}`}
     >
       <ArkFrame
         chamfer={{ tl: 8, tr: 8, br: 8, bl: 8 }}
@@ -525,7 +583,10 @@ export function OrnatePlaqueButton({
         className="h-full w-full"
       >
         <span
-          className="flex items-center justify-center gap-2 whitespace-nowrap px-5 py-2 text-xs font-bold tracking-[0.08em]"
+          className={
+            contentClassName ??
+            'flex items-center justify-center gap-2 whitespace-nowrap px-5 py-2 text-xs font-bold tracking-[0.08em]'
+          }
           style={{ color: textColor }}
         >
           {icon}
@@ -547,10 +608,12 @@ export function EnemyIntentBadge({
   enemy,
   player,
   intentDmg,
+  compact = false,
 }: {
   enemy: EnemyState;
   player: PlayerState;
   intentDmg: number;
+  compact?: boolean;
 }) {
   const { locale, ui, tCardDef, tEnemyIntentLabel } = useI18n();
   const isEn = locale === 'en';
@@ -576,6 +639,7 @@ export function EnemyIntentBadge({
   };
 
   useEffect(() => () => setTipPos(null), []);
+  useTouchTooltipDismiss(Boolean(tipPos), () => setTipPos(null), ref);
 
   let bg = '#E04832';
   let category = ui.battle.intentAttackCat;
@@ -668,12 +732,17 @@ export function EnemyIntentBadge({
     <>
       <div
         ref={ref}
-        onMouseEnter={openTip}
-        onMouseLeave={() => setTipPos(null)}
-        className="relative mb-1.5 flex cursor-help flex-col items-center"
+        onMouseEnter={() => { if (isFinePointer()) openTip(); }}
+        onMouseLeave={() => { if (isFinePointer() && Date.now() - lastTouchPointerTs > 700) setTipPos(null); }}
+        {...touchTipHandlers(Boolean(tipPos), openTip, () => setTipPos(null))}
+        className={`relative flex cursor-help flex-col items-center ${compact ? 'mb-0.5' : 'mb-1.5'}`}
       >
         <div
-          className="flex items-center gap-2 border-[1.6px] border-[#181A1F] px-4 py-1 text-xs font-bold tracking-[0.05em] text-[#FFFDF8] shadow-[0_4px_12px_rgba(24,26,31,0.24)] transition-transform hover:scale-105"
+          className={`flex items-center border-[1.6px] border-[#181A1F] font-bold tracking-[0.05em] text-[#FFFDF8] shadow-[0_4px_12px_rgba(24,26,31,0.24)] transition-transform ${
+            compact
+              ? 'max-w-full gap-1 px-2 py-0.5 text-[10px]'
+              : 'gap-2 px-4 py-1 text-xs hover:scale-105'
+          }`}
           style={{
             transform: 'skewX(-18deg)',
             background: bg,
@@ -751,11 +820,13 @@ export function EnemyIntentBadge({
               </>
             )}
 
-            <span className="hidden h-3 w-[1px] bg-white/40 sm:inline-block" />
-            <span className="whitespace-nowrap text-[11.5px] font-bold">{intentLabel}</span>
+            <span className={`h-3 w-[1px] bg-white/40 ${compact ? 'hidden' : 'hidden sm:inline-block'}`} />
+            <span className={`whitespace-nowrap font-bold ${compact ? 'max-w-[56px] truncate text-[9.5px]' : 'text-[11.5px]'}`}>
+              {intentLabel}
+            </span>
           </span>
         </div>
-        <span className="mt-0.5 text-[11px] font-black leading-none text-[#181A1F]">↓</span>
+        {!compact && <span className="mt-0.5 text-[11px] font-black leading-none text-[#181A1F]">↓</span>}
       </div>
 
       {tipPos &&
@@ -827,13 +898,15 @@ export function AllyStatusChip({
   };
 
   useEffect(() => () => setTipPos(null), []);
+  useTouchTooltipDismiss(Boolean(tipPos), () => setTipPos(null), ref);
 
   return (
     <>
       <span
         ref={ref}
-        onMouseEnter={openTip}
-        onMouseLeave={() => setTipPos(null)}
+        onMouseEnter={() => { if (isFinePointer()) openTip(); }}
+        onMouseLeave={() => { if (isFinePointer() && Date.now() - lastTouchPointerTs > 700) setTipPos(null); }}
+        {...touchTipHandlers(Boolean(tipPos), openTip, () => setTipPos(null))}
         className="inline-flex cursor-help items-center px-2 py-0.5 font-mono-ui text-[10px] font-bold shadow-xs transition-transform hover:scale-105"
         style={{ backgroundColor: bg, color }}
       >
@@ -1707,7 +1780,13 @@ export function EnemyTraitBadges({
 /**
  * Compact Arknights badge for active Model Checkpoint Run Blessings (with instant Portal tooltip & remaining charges).
  */
-export function BlessingBadge({ blessing }: { blessing: RunBlessingState }) {
+export function BlessingBadge({
+  blessing,
+  className = '',
+}: {
+  blessing: RunBlessingState;
+  className?: string;
+}) {
   const { ui, tBlessing } = useI18n();
   const def = tBlessing(blessing.id);
   const ref = useRef<HTMLDivElement | null>(null);
@@ -1726,15 +1805,17 @@ export function BlessingBadge({ blessing }: { blessing: RunBlessingState }) {
   };
 
   useEffect(() => () => setTipPos(null), []);
+  useTouchTooltipDismiss(Boolean(tipPos), () => setTipPos(null), ref);
 
   return (
     <>
       <div
         ref={ref}
         data-blessing-badge={blessing.id}
-        onMouseEnter={openTip}
-        onMouseLeave={() => setTipPos(null)}
-        className="inline-flex h-[28px] cursor-help items-center gap-1.5 border-[1.4px] border-[#181A1F] bg-[#181A1F] px-2.5 text-[10.5px] font-black tracking-[0.04em] text-[#FFFDF8] shadow-xs transition-transform hover:-translate-y-0.5"
+        onMouseEnter={() => { if (isFinePointer()) openTip(); }}
+        onMouseLeave={() => { if (isFinePointer() && Date.now() - lastTouchPointerTs > 700) setTipPos(null); }}
+        {...touchTipHandlers(Boolean(tipPos), openTip, () => setTipPos(null))}
+        className={`inline-flex h-[28px] cursor-help items-center gap-1.5 border-[1.4px] border-[#181A1F] bg-[#181A1F] px-2.5 text-[10.5px] font-black tracking-[0.04em] text-[#FFFDF8] shadow-xs transition-transform hover:-translate-y-0.5 ${className}`}
         style={{
           clipPath: 'polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%)',
         }}
@@ -1838,14 +1919,16 @@ export function ActivePowerBadge({ power }: { power: ActivePowerDisplay }) {
   };
 
   useEffect(() => () => setTipPos(null), []);
+  useTouchTooltipDismiss(Boolean(tipPos), () => setTipPos(null), ref);
 
   return (
     <>
       <div
         ref={ref}
         data-power-badge={power.id}
-        onMouseEnter={openTip}
-        onMouseLeave={() => setTipPos(null)}
+        onMouseEnter={() => { if (isFinePointer()) openTip(); }}
+        onMouseLeave={() => { if (isFinePointer() && Date.now() - lastTouchPointerTs > 700) setTipPos(null); }}
+        {...touchTipHandlers(Boolean(tipPos), openTip, () => setTipPos(null))}
         className="relative flex h-[28px] cursor-help items-center transition-transform duration-150 hover:scale-106"
       >
         <ArkFrame

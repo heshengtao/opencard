@@ -2,6 +2,7 @@ import { ArrowLeft, ArrowRight, Construction, Sparkles } from 'lucide-react';
 import { CHARACTER_ORDER } from '../engine/data/characters';
 import type { CharacterId, PlayableCharacterId } from '../engine/types';
 import { useI18n } from '../i18n';
+import { useViewportSize } from '../ui/useViewportSize';
 import { ArkFrame, PORTRAIT_CROP } from './ArkShapes';
 import { CardView } from './CardView';
 import { CropMarks } from './EditorialDecor';
@@ -19,46 +20,410 @@ export function CharacterSelectScreen({
   onStartRun: (id: PlayableCharacterId) => void;
 }) {
   const { ui, tCharacter, tRelic } = useI18n();
+  const { isCompact, isCompactLandscape } = useViewportSize();
   const char = tCharacter(selectedId);
   const relic = tRelic(char.startingRelicId);
   const idx = CHARACTER_ORDER.indexOf(selectedId) + 1;
   const previewCardIds = Array.from(new Set(char.startingDeck)).slice(0, 4);
 
+  const renderStartCta = (mode: 'desktop' | 'compact') => {
+    const compact = mode === 'compact';
+    return (
+      <button
+        type="button"
+        data-select-start={compact ? '' : undefined}
+        onClick={() => onStartRun(char.id as PlayableCharacterId)}
+        className={
+          compact
+            ? 'group w-full cursor-pointer touch-safe-button'
+            : 'group cursor-pointer transition-transform duration-150 hover:-translate-y-0.5'
+        }
+      >
+        <ArkFrame
+          chamfer={{ tl: 12, tr: 6, br: 18, bl: 6 }}
+          fill="#1D2026"
+          stroke="#1D2026"
+          strokeWidth={1.5}
+          cornerAccent="yellow-br"
+          shadow="drop-shadow(0 8px 18px rgba(24,26,31,0.24))"
+          className={compact ? 'h-[50px] w-full' : 'h-[50px]'}
+        >
+          <span
+            className={
+              compact
+                ? 'flex items-center justify-center gap-3 px-8 text-sm font-black tracking-[0.12em] text-[#FFFFFF]'
+                : 'flex items-center gap-3 px-8 text-sm font-black tracking-[0.12em] text-[#FFFFFF]'
+            }
+          >
+            <span>{ui.select.startRunCta}</span>
+            <ArrowRight
+              size={16}
+              className="text-[#F0BE00] transition-transform group-hover:translate-x-1"
+            />
+          </span>
+        </ArkFrame>
+      </button>
+    );
+  };
+
+  const renderSwitchCta = (mode: 'desktop' | 'compact') => {
+    const compact = mode === 'compact';
+    return (
+      <button
+        type="button"
+        data-select-start={compact ? '' : undefined}
+        onClick={() => onSelect('deepseek')}
+        className={
+          compact
+            ? 'group w-full cursor-pointer touch-safe-button'
+            : 'cursor-pointer transition-transform hover:-translate-y-0.5'
+        }
+      >
+        <ArkFrame
+          chamfer={{ tl: 10, tr: 6, br: 14, bl: 6 }}
+          fill="#1D2026"
+          stroke="#1D2026"
+          strokeWidth={1.4}
+          cornerAccent="yellow-br"
+          shadow={compact ? 'drop-shadow(0 8px 18px rgba(24,26,31,0.24))' : undefined}
+          className={compact ? 'h-[50px] w-full' : 'h-[46px]'}
+        >
+          <span
+            className={
+              compact
+                ? 'flex items-center justify-center gap-2 px-6 text-xs font-black tracking-[0.1em] text-[#FFFFFF]'
+                : 'flex items-center gap-2 px-6 text-xs font-black tracking-[0.1em] text-[#FFFFFF]'
+            }
+          >
+            <span>{ui.select.switchToDeepSeekCta}</span>
+            <ArrowRight size={15} className="text-[#F0BE00]" />
+          </span>
+        </ArkFrame>
+      </button>
+    );
+  };
+
+  if (isCompact) {
+    const renderChip = (id: CharacterId) => {
+      const c = tCharacter(id);
+      const crop = PORTRAIT_CROP[id];
+      const active = id === selectedId;
+      return (
+        <button
+          key={id}
+          type="button"
+          data-model-chip={id}
+          aria-pressed={active}
+          onClick={() => onSelect(id)}
+          title={`${c.name}${c.playable ? ui.select.tooltipPlayable : ui.select.tooltipWip}`}
+          className={`touch-safe-button relative w-full min-w-0 overflow-hidden border-2 transition-colors ${
+            isCompactLandscape ? 'h-[36px]' : 'h-[44px]'
+          } ${active ? 'border-[#F0BE00] bg-[#F0BE00]' : 'border-transparent'}`}
+        >
+          <ArkFrame
+            chamfer={{ tl: 5, tr: 5, br: 5, bl: 5 }}
+            fill={active ? '#FFF9E6' : c.playable ? '#EFE9DA' : '#E7E1D3'}
+            stroke={active ? '#181A1F' : 'rgba(24,26,31,0.32)'}
+            strokeWidth={active ? 2 : 1.15}
+            className="h-full w-full"
+          >
+            <div className="relative h-full w-full overflow-hidden">
+              <img
+                src={c.sprite}
+                alt={c.name}
+                draggable={false}
+                className={`pointer-events-none h-full w-full object-cover ${
+                  c.playable ? '' : 'saturate-[0.72]'
+                }`}
+                style={{
+                  objectPosition: crop.chipOrigin,
+                  transform: `scale(${crop.chipScale})`,
+                  transformOrigin: crop.chipOrigin,
+                }}
+              />
+              {c.playable ? (
+                <span
+                  className={`pointer-events-none absolute right-0.5 top-0.5 border border-[#FFFDF8] bg-[#2563EB] ${
+                    isCompactLandscape ? 'h-1.5 w-1.5' : 'h-2 w-2'
+                  }`}
+                />
+              ) : (
+                <span className="pointer-events-none absolute right-0 top-0 bg-[#181A1F]/80 px-[2px] font-mono-ui text-[6.5px] font-bold leading-tight text-[#F0BE00]">
+                  {ui.common.wip}
+                </span>
+              )}
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-[#FFFDF8]/94 px-[1px] py-[1px]">
+                <span
+                  className={`block truncate text-center font-mono-ui font-bold leading-tight tracking-tight text-[#181A1F] ${
+                    isCompactLandscape ? 'text-[7px]' : 'text-[7.5px]'
+                  }`}
+                >
+                  {c.watermark}
+                </span>
+              </div>
+            </div>
+          </ArkFrame>
+        </button>
+      );
+    };
+
+    const header = (
+      <header className="relative z-20 flex shrink-0 items-center justify-between border-b border-[#181A1F]/16 bg-[#FAF6EC]/95 px-3 pt-[env(safe-area-inset-top,0px)]">
+        <div className={`flex w-full items-center justify-between ${isCompactLandscape ? 'h-[38px]' : 'h-11'}`}>
+          <button
+            type="button"
+            onClick={onBack}
+            className="touch-safe-button shrink-0 cursor-pointer"
+          >
+            <ArkFrame
+              shape="bevel-tab"
+              fill="#1D2026"
+              stroke="#1D2026"
+              strokeWidth={1.2}
+              className={isCompactLandscape ? 'h-[28px]' : 'h-[34px]'}
+            >
+              <span className="flex items-center gap-1.5 whitespace-nowrap px-3.5 text-xs font-bold tracking-[0.08em] text-[#FFFFFF]">
+                <ArrowLeft size={14} strokeWidth={2.5} />
+                <span>{ui.common.back}</span>
+              </span>
+            </ArkFrame>
+          </button>
+
+          <div className="flex min-w-0 items-center justify-end gap-2 font-mono-ui text-[10.5px] font-bold tracking-[0.1em] text-[#181A1F]">
+            <span className="inline-block h-3 w-[4px] shrink-0 bg-[#F0BE00]" />
+            <span className="whitespace-nowrap">
+              ARCHIVE // {String(idx).padStart(2, '0')} / {String(CHARACTER_ORDER.length).padStart(2, '0')}
+            </span>
+          </div>
+        </div>
+      </header>
+    );
+
+    const rosterGrid = (
+      <div data-model-roster className={`grid grid-cols-7 ${isCompactLandscape ? 'gap-1' : 'gap-1.5'}`}>
+        {CHARACTER_ORDER.map(renderChip)}
+      </div>
+    );
+
+    const statusBadge = char.playable ? (
+      <span className="inline-flex shrink-0 items-center gap-1 bg-[#2563EB] px-1.5 py-[3px] font-mono-ui text-[8.5px] font-bold leading-none tracking-[0.04em] text-[#FFFFFF]">
+        <Sparkles size={10} />
+        <span>{ui.select.statusPlayable}</span>
+      </span>
+    ) : (
+      <span className="inline-flex shrink-0 items-center gap-1 border border-[#181A1F] bg-[#F0BE00] px-1.5 py-[3px] font-mono-ui text-[8.5px] font-black leading-none tracking-[0.04em] text-[#181A1F]">
+        <Construction size={10} />
+        <span>{ui.select.statusWip}</span>
+      </span>
+    );
+
+    const bioBlock = (landscape: boolean) => (
+      <div
+        className={`flex min-w-0 shrink-0 flex-col gap-1 ${
+          landscape ? 'justify-center p-2.5' : 'justify-start px-3.5 py-2.5'
+        }`}
+      >
+        <div className="flex min-w-0 shrink-0 items-center gap-2">
+          <span
+            className="inline-block h-5 w-[4px] shrink-0"
+            style={{ backgroundColor: char.accentColor }}
+          />
+          <h2
+            className={`min-w-0 flex-1 truncate font-black leading-tight tracking-[0.03em] text-[#181A1F] ${
+              landscape ? 'text-[19px]' : 'text-[20px]'
+            }`}
+          >
+            {char.name}
+          </h2>
+          {statusBadge}
+        </div>
+        <p className="shrink-0 truncate text-[11px] font-medium leading-snug text-[#3A3F49]">
+          {char.positioning}
+        </p>
+        <p className="line-clamp-2 shrink-0 text-xs leading-snug text-[#2B2F38]">
+          {char.bio[0] ?? char.bio.join(' ')}
+        </p>
+        {!char.playable && (
+          <p className="shrink-0 truncate font-mono-ui text-[9.5px] font-semibold leading-tight text-[#B45309]">
+            {ui.select.wipNoticeTitle}
+          </p>
+        )}
+      </div>
+    );
+
+    const bustStage = (landscape: boolean) => {
+      const crop = PORTRAIT_CROP[selectedId];
+      const bustX = Number.parseFloat(crop.bustOrigin.split(' ')[0] ?? '50') || 50;
+      return (
+        <div
+          className={`relative min-h-0 overflow-hidden ${
+            landscape ? 'h-full w-[54%] shrink-0' : 'w-full flex-1'
+          }`}
+        >
+          <img
+            src="/assets/decor/tower_blueprint_v3.webp"
+            alt=""
+            draggable={false}
+            className="pointer-events-none absolute bottom-0 right-[-4%] h-[92%] w-auto select-none object-contain opacity-20 mix-blend-multiply"
+          />
+          <svg
+            viewBox="0 0 320 320"
+            className="pointer-events-none absolute left-1/2 top-1/2 h-[96%] w-auto -translate-x-1/2 -translate-y-1/2 opacity-70"
+            fill="none"
+          >
+            <circle cx="160" cy="160" r="134" stroke="#181A1F" strokeWidth="1" strokeOpacity="0.2" />
+            <circle
+              cx="160"
+              cy="160"
+              r="108"
+              stroke={char.playable ? '#F0BE00' : char.accentColor}
+              strokeWidth="2"
+              strokeDasharray="24 12"
+            />
+            <path d="M160 12v296M12 160h296" stroke="#181A1F" strokeWidth="0.7" strokeOpacity="0.14" />
+            <polygon points="24,296 82,196 100,196 42,296" fill={char.accentColor} fillOpacity="0.65" />
+            <polygon points="226,88 292,14 306,14 240,88" fill="#2563EB" fillOpacity="0.72" />
+            <circle cx="262" cy="244" r="4" fill="#F0BE00" />
+          </svg>
+          <div
+            className={`pointer-events-none absolute select-none whitespace-nowrap font-display font-bold leading-none tracking-[0.03em] ${
+              landscape ? 'left-2 top-1 text-[34px]' : 'left-3 top-2 text-[52px]'
+            }`}
+            style={{ color: 'rgba(130, 120, 102, 0.2)' }}
+          >
+            {char.watermark}
+          </div>
+          <img
+            key={char.id}
+            src={char.sprite}
+            alt={char.name}
+            draggable={false}
+            className="pointer-events-none absolute max-w-none select-none drop-shadow-[0_16px_28px_rgba(24,26,31,0.22)]"
+            style={{
+              height: `${Math.round(crop.bustScale * 104)}%`,
+              left: landscape ? '47%' : '50%',
+              top: '1.5%',
+              transform: `translateX(-${bustX}%)`,
+            }}
+          />
+        </div>
+      );
+    };
+
+    const footer = (
+      <footer
+        className={`relative z-20 shrink-0 border-t-[1.5px] border-[#181A1F]/18 bg-[#FAF6EC]/96 px-3 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] ${
+          isCompactLandscape ? 'pt-1' : 'pt-2'
+        }`}
+      >
+        {char.playable ? renderStartCta('compact') : renderSwitchCta('compact')}
+      </footer>
+    );
+
+    return (
+      <div
+        data-screen="select"
+        className="ark-surface relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden select-none"
+      >
+        <CropMarks showSlashes={false} className="opacity-60" />
+        <img
+          src="/assets/decor/tower_blueprint_v3.webp"
+          alt=""
+          draggable={false}
+          className="pointer-events-none fixed bottom-0 right-0 z-0 h-[60%] w-auto select-none object-contain opacity-15 mix-blend-multiply"
+        />
+
+        {header}
+
+        <main className="relative z-20 flex min-h-0 flex-1 flex-col overflow-hidden">
+          {/* Top roster: all 14 models in a 7x2 grid directly under the header */}
+          <div className={`relative z-20 shrink-0 ${isCompactLandscape ? 'px-2.5 pt-1.5' : 'px-3 pt-2'}`}>
+            {rosterGrid}
+          </div>
+
+          {/* Center-lower half-body portrait + concise background info */}
+          <div
+            data-select-portrait
+            className={`relative z-20 min-h-0 flex-1 ${
+              isCompactLandscape ? 'mx-2.5 mt-1 mb-1.5' : 'mx-3 mt-2 mb-2'
+            }`}
+          >
+            <ArkFrame
+              chamfer={{ tl: 0, tr: 20, br: 0, bl: 20 }}
+              fill="rgba(255,253,248,0.9)"
+              stroke="#181A1F"
+              strokeWidth={1.5}
+              shadow="drop-shadow(0 10px 24px rgba(24,26,31,0.08))"
+              className="h-full w-full"
+            >
+              <div className="flex h-full w-full flex-col overflow-hidden">
+                <div className="flex h-[4px] w-full shrink-0">
+                  <div className="w-20 bg-[#F0BE00]" />
+                  <div className="flex-1 bg-[#181A1F]" />
+                </div>
+                {isCompactLandscape ? (
+                  <div className="flex min-h-0 flex-1 flex-row overflow-hidden">
+                    {bustStage(true)}
+                    <div className="flex min-w-0 flex-1 flex-col justify-center overflow-hidden border-l border-[#181A1F]/12">
+                      {bioBlock(true)}
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    {bustStage(false)}
+                    <div className="h-px w-full shrink-0 bg-[#181A1F]/12" />
+                    {bioBlock(false)}
+                  </>
+                )}
+              </div>
+            </ArkFrame>
+          </div>
+        </main>
+
+        {footer}
+      </div>
+    );
+  }
+
   return (
-    <div className="ark-surface relative flex min-h-screen w-full flex-col overflow-hidden">
+    <div
+      data-screen="select"
+      className="ark-surface relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden"
+    >
       <CropMarks showSlashes={false} />
 
       <img
-        src="/assets/decor/tower_blueprint_v3.png"
+        src="/assets/decor/tower_blueprint_v3.webp"
         alt=""
         draggable={false}
         className="pointer-events-none fixed bottom-0 right-[3%] z-0 h-[86vh] w-auto select-none object-contain mix-blend-multiply opacity-22"
       />
 
       {/* Top Arknights bar */}
-      <header className="ark-enter-top relative z-20 flex items-center justify-between border-b-[1.5px] border-[#181A1F]/16 bg-[#FAF6EC]/92 px-6 py-3.5 backdrop-blur-xs md:px-12">
+      <header className="ark-enter-top relative z-20 flex shrink-0 items-center justify-between gap-2 border-b-[1.5px] border-[#181A1F]/16 bg-[#FAF6EC]/92 px-3 py-2.5 backdrop-blur-xs sm:px-6 sm:py-3.5 md:px-12">
         <button
+          type="button"
           onClick={onBack}
-          className="cursor-pointer transition-transform hover:-translate-x-0.5"
+          className="shrink-0 cursor-pointer transition-transform hover:-translate-x-0.5"
         >
           <ArkFrame
             shape="bevel-tab"
             fill="#1D2026"
             stroke="#1D2026"
             strokeWidth={1.2}
-            className="h-[34px]"
+            className="h-[36px] xl:h-[34px]"
           >
-            <span className="flex items-center gap-1.5 px-5 text-xs font-bold tracking-[0.08em] text-[#FFFFFF]">
+            <span className="flex items-center gap-1.5 whitespace-nowrap px-4 text-xs font-bold tracking-[0.08em] text-[#FFFFFF] sm:px-5">
               <ArrowLeft size={14} strokeWidth={2.5} />
               <span>{ui.common.back}</span>
             </span>
           </ArkFrame>
         </button>
 
-        <div className="flex items-center gap-3 font-mono-ui text-xs font-bold tracking-[0.18em] text-[#181A1F]">
+        <div className="flex min-w-0 items-center justify-end gap-2 font-mono-ui text-[10px] font-bold tracking-[0.1em] text-[#181A1F] sm:gap-3 sm:text-xs sm:tracking-[0.18em]">
           <span className="inline-block h-3.5 w-[5px] bg-[#F0BE00]" />
-          <span>
-            AI GIJINKA ARCHIVE // {String(idx).padStart(2, '0')} / {String(CHARACTER_ORDER.length).padStart(2, '0')}
+          <span className="whitespace-nowrap">
+            <span className="hidden sm:inline">AI GIJINKA </span>ARCHIVE // {String(idx).padStart(2, '0')} / {String(CHARACTER_ORDER.length).padStart(2, '0')}
           </span>
           <span className="hidden bg-[#2563EB] px-2 py-0.5 text-[10px] tracking-[0.1em] text-[#FFFFFF] sm:inline">
             {ui.select.readyBadge(CHARACTER_ORDER.length - 1)}
@@ -67,7 +432,7 @@ export function CharacterSelectScreen({
       </header>
 
       {/* Main spread: 14-character selector rail | Full-body splash | Dossier */}
-      <main className="relative z-20 mx-auto grid w-full max-w-[1440px] flex-1 grid-cols-1 items-center gap-4 px-5 py-3 md:grid-cols-12 md:px-10">
+      <main className="relative z-20 mx-auto grid w-full max-w-[1440px] flex-1 min-h-0 grid-cols-1 items-center gap-3 overflow-y-auto overscroll-contain px-3 py-2 sm:px-5 sm:py-3 md:grid-cols-12 md:gap-4 md:px-10">
         {/* Left Character Selector Grid */}
         <aside className="ark-enter-left z-20 md:col-span-3 md:border-r md:border-[#181A1F]/14 md:pr-3.5 lg:col-span-2">
           <div className="mb-2 hidden items-center justify-between gap-1 whitespace-nowrap font-mono-ui text-[9.5px] font-bold tracking-[0.1em] text-[#5B606B] md:flex">
@@ -82,6 +447,7 @@ export function CharacterSelectScreen({
               return (
                 <button
                   key={id}
+                  type="button"
                   onClick={() => onSelect(id)}
                   title={`${c.name}${c.playable ? ui.select.tooltipPlayable : ui.select.tooltipWip}`}
                   className={`shrink-0 cursor-pointer overflow-hidden transition-transform duration-150 ${
@@ -135,7 +501,7 @@ export function CharacterSelectScreen({
         </aside>
 
         {/* Center Full-body Splash */}
-        <section className="relative flex h-[40vh] items-end justify-center overflow-hidden md:col-span-3 lg:col-span-4 md:h-[calc(100vh-96px)] md:max-h-[680px]">
+        <section className="relative flex h-[28vh] min-h-[200px] max-h-[300px] items-end justify-center overflow-hidden md:col-span-3 md:h-[calc(100vh-96px)] md:max-h-[680px] lg:col-span-4">
           <svg
             viewBox="0 0 420 420"
             className="pointer-events-none absolute left-1/2 top-1/2 w-[92%] max-w-[400px] -translate-x-1/2 -translate-y-1/2 opacity-55"
@@ -178,7 +544,7 @@ export function CharacterSelectScreen({
             strokeWidth={1.6}
             shadow="drop-shadow(0 12px 28px rgba(24,26,31,0.08))"
           >
-            <div className="flex w-full flex-col gap-2.5 p-5 md:p-6">
+            <div className="flex w-full flex-col gap-2.5 p-3.5 sm:p-5 md:p-6">
               <div>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-3">
@@ -186,7 +552,7 @@ export function CharacterSelectScreen({
                       className="inline-block h-7 w-[5px]"
                       style={{ backgroundColor: char.accentColor }}
                     />
-                    <h2 className="text-[26px] font-black leading-tight tracking-[0.04em] text-[#181A1F] md:text-[32px] xl:text-[36px]">
+                    <h2 className="text-[24px] font-black leading-tight tracking-[0.04em] text-[#181A1F] md:text-[32px] xl:text-[36px]">
                       {char.name}
                     </h2>
                   </div>
@@ -292,29 +658,8 @@ export function CharacterSelectScreen({
                     </div>
                   )}
 
-                  <div className="mt-1 flex items-center justify-end">
-                    <button
-                      onClick={() => onStartRun(char.id as PlayableCharacterId)}
-                      className="group cursor-pointer transition-transform duration-150 hover:-translate-y-0.5"
-                    >
-                      <ArkFrame
-                        chamfer={{ tl: 12, tr: 6, br: 18, bl: 6 }}
-                        fill="#1D2026"
-                        stroke="#1D2026"
-                        strokeWidth={1.5}
-                        cornerAccent="yellow-br"
-                        shadow="drop-shadow(0 8px 18px rgba(24,26,31,0.24))"
-                        className="h-[50px]"
-                      >
-                        <span className="flex items-center gap-3 px-8 text-sm font-black tracking-[0.12em] text-[#FFFFFF]">
-                          <span>{ui.select.startRunCta}</span>
-                          <ArrowRight
-                            size={16}
-                            className="text-[#F0BE00] transition-transform group-hover:translate-x-1"
-                          />
-                        </span>
-                      </ArkFrame>
-                    </button>
+                  <div className="mt-1 hidden items-center justify-end md:flex">
+                    {renderStartCta('desktop')}
                   </div>
                 </>
               ) : (
@@ -341,25 +686,8 @@ export function CharacterSelectScreen({
                     </div>
                   </ArkFrame>
 
-                  <div className="mt-1 flex flex-wrap items-center justify-end gap-3">
-                    <button
-                      onClick={() => onSelect('deepseek')}
-                      className="cursor-pointer transition-transform hover:-translate-y-0.5"
-                    >
-                      <ArkFrame
-                        chamfer={{ tl: 10, tr: 6, br: 14, bl: 6 }}
-                        fill="#1D2026"
-                        stroke="#1D2026"
-                        strokeWidth={1.4}
-                        cornerAccent="yellow-br"
-                        className="h-[46px]"
-                      >
-                        <span className="flex items-center gap-2 px-6 text-xs font-black tracking-[0.1em] text-[#FFFFFF]">
-                          <span>{ui.select.switchToDeepSeekCta}</span>
-                          <ArrowRight size={15} className="text-[#F0BE00]" />
-                        </span>
-                      </ArkFrame>
-                    </button>
+                  <div className="mt-1 hidden flex-wrap items-center justify-end gap-3 md:flex">
+                    {renderSwitchCta('desktop')}
                   </div>
                 </>
               )}

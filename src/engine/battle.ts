@@ -1311,6 +1311,19 @@ function executeEffectsPassMut(
         addEvent(next, 'player', 'buff', `算力 +${eff.value}`);
         break;
       }
+      case 'draw_to_hand_limit': {
+        const need = Math.max(0, getMaxHandSize(player) - player.hand.length);
+        drawCardsMut(next, player, need);
+        break;
+      }
+      case 'refill_energy': {
+        const gain = Math.max(0, player.maxEnergy - player.energy);
+        if (gain > 0) {
+          player.energy += gain;
+          addEvent(next, 'player', 'buff', `算力 +${gain}`);
+        }
+        break;
+      }
       case 'heal': {
         const healed = Math.min(player.maxHp - player.hp, eff.value);
         player.hp += healed;
@@ -2290,6 +2303,7 @@ function executeEffectsPassMut(
         for (let i = player.exhaustPile.length - 1; i >= 0 && pulledCount < maxPull; i--) {
           if (player.hand.length >= getMaxHandSize(player)) break;
           const c = player.exhaustPile[i];
+          if (c.consumed || getCardDef(c.defId).giftCard) continue;
           if (getCardDef(c.defId).kind === 'status') continue;
           if (c.defId === 'myth_time_rollback') continue; // avoid infinite self-loop
           fromExhaust.push(i);
@@ -2705,7 +2719,7 @@ export function playCard(
 
   const prevKindThisTurn = player.lastCardKindThisTurn;
   const prevBaseCostThisTurn = player.lastCardBaseCostThisTurn;
-  if (player.firstCardKindThisTurn === null && card.kind !== 'status') {
+  if (player.firstCardKindThisTurn === null && card.kind !== 'status' && card.kind !== 'gift') {
     player.firstCardKindThisTurn = card.kind;
   }
 
@@ -3169,7 +3183,7 @@ export function playCard(
     }
     evaluateBenchmarkExamMut(next, player, e);
   }
-  if (card.kind !== 'status') {
+  if (card.kind !== 'status' && card.kind !== 'gift') {
     player.lastCardKindThisTurn = card.kind;
   }
 
@@ -3230,13 +3244,13 @@ export function playCard(
     addEvent(next, 'player', 'spark', '分叉洗入镜像！');
   }
 
-  // Record played card for 反向传播重写 (excluding itself to prevent self-mirror loops)
-  if (card.defId !== 'myth_backprop_rewrite' && card.kind !== 'status') {
+  // Record played card for 反向传播重写 (excluding itself & one-shot consumable gifts to prevent loops)
+  if (!card.giftCard && card.defId !== 'myth_backprop_rewrite' && card.kind !== 'status') {
     player.playedCardHistoryBattle.push({ defId: card.defId, upgraded: card.upgraded });
   }
 
-  // Record played card for 万字长文输出 random replay (excluding itself to prevent infinite loops)
-  if (card.defId !== 'ds_long_cot_beam') {
+  // Record played card for 万字长文输出 random replay (excluding itself & one-shot gifts to prevent loops)
+  if (!card.giftCard && card.defId !== 'ds_long_cot_beam') {
     player.playedCardRecordsThisTurn.push({
       defId: card.defId,
       upgraded: card.upgraded,
@@ -3264,7 +3278,18 @@ export function playCard(
         (e.thinkReq === undefined ||
           cardsPlayedBefore >= getEffectiveThinkReq(player, e.thinkReq))
     );
-  if (shouldBounceZero && player.hand.length < getMaxHandSize(player)) {
+  if (card.giftCard) {
+    // One-shot consumable gift card: never bounces, never stays via Open-Source; marked consumed in Archive
+    // and stripped from run.deck by the run layer.
+    player.exhaustPile.push({
+      ...settledCard,
+      consumed: true,
+      openSourced: false,
+      permanentOpenSourced: undefined,
+      tempCostOverride: undefined,
+    });
+    totalDamageDealt += triggerArchiveEchoMut(next, player, card.defId);
+  } else if (shouldBounceZero && player.hand.length < getMaxHandSize(player)) {
     player.reflectionBouncedThisTurn = true;
     player.hand.push({ ...settledCard, tempCostOverride: 0 });
     addEvent(next, 'player', 'spark', `反思回手 0费！`);

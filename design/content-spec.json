@@ -2503,7 +2503,7 @@
       "title": "浮空折纸棱柱",
       "maxHp": 42,
       "tier": "normal",
-      "sprite": "/assets/enemies/origami_sentinel_v3.png",
+      "sprite": "/assets/enemies/origami_sentinel_v3.webp",
       "arenaBg": "",
       "motif": "grimoire",
       "intents": [
@@ -2533,7 +2533,7 @@
       "title": "散落分片",
       "maxHp": 26,
       "tier": "normal",
-      "sprite": "/assets/enemies/enemy_context_page.png",
+      "sprite": "/assets/enemies/enemy_context_page.webp",
       "arenaBg": "",
       "motif": "page",
       "intents": [
@@ -2562,7 +2562,7 @@
       "title": "执念方碑",
       "maxHp": 56,
       "tier": "normal",
-      "sprite": "/assets/enemies/enemy_overfit_sentinel.png",
+      "sprite": "/assets/enemies/enemy_overfit_sentinel.webp",
       "arenaBg": "",
       "motif": "sentinel",
       "intents": [
@@ -2590,7 +2590,7 @@
       "title": "冗长注脚",
       "maxHp": 38,
       "tier": "normal",
-      "sprite": "/assets/enemies/enemy_token_thief.png",
+      "sprite": "/assets/enemies/enemy_token_thief.webp",
       "arenaBg": "",
       "motif": "thief",
       "intents": [
@@ -2614,7 +2614,7 @@
       "title": "越狱三联链",
       "maxHp": 48,
       "tier": "normal",
-      "sprite": "/assets/enemies/enemy_prompt_hydra.png",
+      "sprite": "/assets/enemies/enemy_prompt_hydra.webp",
       "arenaBg": "",
       "motif": "hydra",
       "intents": [
@@ -2645,7 +2645,7 @@
       "title": "高频抓包机",
       "maxHp": 35,
       "tier": "normal",
-      "sprite": "/assets/enemies/enemy_crawler_drone.png",
+      "sprite": "/assets/enemies/enemy_crawler_drone.webp",
       "arenaBg": "",
       "motif": "crawler",
       "intents": [
@@ -2676,7 +2676,7 @@
       "title": "高耗时重炮",
       "maxHp": 54,
       "tier": "normal",
-      "sprite": "/assets/enemies/enemy_latency_turret.png",
+      "sprite": "/assets/enemies/enemy_latency_turret.webp",
       "arenaBg": "",
       "motif": "turret",
       "intents": [
@@ -2705,7 +2705,7 @@
       "title": "精英 · 幻觉折光织机",
       "maxHp": 90,
       "tier": "elite",
-      "sprite": "/assets/enemies/enemy_hallucination_loom.png",
+      "sprite": "/assets/enemies/enemy_hallucination_loom.webp",
       "arenaBg": "",
       "motif": "weaver",
       "intents": [
@@ -2741,7 +2741,7 @@
       "title": "精英 · 零信任处决哨",
       "maxHp": 98,
       "tier": "elite",
-      "sprite": "/assets/enemies/enemy_redteam_arbiter.png",
+      "sprite": "/assets/enemies/enemy_redteam_arbiter.webp",
       "arenaBg": "",
       "motif": "arbiter",
       "intents": [
@@ -2778,7 +2778,7 @@
       "title": "精英 · 越狱协议簇",
       "maxHp": 80,
       "tier": "elite",
-      "sprite": "/assets/enemies/enemy_hydra_alpha.png",
+      "sprite": "/assets/enemies/enemy_hydra_alpha.webp",
       "arenaBg": "",
       "motif": "hydra",
       "intents": [
@@ -2815,7 +2815,7 @@
       "title": "首领 · 算力闸门",
       "maxHp": 138,
       "tier": "boss",
-      "sprite": "/assets/enemies/boss_429_v3.png",
+      "sprite": "/assets/enemies/boss_429_v3.webp",
       "arenaBg": "/assets/bg/boss_429_arena.webp",
       "motif": "boss_429",
       "intents": [
@@ -2858,7 +2858,7 @@
       "title": "首领 · 价值对齐核心",
       "maxHp": 152,
       "tier": "boss",
-      "sprite": "/assets/enemies/boss_alignment_core.png",
+      "sprite": "/assets/enemies/boss_alignment_core.webp",
       "arenaBg": "/assets/bg/boss_alignment_arena.webp",
       "motif": "boss_alignment",
       "intents": [
@@ -2899,7 +2899,7 @@
       "title": "首领 · 无限盲测主脑",
       "maxHp": 162,
       "tier": "boss",
-      "sprite": "/assets/enemies/boss_benchmark_overlord.png",
+      "sprite": "/assets/enemies/boss_benchmark_overlord.webp",
       "arenaBg": "/assets/bg/boss_overlord_arena.webp",
       "motif": "boss_overlord",
       "intents": [

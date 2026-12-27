@@ -8,7 +8,13 @@ import {
   startNextPlayerTurn,
 } from './battle';
 import { getActDef, TOTAL_ACTS } from './data/acts';
-import { CARDS, getCardDef, getRewardPoolForCharacter, MYTHIC_CARDS_BY_PIONEER } from './data/cards';
+import {
+  CARDS,
+  GIFT_CARD_IDS,
+  getCardDef,
+  getRewardPoolForCharacter,
+  MYTHIC_CARDS_BY_PIONEER,
+} from './data/cards';
 import { getCharacterDef } from './data/characters';
 import {
   ANCIENT_PIONEER_ORDER,
@@ -29,6 +35,7 @@ import { getStorageAdapter } from './storage';
 import type {
   ActiveCheckpointState,
   ActNumber,
+  BattleState,
   CardInstance,
   CardRarity,
   CharacterId,
@@ -102,6 +109,14 @@ function makeDeckCard(run: RunState, defId: string, upgraded = false): CardInsta
   };
 }
 
+function stripConsumedGiftCards(deck: CardInstance[], battle: BattleState): CardInstance[] {
+  const consumedUids = new Set(
+    (battle.players[0]?.exhaustPile ?? []).filter((c) => c.consumed).map((c) => c.uid)
+  );
+  if (consumedUids.size === 0) return deck;
+  return deck.filter((c) => !consumedUids.has(c.uid));
+}
+
 /**
  * Adds a card to the player's run deck and triggers `arch_seal` (技术白皮书):
  * +3 Max HP & +3 HP whenever an Epic or Legendary card is added!
@@ -112,6 +127,7 @@ function addCardToRunDeck(run: RunState, defId: string, upgraded = false): RunSt
   let maxHp = run.maxHp;
   let hp = run.hp;
   if (
+    !def.giftCard &&
     run.relics.includes('arch_seal') &&
     (def.rarity === 'epic' || def.rarity === 'legendary')
   ) {
@@ -159,6 +175,7 @@ function equipRelicOntoRun(run: RunState, relicId: string): RunState {
       rare: 2,
       common: 1,
       basic: 0,
+      special: -1,
       status: -1,
     };
     const nonBasic = deck.filter((c) => getCardDef(c.defId).rarity !== 'basic' && getCardDef(c.defId).kind !== 'status');
@@ -238,6 +255,7 @@ function rollCardChoices(
     epic: [],
     legendary: [],
     mythic: [],
+    special: [],
     status: [],
   };
   for (const id of pool) {
@@ -295,6 +313,16 @@ function generateShop(run: RunState): { shop: ShopState; state: number } {
     return { id: `sc_${idx}`, defId, price: applyPrice(basePrice), sold: false };
   });
 
+  // 2 dedicated Gift Card consumable slots (distinct types rolled from the 20-card voucher pool)
+  const shuffledGifts = shuffleDeterministic(GIFT_CARD_IDS, s);
+  s = shuffledGifts.state;
+  const giftCards = shuffledGifts.items.slice(0, 2).map((defId, idx) => ({
+    id: `sg_${idx}`,
+    defId,
+    price: applyPrice(getCardDef(defId).shopPrice ?? 60),
+    sold: false,
+  }));
+
   // 3 structured Slay-the-Spire style plugin slots:
   // Slot 0: Shop-exclusive plugin · Slot 1: Common/Rare plugin · Slot 2: Voluntary Boss/Overclock plugin
   const chosenRelicIds: string[] = [];
@@ -309,6 +337,12 @@ function generateShop(run: RunState): { shop: ShopState; state: number } {
       ],
     },
     { weights: [{ rarity: 'boss', weight: 1 }] },
+    {
+      weights: [
+        { rarity: 'common', weight: 60 },
+        { rarity: 'rare', weight: 40 },
+      ],
+    },
   ];
 
   for (const cfg of slotConfigs) {
@@ -353,6 +387,7 @@ function generateShop(run: RunState): { shop: ShopState; state: number } {
   return {
     shop: {
       cards,
+      giftCards,
       relics,
       purgePrice: run.freeShopPurgeAvailable ? 0 : applyPrice(60),
       purgeUsed: false,
@@ -594,6 +629,7 @@ export function enterMapNode(run: RunState, nodeId: string): RunState {
     activeCheckpoint: null,
     treasure: null,
     campDone: false,
+    campCardChoices: undefined,
   };
 
   if (node.type === 'checkpoint') {
@@ -658,6 +694,9 @@ export function enterMapNode(run: RunState, nodeId: string): RunState {
   }
 
   if (node.type === 'camp') {
+    const rolled = rollCardChoices(next.characterId, next.rngState, 3, 'normal');
+    next.campCardChoices = rolled.choices;
+    next.rngState = rolled.state;
     next.phase = 'camp';
     return next;
   }
@@ -720,6 +759,7 @@ export function finalizeBattleIfEnded(run: RunState): RunState {
 
   const updated: RunState = {
     ...run,
+    deck: stripConsumedGiftCards(run.deck, b),
     maxHp: nextMaxHp,
     hp: Math.min(nextMaxHp, p.hp + reviewerMaxHpBonus),
     exhaustedRelics: [...(p.exhaustedRelics ?? run.exhaustedRelics ?? [])],
@@ -798,6 +838,7 @@ export function runPlayCard(
   const next: RunState = {
     ...run,
     battle: res.battle,
+    deck: stripConsumedGiftCards(run.deck, res.battle),
     stats: {
       ...run.stats,
       cardsPlayed: run.stats.cardsPlayed + 1,
@@ -950,6 +991,7 @@ export function advanceToNextAct(run: RunState): RunState {
     activeCheckpoint: null,
     treasure: null,
     campDone: false,
+    campCardChoices: undefined,
     phase: 'map',
   };
 }
@@ -1043,6 +1085,39 @@ export function campUpgradeCard(run: RunState, cardUid: string): RunState {
   };
 }
 
+export const CAMP_PRUNE_HP_COST = 8;
+
+/** 剪枝：删除牌库中自选 1 张牌，但失去 8 点生命（需当前生命 > 8，绝不因删牌致死）。 */
+export function campPruneCard(run: RunState, cardUid: string): RunState {
+  if (run.phase !== 'camp' || run.campDone) return run;
+  if (run.hp <= CAMP_PRUNE_HP_COST) return run;
+  if (!run.deck.some((c) => c.uid === cardUid)) return run;
+  return {
+    ...run,
+    hp: run.hp - CAMP_PRUNE_HP_COST,
+    deck: run.deck.filter((c) => c.uid !== cardUid),
+    campDone: true,
+  };
+}
+
+/** LORA微调候选 3 张牌：优先使用进入节点时预滚的结果，旧存档缺失时用确定性种子兜底。 */
+export function getCampDraftChoices(run: RunState): string[] {
+  if (run.campCardChoices && run.campCardChoices.length > 0) return run.campCardChoices;
+  const fallbackSeed = ((run.seed ^ Math.imul(run.floor || 1, 0x9e3779b1)) >>> 0) || 1337;
+  return rollCardChoices(run.characterId, fallbackSeed, 3, 'normal').choices;
+}
+
+/** LORA微调：从 3 张候选牌中选 1 张加入牌库并完成本轮微调。 */
+export function campDraftCard(run: RunState, defId: string): RunState {
+  if (run.phase !== 'camp' || run.campDone) return run;
+  if (!getCampDraftChoices(run).includes(defId)) return run;
+  const added = addCardToRunDeck(run, defId, false);
+  return {
+    ...added,
+    campDone: true,
+  };
+}
+
 export function buyShopCard(run: RunState, itemId: string): RunState {
   if (!run.shop) return run;
   if ((run.blessings ?? []).some((b) => b.id === 'turing_axiom_draft')) return run;
@@ -1075,6 +1150,9 @@ export function buyShopRelic(run: RunState, itemId: string): RunState {
     shop: {
       ...run.shop,
       cards: run.shop.cards.map((c) => (c.sold ? c : { ...c, price: discountRemaining(c.price) })),
+      giftCards: (run.shop.giftCards ?? []).map((g) =>
+        g.sold ? g : { ...g, price: discountRemaining(g.price) }
+      ),
       relics: run.shop.relics.map((r) =>
         r.id === itemId ? { ...r, sold: true } : r.sold ? r : { ...r, price: discountRemaining(r.price) }
       ),
@@ -1084,6 +1162,26 @@ export function buyShopRelic(run: RunState, itemId: string): RunState {
           : discountRemaining(run.shop.purgePrice),
     },
   };
+}
+
+export function buyShopGiftCard(run: RunState, itemId: string): RunState {
+  if (!run.shop) return run;
+  if ((run.blessings ?? []).some((b) => b.id === 'turing_axiom_draft')) return run;
+  const item = (run.shop.giftCards ?? []).find((g) => g.id === itemId && !g.sold);
+  if (!item || run.gold < item.price) return run;
+  return addCardToRunDeck(
+    {
+      ...run,
+      gold: run.gold - item.price,
+      shop: {
+        ...run.shop,
+        giftCards: (run.shop.giftCards ?? []).map((g) =>
+          g.id === itemId ? { ...g, sold: true } : g
+        ),
+      },
+    },
+    item.defId
+  );
 }
 
 export function purgeShopCard(run: RunState, cardUid: string): RunState {
@@ -1517,6 +1615,7 @@ export function returnToMap(run: RunState): RunState {
     treasure: null,
     reward: null,
     battle: null,
+    campCardChoices: undefined,
     phase: 'map',
   };
 }

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Box } from 'lucide-react';
 import { CARDS } from '../engine/data/cards';
 import { CHARACTER_ORDER, getCharacterDef } from '../engine/data/characters';
@@ -6,6 +6,7 @@ import { RELIC_RARITY_COLOR, RELIC_RARITY_ORDER, RELICS } from '../engine/data/r
 import type { CardKind, CardRarity, CharacterId, RelicRarity } from '../engine/types';
 import { useI18n } from '../i18n';
 import { ArkFrame, PORTRAIT_CROP } from './ArkShapes';
+import { CardZoomModal } from './CardZoomModal';
 import { CardView } from './CardView';
 import { CropMarks } from './EditorialDecor';
 import { RelicBadge } from './GameArtUI';
@@ -20,9 +21,10 @@ const RARITY_DOTS: { id: CardRarity; dot: string }[] = [
   { id: 'epic', dot: '#7C3AED' },
   { id: 'legendary', dot: '#EA580C' },
   { id: 'mythic', dot: '#BE123C' },
+  { id: 'special', dot: '#0F766E' },
 ];
 
-const KIND_IDS: Array<'all' | CardKind> = ['all', 'attack', 'skill', 'power', 'status'];
+const KIND_IDS: Array<'all' | CardKind> = ['all', 'attack', 'skill', 'power', 'status', 'gift'];
 
 const RARITY_ORDER: Record<CardRarity, number> = {
   mythic: 0,
@@ -31,7 +33,8 @@ const RARITY_ORDER: Record<CardRarity, number> = {
   rare: 3,
   common: 4,
   basic: 5,
-  status: 6,
+  special: 6,
+  status: 7,
 };
 
 const RELIC_RARITY_FILTER_LIST: Array<'all' | RelicRarity> = [
@@ -49,15 +52,17 @@ function OwnerFilterStrip({
   onChange,
   playableCharacters,
   wipCount,
+  compact = false,
 }: {
   value: OwnerFilter;
   onChange: (next: OwnerFilter) => void;
   playableCharacters: CharacterId[];
   wipCount: number;
+  compact?: boolean;
 }) {
   const { ui, tCharacter } = useI18n();
   return (
-    <div className="flex flex-wrap items-center gap-2.5">
+    <div className={`flex flex-wrap items-center ${compact ? 'gap-1.5' : 'gap-2.5'}`}>
       <button
         onClick={() => onChange('all')}
         className="cursor-pointer transition-transform hover:-translate-y-0.5"
@@ -68,10 +73,10 @@ function OwnerFilterStrip({
           stroke={value === 'all' ? '#1D2026' : 'rgba(24,26,31,0.34)'}
           strokeWidth={1.3}
           cornerAccent={value === 'all' ? 'yellow-bottom' : 'none'}
-          className="h-[58px] min-w-[92px]"
+          className={compact ? 'h-[38px] min-w-[60px]' : 'h-[58px] min-w-[92px]'}
         >
           <span
-            className="flex items-center gap-2.5 px-4 text-[13px] font-black"
+            className={`flex items-center font-black ${compact ? 'gap-1.5 px-2.5 text-[11px]' : 'gap-2.5 px-4 text-[13px]'}`}
             style={{ color: value === 'all' ? '#FFFFFF' : '#181A1F' }}
           >
             <span className="grid grid-cols-2 gap-[3px]">
@@ -104,9 +109,9 @@ function OwnerFilterStrip({
               stroke={active ? '#181A1F' : 'rgba(24,26,31,0.3)'}
               strokeWidth={active ? 2 : 1.2}
               shadow={active ? 'drop-shadow(0 6px 12px rgba(24,26,31,0.18))' : undefined}
-              className="h-[58px] w-[86px] overflow-hidden"
+              className={`overflow-hidden ${compact ? 'h-[38px] w-[66px]' : 'h-[58px] w-[86px]'}`}
             >
-              <div className="relative h-[58px] w-[86px] overflow-hidden">
+              <div className={`relative overflow-hidden ${compact ? 'h-[38px] w-[66px]' : 'h-[58px] w-[86px]'}`}>
                 <img
                   src={c.sprite}
                   alt={c.name}
@@ -123,7 +128,7 @@ function OwnerFilterStrip({
                     className="inline-block h-[3px] w-2 shrink-0"
                     style={{ backgroundColor: c.accentColor }}
                   />
-                  <span className="truncate font-mono-ui text-[9.5px] font-bold text-[#181A1F]">
+                  <span className={`truncate font-mono-ui font-bold text-[#181A1F] ${compact ? 'text-[8px]' : 'text-[9.5px]'}`}>
                     {c.watermark}
                   </span>
                 </div>
@@ -142,20 +147,26 @@ function OwnerFilterStrip({
           fill={value === 'neutral' ? '#1D2026' : '#EAE4D4'}
           stroke={value === 'neutral' ? '#1D2026' : 'rgba(24,26,31,0.3)'}
           strokeWidth={1.3}
-          className="h-[58px] min-w-[76px]"
+          className={compact ? 'h-[38px] min-w-[56px]' : 'h-[58px] min-w-[76px]'}
         >
           <div
-            className="flex flex-col items-center justify-center gap-0.5 px-2.5 text-[11px] font-black"
+            className={`flex items-center justify-center font-black ${
+              compact ? 'flex-row gap-1 px-2 text-[10px]' : 'flex-col gap-0.5 px-2.5 text-[11px]'
+            }`}
             style={{ color: value === 'neutral' ? '#FFFFFF' : '#181A1F' }}
           >
-            <Box size={17} strokeWidth={2.2} />
+            <Box size={compact ? 14 : 17} strokeWidth={2.2} />
             <span>{ui.knowledge.neutralFilter}</span>
           </div>
         </ArkFrame>
       </button>
 
       {wipCount > 0 && (
-        <span className="ml-1 border border-dashed border-[#181A1F]/28 bg-[#FFFDF8]/70 px-3 py-2 font-mono-ui text-[10.5px] font-bold text-[#5B606B]">
+        <span className={`font-mono-ui font-bold text-[#5B606B] ${
+          compact
+            ? 'max-w-[120px] truncate px-1 py-0.5 text-[9px]'
+            : 'ml-1 border border-dashed border-[#181A1F]/28 bg-[#FFFDF8]/70 px-3 py-2 text-[10.5px]'
+        }`}>
           {ui.knowledge.wipNotice(wipCount)}
         </span>
       )}
@@ -170,6 +181,7 @@ export function KnowledgeBaseScreen({ onBack }: { onBack: () => void }) {
   const [rarityFilter, setRarityFilter] = useState<'all' | CardRarity>('all');
   const [kindFilter, setKindFilter] = useState<'all' | CardKind>('all');
   const [previewUpgrade, setPreviewUpgrade] = useState(false);
+  const [zoomCardId, setZoomCardId] = useState<string | null>(null);
   const [relicOwnerFilter, setRelicOwnerFilter] = useState<OwnerFilter>('all');
   const [relicRarityFilter, setRelicRarityFilter] = useState<'all' | RelicRarity>('all');
   const [keywordOwnerFilter, setKeywordOwnerFilter] = useState<OwnerFilter>('all');
@@ -243,36 +255,60 @@ export function KnowledgeBaseScreen({ onBack }: { onBack: () => void }) {
   );
   const displayedKeywordCount = keywordGroups.reduce((acc, g) => acc + g.items.length, 0);
 
+  const [viewportW, setViewportW] = useState(() =>
+    typeof window === 'undefined' ? 1440 : window.innerWidth
+  );
+  useEffect(() => {
+    const onResize = () => setViewportW(window.innerWidth);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  const compact = viewportW < 1024;
+  const compactCols = 3;
+  const compactGap = 8;
+  const compactPadding = viewportW < 640 ? 24 : viewportW < 768 ? 48 : 96;
+  const compactCardW =
+    (viewportW - compactPadding - compactGap * (compactCols - 1)) / compactCols;
+  const compactCardScale = compact
+    ? Math.min(0.78, Math.floor((compactCardW / 240) * 100) / 100)
+    : 0.82;
+
+  const zoomDef = zoomCardId ? CARDS[zoomCardId] : undefined;
+
   return (
-    <div className="ark-surface relative flex min-h-screen w-full flex-col overflow-x-hidden">
+    <div data-screen="knowledge" className="ark-surface relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden">
       <CropMarks showSlashes={false} />
 
       {/* Subtle architectural tower silhouette behind top header */}
       <img
-        src="/assets/decor/tower_blueprint_v3.png"
+        src="/assets/decor/tower_blueprint_v3.webp"
         alt=""
         draggable={false}
-        className="pointer-events-none fixed right-[6%] top-0 z-0 h-[55vh] w-auto select-none object-contain mix-blend-multiply opacity-20"
+        className="pointer-events-none absolute right-[6%] top-0 z-0 h-[55vh] w-auto select-none object-contain mix-blend-multiply opacity-20"
       />
 
       {/* Top Arknights Header (1:1 to v3_04_knowledge_base.png!) */}
-      <header className="ark-enter-top sticky top-0 z-30 border-b-[1.5px] border-[#181A1F]/16 bg-[#F5EFE0]/94 px-6 pb-3.5 pt-4 backdrop-blur-sm md:px-12">
+      <header
+        data-knowledge-header="true"
+        style={{ paddingTop: 'calc(0.5rem + env(safe-area-inset-top, 0px))' }}
+        className="relative z-30 shrink-0 border-b border-[#181A1F]/16 bg-[#F5EFE0]/95 px-3 pb-2 backdrop-blur-sm sm:px-6 md:px-12 md:py-3.5"
+      >
         <div className="mx-auto max-w-[1400px]">
-          <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-nowrap items-center justify-between gap-3">
             <div className="flex items-center gap-4">
               {/* Chamfered matte-black Return button */}
               <button
                 onClick={onBack}
-                className="cursor-pointer transition-transform hover:-translate-x-0.5"
+                className="shrink-0 cursor-pointer transition-transform hover:-translate-x-0.5"
               >
                 <ArkFrame
                   shape="bevel-tab"
                   fill="#1D2026"
                   stroke="#1D2026"
                   strokeWidth={1.2}
-                  className="h-[34px]"
+                  className="h-[36px] xl:h-[34px]"
                 >
-                  <span className="flex items-center gap-1.5 px-5 text-xs font-bold tracking-[0.08em] text-[#FFFFFF]">
+                  <span className="flex items-center gap-1.5 whitespace-nowrap px-4 text-xs font-bold tracking-[0.08em] text-[#FFFFFF] sm:px-5">
                     <ArrowLeft size={14} strokeWidth={2.5} />
                     <span>{ui.common.back}</span>
                   </span>
@@ -299,7 +335,7 @@ export function KnowledgeBaseScreen({ onBack }: { onBack: () => void }) {
           </div>
 
           {/* Asymmetric Beveled Closed-Outline Arknights Tabs */}
-          <nav className="mt-4 flex flex-wrap items-center gap-3">
+          <nav className="mt-2 flex flex-nowrap items-center gap-1.5 sm:mt-3 sm:gap-3">
             {(
               [
                 { id: 'cards', label: ui.knowledge.tabCards },
@@ -321,10 +357,10 @@ export function KnowledgeBaseScreen({ onBack }: { onBack: () => void }) {
                     strokeWidth={1.3}
                     cornerAccent={active ? 'yellow-bottom' : 'none'}
                     shadow={active ? 'drop-shadow(0 4px 10px rgba(24,26,31,0.18))' : undefined}
-                    className="h-[40px] min-w-[164px]"
+                    className="h-[34px] min-w-0 flex-1 md:h-[40px] md:min-w-[164px] md:flex-none"
                   >
                     <span
-                      className="px-7 text-[14px] font-black tracking-[0.08em]"
+                      className="whitespace-nowrap px-1.5 text-[11px] font-black tracking-[0.03em] sm:px-5 sm:text-[13px] md:px-7 md:text-[14px] md:tracking-[0.08em]"
                       style={{ color: active ? '#FFFFFF' : '#181A1F' }}
                     >
                       {item.label}
@@ -337,31 +373,41 @@ export function KnowledgeBaseScreen({ onBack }: { onBack: () => void }) {
         </div>
       </header>
 
-      <main className="ark-enter-up ark-delay-1 relative z-20 mx-auto w-full max-w-[1400px] flex-1 px-6 py-6 md:px-12">
+      <main
+        key={tab}
+        data-scroll-region="knowledge"
+        className="game-scroll relative z-20 w-full flex-1"
+      >
+        <div className="mx-auto w-full max-w-[1400px] px-3 pt-3 pb-[calc(2.5rem+env(safe-area-inset-bottom,0px))] sm:px-6 sm:pt-5 md:px-12 md:pt-6">
         {tab === 'cards' && (
           <>
             {/* Filter Strip (1:1 to v3_04_knowledge_base.png!) */}
-            <div className="mb-7 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="mb-3 space-y-2 md:mb-7 md:space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 md:gap-4">
                 <OwnerFilterStrip
                   value={ownerFilter}
                   onChange={setOwnerFilter}
                   playableCharacters={playableCharacters}
                   wipCount={wipCount}
+                  compact={compact}
                 />
 
                 {/* Right: Rarity Pill Chips + Upgrade Preview Switch */}
-                <div className="flex flex-wrap items-center gap-2.5">
+                <div className="flex w-full flex-wrap items-center gap-1.5 md:w-auto md:gap-2.5">
                   <span className="hidden h-7 w-[1px] bg-[#181A1F]/18 xl:inline-block" />
 
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-1 md:gap-2">
                     {RARITY_DOTS.map((g) => {
                       const active = rarityFilter === g.id;
                       return (
                         <button
                           key={g.id}
                           onClick={() => setRarityFilter(active ? 'all' : g.id)}
-                          className={`flex cursor-pointer items-center gap-1.5 rounded-full border-[1.4px] px-3.5 py-1.5 text-xs font-bold transition-all ${
+                          className={`flex cursor-pointer items-center rounded-full border-[1.2px] font-bold transition-all ${
+                            compact
+                              ? 'gap-1 px-2 py-1 text-[10.5px] min-h-[30px]'
+                              : 'gap-1.5 px-3.5 py-1.5 text-xs max-xl:min-h-[36px] max-xl:py-2'
+                          } ${
                             active
                               ? 'border-[#181A1F] bg-[#1D2026] text-[#FFFFFF] shadow-xs'
                               : 'border-[#181A1F]/24 bg-[#FFFDF8] text-[#181A1F] hover:border-[#181A1F]'
@@ -377,20 +423,26 @@ export function KnowledgeBaseScreen({ onBack }: { onBack: () => void }) {
                     })}
                   </div>
 
-                  <span className="h-7 w-[1px] bg-[#181A1F]/18" />
+                  {!compact && <span className="h-7 w-[1px] bg-[#181A1F]/18" />}
 
                   <button
                     onClick={() => setPreviewUpgrade((v) => !v)}
-                    className="flex cursor-pointer items-center gap-2.5 py-1 text-[13px] font-black text-[#181A1F]"
+                    className={`flex cursor-pointer items-center font-black text-[#181A1F] ${
+                      compact ? 'ml-auto gap-1.5 py-0.5 text-[11px]' : 'gap-2.5 py-1 text-[13px] max-xl:min-h-[36px]'
+                    }`}
                   >
                     <span>{ui.knowledge.upgradePreview}</span>
                     <span
-                      className="relative inline-flex h-[24px] w-[46px] items-center rounded-full border border-[#181A1F]/20 transition-colors"
+                      className={`relative inline-flex items-center rounded-full border border-[#181A1F]/20 transition-colors ${
+                        compact ? 'h-[20px] w-[38px]' : 'h-[24px] w-[46px]'
+                      }`}
                       style={{ backgroundColor: previewUpgrade ? '#F0BE00' : '#DED9CC' }}
                     >
                       <span
-                        className="inline-block h-[18px] w-[18px] rounded-full bg-[#FFFFFF] shadow-sm transition-transform"
-                        style={{ transform: previewUpgrade ? 'translateX(24px)' : 'translateX(3px)' }}
+                        className={`inline-block rounded-full bg-[#FFFFFF] shadow-sm transition-transform ${
+                          compact ? 'h-[14px] w-[14px]' : 'h-[18px] w-[18px]'
+                        }`}
+                        style={{ transform: previewUpgrade ? (compact ? 'translateX(20px)' : 'translateX(24px)') : 'translateX(3px)' }}
                       />
                     </span>
                   </button>
@@ -398,15 +450,17 @@ export function KnowledgeBaseScreen({ onBack }: { onBack: () => void }) {
               </div>
 
               {/* Subtle Type Filter Row */}
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#181A1F]/14 pb-2.5">
-                <div className="flex flex-wrap items-center gap-1.5">
+              <div className={`flex items-center justify-between border-b border-[#181A1F]/14 pb-1.5 ${compact ? 'flex-wrap gap-y-1.5 gap-x-2' : 'flex-wrap gap-2 pb-2.5'}`}>
+                <div className={`flex items-center ${compact ? 'min-w-0 w-full flex-nowrap gap-0.5 overflow-x-auto no-scrollbar' : 'flex-wrap gap-1.5'}`}>
                   {KIND_IDS.map((fid) => {
                     const active = kindFilter === fid;
                     return (
                       <button
                         key={fid}
                         onClick={() => setKindFilter(fid)}
-                        className={`cursor-pointer px-3 py-1 text-xs font-bold tracking-[0.06em] transition-colors ${
+                    className={`cursor-pointer font-bold tracking-[0.04em] transition-colors ${
+                      compact ? 'shrink-0 px-1.5 py-1 text-[11px]' : 'px-3 py-1 text-xs max-xl:min-h-[36px] max-xl:py-2'
+                    } ${
                           active
                             ? 'border-b-2 border-[#E04832] text-[#E04832]'
                             : 'text-[#5B606B] hover:text-[#181A1F]'
@@ -416,16 +470,26 @@ export function KnowledgeBaseScreen({ onBack }: { onBack: () => void }) {
                       </button>
                     );
                   })}
-                  {rarityFilter !== 'all' && (
+                  {!compact && rarityFilter !== 'all' && (
                     <button
+                      type="button"
                       onClick={() => setRarityFilter('all')}
-                      className="ml-2 cursor-pointer font-mono-ui text-[10.5px] font-bold text-[#2563EB] hover:underline"
+                      className="touch-safe-button ark-chamfer-sm ml-2 inline-flex shrink-0 cursor-pointer items-center gap-1 border border-[#181A1F]/35 bg-[#FFFDF8] px-2.5 py-1 font-mono-ui text-[10.5px] font-black text-[#181A1F] shadow-2xs transition-colors hover:border-[#E04832] hover:bg-[#FEF2F2] hover:text-[#E04832]"
                     >
                       {ui.knowledge.clearRarity}
                     </button>
                   )}
                 </div>
-                <span className="font-mono-ui text-[11px] font-bold tracking-[0.14em] text-[#5B606B]">
+                {compact && rarityFilter !== 'all' && (
+                  <button
+                    type="button"
+                    onClick={() => setRarityFilter('all')}
+                    className="touch-safe-button ark-chamfer-sm inline-flex shrink-0 cursor-pointer items-center gap-1 border border-[#181A1F]/35 bg-[#FFFDF8] px-2.5 py-1 font-mono-ui text-[10px] font-black text-[#181A1F] shadow-2xs transition-colors hover:border-[#E04832] hover:bg-[#FEF2F2] hover:text-[#E04832]"
+                  >
+                    {ui.knowledge.clearRarity}
+                  </button>
+                )}
+                <span className={`shrink-0 font-mono-ui font-bold text-[#5B606B] ${compact ? 'ml-auto text-[9px] tracking-normal' : 'text-[11px] tracking-[0.14em]'}`}>
                   {ui.knowledge.displaying(filteredCards.length, allCards.length)}
                 </span>
               </div>
@@ -436,11 +500,38 @@ export function KnowledgeBaseScreen({ onBack }: { onBack: () => void }) {
                 {ui.knowledge.emptyCards}
               </div>
             ) : (
-              <div className="flex flex-wrap justify-center gap-7 pb-14">
+              <div
+                className={
+                  compact
+                    ? 'grid justify-items-center pb-10'
+                    : 'flex flex-wrap justify-center gap-7 pb-14'
+                }
+                style={
+                  compact
+                    ? {
+                        gridTemplateColumns: `repeat(${compactCols}, minmax(0, 1fr))`,
+                        gap: `${compactGap}px`,
+                      }
+                    : undefined
+                }
+              >
                 {filteredCards.map((def) => (
                   <div
                     key={def.id}
-                    className="group relative transition-transform duration-150 hover:z-20 hover:-translate-y-2"
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => setZoomCardId(def.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setZoomCardId(def.id);
+                      }
+                    }}
+                    className={
+                      compact
+                        ? 'group relative flex w-full min-w-0 max-w-full cursor-pointer touch-manipulation justify-center transition-transform duration-150 hover:z-20 hover:-translate-y-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E04832]'
+                        : 'group relative max-w-full cursor-pointer touch-manipulation transition-transform duration-150 hover:z-20 hover:-translate-y-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E04832]'
+                    }
                   >
                     <span className="pointer-events-none absolute -inset-2.5 opacity-0 transition-opacity duration-100 group-hover:opacity-100">
                       <span className="absolute left-0 top-0 h-5 w-5 border-l-[3.5px] border-t-[3.5px] border-[#F0BE00]" />
@@ -455,9 +546,9 @@ export function KnowledgeBaseScreen({ onBack }: { onBack: () => void }) {
                         defId: def.id,
                         upgraded: previewUpgrade && Boolean(def.upgrade),
                       }}
-                      scale={0.82}
+                      scale={compact ? compactCardScale : 0.82}
                       playable
-                      showKeywords
+                      showKeywords={!compact}
                     />
                   </div>
                 ))}
@@ -475,6 +566,7 @@ export function KnowledgeBaseScreen({ onBack }: { onBack: () => void }) {
                   onChange={setRelicOwnerFilter}
                   playableCharacters={playableCharacters}
                   wipCount={wipCount}
+                  compact={compact}
                 />
 
                 <div className="flex flex-wrap items-center gap-2">
@@ -486,7 +578,7 @@ export function KnowledgeBaseScreen({ onBack }: { onBack: () => void }) {
                       <button
                         key={rr}
                         onClick={() => setRelicRarityFilter(active ? 'all' : rr)}
-                        className={`flex cursor-pointer items-center gap-1.5 rounded-full border-[1.4px] px-3.5 py-1.5 text-xs font-bold transition-all ${
+                        className={`flex cursor-pointer items-center gap-1.5 rounded-full border-[1.4px] px-3.5 py-1.5 text-xs font-bold transition-all max-xl:min-h-[36px] max-xl:py-2 ${
                           active
                             ? 'border-[#181A1F] bg-[#1D2026] text-[#FFFFFF] shadow-xs'
                             : 'border-[#181A1F]/24 bg-[#FFFDF8] text-[#181A1F] hover:border-[#181A1F]'
@@ -507,8 +599,9 @@ export function KnowledgeBaseScreen({ onBack }: { onBack: () => void }) {
                 <div className="flex flex-wrap items-center gap-2">
                   {relicRarityFilter !== 'all' && (
                     <button
+                      type="button"
                       onClick={() => setRelicRarityFilter('all')}
-                      className="cursor-pointer font-mono-ui text-[10.5px] font-bold text-[#2563EB] hover:underline"
+                      className="touch-safe-button ark-chamfer-sm inline-flex shrink-0 cursor-pointer items-center gap-1 border border-[#181A1F]/35 bg-[#FFFDF8] px-2.5 py-1 font-mono-ui text-[10.5px] font-black text-[#181A1F] shadow-2xs transition-colors hover:border-[#E04832] hover:bg-[#FEF2F2] hover:text-[#E04832]"
                     >
                       {ui.knowledge.clearRarity}
                     </button>
@@ -575,11 +668,12 @@ export function KnowledgeBaseScreen({ onBack }: { onBack: () => void }) {
           <div className="space-y-8 pb-14">
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-4">
-                <OwnerFilterStrip
-                  value={keywordOwnerFilter}
-                  onChange={setKeywordOwnerFilter}
-                  playableCharacters={playableCharacters}
-                  wipCount={wipCount}
+              <OwnerFilterStrip
+                value={keywordOwnerFilter}
+                onChange={setKeywordOwnerFilter}
+                playableCharacters={playableCharacters}
+                wipCount={wipCount}
+                compact={compact}
                 />
               </div>
               <div className="flex flex-wrap items-center justify-end gap-2 border-b border-[#181A1F]/14 pb-2.5">
@@ -634,7 +728,19 @@ export function KnowledgeBaseScreen({ onBack }: { onBack: () => void }) {
             ))}
           </div>
         )}
+        </div>
       </main>
+
+      {zoomDef && (
+        <CardZoomModal
+          card={{
+            uid: `kb_${zoomDef.id}`,
+            defId: zoomDef.id,
+            upgraded: previewUpgrade && Boolean(zoomDef.upgrade),
+          }}
+          onClose={() => setZoomCardId(null)}
+        />
+      )}
     </div>
   );
 }
