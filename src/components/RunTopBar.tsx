@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { BookOpen, Map as MapIcon, Package } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { BookOpen, Map as MapIcon, Package, ScrollText, X } from 'lucide-react';
 import { getActDef, TOTAL_ACTS } from '../engine/data/acts';
-import type { RunState } from '../engine/types';
+import type { RunQuest, RunState } from '../engine/types';
 import { useI18n } from '../i18n';
 import { useViewportSize } from '../ui/useViewportSize';
 import { ArkFrame } from './ArkShapes';
@@ -10,6 +11,134 @@ import { ShardIcon } from './EditorialDecor';
 import { RelicBadge } from './GameArtUI';
 import { MapScreen } from './MapScreen';
 import { RelicsModal } from './RelicsModal';
+
+export function ActiveQuestsBadge({
+  quests,
+  compact = false,
+}: {
+  quests: RunQuest[];
+  compact?: boolean;
+}) {
+  const { locale } = useI18n();
+  const isEn = locale === 'en';
+  const [open, setOpen] = useState(false);
+  if (!quests || quests.length === 0) return null;
+  const first = quests[0];
+  return (
+    <>
+      <button
+        type="button"
+        data-active-quests-btn="true"
+        onClick={(e) => {
+          e.stopPropagation();
+          setOpen(true);
+        }}
+        className={`touch-safe-button inline-flex shrink-0 cursor-pointer items-center gap-1.5 border-[1.5px] border-[#181A1F] bg-[#181A1F] font-mono-ui font-black text-[#F0BE00] transition-transform duration-150 hover:-translate-y-0.5 hover:bg-[#272A32] ${
+          compact ? 'h-7 px-1.5 text-[9px]' : 'h-[30px] px-2.5 text-[10.5px]'
+        }`}
+      >
+        <span
+          aria-hidden="true"
+          className="inline-block h-0 w-0 shrink-0"
+          style={{
+            borderTop: '4px solid transparent',
+            borderBottom: '4px solid transparent',
+            borderLeft: '6px solid #F0BE00',
+          }}
+        />
+        <span>
+          {isEn ? 'PACT' : '契约'} {first.progress}/{first.target}
+          {quests.length > 1 ? ` +${quests.length - 1}` : ''}
+        </span>
+      </button>
+      {open &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            data-active-quests-modal="true"
+            className="fixed inset-0 z-[120] flex items-center justify-center bg-[#181A1F]/60 p-4 backdrop-blur-xs"
+            onClick={() => setOpen(false)}
+          >
+            <div className="relative w-full max-w-[400px]" onClick={(e) => e.stopPropagation()}>
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 bg-[#181A1F]"
+                style={{
+                  transform: 'translate(5px, 5px)',
+                  clipPath:
+                    'polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 16px 100%, 0 calc(100% - 16px))',
+                }}
+              />
+              <ArkFrame
+                chamfer={{ tr: 16, bl: 16 }}
+                fill="#FFFDF8"
+                stroke="#181A1F"
+                strokeWidth={2}
+                strokeOnTop
+                className="relative z-10 w-full"
+              >
+                <div className="flex w-full flex-col overflow-hidden">
+                  <div className="flex items-center justify-between border-b-[2px] border-[#181A1F] bg-[#181A1F] px-4 py-3 text-[#F0BE00]">
+                    <span className="flex items-center gap-2 font-mono-ui text-[11.5px] font-black tracking-[0.12em]">
+                      <ScrollText size={14} strokeWidth={2.5} />
+                      {isEn ? 'CONTRACT // ACTIVE PACTS' : 'CONTRACT // 进行中的契约'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setOpen(false)}
+                      className="touch-safe-button flex h-7 w-7 cursor-pointer items-center justify-center border border-[#F0BE00]/60 bg-[#272A32] text-[#F0BE00] hover:bg-[#F0BE00] hover:text-[#181A1F]"
+                    >
+                      <X size={14} strokeWidth={2.6} />
+                    </button>
+                  </div>
+                  <div className="flex flex-col gap-3 p-4">
+                    {quests.map((q) => {
+                      const pct = Math.min(100, Math.round((q.progress / Math.max(1, q.target)) * 100));
+                      return (
+                        <ArkFrame
+                          key={q.id}
+                          chamfer={{ tr: 8, bl: 8 }}
+                          fill="#FAF6EC"
+                          stroke="#181A1F"
+                          strokeWidth={1.6}
+                          strokeOnTop
+                          className="w-full"
+                        >
+                          <div className="flex w-full items-stretch overflow-hidden">
+                            <div className="w-[6px] shrink-0 bg-[#F0BE00]" />
+                            <div className="flex min-w-0 flex-1 flex-col p-3">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="truncate text-[13.5px] font-black text-[#181A1F]">
+                                  {isEn ? q.titleEn ?? q.title : q.title}
+                                </span>
+                                <span className="shrink-0 bg-[#181A1F] px-1.5 py-0.5 font-mono-ui text-[9.5px] font-black text-[#F0BE00]">
+                                  {q.progress} / {q.target}
+                                </span>
+                              </div>
+                              <p className="mt-1 text-[11.5px] font-semibold leading-snug text-[#4A4F5A]">
+                                {isEn ? q.descriptionEn ?? q.description : q.description}
+                              </p>
+                              <div className="mt-2 h-2 w-full overflow-hidden border-[1.2px] border-[#181A1F] bg-[#FFFDF8]">
+                                <div
+                                  className="h-full bg-[#0D9488] transition-all duration-300"
+                                  style={{ width: `${pct}%` }}
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        </ArkFrame>
+                      );
+                    })}
+                  </div>
+                </div>
+              </ArkFrame>
+            </div>
+          </div>,
+          document.body
+        )}
+    </>
+  );
+}
 
 /**
  * Unified run HUD: one compact single-row icon bar on compact screens (48px + safe area),
@@ -62,6 +191,7 @@ export function RunTopBar({
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
+          <ActiveQuestsBadge quests={run.quests ?? []} compact />
           <span
             data-hp-hud="true"
             className="flex h-7 items-center gap-1 border border-[#181A1F]/28 bg-[#FFFDF8] px-1.5 font-display text-[11px] font-bold text-[#181A1F]"
@@ -194,6 +324,7 @@ export function RunTopBar({
         </div>
 
         <div className={`flex shrink-0 items-center ${isShortDesktop ? 'gap-1.5' : 'gap-2.5'}`}>
+          <ActiveQuestsBadge quests={run.quests ?? []} compact={isShortDesktop} />
           <div data-hp-hud="true" className={`flex items-center gap-1.5 border-[1.5px] border-[#181A1F] bg-[#FFFDF8] font-display font-bold text-[#181A1F] ${isShortDesktop ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-[12.5px]'}`}>
             <span
               className="inline-block h-2.5 w-2.5 bg-[#E04832]"

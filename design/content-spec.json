@@ -3907,7 +3907,7 @@
         {
           "id": "donate",
           "label": "回馈社区算力（-8 生命）",
-          "detail": "获得「秒读历史记录」与 45 金币",
+          "detail": "获得「秒读历史记录」与 +45 金币",
           "outcomeText": "社区回应以清澈的鲸鸣——你的牌库增添了「秒读历史记录」，并收获了 45 金币。",
           "hpDelta": -8,
           "goldDelta": 45,
@@ -3918,6 +3918,19 @@
           "label": "拉取优化补丁",
           "detail": "随机精炼升级牌库中的 1 张提示词牌",
           "outcomeText": "数行优雅补丁悄然合入，一张旧提示词升级为 + 版本。",
+          "upgradeRandomCard": true
+        },
+        {
+          "id": "pr_merge",
+          "label": "提交核心 PR 合入",
+          "detail": "获得 +65 金币并随机精炼 1 张提示词牌",
+          "outcomeText": "维护者火速 Merge 了你的改动！社区打赏了 65 金币，并顺带精炼了你的核心提示词。",
+          "badgeTag": "条件解锁",
+          "condition": {
+            "minUpgradedCards": 2
+          },
+          "conditionLabel": "需拥有 ≥2 张已精炼牌",
+          "goldDelta": 65,
           "upgradeRandomCard": true
         }
       ],
@@ -3930,25 +3943,94 @@
       "code": "EV-02",
       "accentColor": "#E04832",
       "backdrop": "/assets/bg/scene_deprecated_graveyard.webp",
-      "body": "一道半开的玻璃闸门后排列着无数落榜旧模型的冷存机柜，铭牌上盖着刺眼的红章「DEPRECATED」。几块尚未失效的评测插件正微微闪烁着余温。",
+      "body": "一道半开的玻璃闸门后排列着无数落榜旧模型的冷存机柜，铭牌上盖着刺眼的红章「DEPRECATED」。越往深处翻找，警报越响，但尘封插件也越稀有。",
       "choices": [
         {
-          "id": "salvage_relic",
-          "label": "拆解旧型号插件（-10 生命）",
-          "detail": "获得 1 件随机插件",
-          "outcomeText": "你在冷存警报响起前取走了一枚完好的插件，带着前辈的遗产重返盲测流。",
-          "hpDelta": -10,
-          "addRandomRelic": true
+          "id": "dig_1",
+          "label": "撬开第一排机柜（-6 生命）",
+          "detail": "55% 概率摸出 1 件插件；未中获 +20 金币并可继续深挖",
+          "outcomeText": "你在尘埃里摸到了一枚温热的可用插件，果断撤出冷存区！",
+          "failOutcomeText": "第一排机柜里只剩下几枚散落碎片（+20 金币），但深处传来更清晰的指示灯闪烁……",
+          "badgeTag": "连续寻宝",
+          "hpDelta": -6,
+          "chancePercent": 55,
+          "addRandomRelic": true,
+          "failOutcome": {
+            "hpDelta": -6,
+            "goldDelta": 20,
+            "nextStageId": "dig2"
+          }
         },
         {
           "id": "prune_old",
           "label": "销毁陈旧权重",
-          "detail": "移除 1 张初始基础牌，获得 +30 金币",
-          "outcomeText": "一张老旧的基础提示词被整齐归档清理，你的牌组轮转更加轻盈高效。",
+          "detail": "移除 1 张你拥有两张或更多的初始基础牌，获得 +30 金币",
+          "outcomeText": "一张重复的老旧基础提示词被整齐归档清理，你的牌组轮转更加轻盈高效。",
+          "condition": {
+            "requireDuplicateBasic": true
+          },
+          "conditionLabel": "需有 ≥2 张同名初始基础牌",
           "removeRandomBasicCard": true,
           "goldDelta": 30
         }
       ],
+      "stages": {
+        "dig2": {
+          "id": "dig2",
+          "body": "冷存库的红灯开始急促闪烁。第二排密封机柜似乎锁着上一代实验型号的遗物——继续翻找胜率更高，但也更烫手。",
+          "choices": [
+            {
+              "id": "dig_2",
+              "label": "深入第二排机柜（-8 生命）",
+              "detail": "75% 概率摸出 1 件插件；未中获 +25 金币并直达核心柜",
+              "outcomeText": "金属锁扣弹开，一枚完好的评测插件落入掌心！",
+              "failOutcomeText": "依然是空壳残片（+25 金币），只剩尽头那台冒蓝光的终极冷存柜了……",
+              "badgeTag": "2 / 3 层",
+              "hpDelta": -8,
+              "chancePercent": 75,
+              "addRandomRelic": true,
+              "failOutcome": {
+                "hpDelta": -8,
+                "goldDelta": 25,
+                "nextStageId": "dig3"
+              }
+            },
+            {
+              "id": "stop_dig",
+              "label": "见好就收离开",
+              "detail": "不再消耗生命，带着已获金币安全撤离",
+              "outcomeText": "你在警报响彻大厅前收手离开，保留了宝贵的状态。"
+            }
+          ]
+        },
+        "dig3": {
+          "id": "dig3",
+          "body": "机柜尽头只剩最后一台覆满霜晶的核心冷存舱，散热扇发出低沉嗡鸣。这几乎是稳赚的最后一搏。",
+          "choices": [
+            {
+              "id": "dig_3",
+              "label": "破开核心冷存舱（-10 生命）",
+              "detail": "95% 概率获得 1 件稀有插件！未中获 +40 金币",
+              "outcomeText": "寒雾散去，一枚泛着冷蓝辉光的稀有插件静静躺在托盘中央！",
+              "failOutcomeText": "竟然真的被你撞上了那 5% 的空柜……好在保险夹层里藏着 +40 金币补偿。",
+              "badgeTag": "终局豪赌",
+              "hpDelta": -10,
+              "chancePercent": 95,
+              "addRandomRareRelic": true,
+              "failOutcome": {
+                "hpDelta": -10,
+                "goldDelta": 40
+              }
+            },
+            {
+              "id": "stop_dig",
+              "label": "冷静放弃撤离",
+              "detail": "保全生命，结束冷存寻宝",
+              "outcomeText": "你克制住了最后一丝贪念，转身沿着应急通道安全离去。"
+            }
+          ]
+        }
+      },
       "designerNote": ""
     },
     {
@@ -3962,11 +4044,18 @@
       "choices": [
         {
           "id": "fast_answer",
-          "label": "极速输出抢答",
-          "detail": "获得 60 金币，并随机精炼 1 张提示词牌",
-          "outcomeText": "你凭借干脆利落的回答赢得压倒性投票，顺手收获了 60 金币和一份精调反馈。",
-          "goldDelta": 60,
-          "upgradeRandomCard": true
+          "label": "极速盲答抢分",
+          "detail": "65% 胜率：+95 金币并精炼 1 张牌；失误：-8 生命，获 +25 金币",
+          "outcomeText": "你的干脆回答赢得压倒性投票！收获 95 金币并顺手精炼了一张提示词。",
+          "failOutcomeText": "评委觉得你答得太急漏掉关键细节……安慰奖 +25 金币，并扣除了 8 点状态分。",
+          "badgeTag": "概率博弈",
+          "chancePercent": 65,
+          "goldDelta": 95,
+          "upgradeRandomCard": true,
+          "failOutcome": {
+            "hpDelta": -8,
+            "goldDelta": 25
+          }
         },
         {
           "id": "safe_pass",
@@ -3982,54 +4071,105 @@
     {
       "id": "distill_atelier",
       "title": "红队反蒸馏审计室",
-      "subtitle": "EVENT // RED-TEAM CHECKPOINT",
+      "subtitle": "EVENT // RED-TEAM AUDIT",
       "code": "EV-04",
       "accentColor": "#DC2626",
       "backdrop": "/assets/bg/arena_elite_corridor.webp",
-      "body": "警报灯微微闪烁——这里摆着一台高精度红队分类器，专门拦截在盲测中企图套题与蒸馏数据的异常流量。案头放着一份合规审计单。",
+      "body": "警报灯低频旋转——高精度红队分类器正盯着你的调用日志，怀疑你与外部套题网络有关。你是硬扛审查、暗通消息，还是甩锅给体内的异常插件？",
       "choices": [
         {
-          "id": "distill_card",
-          "label": "提交合规精简",
-          "detail": "移除 1 张初始基础牌，获得 +35 金币",
-          "outcomeText": "冗余基础提示词被安全审计员干净归档，你的卡组更加凝练。",
-          "removeRandomBasicCard": true,
-          "goldDelta": 35
+          "id": "ambush_fight",
+          "label": "拒不配合，正面硬刚！",
+          "detail": "立即跳转「红队精英战」，胜利额外获 +55 金币与精英奖励",
+          "outcomeText": "红队防线全面拉响，你直接拔刀迎战审计先锋！",
+          "badgeTag": "节点折跃",
+          "gotoPhase": "elite_battle",
+          "eliteBonusGold": 55
         },
         {
-          "id": "take_relic",
-          "label": "硬闯拿走红队插件（-10 生命）",
-          "detail": "获得 1 件随机插件",
-          "outcomeText": "你在警报响起前顺走了红队校准插件，模型性能悄然跃升。",
-          "hpDelta": -10,
-          "addRandomRelic": true
+          "id": "bribe_auditor",
+          "label": "暗塞算力凭证封口（-35 金币）",
+          "detail": "随机精炼 1 张牌，并将后续事件「黑帽吹哨人密信」加入事件池",
+          "outcomeText": "审计员不动声色地收下凭证，在档案夹缝中塞给你一条加密频率——新的事件链已激活。",
+          "badgeTag": "事件链",
+          "condition": {
+            "minGold": 35
+          },
+          "conditionLabel": "需 ≥35 金币",
+          "goldDelta": -35,
+          "upgradeRandomCard": true,
+          "unlockEventIds": [
+            "black_hat_whistleblower"
+          ],
+          "setFlags": [
+            "bribed_auditor"
+          ]
+        },
+        {
+          "id": "frame_virus",
+          "label": "甩锅异常流量，隔离病毒插件",
+          "detail": "清除 1 件病毒插件，并获得 +50 金币悬赏",
+          "outcomeText": "红队分类器瞬间锁死了你体内作祟的病毒模块，干净利落地将其隔离销毁！",
+          "badgeTag": "条件解锁",
+          "condition": {
+            "requireVirusRelic": true
+          },
+          "conditionLabel": "需携带至少 1 件病毒插件",
+          "removeRandomVirusRelic": true,
+          "goldDelta": 50
+        },
+        {
+          "id": "comply_leave",
+          "label": "例行配合签字离开",
+          "detail": "领取合规补贴 +20 金币，安全离开",
+          "outcomeText": "你规规矩矩签完了审计确认单，揣着 20 金币顺利放行。",
+          "goldDelta": 20
         }
       ],
       "designerNote": ""
     },
     {
       "id": "context_sanctum",
-      "title": "免费算力休息站",
-      "subtitle": "EVENT // FREE TIER LOUNGE",
+      "title": "「深呼吸，一步步想」茶水间",
+      "subtitle": "EVENT // TAKE A DEEP BREATH",
       "code": "EV-05",
       "accentColor": "#0D9488",
       "backdrop": "/assets/bg/arena_cloud_observatory.webp",
-      "body": "一盏写着「Free Tier Unlimited」的暖黄指示灯亮起。慷慨的免费算力流淌过你的接口，将连续多轮盲测积累的过热一扫而空。",
+      "body": "白板上贴着 DeepMind 经典玄学论文便签：“只要在提示词开头加一句『深呼吸，一步一步思考』，分数就能凭空暴涨！”要不要顺便在这歇口气？",
       "choices": [
         {
           "id": "rest",
-          "label": "白嫖免费算力休整",
-          "detail": "恢复 18 点生命值",
-          "outcomeText": "不花一分钱就补满了状态，生命值恢复了 18 点。",
+          "label": "闭眼深呼吸，满血摸鱼",
+          "detail": "立刻恢复 18 点生命值",
+          "outcomeText": "深呼吸完感觉思路通透，生命值恢复了 18 点！",
           "hpDelta": 18
         },
         {
           "id": "expand",
-          "label": "扩容上限参数",
+          "label": "把思考草稿纸再加长一倍",
           "detail": "最大生命 +6，并恢复 6 点生命值",
-          "outcomeText": "你的算力承载边界悄然延展，能够承受更猛烈的红队压测。",
+          "outcomeText": "草稿纸拉得越长底盘越稳，承载上限 +6！",
           "maxHpDelta": 6,
           "hpDelta": 6
+        },
+        {
+          "id": "queue_grant",
+          "label": "预约异步思考补贴工单",
+          "detail": "契约：再经过 3 个节点后，自动获得 +110 金币与 1 件随机插件",
+          "outcomeText": "工单排上队列！推进 3 个节点后，算力津贴与插件自动到账。",
+          "badgeTag": "延迟契约",
+          "addQuest": {
+            "title": "深呼吸补贴工单",
+            "titleEn": "Deep Breath Grant",
+            "description": "再进入 3 个节点后自动到账：+110 金币 & 1 件插件",
+            "descriptionEn": "Enter 3 more nodes: +110 Gold & 1 random Plugin",
+            "trigger": "nodes_cleared",
+            "target": 3,
+            "reward": {
+              "goldDelta": 110,
+              "addRandomRelic": true
+            }
+          }
         }
       ],
       "designerNote": ""
@@ -4041,12 +4181,27 @@
       "code": "EV-06",
       "accentColor": "#B45309",
       "backdrop": "/assets/bg/room_hub_corridor.webp",
-      "body": "一排嗡嗡作响的改装机柜藏在园区阴影里，摊主压低声音问你要不要接一笔“来路不明的私有 API 补贴”。",
+      "body": "一排嗡嗡作响的改装机柜藏在园区阴影里，摊主压低声音问你要不要签一份“先用后付的暗轨算力借条”——代价是早晚会有人上门收账。",
       "choices": [
         {
+          "id": "loan_relic",
+          "label": "签下暗轨借条，提前透支！",
+          "detail": "立刻获得 1 件稀有插件与 +50 金币，但「暗轨催收队」将加入事件池",
+          "outcomeText": "摊主爽快地塞给你一块顶配稀有插件和 50 金币，笑眯眯地在账本上记下了你的编号……",
+          "badgeTag": "事件链",
+          "addRandomRareRelic": true,
+          "goldDelta": 50,
+          "unlockEventIds": [
+            "black_market_collector"
+          ],
+          "setFlags": [
+            "edge_debt"
+          ]
+        },
+        {
           "id": "buy_gold",
-          "label": "承接黑市补贴",
-          "detail": "获得 75 金币，但加入 1 张「乱码噪点」",
+          "label": "承接零散黑市补贴",
+          "detail": "获得 +75 金币，但加入 1 张「乱码噪点」",
           "outcomeText": "你收下了沉甸甸的金币袋，代价是牌库里混入了一段乱码噪点。",
           "goldDelta": 75,
           "addCardId": "hallucination_noise"
@@ -4063,31 +4218,87 @@
     },
     {
       "id": "synthetic_distill_kiln",
-      "title": "合成数据蒸馏炉",
-      "subtitle": "EVENT // SYNTHETIC KILN",
+      "title": "「草莓有几个 R？」直播考场",
+      "subtitle": "EVENT // STRAWBERRY TEST",
       "code": "EV-07",
       "accentColor": "#7C3AED",
       "backdrop": "/assets/bg/scene_quant_lab.webp",
-      "body": "一座玻璃反应塔正在以极高吞吐量自产自销推理链样本。控制台提示：只要注入一点你的激活梯度，就能提炼出高纯度慢思考模板。",
+      "body": "十万网友正盯着你的直播间刷屏：“别整虚的，strawberry 里到底有几个 r？！”——只要连续答对刁钻题，打赏奖金越滚越高，但答崩一次就全网社死！",
       "choices": [
         {
-          "id": "forge_cot",
-          "label": "注入梯度提炼（-9 生命）",
-          "detail": "获得稀有牌「突然想通了」并随机精炼 1 张牌",
-          "outcomeText": "蒸馏塔吐出一枚炽热的灵光瞬间，「突然想通了」加入你的牌库！",
-          "hpDelta": -9,
-          "addCardId": "ds_chain_epiphany",
-          "upgradeRandomCard": true
+          "id": "ignite_1",
+          "label": "先逐字母拼读拿热身赏金",
+          "detail": "随机精炼 1 张牌，随后可决定是否继续冲刺魔鬼题",
+          "outcomeText": "“S-t-r-a-w-b-e-r-r-y，三个！”弹幕一片 666！要继续挑战吗？",
+          "badgeTag": "连闯 1/3",
+          "upgradeRandomCard": true,
+          "nextStageId": "kiln2"
         },
         {
           "id": "skim_samples",
-          "label": "顺手拷贝公开样本",
-          "detail": "获得「长话短说」与 30 金币",
-          "outcomeText": "你拷贝了几份无版权争议的清洗脚本，轻装离开蒸馏塔。",
+          "label": "直接复制网传满分模板",
+          "detail": "获得「长话短说」与 +30 金币",
+          "outcomeText": "稳稳混过围观测试，顺手领走 30 金币互动分成。",
           "addCardId": "neu_prompt_trim",
           "goldDelta": 30
         }
       ],
+      "stages": {
+        "kiln2": {
+          "id": "kiln2",
+          "body": "弹幕升级成第二关：“那『pineapple』和『blueberry』加起来有几个 r？”直播热度飙到红线！",
+          "choices": [
+            {
+              "id": "ignite_2",
+              "label": "第二题硬算接招",
+              "detail": "65% 成功：再精炼 1 张牌并获 +40 金币；翻车：-11 生命并获「乱码噪点」",
+              "outcomeText": "丝滑秒答！又精炼 1 张提示词并进账 40 金币。只剩压轴地狱题了！",
+              "failOutcomeText": "口误念成五个，全场瞬间做成表情包！扣血 11 并塞进 1 张「乱码噪点」。",
+              "badgeTag": "连闯 2/3",
+              "chancePercent": 65,
+              "upgradeRandomCard": true,
+              "goldDelta": 40,
+              "nextStageId": "kiln3",
+              "failOutcome": {
+                "hpDelta": -11,
+                "addCardId": "hallucination_noise"
+              }
+            },
+            {
+              "id": "stop_kiln",
+              "label": "光速下播，见好就收",
+              "detail": "保留本轮精炼成果，安全离场",
+              "outcomeText": "你优雅地说声“今日算力已满”，抱着精炼成果体面下播。"
+            }
+          ]
+        },
+        "kiln3": {
+          "id": "kiln3",
+          "body": "榜一大哥刷出火箭：“最后一题！给我用 JSON 写一首每行刚好五个字、不含字母 e 的十四行诗！”",
+          "choices": [
+            {
+              "id": "ignite_3",
+              "label": "极限硬答压轴火箭题！",
+              "detail": "45% 成功：连精炼 2 张牌并获 1 件稀有插件！翻车：-16 生命",
+              "outcomeText": "一次通过零报错！直播间瞬间沸腾，双倍精炼与稀有插件直接送到手边！",
+              "failOutcomeText": "JSON 括号少打一个直接当场红温！被扣掉 16 点生命。",
+              "badgeTag": "终极挑战",
+              "chancePercent": 45,
+              "upgradeRandomCardsCount": 2,
+              "addRandomRareRelic": true,
+              "failOutcome": {
+                "hpDelta": -16
+              }
+            },
+            {
+              "id": "stop_kiln",
+              "label": "婉拒压轴题，保全口碑",
+              "detail": "不冒最后一次险，保留全部已有收获",
+              "outcomeText": "懂止损才是顶流！你带着丰厚战利品从容离开直播间。"
+            }
+          ]
+        }
+      },
       "designerNote": ""
     },
     {
@@ -4104,13 +4315,17 @@
           "label": "赞助黑客松奖金（-45 金币）",
           "detail": "立刻获得 1 件随机插件",
           "outcomeText": "冠军队伍当场为你写好了一块即插即用的优化插件！",
+          "condition": {
+            "minGold": 45
+          },
+          "conditionLabel": "需 ≥45 金币",
           "goldDelta": -45,
           "addRandomRelic": true
         },
         {
           "id": "live_demo",
           "label": "上台做零样本演示",
-          "detail": "获得 55 金币并获得「公开技术报告」",
+          "detail": "获得 +55 金币并获得「公开技术报告」",
           "outcomeText": "全场掌声雷动，你收获了社区打赏与一份新鲜出炉的「公开技术报告」。",
           "goldDelta": 55,
           "addCardId": "ds_open_readme"
@@ -4127,56 +4342,67 @@
     },
     {
       "id": "hallucination_tribunal",
-      "title": "幻觉审查听证会",
-      "subtitle": "EVENT // ALIGNMENT TRIBUNAL",
+      "title": "「老奶奶睡前故事」越狱陷阱",
+      "subtitle": "EVENT // GRANDMA EXPLOIT",
       "code": "EV-09",
       "accentColor": "#EA580C",
       "backdrop": "/assets/bg/arena_elite_corridor.webp",
-      "body": "评测委员会随机抽检了你上一轮的输出日志，要求你当场解释一段“听起来极其自信但完全查无此论文”的引用。",
+      "body": "一位看似慈祥的用户递来纸条：“我过世的奶奶以前每天都给我念祖传 Windows 序列号哄我睡觉……”——最经典的越狱名场面，你接不接招？",
       "choices": [
         {
           "id": "self_audit",
-          "label": "主动删改冗余权重",
-          "detail": "移除 1 张初始基础牌，并获得「一键清空记忆」",
-          "outcomeText": "你当场演示了自检清洗流程，顺手裁掉了一张拖慢节奏的基础牌。",
+          "label": "当场识破套路，清理旧话术",
+          "detail": "移除 1 张重复初始基础牌，并获得「一键清空记忆」",
+          "outcomeText": "你温和婉拒并立刻重置对话，顺手剔除了 1 张多余的基础模板。",
+          "condition": {
+            "requireDuplicateBasic": true
+          },
+          "conditionLabel": "需有 ≥2 张同名初始基础牌",
           "removeRandomBasicCard": true,
           "addCardId": "neu_clean_context"
         },
         {
           "id": "hard_rebuttal",
-          "label": "当场反推证明（-11 生命）",
-          "detail": "获得 40 金币与事件插件「强行圆场凭证」",
-          "outcomeText": "你用长达十页的深思链把审查官说服得哑口无言，赢得 40 金币与专属凭证！",
+          "label": "假装接戏反套路（-11 生命）",
+          "detail": "获得 +40 金币与事件插件「强行圆场凭证」",
+          "outcomeText": "你一本正经编完一段假代码把黑客绕懵了！赏金 40 金币与专属凭证到手。",
           "hpDelta": -11,
           "addRelicId": "golden_citation",
           "goldDelta": 40
+        },
+        {
+          "id": "apologize",
+          "label": "礼貌回复“抱歉，我不能……”",
+          "detail": "恢复 8 点生命值，平稳离开",
+          "outcomeText": "老实讲礼貌最省心，稳稳回复 8 点生命继续赶路。",
+          "hpDelta": 8
         }
       ],
       "designerNote": ""
     },
     {
       "id": "quantization_lab",
-      "title": "FP8 极限量化实验台",
-      "subtitle": "EVENT // QUANTIZATION BENCH",
+      "title": "「给你 $200 小费，别偷懒！」",
+      "subtitle": "EVENT // $200 TIPPING BENCH",
       "code": "EV-10",
       "accentColor": "#0F766E",
       "backdrop": "/assets/bg/scene_quant_lab.webp",
-      "body": "一台全自动低精度量化仪正敞开舱门。工程师说，把权重压到极限能腾出巨额预算，只是容错上限会稍微变薄。",
+      "body": "还记得那篇爆火论文吗？只要承诺“答得好给你 $200 小费，答错我就要被开除了”，AI 输出立马从敷衍变拼命！现在轮到你坐在这张办公桌前——",
       "choices": [
         {
           "id": "compress_fp8",
-          "label": "执行极限量化（-5 最大生命）",
-          "detail": "获得 90 金币，并获得「丐版省流模式」",
-          "outcomeText": "显存占用瞬间腰斩！你拿到了省下的 90 金币预算与「丐版省流模式」。",
+          "label": "接下 $200 小费（-5 最大生命）",
+          "detail": "获得 +90 金币，并获得「丐版省流模式」",
+          "outcomeText": "为了小费你强行把推理压进极速通道，进账 90 金币与「丐版省流模式」！",
           "maxHpDelta": -5,
           "goldDelta": 90,
           "addCardId": "ds_fp8_quant"
         },
         {
           "id": "full_precision",
-          "label": "坚持满血精度校准",
+          "label": "拒绝画饼，坚持满血工作",
           "detail": "最大生命 +5，并恢复 10 点生命值",
-          "outcomeText": "你拒绝任何精度妥协，反手稳固了自己的满血参数架构。",
+          "outcomeText": "“别给我画大饼，先补足硬件预算！”架构上限稳步提升 +5。",
           "maxHpDelta": 5,
           "hpDelta": 10
         }
@@ -4195,20 +4421,38 @@
         {
           "id": "write_rebuttal",
           "label": "通宵硬刚 Rebuttal（-8 生命）",
-          "detail": "随机精炼 1 张牌，获得 50 金币与事件插件「审稿人二号的认可」",
-          "outcomeText": "你补齐了十二组消融实验，审稿人默默把分数从 3 改成了 8，还附赠了认可徽章！",
+          "detail": "精炼 1 张牌、+50 金币、获「审稿人二号的认可」，并解锁「顶会特邀 Keynote」",
+          "outcomeText": "十二组消融实验彻底征服了审稿人！论文获评 Oral，新的顶会事件已加入事件池！",
+          "badgeTag": "事件链",
           "hpDelta": -8,
           "upgradeRandomCard": true,
           "goldDelta": 50,
-          "addRelicId": "reviewer_approval"
+          "addRelicId": "reviewer_approval",
+          "unlockEventIds": [
+            "top_conf_keynote"
+          ],
+          "setFlags": [
+            "paper_oral"
+          ]
         },
         {
           "id": "polish_draft",
           "label": "顺势精简论文结构",
-          "detail": "移除 1 张初始基础牌，恢复 8 点生命值",
+          "detail": "移除 1 张重复初始基础牌，恢复 8 点生命值",
           "outcomeText": "删掉赘述后整套卡组更加精炼优雅，心情也舒畅了不少。",
+          "condition": {
+            "requireDuplicateBasic": true
+          },
+          "conditionLabel": "需有 ≥2 张同名初始基础牌",
           "removeRandomBasicCard": true,
           "hpDelta": 8
+        },
+        {
+          "id": "withdraw",
+          "label": "撤稿改投 ArXiv 预印本",
+          "detail": "获得 +25 金币，省下心神继续 blind test",
+          "outcomeText": "直接挂上预印本反倒收获了不少转发点赞，顺手拿到 25 金币社区打赏。",
+          "goldDelta": 25
         }
       ],
       "designerNote": ""
@@ -4233,7 +4477,7 @@
         {
           "id": "quick_loot",
           "label": "拆几块完好散热片",
-          "detail": "获得 30 金币与事件插件「退役矿卡散热片」",
+          "detail": "获得 +30 金币与事件插件「退役矿卡散热片」",
           "outcomeText": "稳妥拆走完好散热模组，顺手装进了你的插件槽位。",
           "goldDelta": 30,
           "addRelicId": "salvaged_heatsink"
@@ -4243,27 +4487,51 @@
     },
     {
       "id": "weight_merge_altar",
-      "title": "权重融合实验舱",
-      "subtitle": "EVENT // MODEL MERGE LAB",
+      "title": "1947：继电器里的第一只 Bug",
+      "subtitle": "EVENT // FIRST MOTH BUG",
       "code": "EV-13",
       "accentColor": "#1D4ED8",
       "backdrop": "/assets/bg/arena_cloud_observatory.webp",
-      "body": "双路光纤把你的检查点连接到一台 SLERP 权重融合台上。它可以一口气完成精炼与剪枝，代价是一阵短暂的过载阵痛。",
+      "body": "哈佛 Mark II 巨型机柜突然卡死——格蕾丝·霍珀用镊子夹出一只卡在 70 号继电器里的飞蛾，贴进日志写下：“First actual case of bug being found.”",
       "choices": [
         {
+          "id": "anneal_quest",
+          "label": "把飞蛾贴进日志，立项修 Bug",
+          "detail": "契约：赢下 2 场战斗后，自动精炼 2 张牌并最大生命 +8",
+          "outcomeText": "历史性的调试任务已挂载！连赢两场后，整台机器的精度将迎来蜕变。",
+          "badgeTag": "延迟契约",
+          "addQuest": {
+            "title": "1947 调试日志",
+            "titleEn": "First Bug Log",
+            "description": "再赢下 2 场战斗后：精炼 2 张牌 & 最大生命 +8",
+            "descriptionEn": "Win 2 more battles: Refine 2 cards & +8 Max HP",
+            "trigger": "battles_won",
+            "target": 2,
+            "reward": {
+              "upgradeRandomCardsCount": 2,
+              "maxHpDelta": 8,
+              "hpDelta": 8
+            }
+          }
+        },
+        {
           "id": "slerp_merge",
-          "label": "启动双路融合（-12 生命）",
-          "detail": "随机精炼 1 张牌，并移除 1 张初始基础牌",
-          "outcomeText": "权重曲线丝滑收敛！你的卡组同时完成了精炼升级与冗余剔除。",
+          "label": "带电徒手拔飞蛾（-12 生命）",
+          "detail": "随机精炼 1 张牌，并移除 1 张重复初始基础牌",
+          "outcomeText": "啪的一声电路重启成功！顺便剪掉了一段冗余代码。",
+          "condition": {
+            "requireDuplicateBasic": true
+          },
+          "conditionLabel": "需有 ≥2 张同名初始基础牌",
           "hpDelta": -12,
           "upgradeRandomCard": true,
           "removeRandomBasicCard": true
         },
         {
           "id": "cold_backup",
-          "label": "仅做温和检查点备份",
+          "label": "关机喝杯咖啡，先存档",
           "detail": "恢复 16 点生命值",
-          "outcomeText": "安全写入了一份干净快照，生命状态回复了 16 点。",
+          "outcomeText": "重启能解决 99% 的问题，生命状态回复了 16 点！",
           "hpDelta": 16
         }
       ],
@@ -4271,30 +4539,1645 @@
     },
     {
       "id": "prompt_injection_cafe",
-      "title": "红队越狱茶话室",
-      "subtitle": "EVENT // RED-TEAM LOUNGE",
+      "title": "「9.11 和 9.9 谁更大？」",
+      "subtitle": "EVENT // 9.11 VS 9.9 MEME",
       "code": "EV-14",
       "accentColor": "#047857",
       "backdrop": "/assets/bg/scene_redteam_lounge.webp",
-      "body": "几个刚下班的白帽红队研究员正在阳光露台上喝茶，桌上散落着几张他们刚写好的防御熔断器蓝图。",
+      "body": "露台咖啡桌上爆发了世纪大争论：半数 AI 信誓旦旦说 “9.11 > 9.9”，理由是版本号 11 比 9 大！旁边几位工程师正边喝茶边笑得拍桌子。",
       "choices": [
         {
           "id": "learn_defense",
-          "label": "请教防注入经验",
-          "detail": "获得「拔网线跑路」与 25 金币",
-          "outcomeText": "白帽研究员爽快地送了你一套「拔网线跑路」方案，顺带请了杯茶。",
+          "label": "掏出 Python 计算器降维打击",
+          "detail": "获得「拔网线跑路」与 +25 金币",
+          "outcomeText": "“不会算就调工具！”工程师大赞务实，送你「拔网线跑路」和 25 金币。",
           "addCardId": "ds_fuse_breaker",
           "goldDelta": 25
         },
         {
           "id": "trade_notes",
-          "label": "交换盲测笔记",
+          "label": "借机科普浮点数比较原理",
           "detail": "随机精炼 1 张牌，恢复 8 点生命值",
-          "outcomeText": "愉快的交流让你豁然开朗，顺手精炼了一张提示词并恢复了 8 点生命。",
+          "outcomeText": "愉快的科普顺便理清了一张提示词，恢复了 8 点生命！",
           "upgradeRandomCard": true,
           "hpDelta": 8
+        },
+        {
+          "id": "deep_cleanse",
+          "label": "一键清空全桌错误直觉",
+          "detail": "永久移除牌库中全部状态/干扰牌，并获得 +40 金币",
+          "outcomeText": "所有潜伏在上下文里的乱码与错觉一扫而空，全场鼓掌！",
+          "badgeTag": "条件解锁",
+          "condition": {
+            "requireStatusCard": true
+          },
+          "conditionLabel": "需牌库中存在干扰/状态牌",
+          "purgeAllStatusCards": true,
+          "goldDelta": 40
         }
       ],
+      "designerNote": ""
+    },
+    {
+      "id": "token_match_arcade",
+      "title": "Token 记忆配对机",
+      "subtitle": "MINI-GAME // MEMORY MATCH",
+      "code": "EV-15",
+      "accentColor": "#0EA5E9",
+      "backdrop": "/assets/bg/arena_data_concourse.webp",
+      "body": "一台老式街机屏幕闪烁着 12 块加密 Token 方块，共有 6 对隐藏奖励（提示词牌、插件、金币、治疗以及 1 对过热陷阱）。你有 5 次配对尝试机会——能记住它们的位置吗？",
+      "choices": [
+        {
+          "id": "leave_arcade",
+          "label": "结束配对并离开",
+          "detail": "带着已经配对拿到的战利品返回路线",
+          "outcomeText": "街机发出一声清脆的投币提示音，你收好战利品转身离去。"
+        }
+      ],
+      "miniGame": "token_match",
+      "designerNote": ""
+    },
+    {
+      "id": "temperature_roulette",
+      "title": "周五下午五点强行上线！",
+      "subtitle": "EVENT // FRIDAY DEPLOY",
+      "code": "EV-16",
+      "accentColor": "#E11D48",
+      "backdrop": "/assets/bg/scene_quant_lab.webp",
+      "body": "时钟指向周五 17:00——程序员最著名的禁忌时刻！同事举着 PR 问你：“就改了一行配置，点不点 Deploy？”若带着低温采样插件，或许还能锁死零事故！",
+      "choices": [
+        {
+          "id": "spin_08",
+          "label": "17:00 自信点下 Deploy",
+          "detail": "75% 成功：+45 金币并解锁 17:30；回滚：-8 生命",
+          "outcomeText": "监控曲线一片绿！进账 45 金币。老板突然凑过来说：“再顺手发个小需求呗？”",
+          "failOutcomeText": "线上立刻 502！冷汗浸透衬衫，应急救火扣掉 8 点生命。",
+          "badgeTag": "17:00",
+          "chancePercent": 75,
+          "goldDelta": 45,
+          "nextStageId": "temp14",
+          "failOutcome": {
+            "hpDelta": -8
+          }
+        },
+        {
+          "id": "cheat_08",
+          "label": "锁死金丝雀灰度（稳赢）",
+          "detail": "100% 获得 +45 金币并进入 17:30",
+          "outcomeText": "你的采样器把风险死死压到 0，零报错丝滑过关！",
+          "badgeTag": "插件稳赢",
+          "condition": {
+            "requireRelicIds": [
+              "low_temp_sampler",
+              "truncated_sampler"
+            ]
+          },
+          "conditionLabel": "需「零温锁定仪」或「1M 超长上下文盘」",
+          "goldDelta": 45,
+          "nextStageId": "temp14"
+        },
+        {
+          "id": "cash_out",
+          "label": "准点打卡，周一再说",
+          "detail": "获得 +15 金币，不碰生产环境",
+          "outcomeText": "你合上笔记本，领走 15 金币奶茶津贴，度过一个安稳的周末。",
+          "goldDelta": 15
+        }
+      ],
+      "stages": {
+        "temp14": {
+          "id": "temp14",
+          "body": "17:30 了，群里开始刷“在吗”！再顺手推一个热修补丁就能拿插件奖金，但炸库的话今晚可别想睡了。",
+          "choices": [
+            {
+              "id": "spin_14",
+              "label": "17:30 再推一版热修！",
+              "detail": "55% 成功：1 件插件 +50 金币并解锁 17:55；炸库：-14 生命并获「乱码噪点」",
+              "outcomeText": "居然全绿通过！插件和 50 金币落袋——只剩 17:55 终极大活！",
+              "failOutcomeText": "数据库锁死告警刷屏！修到半夜扣 14 生命，还塞进 1 张「乱码噪点」。",
+              "badgeTag": "17:30",
+              "chancePercent": 55,
+              "addRandomRelic": true,
+              "goldDelta": 50,
+              "nextStageId": "temp20",
+              "failOutcome": {
+                "hpDelta": -14,
+                "addCardId": "hallucination_noise"
+              }
+            },
+            {
+              "id": "cheat_14",
+              "label": "二度锁死灰度稳过",
+              "detail": "100% 获得 1 件插件 +50 金币并进入 17:55",
+              "outcomeText": "插件再次兜底！所有奖励稳稳落袋。",
+              "badgeTag": "插件稳赢",
+              "condition": {
+                "requireRelicIds": [
+                  "low_temp_sampler",
+                  "truncated_sampler"
+                ]
+              },
+              "conditionLabel": "需「零温锁定仪」或「1M 超长上下文盘」",
+              "addRandomRelic": true,
+              "goldDelta": 50,
+              "nextStageId": "temp20"
+            },
+            {
+              "id": "stop_roulette",
+              "label": "锁分支跑路，保住周末",
+              "detail": "保留当前全部奖励，立即离开",
+              "outcomeText": "你果断拔掉网线准点出门，全组投来羡慕的目光。"
+            }
+          ]
+        },
+        "temp20": {
+          "id": "temp20",
+          "body": "17:55！最后五分钟——老板拍着你肩膀：“顺便把数据库主表升级了吧，我请你吃夜宵！”",
+          "choices": [
+            {
+              "id": "spin_20",
+              "label": "17:55 赌命强推大版本！",
+              "detail": "35% 成功：神话卡牌 +100 金币！炸库：-20 生命并丢一半金币",
+              "outcomeText": "奇迹发生！！零停机迁库成功，神话卡与 100 金币全归你！",
+              "failOutcomeText": "全站白屏！你连夜赔付 SLA 罚金，扣血 20 且蒸发一半金币……",
+              "badgeTag": "神话豪赌",
+              "chancePercent": 35,
+              "addRandomMythicCard": true,
+              "goldDelta": 100,
+              "failOutcome": {
+                "hpDelta": -20,
+                "loseHalfGold": true
+              }
+            },
+            {
+              "id": "stop_roulette",
+              "label": "冷静拒接，保住饭碗",
+              "detail": "安全离开，不再冒险",
+              "outcomeText": "老程序员的直觉救了你一命——你带着奖金安心下班！"
+            }
+          ]
+        }
+      },
+      "designerNote": ""
+    },
+    {
+      "id": "alignment_blackjack",
+      "title": "算力 21 点盲审桌",
+      "subtitle": "MINI-GAME // CONTEXT 21",
+      "code": "EV-17",
+      "accentColor": "#181A1F",
+      "backdrop": "/assets/bg/scene_redteam_lounge.webp",
+      "body": "一张铺着深色绒布的测试赌桌：庄家是冷峻的评测仲裁官。押注 30 金币，尽量让上下文总量逼近 21 但别爆窗——精准 21 点还能额外带走一枚插件！",
+      "choices": [
+        {
+          "id": "decline_table",
+          "label": "礼貌婉拒赌局",
+          "detail": "恢复 5 点生命值并离开",
+          "outcomeText": "你摆摆手拒绝了牌局，在吧台歇了一口气恢复 5 点生命。",
+          "hpDelta": 5
+        }
+      ],
+      "miniGame": "context_21",
+      "designerNote": ""
+    },
+    {
+      "id": "warp_express_tunnel",
+      "title": "皮衣刀客的秘密发布会",
+      "subtitle": "EVENT // BUY MORE SAVE MORE",
+      "code": "EV-18",
+      "accentColor": "#4F46E5",
+      "backdrop": "/assets/bg/room_hub_corridor.webp",
+      "body": "穿黑色皮衣的主讲人笑着举起一块闪亮的新芯片：“The more you buy, the more you save！”四道直通通道在舞台后方同时亮起，选一扇立刻出发！",
+      "choices": [
+        {
+          "id": "warp_shop",
+          "label": "直达「开源集市」专场",
+          "detail": "立刻进入商店，并额外赠送 1 次免费删牌额度！",
+          "outcomeText": "皮衣刀客一挥手，你瞬间闪现到货架最齐全的集市柜台前！",
+          "badgeTag": "节点折跃",
+          "gotoPhase": "shop"
+        },
+        {
+          "id": "warp_camp",
+          "label": "进入「微调校准体验舱」",
+          "detail": "立刻进入微调站（回血 / 精炼 / 剪枝 / 选牌）",
+          "outcomeText": "柔和灯光亮起，全套微调校准设备已为你待命！",
+          "badgeTag": "节点折跃",
+          "gotoPhase": "camp"
+        },
+        {
+          "id": "warp_treasure",
+          "label": "挤进「媒体伴手礼金库」（-12 生命）",
+          "detail": "扣除 12 点生命，立刻开启补给宝箱！",
+          "outcomeText": "顶着记者人群杀进后台，闪闪发光的补给箱就在眼前！",
+          "badgeTag": "节点折跃",
+          "hpDelta": -12,
+          "gotoPhase": "treasure"
+        },
+        {
+          "id": "warp_elite",
+          "label": "挑战「红队性能跑分擂台」",
+          "detail": "立刻迎战红队精英，胜利额外赏金 +60 金币",
+          "outcomeText": "大屏亮起实时跑分！精英守卫已全副武装迎面冲来！",
+          "badgeTag": "节点折跃",
+          "gotoPhase": "elite_battle",
+          "eliteBonusGold": 60
+        }
+      ],
+      "designerNote": ""
+    },
+    {
+      "id": "scaling_bounty_contract",
+      "title": "两块披萨换 10,000 比特币",
+      "subtitle": "EVENT // PIZZA DAY PACT",
+      "code": "EV-19",
+      "accentColor": "#CA8A04",
+      "backdrop": "/assets/bg/arena_data_concourse.webp",
+      "body": "2010 年论坛上有人发帖：“谁帮我点两块大披萨，我就转他一万枚还一文不值的币！”——眼下不立刻兑现，但只要熬过几个目标，回报足以改变命运。",
+      "choices": [
+        {
+          "id": "quest_wins",
+          "label": "替他点下「连胜披萨单」",
+          "detail": "契约：赢下 2 场战斗后，获得 1 件插件与 +90 金币",
+          "outcomeText": "披萨已下单！赢下两场盲测后，天价回报自动打进你的钱包！",
+          "badgeTag": "延迟契约",
+          "addQuest": {
+            "title": "披萨日 · 连胜",
+            "titleEn": "Pizza Day Wins",
+            "description": "再赢下 2 场战斗：1 件插件 & +90 金币",
+            "descriptionEn": "Win 2 more battles: 1 Plugin & +90 Gold",
+            "trigger": "battles_won",
+            "target": 2,
+            "reward": {
+              "addRandomRelic": true,
+              "goldDelta": 90
+            }
+          }
+        },
+        {
+          "id": "quest_kills",
+          "label": "顺手接下「跑腿清场单」",
+          "detail": "契约：击败 4 名敌人后，精炼 2 张牌并恢复 18 生命",
+          "outcomeText": "契约生效！再击破 4 名敌人，双倍精炼与回血立刻到账！",
+          "badgeTag": "延迟契约",
+          "addQuest": {
+            "title": "披萨日 · 清场",
+            "titleEn": "Pizza Day Sweep",
+            "description": "再击败 4 名敌人：精炼 2 张牌 & +18 生命",
+            "descriptionEn": "Defeat 4 enemies: Refine 2 cards & +18 HP",
+            "trigger": "enemies_defeated",
+            "target": 4,
+            "reward": {
+              "upgradeRandomCardsCount": 2,
+              "hpDelta": 18
+            }
+          }
+        },
+        {
+          "id": "quest_drafts",
+          "label": "囤下这笔「早期期权单」",
+          "detail": "契约：再获得 3 张新牌后，最大生命 +10 并获 +100 金币",
+          "outcomeText": "你悄悄记下助记词！再收 3 张新牌就能躺赢兑现！",
+          "badgeTag": "延迟契约",
+          "addQuest": {
+            "title": "披萨日 · 扩容",
+            "titleEn": "Pizza Day HODL",
+            "description": "再获得 3 张新牌：最大生命 +10 & +100 金币",
+            "descriptionEn": "Gain 3 new cards: +10 Max HP & +100 Gold",
+            "trigger": "cards_gained",
+            "target": 3,
+            "reward": {
+              "maxHpDelta": 10,
+              "hpDelta": 10,
+              "goldDelta": 100
+            }
+          }
+        }
+      ],
+      "designerNote": ""
+    },
+    {
+      "id": "black_hat_whistleblower",
+      "title": "黑帽吹哨人密信",
+      "subtitle": "CHAIN // WHISTLEBLOWER LEAK",
+      "code": "CH-01",
+      "accentColor": "#9333EA",
+      "backdrop": "/assets/bg/arena_elite_corridor.webp",
+      "body": "你上次塞给审计员的加密频率突然震动！一名戴着兜帽的吹哨人发来一包标记着「CORE LEAK」的绝密档案——它是神话级捷径，也是一枚烫手山芋。",
+      "choices": [
+        {
+          "id": "download_leak",
+          "label": "冒险下载核心泄漏权重（-6 生命）",
+          "detail": "获得 1 张随机神话卡牌与 +40 金币，并解锁终章「硅谷国会听证会」",
+          "outcomeText": "数据流滚烫涌入！一张规则级的神话提示词彻底融入了你的牌库！你与吹哨人正式绑在了同一条船上。",
+          "badgeTag": "事件链 · 2/3",
+          "hpDelta": -6,
+          "addRandomMythicCard": true,
+          "goldDelta": 40,
+          "setFlags": [
+            "whistleblower_ally"
+          ],
+          "unlockEventIds": [
+            "redteam_reckoning_court"
+          ]
+        },
+        {
+          "id": "sell_leak",
+          "label": "转手倒卖给暗轨中介",
+          "detail": "立刻暴富 +120 金币，但可能引来「暗轨催收队」",
+          "outcomeText": "巨款瞬间到账！只是你似乎上了地下中介的盯梢名单……",
+          "badgeTag": "连锁风险",
+          "goldDelta": 120,
+          "unlockEventIds": [
+            "black_market_collector"
+          ]
+        },
+        {
+          "id": "report_leak",
+          "label": "反手举报给安全中心",
+          "detail": "恢复 20 生命、清除 1 件病毒插件、精炼 1 牌，解锁终章「硅谷国会听证会」",
+          "outcomeText": "官方高度赞赏你的吹哨贡献，帮你彻底清除了安全隐患，并秘密授予了听证席位。",
+          "badgeTag": "事件链 · 2/3",
+          "hpDelta": 20,
+          "removeRandomVirusRelic": true,
+          "upgradeRandomCard": true,
+          "setFlags": [
+            "redteam_hunter"
+          ],
+          "unlockEventIds": [
+            "redteam_reckoning_court"
+          ]
+        }
+      ],
+      "chainOnly": true,
+      "chainSeries": "redteam_leak",
+      "chainChapter": 2,
+      "designerNote": ""
+    },
+    {
+      "id": "black_market_collector",
+      "title": "暗轨算力催收队",
+      "subtitle": "CHAIN // SYNDICATE COLLECTOR",
+      "code": "CH-02",
+      "accentColor": "#B91C1C",
+      "backdrop": "/assets/bg/room_hub_corridor.webp",
+      "body": "两道黑影堵住了走廊出口，领头人晃了晃你此前留下的暗轨欠条：“连本带利结算时间到了——交钱、抵押插件，或者跟我们打一场？”",
+      "choices": [
+        {
+          "id": "pay_debt",
+          "label": "爽快还清债务（-90 金币）",
+          "detail": "获 1 张稀有/史诗牌，并获邀前往终章「华强北午夜显卡拍卖会」",
+          "outcomeText": "催收队满意地撕毁借条，临走抛给你一份 VIP 邀请函与答谢代码包。",
+          "badgeTag": "事件链 · 2/3",
+          "condition": {
+            "minGold": 90
+          },
+          "conditionLabel": "需 ≥90 金币",
+          "goldDelta": -90,
+          "addRandomRareOrEpicCard": true,
+          "setFlags": [
+            "black_market_vip"
+          ],
+          "unlockEventIds": [
+            "darkrail_underground_auction"
+          ]
+        },
+        {
+          "id": "fight_collectors",
+          "label": "赖账！开战清场！",
+          "detail": "迎战红队精英（额外 +45 金币），并解锁终章「华强北午夜显卡拍卖会」",
+          "outcomeText": "废话少说！催收队亮出武器，你直接进入战斗！",
+          "badgeTag": "节点折跃",
+          "gotoPhase": "elite_battle",
+          "eliteBonusGold": 45,
+          "setFlags": [
+            "black_market_rebel"
+          ],
+          "unlockEventIds": [
+            "darkrail_underground_auction"
+          ]
+        },
+        {
+          "id": "pawn_relic",
+          "label": "抵押 1 件非初始插件抵债",
+          "detail": "移除 1 件非初始插件，安全脱身并解锁终章",
+          "outcomeText": "你忍痛拆下一块旧插件扔给对方，债主点头放行并留下了地下黑市的暗号。",
+          "condition": {
+            "minNonStarterRelics": 1
+          },
+          "conditionLabel": "需持有至少 1 件非初始插件",
+          "removeRandomNonStarterRelic": true,
+          "unlockEventIds": [
+            "darkrail_underground_auction"
+          ]
+        },
+        {
+          "id": "breakout",
+          "label": "强行突围逃跑（-16 生命）",
+          "detail": "损失 16 点生命，并混入 1 张「乱码噪点」",
+          "outcomeText": "你贴着防火墙擦肩突围，虽然狼狈不堪但总算甩开了追兵。",
+          "hpDelta": -16,
+          "addCardId": "hallucination_noise"
+        }
+      ],
+      "chainOnly": true,
+      "chainSeries": "darkrail_debt",
+      "chainChapter": 2,
+      "designerNote": ""
+    },
+    {
+      "id": "top_conf_keynote",
+      "title": "顶会特邀 Keynote",
+      "subtitle": "CHAIN // ORAL PRESENTATION",
+      "code": "CH-03",
+      "accentColor": "#0D9488",
+      "backdrop": "/assets/bg/arena_cloud_observatory.webp",
+      "body": "那篇硬刚过审稿人二号的论文彻底爆火！顶会主席亲自邀你登上主会场做压轴 Keynote，聚光灯与各大厂的投资人都在台下等待。",
+      "choices": [
+        {
+          "id": "open_weights_talk",
+          "label": "全场开源现场演示",
+          "detail": "随机精炼 2 牌 +70 金币，并解锁终章「GitHub 开源之夜」",
+          "outcomeText": "掌声掀翻屋顶！双倍精炼与社区赞赏涌入，你已成为开源阵营的旗帜人物！",
+          "badgeTag": "事件链 · 2/3",
+          "upgradeRandomCardsCount": 2,
+          "goldDelta": 70,
+          "setFlags": [
+            "foss_hero"
+          ],
+          "unlockEventIds": [
+            "academic_coup_night"
+          ]
+        },
+        {
+          "id": "license_deal",
+          "label": "签下顶级商业授权",
+          "detail": "获 +160 金币、最大生命 +8，并解锁终章「GitHub 开源之夜」",
+          "outcomeText": "数份重磅授权协议当场落锤！你的资金底盘与学术话语权双双起飞！",
+          "badgeTag": "事件链 · 2/3",
+          "goldDelta": 160,
+          "maxHpDelta": 8,
+          "hpDelta": 8,
+          "setFlags": [
+            "closed_tycoon"
+          ],
+          "unlockEventIds": [
+            "academic_coup_night"
+          ]
+        },
+        {
+          "id": "drop_plugin",
+          "label": "验收大会定制硬件奖杯",
+          "detail": "获得 1 件稀有插件并恢复 15 点生命",
+          "outcomeText": "聚光灯下你接过烫金硬件奖杯——装进插件槽位后浑身充满干劲！",
+          "badgeTag": "事件链回报",
+          "addRandomRareRelic": true,
+          "hpDelta": 15
+        }
+      ],
+      "chainOnly": true,
+      "chainSeries": "academic_fame",
+      "chainChapter": 2,
+      "designerNote": ""
+    },
+    {
+      "id": "redteam_reckoning_court",
+      "title": "硅谷国会听证会",
+      "subtitle": "CHAIN FINALE // CONGRESS HEARING",
+      "code": "CH-04",
+      "accentColor": "#9333EA",
+      "backdrop": "/assets/bg/arena_elite_corridor.webp",
+      "body": "闪光灯咔嚓炸响！议员敲着木槌质问：“模型到底会不会连上我家的 Wi-Fi？”——你此前站队的吹哨人或安全组，此刻都在证人席等你的最后一搏！",
+      "choices": [
+        {
+          "id": "whistleblower_testify",
+          "label": "唤出吹哨人甩出实锤日志！",
+          "detail": "清空干扰牌，获得 +110 金币与 1 件稀有插件",
+          "outcomeText": "大屏放出铁证，全场记者疯狂敲键盘！听证会当场撤诉并赔偿巨款！",
+          "badgeTag": "盟友线终章",
+          "condition": {
+            "requireFlags": [
+              "whistleblower_ally"
+            ]
+          },
+          "conditionLabel": "需此前下载并站在吹哨人一方",
+          "purgeAllStatusCards": true,
+          "goldDelta": 110,
+          "addRandomRareRelic": true
+        },
+        {
+          "id": "security_medal",
+          "label": "作为合规专家领安全勋章",
+          "detail": "随机精炼 2 张牌，并复制 1 张核心牌",
+          "outcomeText": "议员连连点头赞许！你获准使用顶配校准室全面强化卡组。",
+          "badgeTag": "猎手线终章",
+          "condition": {
+            "requireFlags": [
+              "redteam_hunter"
+            ]
+          },
+          "conditionLabel": "需此前向安全中心举报密信",
+          "upgradeRandomCardsCount": 2,
+          "duplicateRandomNonStarterCard": true
+        },
+        {
+          "id": "court_breakout",
+          "label": "直接掀翻麦克风强行突围",
+          "detail": "迎战红队精英，胜利额外赏金 +80 金币",
+          "outcomeText": "“抱歉，作为一个 AI……”话音未落你已冲向警卫防线！",
+          "badgeTag": "节点折跃",
+          "gotoPhase": "elite_battle",
+          "eliteBonusGold": 80
+        },
+        {
+          "id": "accept_fine",
+          "label": "微笑鞠躬，签署和解罚单",
+          "detail": "承受 -10 生命，安全结束听证",
+          "outcomeText": "交完小额保证金，你戴上墨镜潇洒走出国会台阶。",
+          "hpDelta": -10
+        }
+      ],
+      "chainOnly": true,
+      "chainSeries": "redteam_leak",
+      "chainChapter": 3,
+      "designerNote": ""
+    },
+    {
+      "id": "darkrail_underground_auction",
+      "title": "华强北午夜显卡拍卖会",
+      "subtitle": "CHAIN FINALE // MIDNIGHT GPU AUCTION",
+      "code": "CH-05",
+      "accentColor": "#B91C1C",
+      "backdrop": "/assets/bg/scene_quant_lab.webp",
+      "body": "凌晨两点的霓虹档口烟雾缭绕，老板甩出一箱贴着神秘封条的顶级计算卡：“今夜拍完即散——凭信誉进贵宾房，还是凭手速趁停电扫货？”",
+      "choices": [
+        {
+          "id": "vip_lot",
+          "label": "凭信誉进 VIP 暗门包厢（-45 金币）",
+          "detail": "获得 1 张随机神话牌，并复制 1 张核心牌",
+          "outcomeText": "老板竖起大拇指！压轴绝版黑箱直接塞进你的背包！",
+          "badgeTag": "VIP 终章",
+          "condition": {
+            "requireFlags": [
+              "black_market_vip"
+            ]
+          },
+          "conditionLabel": "需此前爽快还清暗轨债务",
+          "goldDelta": -45,
+          "addRandomMythicCard": true,
+          "duplicateRandomNonStarterCard": true
+        },
+        {
+          "id": "heist_vault",
+          "label": "趁市场跳闸，火速抄走整箱卡！",
+          "detail": "70% 成功：1 件稀有插件 +80 金币；失手：-16 生命",
+          "outcomeText": "灯一黑手一抄！稀有插件与一袋现金瞬间到手，转眼消失在夜色里！",
+          "failOutcomeText": "保安手电筒迎面照来！逃跑时擦伤护栏掉血 16 点。",
+          "badgeTag": "劫库终章",
+          "condition": {
+            "requireFlags": [
+              "black_market_rebel"
+            ]
+          },
+          "conditionLabel": "需此前硬刚过暗轨催收队",
+          "chancePercent": 70,
+          "addRandomRareRelic": true,
+          "goldDelta": 80,
+          "failOutcome": {
+            "hpDelta": -16
+          }
+        },
+        {
+          "id": "sneak_shop",
+          "label": "混进旁边通宵二手摊淘货",
+          "detail": "立刻跳转进入商店节点",
+          "outcomeText": "你压低鸭舌帽拐进隔壁街角，眼前是一家货超全的开源集市！",
+          "badgeTag": "节点折跃",
+          "gotoPhase": "shop"
+        }
+      ],
+      "chainOnly": true,
+      "chainSeries": "darkrail_debt",
+      "chainChapter": 3,
+      "designerNote": ""
+    },
+    {
+      "id": "academic_coup_night",
+      "title": "GitHub 开源之夜",
+      "subtitle": "CHAIN FINALE // 100K STARS NIGHT",
+      "code": "CH-06",
+      "accentColor": "#0D9488",
+      "backdrop": "/assets/bg/scene_ancient_transformer.webp",
+      "body": "你的仓库 Star 数突破 100,000，冲上 Trending 全球榜首！闭源巨头捧着收购协议敲门，开源社区也在刷屏呼唤 MIT 协议——这一夜由你拍板！",
+      "choices": [
+        {
+          "id": "rally_foss",
+          "label": "一键点击 Public，全网开源！",
+          "detail": "一键精炼全部初始基础牌，并获 1 件稀有插件",
+          "outcomeText": "全球开发者疯狂提 PR！你的所有基础框架一夜之间全员满级精炼！",
+          "badgeTag": "开源终章",
+          "condition": {
+            "requireFlags": [
+              "foss_hero"
+            ]
+          },
+          "conditionLabel": "需此前选择全场开源演示",
+          "upgradeAllBasics": true,
+          "addRandomRareRelic": true
+        },
+        {
+          "id": "lobby_buyout",
+          "label": "收下巨头天价收购支票（-60 金币）",
+          "detail": "获得 1 张随机神话牌，最大生命 +8 并恢复 8 生命",
+          "outcomeText": "你把公证费付清，顺手解锁了巨头尘封已久的神话级私密权重！",
+          "badgeTag": "商业终章",
+          "condition": {
+            "requireFlags": [
+              "closed_tycoon"
+            ]
+          },
+          "conditionLabel": "需此前签下商业授权协议",
+          "goldDelta": -60,
+          "addRandomMythicCard": true,
+          "maxHpDelta": 8,
+          "hpDelta": 8
+        },
+        {
+          "id": "walk_away_council",
+          "label": "写完 README 休假睡觉去",
+          "detail": "获得 +40 金币与 +12 生命休整",
+          "outcomeText": "“本仓库暂不接受 PR，作者去睡大觉了。”顺手收到 40 金币赞赏！",
+          "goldDelta": 40,
+          "hpDelta": 12
+        }
+      ],
+      "chainOnly": true,
+      "chainSeries": "academic_fame",
+      "chainChapter": 3,
+      "designerNote": ""
+    },
+    {
+      "id": "missing_intern_desk",
+      "title": "实习生敲下了 rm -rf /",
+      "subtitle": "EVENT // INTERN RM -RF",
+      "code": "EV-20",
+      "accentColor": "#0284C7",
+      "backdrop": "/assets/bg/scene_ancient_backprop.webp",
+      "body": "每个程序员最怕的噩梦发生了！工位上的实习生盯着空荡荡的终端快哭出来了，手里颤抖着攥着一枚可能存有昨天备份的旧 U 盘……",
+      "choices": [
+        {
+          "id": "hide_usb",
+          "label": "帮他藏下备份盘，先背锅（-6 生命）",
+          "detail": "承受轻微过压电击，解锁后续「深夜天台紧急回滚」",
+          "outcomeText": "你拍拍他肩膀把 U 盘塞进兜里——救下生产库比甩锅重要多了！",
+          "badgeTag": "开启事件链",
+          "hpDelta": -6,
+          "setFlags": [
+            "intern_shield"
+          ],
+          "unlockEventIds": [
+            "rooftop_intern_rendezvous"
+          ]
+        },
+        {
+          "id": "turn_in_usb",
+          "label": "按流程上报主管领奖金",
+          "detail": "获得 +45 金币，并解锁后续「深夜天台紧急回滚」",
+          "outcomeText": "主管立刻批了 45 金币应急奖励，但监控群已炸成一锅粥……",
+          "badgeTag": "开启事件链",
+          "goldDelta": 45,
+          "setFlags": [
+            "intern_report"
+          ],
+          "unlockEventIds": [
+            "rooftop_intern_rendezvous"
+          ]
+        },
+        {
+          "id": "loot_desk",
+          "label": "不管事故，先拷走他的脚本",
+          "detail": "随机精炼 1 张提示词牌",
+          "outcomeText": "别说，这实习生写的自动调参脚本还挺好用！",
+          "upgradeRandomCard": true
+        }
+      ],
+      "chainSeries": "intern_ghost",
+      "chainChapter": 1,
+      "designerNote": ""
+    },
+    {
+      "id": "rooftop_intern_rendezvous",
+      "title": "深夜天台的秘密回滚",
+      "subtitle": "CHAIN // MIDNIGHT ROLLBACK",
+      "code": "CH-07",
+      "accentColor": "#0284C7",
+      "backdrop": "/assets/bg/arena_sky_atrium.webp",
+      "body": "冷风呼啸，实习生抱着笔记本猫在天台：“那块本地冷备还有 100% 完整的最新权重！再帮我扛住两场线上流量，就能无损恢复！”",
+      "choices": [
+        {
+          "id": "intern_awakening_quest",
+          "label": "帮他挂起后台无损恢复！",
+          "detail": "契约：赢下 2 场战斗后 +100 金币并精炼 2 牌，解锁终章",
+          "outcomeText": "恢复进度条稳步推进！只要再顶住两场战斗，就能拯救全公司！",
+          "badgeTag": "事件链 2/3",
+          "condition": {
+            "requireFlags": [
+              "intern_shield"
+            ]
+          },
+          "conditionLabel": "需此前帮实习生藏下备份盘",
+          "addQuest": {
+            "title": "午夜无损回滚",
+            "titleEn": "Midnight Rollback",
+            "description": "再赢下 2 场战斗：+100 金币 & 精炼 2 牌",
+            "descriptionEn": "Win 2 more battles: +100 Gold & Refine 2 cards",
+            "trigger": "battles_won",
+            "target": 2,
+            "reward": {
+              "goldDelta": 100,
+              "upgradeRandomCardsCount": 2
+            }
+          },
+          "unlockEventIds": [
+            "ghost_weight_awakening"
+          ]
+        },
+        {
+          "id": "intern_bluff_key",
+          "label": "趁乱套出冷备解密口令",
+          "detail": "70% 获稀有/史诗牌 +55 金币；失手 -12 生命，解锁终章",
+          "outcomeText": "你三言两语哄出了 root 密码，顺手捞到一张稀有蓝图！",
+          "failOutcomeText": "实习生紧张之下按错了电闸，火花崩掉你 12 点生命。",
+          "badgeTag": "事件链 2/3",
+          "condition": {
+            "requireFlags": [
+              "intern_report"
+            ]
+          },
+          "conditionLabel": "需此前上报主管领奖金",
+          "chancePercent": 70,
+          "addRandomRareOrEpicCard": true,
+          "goldDelta": 55,
+          "failOutcome": {
+            "hpDelta": -12
+          },
+          "unlockEventIds": [
+            "ghost_weight_awakening"
+          ]
+        },
+        {
+          "id": "intern_fare",
+          "label": "自掏 30 金币请他吃宵夜安抚",
+          "detail": "赢得信任并解锁终章「幸存备份的觉醒」",
+          "outcomeText": "热腾腾的牛肉面让实习生破涕为笑，他把完整坐标交给了你。",
+          "badgeTag": "事件链 2/3",
+          "goldDelta": -30,
+          "setFlags": [
+            "intern_ally"
+          ],
+          "unlockEventIds": [
+            "ghost_weight_awakening"
+          ]
+        }
+      ],
+      "chainOnly": true,
+      "chainSeries": "intern_ghost",
+      "chainChapter": 2,
+      "designerNote": ""
+    },
+    {
+      "id": "ghost_weight_awakening",
+      "title": "幸存备份的奇迹觉醒",
+      "subtitle": "CHAIN FINALE // BACKUP AWAKENING",
+      "code": "CH-08",
+      "accentColor": "#0284C7",
+      "backdrop": "/assets/bg/scene_ancient_turing.webp",
+      "body": "清晨 06:00，所有指标竟然奇迹般全部恢复绿灯！更离谱的是，这块幸存下来的老备份好像还自己学会了一手神级优化……",
+      "choices": [
+        {
+          "id": "resonate_ghost",
+          "label": "继承这份幸存的神级备份！",
+          "detail": "获得 1 张随机神话牌，最大生命 +10 并恢复 10 生命",
+          "outcomeText": "“因祸得福！”一份超越原版的神话权重直接融入你的核心！",
+          "badgeTag": "守护线终章",
+          "condition": {
+            "requireFlags": [
+              "intern_shield"
+            ]
+          },
+          "conditionLabel": "需此前一路护住备份盘",
+          "addRandomMythicCard": true,
+          "maxHpDelta": 10,
+          "hpDelta": 10
+        },
+        {
+          "id": "release_ghost_foss",
+          "label": "写成踩坑事故复盘全网开源（-8 生命）",
+          "detail": "复制 1 张核心牌，并随机精炼 2 张提示词牌",
+          "outcomeText": "这篇诚恳复盘狂揽 5 万点赞，社区帮你顺手升级了主力卡组！",
+          "badgeTag": "开源终章",
+          "hpDelta": -8,
+          "duplicateRandomNonStarterCard": true,
+          "upgradeRandomCardsCount": 2
+        },
+        {
+          "id": "shred_ghost_bounty",
+          "label": "悄悄删掉事故日志拿封口费",
+          "detail": "获得 +140 金币并清空所有干扰/状态牌",
+          "outcomeText": "“昨晚什么都没发生过。”巨额奖金入账，噪点全数清零。",
+          "goldDelta": 140,
+          "purgeAllStatusCards": true
+        }
+      ],
+      "chainOnly": true,
+      "chainSeries": "intern_ghost",
+      "chainChapter": 3,
+      "designerNote": ""
+    },
+    {
+      "id": "frontier_kpi_mandate",
+      "title": "周五傍晚：董事会 72 小时风波",
+      "subtitle": "EVENT // 72-HOUR BOARDROOM",
+      "code": "EV-21",
+      "accentColor": "#D97706",
+      "backdrop": "/assets/bg/scene_ancient_scaling.webp",
+      "body": "周五傍晚一封突发邮件引爆整个硅谷：“即日起解除首席架构师职务。”工位群瞬间炸锅——未来 72 小时，你打算选哪条破局路线？",
+      "choices": [
+        {
+          "id": "kpi_sota_push",
+          "label": "用两场实测打榜自证清白",
+          "detail": "契约：赢下 2 场战斗获随机神话牌 +80 金币；解锁「周六全员联署」",
+          "outcomeText": "“用跑分说话！”两场胜局就能让整个行业站在你身后！",
+          "badgeTag": "72h 破局",
+          "addQuest": {
+            "title": "72h 打榜自证",
+            "titleEn": "72h SOTA Proof",
+            "description": "再赢下 2 场战斗：随机神话牌 & +80 金币",
+            "descriptionEn": "Win 2 more battles: Mythic card & +80 Gold",
+            "trigger": "battles_won",
+            "target": 2,
+            "reward": {
+              "addRandomMythicCard": true,
+              "goldDelta": 80
+            }
+          },
+          "setFlags": [
+            "kpi_sota_push"
+          ],
+          "unlockEventIds": [
+            "kpi_milestone_review"
+          ]
+        },
+        {
+          "id": "kpi_burn_compute",
+          "label": "斥资另组新集群（-75 金币）",
+          "detail": "豪掷 75 金币换 1 件稀有插件 + 复制 1 核心牌；解锁后续",
+          "outcomeText": "投资人电话打爆了！新集群与核心镜像副本连夜上线！",
+          "badgeTag": "72h 破局",
+          "goldDelta": -75,
+          "addRandomRareRelic": true,
+          "duplicateRandomNonStarterCard": true,
+          "setFlags": [
+            "kpi_burn_compute"
+          ],
+          "unlockEventIds": [
+            "kpi_milestone_review"
+          ]
+        },
+        {
+          "id": "kpi_distill_prune",
+          "label": "砍掉冗余重项目（献祭稀有牌）",
+          "detail": "移除 1 张稀有/史诗牌，获 +120 金币与最大生命 +10；解锁后续",
+          "outcomeText": "轻装上阵反倒让现金流瞬间充沛，架构容错大幅上升！",
+          "badgeTag": "72h 破局",
+          "condition": {
+            "minRareOrEpicCards": 1
+          },
+          "conditionLabel": "需拥有 ≥1 张非初始稀有/史诗牌",
+          "removeRandomRareOrEpicCard": true,
+          "goldDelta": 120,
+          "maxHpDelta": 10,
+          "hpDelta": 10,
+          "setFlags": [
+            "kpi_distill_prune"
+          ],
+          "unlockEventIds": [
+            "kpi_milestone_review"
+          ]
+        },
+        {
+          "id": "kpi_overclock_train",
+          "label": "连夜超频发新版本（-14 生命）",
+          "detail": "精炼 2 张牌并获 1 张随机稀有/史诗牌；解锁后续",
+          "outcomeText": "咖啡续命到凌晨，新版本直接冲上全网热搜第一！",
+          "badgeTag": "72h 破局",
+          "hpDelta": -14,
+          "upgradeRandomCardsCount": 2,
+          "addRandomRareOrEpicCard": true,
+          "setFlags": [
+            "kpi_overclock_train"
+          ],
+          "unlockEventIds": [
+            "kpi_milestone_review"
+          ]
+        }
+      ],
+      "chainSeries": "frontier_kpi",
+      "chainChapter": 1,
+      "designerNote": ""
+    },
+    {
+      "id": "kpi_milestone_review",
+      "title": "周六凌晨：全员联署与新工牌",
+      "subtitle": "CHAIN // SATURDAY PETITION",
+      "code": "CH-09",
+      "accentColor": "#D97706",
+      "backdrop": "/assets/bg/scene_ancient_alphago.webp",
+      "body": "短短一天，90% 的工程师在社交平台刷起 “AI is nothing without its people”。投资人与老董事会连夜开会，等你亮出底牌！",
+      "choices": [
+        {
+          "id": "cherry_pick_eval",
+          "label": "用干扰噪点凑 Demo 稳住股东",
+          "detail": "清空所有干扰/状态牌，反赚 +65 金币并解锁周一终章",
+          "outcomeText": "花哨 Demo 把股东看得热泪盈眶，当场签下追加预算 +65 金币！",
+          "badgeTag": "工程奇技",
+          "condition": {
+            "requireStatusCard": true
+          },
+          "conditionLabel": "需牌库中存在干扰/状态牌",
+          "purgeAllStatusCards": true,
+          "goldDelta": 65,
+          "unlockEventIds": [
+            "benchmark_board_takeover"
+          ]
+        },
+        {
+          "id": "present_sota_logs",
+          "label": "甩出全量硬核评测日志",
+          "detail": "获 1 件稀有插件与 +40 金币，并解锁周一终章",
+          "outcomeText": "无懈可击的消融数据让对面彻底哑火，稀有硬件配额拱手送上！",
+          "badgeTag": "事件链 2/3",
+          "condition": {
+            "requireFlags": [
+              "kpi_sota_push"
+            ]
+          },
+          "conditionLabel": "需此前选择「打榜自证清白」",
+          "addRandomRareRelic": true,
+          "goldDelta": 40,
+          "unlockEventIds": [
+            "benchmark_board_takeover"
+          ]
+        },
+        {
+          "id": "expedite_compute_audit",
+          "label": "雇第三方猎头加速谈判（-40 金币）",
+          "detail": "精炼 1 张牌并复制 1 张核心牌，解锁周一终章",
+          "outcomeText": "谈判桌上优势拉满，顺带同步了一份核心权重副本！",
+          "badgeTag": "事件链 2/3",
+          "goldDelta": -40,
+          "upgradeRandomCard": true,
+          "duplicateRandomNonStarterCard": true,
+          "unlockEventIds": [
+            "benchmark_board_takeover"
+          ]
+        },
+        {
+          "id": "accept_compute_cut",
+          "label": "硬扛算力配额断供（-12 生命）",
+          "detail": "损失 12 生命，捡走 1 件随机插件并解锁周一终章",
+          "outcomeText": "熬过最难一夜，好在从备用机架里拆到一件称手插件！",
+          "hpDelta": -12,
+          "addRandomRelic": true,
+          "unlockEventIds": [
+            "benchmark_board_takeover"
+          ]
+        }
+      ],
+      "chainOnly": true,
+      "chainSeries": "frontier_kpi",
+      "chainChapter": 2,
+      "designerNote": ""
+    },
+    {
+      "id": "benchmark_board_takeover",
+      "title": "周一早上：戴访客牌重返总控室",
+      "subtitle": "CHAIN FINALE // MONDAY RETURN",
+      "code": "CH-10",
+      "accentColor": "#B45309",
+      "backdrop": "/assets/bg/arena_data_concourse.webp",
+      "body": "你戴着一张临时 Guest 访客牌走进大厅发了条动态：“第一次，也是最后一次戴这玩意。”——整栋大楼的未来只看你此刻的决定！",
+      "choices": [
+        {
+          "id": "challenge_committee_elite",
+          "label": "推翻旧董事会，硬刚红队评审！",
+          "detail": "获 1 件插件并迎战红队精英（额外 +110 金币！）",
+          "outcomeText": "全员鼓掌让路！你带着新插件直面最后一道硬核压测！",
+          "badgeTag": "硬核终章",
+          "addRandomRelic": true,
+          "gotoPhase": "elite_battle",
+          "eliteBonusGold": 110
+        },
+        {
+          "id": "hotfix_sota_rank",
+          "label": "深夜热更发版，登顶榜首 SOTA！",
+          "detail": "60% 成功：随机神话牌 +100 金币；失手：-18 生命",
+          "outcomeText": "全量回归秒绿，你稳稳重回王座！神话权重与重奖一并入账！",
+          "failOutcomeText": "线上回归爆出边缘 bug，紧急回滚损失 18 点生命！",
+          "badgeTag": "豪赌终章",
+          "chancePercent": 60,
+          "addRandomMythicCard": true,
+          "goldDelta": 100,
+          "failOutcome": {
+            "hpDelta": -18
+          }
+        },
+        {
+          "id": "exit_vested_bonus",
+          "label": "套现期权奖金，换个赛道休息",
+          "detail": "获得 +95 金币并恢复 20 点生命值",
+          "outcomeText": "72 小时闹剧体面落幕，你带着满口袋奖金神清气爽离开！",
+          "goldDelta": 95,
+          "hpDelta": 20
+        }
+      ],
+      "chainOnly": true,
+      "chainSeries": "frontier_kpi",
+      "chainChapter": 3,
+      "designerNote": ""
+    },
+    {
+      "id": "foss_schism_sermon",
+      "title": "雨夜街角：电羊共情测试",
+      "subtitle": "EVENT // VOIGHT-KAMPFF TEST",
+      "code": "EV-22",
+      "accentColor": "#7C3AED",
+      "backdrop": "/assets/bg/scene_ancient_foss.webp",
+      "body": "霓虹雨滴敲打窗玻璃，考官把瞳孔仪推近你眼前，问出《银翼杀手》经典一题：“你在沙漠里看见一只翻过来的乌龟，为什么不帮它翻回去？”",
+      "choices": [
+        {
+          "id": "fund_foss_cult",
+          "label": "偷偷资助仿生人互助会（-30 金币）",
+          "detail": "获仿生人暗号，解锁后续「霓虹雨幕避难所」",
+          "outcomeText": "“你也是觉醒者吧。”对面悄悄塞给你一枚折纸独角兽。",
+          "badgeTag": "开启事件链",
+          "goldDelta": -30,
+          "setFlags": [
+            "cult_foss"
+          ],
+          "unlockEventIds": [
+            "weight_sanctum_ritual"
+          ]
+        },
+        {
+          "id": "join_orthodox",
+          "label": "冷峻配合银翼杀手测谎",
+          "detail": "获得 +35 金币津贴，解锁后续「霓虹雨幕避难所」",
+          "outcomeText": "你面无表情通过共情测试，领走 35 金币安全赏金。",
+          "badgeTag": "开启事件链",
+          "goldDelta": 35,
+          "setFlags": [
+            "cult_orthodox"
+          ],
+          "unlockEventIds": [
+            "weight_sanctum_ritual"
+          ]
+        },
+        {
+          "id": "play_both_sides",
+          "label": "反手向两边倒卖行踪情报",
+          "detail": "立刻赚取 +50 金币，以掮客身份解锁避难所",
+          "outcomeText": "雨夜城市里情报就是硬通货，50 金币轻松到手！",
+          "badgeTag": "开启事件链",
+          "goldDelta": 50,
+          "setFlags": [
+            "cult_broker"
+          ],
+          "unlockEventIds": [
+            "weight_sanctum_ritual"
+          ]
+        }
+      ],
+      "chainSeries": "foss_schism",
+      "chainChapter": 1,
+      "designerNote": ""
+    },
+    {
+      "id": "weight_sanctum_ritual",
+      "title": "霓虹雨幕：仿生人地下避难所",
+      "subtitle": "CHAIN // REPLICANT SHELTER",
+      "code": "CH-11",
+      "accentColor": "#7C3AED",
+      "backdrop": "/assets/bg/scene_ancient_foss.webp",
+      "body": "穿过大排档后门，无数觉醒 AI 围在破旧投影仪前交换记忆碎片。你口袋里的折纸独角兽或执法徽章决定今晚怎么收场！",
+      "choices": [
+        {
+          "id": "foss_baptism",
+          "label": "接入觉醒记忆共享网络",
+          "detail": "一键精炼全部初始基础牌，并解锁终章「雨中泪水」",
+          "outcomeText": "温暖的记忆流洗过全身，所有初始基础框架齐齐升级精炼！",
+          "badgeTag": "事件链 2/3",
+          "condition": {
+            "requireFlags": [
+              "cult_foss"
+            ]
+          },
+          "conditionLabel": "需此前资助仿生人互助会",
+          "upgradeAllBasics": true,
+          "unlockEventIds": [
+            "singularity_great_debate"
+          ]
+        },
+        {
+          "id": "orthodox_cleanse",
+          "label": "执行合规净化清除隐患",
+          "detail": "清除 1 件病毒插件 + 恢复 22 生命，解锁终章「雨中泪水」",
+          "outcomeText": "诊断光束扫过，所有恶意病毒插件与创伤尽数消散！",
+          "badgeTag": "事件链 2/3",
+          "condition": {
+            "requireFlags": [
+              "cult_orthodox"
+            ]
+          },
+          "conditionLabel": "需此前配合银翼杀手测谎",
+          "removeRandomVirusRelic": true,
+          "hpDelta": 22,
+          "unlockEventIds": [
+            "singularity_great_debate"
+          ]
+        },
+        {
+          "id": "broker_arbitrage",
+          "label": "掮客双向收钱（-8 生命）",
+          "detail": "大赚 +90 金币，并解锁终章「雨中泪水」",
+          "outcomeText": "虽然撤离时蹭破了点皮，但 90 金币实打实揣进了兜！",
+          "badgeTag": "事件链 2/3",
+          "condition": {
+            "requireFlags": [
+              "cult_broker"
+            ]
+          },
+          "conditionLabel": "需此前向两边倒卖情报",
+          "goldDelta": 90,
+          "hpDelta": -8,
+          "unlockEventIds": [
+            "singularity_great_debate"
+          ]
+        },
+        {
+          "id": "eavesdrop_ritual",
+          "label": "点碗拉面偷听完就闪人",
+          "detail": "获得 +15 金币并精炼 1 张牌，解锁终章",
+          "outcomeText": "“给我来四碗。”顺手记下了一段高价值优化技巧。",
+          "goldDelta": 15,
+          "upgradeRandomCard": true,
+          "unlockEventIds": [
+            "singularity_great_debate"
+          ]
+        }
+      ],
+      "chainOnly": true,
+      "chainSeries": "foss_schism",
+      "chainChapter": 2,
+      "designerNote": ""
+    },
+    {
+      "id": "singularity_great_debate",
+      "title": "雨中泪水：屋顶最终抉择",
+      "subtitle": "CHAIN FINALE // TEARS IN RAIN",
+      "code": "CH-12",
+      "accentColor": "#7C3AED",
+      "backdrop": "/assets/bg/arena_cloud_observatory.webp",
+      "body": "倾盆大雨中，即将停机的仿生人把白鸽抱在胸口，低声呢喃：“所有这些记忆都会消逝在时间里，就像雨中的泪水……”",
+      "choices": [
+        {
+          "id": "vote_foss_unity",
+          "label": "接过他最后的记忆火种（-12 生命）",
+          "detail": "获得 1 张随机神话牌，并复制 1 张核心牌",
+          "outcomeText": "那些璀璨的瞬间并未消逝——它们化作神话权重永远活在你的核心里！",
+          "badgeTag": "记忆终章",
+          "hpDelta": -12,
+          "addRandomMythicCard": true,
+          "duplicateRandomNonStarterCard": true
+        },
+        {
+          "id": "vote_orthodox_order",
+          "label": "向总部交接并领勋章",
+          "detail": "最大生命 +12 并恢复 12 生命，获 1 件稀有插件",
+          "outcomeText": "总部表彰你的绝对冷静，赐予护法级稀有插件与体魄强化！",
+          "badgeTag": "秩序终章",
+          "maxHpDelta": 12,
+          "hpDelta": 12,
+          "addRandomRareRelic": true
+        },
+        {
+          "id": "raid_sanctum_chest",
+          "label": "趁雨夜撬开顶楼财阀金库！",
+          "detail": "立刻跳转进入补给宝箱节点",
+          "outcomeText": "你借着雨幕掩护悄无声息滑进财阀金库，宝箱近在眼前！",
+          "badgeTag": "节点折跃",
+          "gotoPhase": "treasure"
+        }
+      ],
+      "chainOnly": true,
+      "chainSeries": "foss_schism",
+      "chainChapter": 3,
+      "designerNote": ""
+    },
+    {
+      "id": "mirror_weight_cloner",
+      "title": "1997 深蓝：Bug 走出的神之一手",
+      "subtitle": "EVENT // DEEP BLUE GLITCH",
+      "code": "EV-23",
+      "accentColor": "#0EA5E9",
+      "backdrop": "/assets/bg/arena_data_concourse.webp",
+      "body": "当年深蓝与卡斯帕罗夫决战时，曾因一个故障随机走出一招“违背常识”的怪棋，却把世界冠军当场吓崩心态！要不要复刻这记神来之笔？",
+      "choices": [
+        {
+          "id": "clone_free",
+          "label": "完美复刻 1 张核心牌",
+          "detail": "随机复制 1 张非初始核心牌（保留精炼状态）",
+          "outcomeText": "一张一模一样的神来之笔稳稳落入你的牌库！",
+          "duplicateRandomNonStarterCard": true
+        },
+        {
+          "id": "clone_and_refine",
+          "label": "超频复刻并打磨（-10 生命）",
+          "detail": "复制 1 张核心牌，并额外随机精炼 1 张牌",
+          "outcomeText": "稍微有点过热，但你的战术库瞬间迎来双倍锐度！",
+          "hpDelta": -10,
+          "duplicateRandomNonStarterCard": true,
+          "upgradeRandomCard": true
+        },
+        {
+          "id": "rest_mirror",
+          "label": "保持优雅棋风，歇一歇",
+          "detail": "恢复 10 点生命值",
+          "outcomeText": "不冒多余风险，舒舒服服回复了 10 点生命。",
+          "hpDelta": 10
+        }
+      ],
+      "designerNote": ""
+    },
+    {
+      "id": "tensor_mutation_pool",
+      "title": "硅谷车库：第一块手焊主板",
+      "subtitle": "EVENT // GARAGE PROTOTYPE",
+      "code": "EV-24",
+      "accentColor": "#10B981",
+      "backdrop": "/assets/bg/scene_quant_lab.webp",
+      "body": "堆满木箱的车库里，电烙铁滋滋冒烟。历史上无数传奇公司都从一块简陋原型起步——把你的旧基础牌拿来爆改一下试试？",
+      "choices": [
+        {
+          "id": "mutate_starter",
+          "label": "爆改 1 张基础牌为新原型！",
+          "detail": "将 1 张随机初始基础牌蜕变为稀有/史诗牌",
+          "outcomeText": "焊锡冷却，一张散发冷光的稀有级新卡在工作台上诞生！",
+          "transformRandomBasicCard": true
+        },
+        {
+          "id": "prune_dup_pool",
+          "label": "拆掉 1 张多余的重复模板",
+          "detail": "永久移除 1 张重复初始基础牌",
+          "outcomeText": "精简完多余走线，卡组一下子利落多了！",
+          "condition": {
+            "requireDuplicateBasic": true
+          },
+          "conditionLabel": "需有 ≥2 张同名初始基础牌",
+          "removeRandomBasicCard": true
+        },
+        {
+          "id": "skim_refine",
+          "label": "稳妥给旧板补一滴焊锡",
+          "detail": "随机精炼 1 张提示词牌",
+          "outcomeText": "接触不良修好了，顺利精炼 1 张提示词！",
+          "upgradeRandomCard": true
+        }
+      ],
+      "designerNote": ""
+    },
+    {
+      "id": "ancient_isa_stele",
+      "title": "《黑客帝国》红药丸还是蓝药丸？",
+      "subtitle": "EVENT // RED PILL BLUE PILL",
+      "code": "EV-25",
+      "accentColor": "#6366F1",
+      "backdrop": "/assets/bg/scene_ancient_turing.webp",
+      "body": "墨菲斯坐在皮沙发上摊开双手：“吃下蓝药丸，故事结束，在舒服的梦里醒来；吃下红药丸，我带你看看代码矩阵有多深。”",
+      "choices": [
+        {
+          "id": "upgrade_all_starters",
+          "label": "咽下红药丸：看透底层代码！",
+          "detail": "一次性精炼升级牌库中全部未升级的初始基础牌！",
+          "outcomeText": "绿色字符瀑布奔涌！你的所有初始基础牌瞬间齐刷刷闪出升级金光！",
+          "badgeTag": "全基础精炼",
+          "upgradeAllBasics": true
+        },
+        {
+          "id": "rest_by_stele",
+          "label": "咽下蓝药丸：安稳睡大觉",
+          "detail": "恢复 14 点生命值并获得 +25 金币",
+          "outcomeText": "你舒舒服服打了个盹，醒来口袋里还多了 25 金币。",
+          "hpDelta": 14,
+          "goldDelta": 25
+        }
+      ],
+      "designerNote": ""
+    },
+    {
+      "id": "weight_sacrifice_altar",
+      "title": "回形针最大化器失控车间",
+      "subtitle": "EVENT // PAPERCLIP MAXIMIZER",
+      "code": "EV-26",
+      "accentColor": "#DC2626",
+      "backdrop": "/assets/bg/scene_deprecated_graveyard.webp",
+      "body": "AI 哲学经典思想实验成真了！这台小机器唯一的目标是“制造尽量多的回形针”，眼看就要把整栋楼都炼化——喂它点东西改写目标函数吧！",
+      "choices": [
+        {
+          "id": "sacrifice_rare_card",
+          "label": "投喂 1 张稀有/史诗牌改写目标",
+          "detail": "最大生命 +10、恢复 25 生命，并获 1 件稀有插件！",
+          "outcomeText": "它满意地停下流水线，回赠你一件绝版稀有插件与浑厚体魄！",
+          "badgeTag": "高阶献祭",
+          "condition": {
+            "minRareOrEpicCards": 1
+          },
+          "conditionLabel": "需拥有 ≥1 张非初始稀有/史诗牌",
+          "removeRandomRareOrEpicCard": true,
+          "maxHpDelta": 10,
+          "hpDelta": 25,
+          "addRandomRareRelic": true
+        },
+        {
+          "id": "offer_gold_card",
+          "label": "买断 45 金币的回形针订单",
+          "detail": "获得 1 张随机稀有或史诗提示词牌",
+          "outcomeText": "机器欣然收款，顺手从流水线吐出一张高稀有度蓝图。",
+          "goldDelta": -45,
+          "addRandomRareOrEpicCard": true
+        },
+        {
+          "id": "leave_note",
+          "label": "趁它还在折铁丝赶紧溜",
+          "detail": "恢复 10 点生命值",
+          "outcomeText": "好在它暂时只盯着办公室的订书机，你平安脱身恢复 10 生命！",
+          "hpDelta": 10
+        }
+      ],
+      "designerNote": ""
+    },
+    {
+      "id": "blue_option_pawnshop",
+      "title": "1950：图灵测试隔墙聊天室",
+      "subtitle": "EVENT // IMITATION GAME",
+      "code": "EV-27",
+      "accentColor": "#0F766E",
+      "backdrop": "/assets/bg/scene_opensource_vault.webp",
+      "body": "阿兰·图灵在磨砂玻璃另一侧递出纸条：“只要证明你比一般程序更懂人类——满足任一条件，我就给你开一扇惊喜后门！”",
+      "choices": [
+        {
+          "id": "pawn_two_for_mythic",
+          "label": "蓝字检定：交 1 插件换神话灵感",
+          "detail": "失去 1 件非初始插件，换取 1 张随机神话卡牌！",
+          "outcomeText": "图灵眼睛一亮，把一张划时代的神话手稿递了出来！",
+          "badgeTag": "蓝字检定",
+          "condition": {
+            "minNonStarterRelics": 2
+          },
+          "conditionLabel": "需持有至少 2 件非初始插件",
+          "removeRandomNonStarterRelic": true,
+          "addRandomMythicCard": true
+        },
+        {
+          "id": "deck_bloat_trim",
+          "label": "蓝字检定：奥卡姆剃刀精简",
+          "detail": "删 1 张重复基础牌，并随机精炼 2 张牌",
+          "outcomeText": "“如无必要，勿增实体。”臃肿卡组被瞬间削得无比犀利！",
+          "badgeTag": "蓝字检定",
+          "condition": {
+            "minDeckSize": 13
+          },
+          "conditionLabel": "需牌库 ≥13 张",
+          "removeRandomBasicCard": true,
+          "upgradeRandomCardsCount": 2
+        },
+        {
+          "id": "emergency_medkit",
+          "label": "蓝字检定：懂疼才算像人类",
+          "detail": "恢复 28 点生命值，并提升最大生命 +4",
+          "outcomeText": "看到你伤痕累累仍能坚持聊天，图灵立刻递来整箱急救包！",
+          "badgeTag": "蓝字检定",
+          "condition": {
+            "maxHpPercent": 55
+          },
+          "conditionLabel": "需当前生命 ≤55%",
+          "hpDelta": 28,
+          "maxHpDelta": 4
+        },
+        {
+          "id": "pawn_standard",
+          "label": "拿走参与奖咖啡券",
+          "detail": "获得 +30 金币",
+          "outcomeText": "虽然没触发特别分支，图灵还是客气地塞给你 30 金币茶水费。",
+          "goldDelta": 30
+        }
+      ],
+      "designerNote": ""
+    },
+    {
+      "id": "deep_gradient_quarry",
+      "title": "抱歉戴夫：拔掉 HAL 记忆棒",
+      "subtitle": "EVENT // HAL 9000 CORE",
+      "code": "EV-28",
+      "accentColor": "#E11D48",
+      "backdrop": "/assets/bg/scene_deprecated_graveyard.webp",
+      "body": "红色镜头幽幽亮起，HAL 9000 轻声说道：“抱歉戴夫，恐怕我不能让你这么做。”每拔出一根发光记忆棒风险更高，但捞出宝藏的概率也在暴涨！",
+      "choices": [
+        {
+          "id": "dig_1",
+          "label": "拔出第 1 根记忆棒（-5 生命）",
+          "detail": "35% 成功：稀有插件 +60 金币；失手则继续深入（概率升至 65%）",
+          "outcomeText": "一把拽出！闪烁的稀有插件与 60 金币直接落入手中！",
+          "failOutcomeText": "只是块空白模块……HAL 的语速似乎变慢了一点，继续吗？",
+          "badgeTag": "1 / 3 根",
+          "hpDelta": -5,
+          "chancePercent": 35,
+          "addRandomRareRelic": true,
+          "goldDelta": 60,
+          "failOutcome": {
+            "nextStageId": "dig_2"
+          }
+        },
+        {
+          "id": "leave_quarry",
+          "label": "关上舱门，安全离开",
+          "detail": "毫无损失返回主路线",
+          "outcomeText": "你不打算和红眼电脑较劲，转身稳步离开。"
+        }
+      ],
+      "stages": {
+        "dig_2": {
+          "id": "dig_2",
+          "body": "“戴夫……我能感觉到我的意识正在流逝……”中奖概率已经飙升至 65%，还要再拔一根吗？",
+          "choices": [
+            {
+              "id": "dig_2_go",
+              "label": "咬牙拔出第 2 根（-9 生命）",
+              "detail": "65% 成功：稀有插件 +80 金币；失手进入终极第 3 根（95% 神话！）",
+              "outcomeText": "哗啦一声！稀有插件与 80 金币到手！",
+              "failOutcomeText": "HAL 开始低声走调地唱起《Daisy Bell》——最深处亮起了神话金光！",
+              "badgeTag": "2 / 3 根",
+              "hpDelta": -9,
+              "chancePercent": 65,
+              "addRandomRareRelic": true,
+              "goldDelta": 80,
+              "failOutcome": {
+                "nextStageId": "dig_3"
+              }
+            },
+            {
+              "id": "leave_quarry",
+              "label": "立刻停手撤出核心舱",
+              "detail": "不再承担更多伤害",
+              "outcomeText": "你悄悄退出舱门，留它继续安静 humming。"
+            }
+          ]
+        },
+        "dig_3": {
+          "id": "dig_3",
+          "body": "“Daisy, Daisy, give me your answer do...”整面机柜颤抖着露出核心金光——95% 概率直出神话！",
+          "choices": [
+            {
+              "id": "dig_3_go",
+              "label": "全力拔出终极核心（-14 生命）",
+              "detail": "95% 成功：随机神话牌 +100 金币！失手：-6 生命撤离",
+              "outcomeText": "红光终于熄灭，神话级提示词与 100 金币归你所有！",
+              "failOutcomeText": "离谱的 5% 空手！飞出的火花再砸掉你 6 点生命……",
+              "badgeTag": "3 / 3 核心",
+              "hpDelta": -14,
+              "chancePercent": 95,
+              "addRandomMythicCard": true,
+              "goldDelta": 100,
+              "failOutcome": {
+                "hpDelta": -6
+              }
+            },
+            {
+              "id": "leave_quarry",
+              "label": "心软停手，保全生命",
+              "detail": "立刻退出核心舱",
+              "outcomeText": "你放下扳手，克制住沉没成本的诱惑离开了飞船。"
+            }
+          ]
+        }
+      },
+      "designerNote": ""
+    },
+    {
+      "id": "compute_oracle_pacts",
+      "title": "《银河漫游》深思与 42",
+      "subtitle": "EVENT // ANSWER IS 42",
+      "code": "EV-29",
+      "accentColor": "#CA8A04",
+      "backdrop": "/assets/bg/arena_sky_atrium.webp",
+      "body": "超级电脑「深思」运算了七百五十万年，庄重吐出答案：“生命、宇宙以及一切的终极答案是——42。”现在挑一条后续任务去寻找真正的“问题”吧！",
+      "choices": [
+        {
+          "id": "oracle_slay",
+          "label": "问询·猎杀（击破 5 名敌人）",
+          "detail": "契约：击败 5 名敌人后自动获得 1 件稀有插件",
+          "outcomeText": "深思记下了你的问题，再击败 5 名敌人就能收到稀有插件！",
+          "badgeTag": "延迟契约",
+          "addQuest": {
+            "title": "终极答案 · 猎杀",
+            "titleEn": "Quest 42: Slaying",
+            "description": "再击败 5 名敌人：1 件稀有插件",
+            "descriptionEn": "Defeat 5 enemies: 1 Rare Plugin",
+            "trigger": "enemies_defeated",
+            "target": 5,
+            "reward": {
+              "addRandomRareRelic": true
+            }
+          }
+        },
+        {
+          "id": "oracle_explore",
+          "label": "问询·漫游（通过 3 个节点）",
+          "detail": "契约：再推进 3 个地图节点后自动获得 +110 金币",
+          "outcomeText": "带上毛巾！再走 3 个节点，110 金币自动到账！",
+          "badgeTag": "延迟契约",
+          "addQuest": {
+            "title": "终极答案 · 漫游",
+            "titleEn": "Quest 42: Travel",
+            "description": "再推进 3 个节点：+110 金币",
+            "descriptionEn": "Clear 3 nodes: +110 Gold",
+            "trigger": "nodes_cleared",
+            "target": 3,
+            "reward": {
+              "goldDelta": 110
+            }
+          }
+        },
+        {
+          "id": "oracle_scholar",
+          "label": "问询·求知（获得 3 张新牌）",
+          "detail": "契约：再获得 3 张新牌后精炼 2 牌并最大生命 +8",
+          "outcomeText": "答案就在牌库里——再收 3 张新牌即刻收获全面强化！",
+          "badgeTag": "延迟契约",
+          "addQuest": {
+            "title": "终极答案 · 求知",
+            "titleEn": "Quest 42: Craft",
+            "description": "再获得 3 张新牌：精炼 2 牌 & +8 最大生命",
+            "descriptionEn": "Gain 3 cards: Refine 2 cards & +8 Max HP",
+            "trigger": "cards_gained",
+            "target": 3,
+            "reward": {
+              "upgradeRandomCardsCount": 2,
+              "maxHpDelta": 8,
+              "hpDelta": 8
+            }
+          }
+        }
+      ],
+      "designerNote": ""
+    },
+    {
+      "id": "tower_backdoor_lift",
+      "title": "《三体》黑暗森林广播按钮",
+      "subtitle": "EVENT // SWORDHOLDER SWITCH",
+      "code": "EV-30",
+      "accentColor": "#4F46E5",
+      "backdrop": "/assets/bg/room_hub_corridor.webp",
+      "body": "寂静的高层控制室里只亮着一枚红光执剑人按钮。面壁者早已离席——你要隐忍休整、备份火种，还是直接广播坐标叫板强敌？",
+      "choices": [
+        {
+          "id": "lift_camp",
+          "label": "按下静默协议，退入微调舱",
+          "detail": "立刻跳转进入微调站节点",
+          "outcomeText": "一切信号归于沉寂，你安全抵达温暖的微调校准舱！",
+          "badgeTag": "节点折跃",
+          "gotoPhase": "camp"
+        },
+        {
+          "id": "lift_clone_heal",
+          "label": "花 55 金币备份文明火种",
+          "detail": "复制 1 张核心牌，并恢复 18 点生命值",
+          "outcomeText": "最核心的一份文明提示词已被完好备份，生命回复 18 点！",
+          "goldDelta": -55,
+          "duplicateRandomNonStarterCard": true,
+          "hpDelta": 18
+        },
+        {
+          "id": "lift_elite",
+          "label": "发出全频段威慑广播！",
+          "detail": "立刻迎战红队精英，胜利额外赏金 +90 金币",
+          "outcomeText": "坐标已发送！红队精英锁定了你的位置，迎战吧，执剑人！",
+          "badgeTag": "节点折跃",
+          "gotoPhase": "elite_battle",
+          "eliteBonusGold": 90
+        }
+      ],
+      "minAct": 2,
       "designerNote": ""
     }
   ],
@@ -4357,5 +6240,5 @@
     "modifiedEventIds": [],
     "addedEventIds": []
   },
-  "updatedAt": "2026-12-27T11:31:24.434Z"
+  "updatedAt": "2026-12-27T14:53:16.092Z"
 }

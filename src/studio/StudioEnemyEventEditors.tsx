@@ -3,7 +3,14 @@ import { ArrowDown, ArrowUp, Play, Plus, RotateCcw, Search, Trash2 } from 'lucid
 import { CARDS } from '../engine/data/cards';
 import { ENEMIES, resolveStageBackground } from '../engine/data/enemies';
 import { EVENTS } from '../engine/data/events';
-import type { EnemyDef, EnemyIntent, EventChoice } from '../engine/types';
+import type {
+  ActNumber,
+  EnemyDef,
+  EnemyIntent,
+  EventChoice,
+  EventMiniGameKind,
+  EventStage,
+} from '../engine/types';
 
 export interface StudioEnemySpec {
   id: string;
@@ -28,6 +35,12 @@ export interface StudioEventSpec {
   backdrop: string;
   body: string;
   choices: EventChoice[];
+  chainOnly?: boolean;
+  chainSeries?: string;
+  chainChapter?: number;
+  minAct?: ActNumber;
+  miniGame?: EventMiniGameKind;
+  stages?: Record<string, EventStage>;
   designerNote: string;
   isDraft?: boolean;
 }
@@ -110,6 +123,12 @@ export function defaultEventSpecs(): StudioEventSpec[] {
     backdrop: ev.backdrop ?? '/assets/bg/room_hub_corridor.webp',
     body: ev.body,
     choices: ev.choices.map((c) => ({ ...c })),
+    chainOnly: ev.chainOnly,
+    chainSeries: ev.chainSeries,
+    chainChapter: ev.chainChapter,
+    minAct: ev.minAct,
+    miniGame: ev.miniGame,
+    stages: ev.stages,
     designerNote: '',
   }));
 }
@@ -663,8 +682,29 @@ export function StudioEventsTab({
                     <span className="truncate text-xs font-black text-[#181A1F]">{ev.title}</span>
                     {mod && <span className="h-2 w-2 shrink-0 rounded-full bg-[#E04832]" />}
                   </div>
-                  <div className="mt-0.5 truncate font-mono-ui text-[10px] text-[#5B606B]">
-                    {ev.choices.length} 个选项 · {ev.id}
+                  <div className="mt-0.5 flex flex-wrap items-center gap-1 font-mono-ui text-[9.5px] text-[#5B606B]">
+                    <span>{ev.choices.length} 项</span>
+                    {ev.chainSeries && (
+                      <span className="bg-[#7C3AED] px-1 py-[0.5px] text-[8.5px] font-bold text-white">
+                        链 {ev.chainChapter ?? 1}/3
+                      </span>
+                    )}
+                    {ev.miniGame && (
+                      <span className="bg-[#0284C7] px-1 py-[0.5px] text-[8.5px] font-bold text-white">
+                        小游戏
+                      </span>
+                    )}
+                    {ev.stages && (
+                      <span className="bg-[#D97706] px-1 py-[0.5px] text-[8.5px] font-bold text-white">
+                        多阶段
+                      </span>
+                    )}
+                    {ev.minAct && ev.minAct > 1 && (
+                      <span className="bg-[#181A1F] px-1 py-[0.5px] text-[8.5px] font-bold text-[#F0BE00]">
+                        Act {ev.minAct}+
+                      </span>
+                    )}
+                    <span className="truncate">· {ev.id}</span>
                   </div>
                 </div>
               </button>
@@ -678,7 +718,29 @@ export function StudioEventsTab({
         <section className="flex flex-col gap-4 border-[1.4px] border-[#181A1F]/22 bg-[#FFFDF8] p-5 md:col-span-9 md:max-h-[calc(100vh-116px)] md:overflow-y-auto">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#181A1F]/14 pb-3">
             <div>
-              <span className="font-mono-ui text-[10px] font-bold text-[#5B606B]">{sel.id}</span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="font-mono-ui text-[10px] font-bold text-[#5B606B]">{sel.id}</span>
+                {sel.chainSeries && (
+                  <span className="bg-[#7C3AED] px-1.5 py-0.5 font-mono-ui text-[9px] font-bold text-white">
+                    事件链 · {sel.chainSeries} ({sel.chainChapter ?? 1}/3)
+                  </span>
+                )}
+                {sel.miniGame && (
+                  <span className="bg-[#0284C7] px-1.5 py-0.5 font-mono-ui text-[9px] font-bold text-white">
+                    小游戏 · {sel.miniGame}
+                  </span>
+                )}
+                {sel.stages && (
+                  <span className="bg-[#D97706] px-1.5 py-0.5 font-mono-ui text-[9px] font-bold text-white">
+                    多阶段 ({Object.keys(sel.stages).length} 后续阶段)
+                  </span>
+                )}
+                {sel.minAct && sel.minAct > 1 && (
+                  <span className="bg-[#181A1F] px-1.5 py-0.5 font-mono-ui text-[9px] font-bold text-[#F0BE00]">
+                    Act {sel.minAct}+
+                  </span>
+                )}
+              </div>
               <h2 className="text-xl font-black">{sel.title}</h2>
             </div>
             <div className="flex items-center gap-2">

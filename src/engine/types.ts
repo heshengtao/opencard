@@ -673,19 +673,88 @@ export interface ShopState {
   purgeUsed: boolean;
 }
 
-export interface EventChoice {
+export type EventMiniGameKind = 'token_match' | 'context_21';
+
+export type RunQuestTrigger =
+  | 'battles_won'
+  | 'nodes_cleared'
+  | 'enemies_defeated'
+  | 'cards_gained';
+
+export interface RunQuest {
+  id: string;
+  title: string;
+  titleEn?: string;
+  description: string;
+  descriptionEn?: string;
+  trigger: RunQuestTrigger;
+  target: number;
+  progress: number;
+  reward: EventOutcomePayload;
+}
+
+export interface EventChoiceCondition {
+  minGold?: number;
+  minHp?: number;
+  requireDuplicateBasic?: boolean;
+  requireVirusRelic?: boolean;
+  requireStatusCard?: boolean;
+  requireRelicIds?: string[];
+  minUpgradedCards?: number;
+  minNonStarterRelics?: number;
+  requireFlags?: string[];
+  forbidFlags?: string[];
+  minRareOrEpicCards?: number;
+  minDeckSize?: number;
+  maxHpPercent?: number;
+}
+
+export interface EventOutcomePayload {
+  hpDelta?: number;
+  maxHpDelta?: number;
+  goldDelta?: number;
+  loseHalfGold?: boolean;
+  addCardId?: string;
+  addRandomMythicCard?: boolean;
+  addRandomRareOrEpicCard?: boolean;
+  upgradeRandomCard?: boolean;
+  upgradeRandomCardsCount?: number;
+  upgradeAllBasics?: boolean;
+  duplicateRandomNonStarterCard?: boolean;
+  transformRandomBasicCard?: boolean;
+  removeRandomRareOrEpicCard?: boolean;
+  addRandomRelic?: boolean;
+  addRandomRareRelic?: boolean;
+  addRelicId?: string;
+  removeRandomBasicCard?: boolean;
+  removeRandomVirusRelic?: boolean;
+  removeRandomNonStarterRelic?: boolean;
+  purgeAllStatusCards?: boolean;
+  unlockEventIds?: string[];
+  setFlags?: string[];
+  addQuest?: Omit<RunQuest, 'id' | 'progress'>;
+  gotoPhase?: 'shop' | 'camp' | 'treasure' | 'elite_battle';
+  eliteBonusGold?: number;
+  nextStageId?: string;
+}
+
+export interface EventChoice extends EventOutcomePayload {
   id: string;
   label: string;
   detail: string;
   outcomeText: string;
-  hpDelta?: number;
-  maxHpDelta?: number;
-  goldDelta?: number;
-  addCardId?: string;
-  upgradeRandomCard?: boolean;
-  addRandomRelic?: boolean;
-  addRelicId?: string;
-  removeRandomBasicCard?: boolean;
+  condition?: EventChoiceCondition;
+  conditionLabel?: string;
+  chancePercent?: number;
+  failOutcomeText?: string;
+  failOutcome?: EventOutcomePayload;
+  badgeTag?: string;
+}
+
+export interface EventStage {
+  id: string;
+  body: string;
+  choices: EventChoice[];
 }
 
 export interface EventDef {
@@ -697,10 +766,57 @@ export interface EventDef {
   backdrop?: string;
   body: string;
   choices: EventChoice[];
+  chainOnly?: boolean;
+  chainSeries?: string;
+  chainChapter?: number;
+  minAct?: ActNumber;
+  maxAct?: ActNumber;
+  stages?: Record<string, EventStage>;
+  miniGame?: EventMiniGameKind;
+}
+
+export interface TokenMatchTile {
+  index: number;
+  pairId: string;
+  rewardKind: 'card' | 'relic' | 'gold' | 'heal' | 'trap';
+  label: string;
+  labelEn: string;
+  cardDefId?: string;
+  relicId?: string;
+  amount?: number;
+  matched: boolean;
+}
+
+export interface TokenMatchState {
+  kind: 'token_match';
+  tiles: TokenMatchTile[];
+  flipped: number[];
+  attemptsLeft: number;
+  matchesFound: number;
+  lastResult?: string;
+  lastResultEn?: string;
+  finished: boolean;
+}
+
+export interface Context21State {
+  kind: 'context_21';
+  wager: number;
+  started: boolean;
+  playerCards: number[];
+  dealerCards: number[];
+  stood: boolean;
+  settled: boolean;
+  outcome?: 'win' | 'blackjack' | 'push' | 'lose' | 'bust';
+  summary?: string;
+  summaryEn?: string;
 }
 
 export interface ActiveEventState {
   defId: string;
+  stageId?: string;
+  stepCount?: number;
+  historyLog?: string[];
+  miniGameState?: TokenMatchState | Context21State;
   resolvedChoiceId?: string;
   resolvedText?: string;
 }
@@ -784,6 +900,9 @@ export interface RunState {
   activeCheckpoint: ActiveCheckpointState | null;
   treasure: TreasureState | null;
   seenEventIds: string[];
+  unlockedEventIds?: string[];
+  eventFlags?: string[];
+  quests?: RunQuest[];
   campDone: boolean;
   campCardChoices?: string[];
   nextUid: number;

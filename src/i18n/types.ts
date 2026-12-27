@@ -65,6 +65,14 @@ export interface EventChoiceTranslation {
   label: string;
   detail: string;
   outcomeText: string;
+  failOutcomeText?: string;
+  conditionLabel?: string;
+  badgeTag?: string;
+}
+
+export interface EventStageTranslation {
+  body: string;
+  choices: Record<string, EventChoiceTranslation>;
 }
 
 export interface EventTranslation {
@@ -72,6 +80,7 @@ export interface EventTranslation {
   subtitle: string;
   body: string;
   choices: Record<string, EventChoiceTranslation>;
+  stages?: Record<string, EventStageTranslation>;
 }
 
 export interface CharacterTranslation {

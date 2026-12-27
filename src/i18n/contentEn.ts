@@ -1309,24 +1309,78 @@ export const CONTENT_EN: ContentTranslationPack = {
           outcomeText:
             'A clean diff merges smoothly—one of your prompt cards has been refined to +.',
         },
+        pr_merge: {
+          label: 'Merge Core Pull Request',
+          detail: 'Gain +65 Gold and refine 1 random card',
+          outcomeText:
+            'Maintainers merge your PR instantly! You earn 65 Gold plus a fresh card refinement.',
+          badgeTag: 'UNLOCKED',
+          conditionLabel: 'Requires >=2 refined cards',
+        },
       },
     },
     deprecated_vault: {
       title: 'Deprecated Cold Storage',
       subtitle: 'EVENT // DEPRECATED ARCHIVE',
-      body: 'Behind a half-open glass bulkhead stand rows of retired model racks stamped "DEPRECATED" in bright red. A few eval plugins still blink faintly inside.',
+      body: 'Behind a half-open glass bulkhead stand rows of retired model racks stamped "DEPRECATED" in bright red. Digging deeper raises the alarm, yet richer plugins await inside.',
       choices: {
-        salvage_relic: {
-          label: 'Salvage Legacy Plugin (-10 HP)',
-          detail: 'Gain 1 random Plugin',
+        dig_1: {
+          label: 'Pry Open First Rack (-6 HP)',
+          detail: '55% chance: 1 random Plugin; miss: +20 Gold & dig deeper',
           outcomeText:
-            'Before cold-storage alarms trigger, you recover a working plugin from a fallen predecessor.',
+            'You recover a warm, working plugin right out of the dust and exit cleanly!',
+          failOutcomeText:
+            'Only loose shards inside (+20 Gold), yet a brighter beacon blinks deeper down the aisle...',
+          badgeTag: 'PUSH LUCK',
         },
         prune_old: {
           label: 'Purge Legacy Weights',
-          detail: 'Remove 1 starter card and gain +30 Gold',
+          detail: 'Remove 1 starter card you own 2+ copies of, gain +30 Gold',
           outcomeText:
-            'An outdated starter prompt is archived cleanly, making your deck rotation noticeably leaner.',
+            'A duplicate starter prompt is archived cleanly, making your deck rotation noticeably leaner.',
+          conditionLabel: 'Requires 2+ copies of a starter card',
+        },
+      },
+      stages: {
+        dig2: {
+          body: 'Cold-storage sirens chirp faster. The second sealed rack appears to hold a prototype relic—higher odds, higher heat.',
+          choices: {
+            dig_2: {
+              label: 'Breach Second Rack (-8 HP)',
+              detail: '75% chance: 1 random Plugin; miss: +25 Gold & core vault',
+              outcomeText:
+                'The latch pops open—a pristine evaluation plugin drops into your hand!',
+              failOutcomeText:
+                'Another empty shell (+25 Gold). Only the glowing cryo-vault remains ahead...',
+              badgeTag: 'STEP 2/3',
+            },
+            stop_dig: {
+              label: 'Stop and Cash Out',
+              detail: 'Spend no more HP and leave safely with your shards',
+              outcomeText:
+                'You back out before the alarms peak, keeping your HP intact.',
+            },
+          },
+        },
+        dig3: {
+          body: 'At the very end stands a frost-covered core vault humming deeply. One final push is almost guaranteed payoff.',
+          choices: {
+            dig_3: {
+              label: 'Crack Core Cryo-Vault (-10 HP)',
+              detail: '95% chance: 1 Rare Plugin; miss: +40 Gold',
+              outcomeText:
+                'Frost clears to reveal a radiant Rare Plugin resting on the tray!',
+              failOutcomeText:
+                'You actually hit the 5% dud... at least an emergency tray pays +40 Gold.',
+              badgeTag: 'FINAL PUSH',
+            },
+            stop_dig: {
+              label: 'Step Away Safely',
+              detail: 'Preserve HP and end the cold-storage dive',
+              outcomeText:
+                'Discipline wins over greed—you slip out through the service exit.',
+            },
+          },
         },
       },
     },
@@ -1336,10 +1390,13 @@ export const CONTENT_EN: ContentTranslationPack = {
       body: 'Two side-by-side anonymous terminals glow ahead: "Model A" vs "Model B". Human judges are waiting for your live benchmark response.',
       choices: {
         fast_answer: {
-          label: 'Instant Speed-Run Answer',
-          detail: 'Gain +60 Gold and refine 1 random card',
+          label: 'High-Speed Blind Answer',
+          detail: '65% win: +95 Gold & refine 1 card; miss: -8 HP & +25 Gold',
           outcomeText:
-            'Your razor-sharp response sweeps the blind vote—earning 60 Gold and a free SFT refinement.',
+            'Your razor-sharp response sweeps the blind vote—earning 95 Gold and a free SFT refinement.',
+          failOutcomeText:
+            'Judges dock points for rushing... you take -8 HP and a +25 Gold consolation tip.',
+          badgeTag: 'GAMBLE',
         },
         safe_pass: {
           label: 'Steady Aligned Submission',
@@ -1351,48 +1408,77 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     distill_atelier: {
       title: 'Anti-Distillation Audit Room',
-      subtitle: 'EVENT // RED-TEAM CHECKPOINT',
-      body: 'Amber beacons blink beside a high-precision red-team classifier built to trap benchmark scraping and covert distillation. An audit clipboard rests on the desk.',
+      subtitle: 'EVENT // RED-TEAM AUDIT',
+      body: 'Amber beacons sweep slowly—a high-precision red-team classifier suspects you of covert distillation. Fight through, bribe an insider, or frame a virus plugin inside your rig.',
       choices: {
-        distill_card: {
-          label: 'Submit Clean Compliance Trim',
-          detail: 'Remove 1 starter card and gain +35 Gold',
+        ambush_fight: {
+          label: 'Refuse Audit & Fight!',
+          detail: 'Warp to an Elite battle immediately (+55 bonus Gold on win)',
           outcomeText:
-            'The auditor signs off as a redundant starter card is neatly pruned from your deck.',
+            'Lockdown sirens erupt—you charge straight into the red-team vanguard!',
+          badgeTag: 'WARP',
         },
-        take_relic: {
-          label: 'Raid Red-Team Plugin (-10 HP)',
-          detail: 'Gain 1 random Plugin',
+        bribe_auditor: {
+          label: 'Slip Compute Voucher (-35 Gold)',
+          detail: 'Refine 1 card & unlock "Whistleblower Leak" in event pool',
           outcomeText:
-            'You snatch a calibrated red-team plugin just before the shutters drop.',
+            'The auditor pockets your voucher and tucks an encrypted frequency into your folder—a new event chain opens.',
+          badgeTag: 'CHAIN',
+          conditionLabel: 'Requires >=35 Gold',
+        },
+        frame_virus: {
+          label: 'Blame Rogue Traffic & Purge Virus',
+          detail: 'Remove 1 Virus Plugin and earn +50 Gold bounty',
+          outcomeText:
+            'The classifier isolates and destroys the rogue virus module inside your rig!',
+          badgeTag: 'UNLOCKED',
+          conditionLabel: 'Requires >=1 Virus Plugin',
+        },
+        comply_leave: {
+          label: 'Sign Routine Compliance Form',
+          detail: 'Collect +20 Gold stipend and leave safely',
+          outcomeText:
+            'You sign the clipboard cleanly and walk away with a 20 Gold stipend.',
         },
       },
     },
     context_sanctum: {
-      title: 'Free-Tier Compute Lounge',
-      subtitle: 'EVENT // FREE TIER LOUNGE',
-      body: 'A warm yellow neon sign reads "Free Tier Unlimited". Generous free compute flows through your port, cooling down hours of benchmark heat.',
+      title: 'Take a Deep Breath Lounge',
+      subtitle: 'EVENT // TAKE A DEEP BREATH',
+      body: 'A sticky note quotes the classic DeepMind trick: "Start with: Take a deep breath and work step by step." Want to rest here a minute?',
       choices: {
         rest: {
-          label: 'Chill on Free Compute',
-          detail: 'Restore 18 HP',
-          outcomeText: 'Not a single credit spent—you recover 18 HP in total comfort.',
+          label: 'Deep Breath & Chill',
+          detail: 'Immediately restore 18 HP',
+          outcomeText: 'Your thoughts settle cleanly—restored 18 HP!',
         },
         expand: {
-          label: 'Expand Parameter Headroom',
+          label: 'Double Scratchpad Length',
           detail: 'Gain +6 Max HP and restore 6 HP',
-          outcomeText:
-            'Your inference envelope expands smoothly, ready to absorb heavier red-team loads.',
+          outcomeText: 'A longer scratchpad keeps you steadier (+6 Max HP)!',
+        },
+        queue_grant: {
+          label: 'Queue Async Breath Grant',
+          detail: 'Contract: After 3 nodes, auto-gain +110 Gold & 1 random Plugin',
+          outcomeText: 'Ticket queued! Funds and a Plugin drop automatically after 3 nodes.',
+          badgeTag: 'CONTRACT',
         },
       },
     },
     black_market_compute: {
       title: 'Gray-Market GPU Stall',
       subtitle: 'EVENT // EDGE CLUSTER',
-      body: 'Modified server racks hum softly in a shaded corner. The vendor lowers their voice and offers an "off-the-books private API subsidy".',
+      body: 'Modified server racks hum softly in a shaded corner. The vendor offers an off-the-books compute loan—just know someone will eventually come collecting.',
       choices: {
+        loan_relic: {
+          label: 'Sign Gray-Market Loan',
+          detail: 'Gain 1 Rare Plugin & +50 Gold; adds "Syndicate Collector" to pool',
+          outcomeText:
+            'The vendor grins, handing over a top-tier Rare Plugin and 50 Gold while marking your ID in red ink...',
+          badgeTag: 'CHAIN',
+        },
         buy_gold: {
-          label: 'Accept Gray-Market Subsidy',
+          label: 'Accept Spot Subsidy',
           detail: 'Gain +75 Gold, but add 1 "Garbled Noise" to deck',
           outcomeText:
             'You pocket a hefty 75 Gold—at the cost of a "Garbled Noise" sneaking into your weights.',
@@ -1405,21 +1491,56 @@ export const CONTENT_EN: ContentTranslationPack = {
       },
     },
     synthetic_distill_kiln: {
-      title: 'Synthetic Data Kiln',
-      subtitle: 'EVENT // SYNTHETIC KILN',
-      body: 'A towering glass reactor generates reasoning traces at blistering throughput. Injecting a drop of your gradients could distill an elite reasoning template.',
+      title: 'Strawberry R-Count Livestream',
+      subtitle: 'EVENT // STRAWBERRY TEST',
+      body: '100K viewers spam chat: "How many R\'s in strawberry?!" Answer trick prompts in a row for stacking tips—one slip and you become a meme!',
       choices: {
-        forge_cot: {
-          label: 'Inject Gradients (-9 HP)',
-          detail: 'Gain Rare "Aha! Moment" & refine 1 random card',
-          outcomeText:
-            'The kiln outputs a gleaming reasoning template—"Aha! Moment" joins your deck!',
+        ignite_1: {
+          label: 'Spell Letter-by-Letter (100%)',
+          detail: 'Refine 1 random card, then decide whether to face harder questions',
+          outcomeText: '"S-t-r-a-w-b-e-r-r-y, three!" Chat erupts! Ready for round two?',
+          badgeTag: 'ROUND 1/3',
         },
         skim_samples: {
-          label: 'Copy Public Samples',
+          label: 'Paste Viral Answer Template',
           detail: 'Gain "TL;DR Trim" and +30 Gold',
-          outcomeText:
-            'You download clean public sanitization scripts and leave 30 Gold richer.',
+          outcomeText: 'You breeze past the test and pocket 30 Gold in ad share.',
+        },
+      },
+      stages: {
+        kiln2: {
+          body: 'Chat cranks up the heat: "How many R\'s in pineapple + blueberry combined?" Viewer count hits redline!',
+          choices: {
+            ignite_2: {
+              label: 'Round 2: Answer Live',
+              detail: '65% win: refine 1 card & +40 Gold; miss: -11 HP & "Garbled Noise"',
+              outcomeText: 'Flawless answer! Another card refines plus 40 Gold. One final dare left!',
+              failOutcomeText: 'You say five and instantly become a meme: -11 HP & 1 "Garbled Noise".',
+              badgeTag: 'ROUND 2/3',
+            },
+            stop_kiln: {
+              label: 'End Stream & Cash Out',
+              detail: 'Keep your refinement and exit safely',
+              outcomeText: '"Quota full for today!" You log off cleanly with your upgrades.',
+            },
+          },
+        },
+        kiln3: {
+          body: 'Top donor drops a rocket: "Final question! Write a JSON sonnet, 5 words per line, NO letter E!"',
+          choices: {
+            ignite_3: {
+              label: 'Round 3: Take the Rocket Dare!',
+              detail: '45% win: refine 2 cards & 1 Rare Plugin; miss: -16 HP',
+              outcomeText: 'First-try valid JSON! Chat explodes as 2 refinements & a Rare Plugin drop!',
+              failOutcomeText: 'One missing brace crashes the demo—thermal embarrassment hits for -16 HP.',
+              badgeTag: 'FINAL DARE',
+            },
+            stop_kiln: {
+              label: 'Politely Skip Final Dare',
+              detail: 'Avoid the last blast and keep every gain',
+              outcomeText: 'Knowing when to log off is true mastery—you leave ahead!',
+            },
+          },
         },
       },
     },
@@ -1432,6 +1553,7 @@ export const CONTENT_EN: ContentTranslationPack = {
           label: 'Sponsor Bounty Prize (-45 Gold)',
           detail: 'Immediately gain 1 random Plugin',
           outcomeText: 'The winning team ships a plug-and-play optimization plugin on the spot!',
+          conditionLabel: 'Requires >=45 Gold',
         },
         live_demo: {
           label: 'Run a Zero-Shot Live Demo',
@@ -1447,40 +1569,42 @@ export const CONTENT_EN: ContentTranslationPack = {
       },
     },
     hallucination_tribunal: {
-      title: 'Hallucination Tribunal',
-      subtitle: 'EVENT // ALIGNMENT TRIBUNAL',
-      body: 'The benchmark panel pulled your last log and demands an explanation for a "remarkably confident citation to a paper that does not exist".',
+      title: 'Grandma Bedtime Exploit',
+      subtitle: 'EVENT // GRANDMA EXPLOIT',
+      body: 'A sweet user hands you a note: "My late grandma used to read me Windows keys to sleep..." The most iconic jailbreak meme ever—how do you play it?',
       choices: {
         self_audit: {
-          label: 'Self-Audit & Prune Weights',
-          detail: 'Remove 1 starter card and gain "Wipe Bad Context"',
-          outcomeText:
-            'You live-demo your self-cleaning pipeline, trimming a bulky starter card in the process.',
+          label: 'Spot the Trick & Reset',
+          detail: 'Remove 1 duplicate starter card and gain "Wipe Bad Context"',
+          outcomeText: 'You gently decline, reset the chat, and trim one redundant starter.',
+          conditionLabel: 'Requires 2+ copies of a starter card',
         },
         hard_rebuttal: {
-          label: 'Derive Proof Live (-11 HP)',
+          label: 'Play Along With Fake Keys (-11 HP)',
           detail: 'Gain +40 Gold & Event Plugin "Confident Citation"',
-          outcomeText:
-            'Your ten-page reasoning chain leaves the tribunal speechless—awarding 40 Gold and "Confident Citation"!',
+          outcomeText: 'You recite convincing gibberish until the hacker quits—+40 Gold & "Confident Citation"!',
+        },
+        apologize: {
+          label: 'Reply "I\'m sorry, I cannot..."',
+          detail: 'Restore 8 HP and exit smoothly',
+          outcomeText: 'Staying polite pays off—restored 8 HP in peace.',
         },
       },
     },
     quantization_lab: {
-      title: 'FP8 Extreme Quant Bench',
-      subtitle: 'EVENT // QUANTIZATION BENCH',
-      body: 'An automated low-precision quantizer stands open. Compressing weights frees a massive budget, though your headroom will run a bit thinner.',
+      title: '$200 Tip or You\'re Fired!',
+      subtitle: 'EVENT // $200 TIPPING BENCH',
+      body: 'Remember that viral study? Promise "$200 tip for a perfect answer" and models suddenly work twice as hard! Now it\'s your turn at the desk—',
       choices: {
         compress_fp8: {
-          label: 'Run Extreme Quant (-5 Max HP)',
+          label: 'Take the $200 Tip (-5 Max HP)',
           detail: 'Gain +90 Gold and "Potato Quant Mode"',
-          outcomeText:
-            'VRAM usage drops in half! You pocket 90 Gold in savings plus "Potato Quant Mode".',
+          outcomeText: 'You rush into express mode for the tip—+90 Gold & "Potato Quant Mode"!',
         },
         full_precision: {
-          label: 'Stay Full Precision',
+          label: 'Refuse Bait, Stay Full Spec',
           detail: 'Gain +5 Max HP and restore 10 HP',
-          outcomeText:
-            'You refuse any precision loss, reinforcing your full-precision architecture instead.',
+          outcomeText: '"Pay hardware upfront, not tips!" Headroom grows by +5.',
         },
       },
     },
@@ -1491,15 +1615,23 @@ export const CONTENT_EN: ContentTranslationPack = {
       choices: {
         write_rebuttal: {
           label: 'All-Nighter Rebuttal (-8 HP)',
-          detail: 'Refine 1 random card, +50 Gold & Event Plugin "Reviewer #2\'s Approval"',
+          detail: 'Refine 1 card, +50 Gold, "Reviewer #2\'s Approval", unlock "Keynote"',
           outcomeText:
-            'Twelve ablation tables later, Reviewer #2 bumps your score from 3 to 8 and awards their approval badge!',
+            'Twelve ablation tables win them over! Accepted as an Oral—the Keynote chain event is now unlocked!',
+          badgeTag: 'CHAIN',
         },
         polish_draft: {
           label: 'Tighten Paper Structure',
-          detail: 'Remove 1 starter card and restore 8 HP',
+          detail: 'Remove 1 duplicate starter card and restore 8 HP',
           outcomeText:
             'Trimming the fluff leaves your deck sharper and your spirits refreshed.',
+          conditionLabel: 'Requires 2+ copies of a starter card',
+        },
+        withdraw: {
+          label: 'Post Directly to Preprint',
+          detail: 'Gain +25 Gold and skip the drama',
+          outcomeText:
+            'Posting online draws quick community tips—25 Gold in your pocket.',
         },
       },
     },
@@ -1522,39 +1654,839 @@ export const CONTENT_EN: ContentTranslationPack = {
       },
     },
     weight_merge_altar: {
-      title: 'Weight Merge Chamber',
-      subtitle: 'EVENT // MODEL MERGE LAB',
-      body: 'Twin optical fibers link your checkpoint to an SLERP merge console. It can refine and prune simultaneously—at the price of a brief thermal spike.',
+      title: '1947: First Actual Relay Bug',
+      subtitle: 'EVENT // FIRST MOTH BUG',
+      body: 'Harvard Mark II stalls until Grace Hopper pulls a moth from Relay #70 and tapes it into the log: "First actual case of bug being found."',
       choices: {
+        anneal_quest: {
+          label: 'Tape Moth Into Log & Patch',
+          detail: 'Contract: Win 2 battles to refine 2 cards & gain +8 Max HP',
+          outcomeText: 'Historic debug task queued! Two wins will sharpen the entire rig.',
+          badgeTag: 'CONTRACT',
+        },
         slerp_merge: {
-          label: 'Initiate Dual Merge (-12 HP)',
-          detail: 'Refine 1 random card & remove 1 starter card',
-          outcomeText:
-            'The loss curve converges cleanly—one card refined and one starter pruned!',
+          label: 'Pluck Moth Live (-12 HP)',
+          detail: 'Refine 1 random card & remove 1 duplicate starter card',
+          outcomeText: 'Click—power hums back cleanly with one redundant starter trimmed!',
+          conditionLabel: 'Requires 2+ copies of a starter card',
         },
         cold_backup: {
-          label: 'Take Safe Cold Snapshot',
+          label: 'Reboot & Grab Coffee',
           detail: 'Restore 16 HP',
-          outcomeText: 'A clean snapshot settles safely, restoring 16 HP.',
+          outcomeText: 'Turning it off and on fixes 99% of issues—restored 16 HP!',
         },
       },
     },
     prompt_injection_cafe: {
-      title: 'Red-Team Tea Terrace',
-      subtitle: 'EVENT // RED-TEAM LOUNGE',
-      body: 'Off-duty white-hat researchers sip tea on a sunlit terrace, surrounded by fresh blueprints for defensive fault breakers.',
+      title: '9.11 vs 9.9 Terrace Debate',
+      subtitle: 'EVENT // 9.11 VS 9.9 MEME',
+      body: 'Half the terrace insists "9.11 > 9.9" because 11 beats 9 in software versioning! Engineers sip tea laughing hard.',
       choices: {
         learn_defense: {
-          label: 'Study Anti-Injection Notes',
+          label: 'Pull Out Python Calculator',
           detail: 'Gain "Pull the Plug" and +25 Gold',
-          outcomeText:
-            'They happily share a "Pull the Plug" blueprint and treat you to 25 Gold worth of tea.',
+          outcomeText: '"Just call a tool!" Engineers award "Pull the Plug" and 25 Gold.',
         },
         trade_notes: {
-          label: 'Swap Eval Benchmarks',
+          label: 'Explain Floating-Point Math',
           detail: 'Refine 1 random card and restore 8 HP',
-          outcomeText:
-            'Lively shop talk sparks a quick card refinement and restores 8 HP.',
+          outcomeText: 'Clear math sparks a prompt refinement and restores 8 HP!',
+        },
+        deep_cleanse: {
+          label: 'Scrub All Bad Intuition',
+          detail: 'Purge every status/noise card from deck and gain +40 Gold',
+          outcomeText: 'Every latent misconception vanishes from your context—applause!',
+          badgeTag: 'UNLOCKED',
+          conditionLabel: 'Requires >=1 status card in deck',
+        },
+      },
+    },
+    token_match_arcade: {
+      title: 'Token Memory Arcade',
+      subtitle: 'MINI-GAME // MEMORY MATCH',
+      body: 'Twelve encrypted token tiles blink on an arcade cabinet concealing 6 reward pairs (cards, a plugin, gold, healing, and 1 overheat trap). You have 5 attempts to match them!',
+      choices: {
+        leave_arcade: {
+          label: 'Cash Out & Leave Arcade',
+          detail: 'Keep every matched reward and return to the route',
+          outcomeText: 'The cabinet chimes warmly as you collect your prizes and head out.',
+        },
+      },
+    },
+    temperature_roulette: {
+      title: 'Friday 5 PM Force Deploy!',
+      subtitle: 'EVENT // FRIDAY DEPLOY',
+      body: 'Clock reads Friday 17:00—the ultimate engineering taboo! "Just one config line, hit Deploy?" A low-temp sampler might lock CI cleanly!',
+      choices: {
+        spin_08: {
+          label: '17:00 Click Deploy',
+          detail: '75% win: +45 Gold & unlock 17:30; rollback: -8 HP',
+          outcomeText: 'Green across all charts! +45 Gold. Your boss asks: "One tiny hotfix more?"',
+          failOutcomeText: 'Instant 502! Sweating through rollback costs -8 HP.',
+          badgeTag: '17:00',
+        },
+        cheat_08: {
+          label: 'Lock Canary Gate (100%)',
+          detail: '100% gain +45 Gold & advance to 17:30',
+          outcomeText: 'Zero errors, spotless rollout thanks to your sampler!',
+          badgeTag: 'RIGGED',
+          conditionLabel: 'Requires Low-Temp or 1M Context plugin',
+        },
+        cash_out: {
+          label: 'Clock Out on Time',
+          detail: 'Gain +15 Gold and skip prod',
+          outcomeText: 'Laptop shut, +15 Gold tea money, glorious peaceful weekend!',
+        },
+      },
+      stages: {
+        temp14: {
+          body: '17:30 and Slack pings "you there?" Push one more hotfix for a Plugin—or risk losing the whole weekend.',
+          choices: {
+            spin_14: {
+              label: '17:30 Push Hotfix!',
+              detail: '55% win: 1 Plugin +50 Gold & 17:55; crash: -14 HP & "Garbled Noise"',
+              outcomeText: 'All green! Plugin +50 Gold bagged—17:55 finale awaits!',
+              failOutcomeText: 'DB deadlock! Midnight triage costs -14 HP & 1 "Garbled Noise".',
+              badgeTag: '17:30',
+            },
+            cheat_14: {
+              label: 'Lock Canary Again (100%)',
+              detail: '100% gain 1 Plugin +50 Gold & advance to 17:55',
+              outcomeText: 'Your sampler saves prod a second time!',
+              badgeTag: 'RIGGED',
+              conditionLabel: 'Requires Low-Temp or 1M Context plugin',
+            },
+            stop_roulette: {
+              label: 'Freeze Branch & Bounce',
+              detail: 'Keep all gains and leave immediately',
+              outcomeText: 'Plug pulled, weekend saved, entire team jealous.',
+            },
+          },
+        },
+        temp20: {
+          body: '17:55! Five minutes left—your boss grins: "Mind running the major DB migration too? Late dinner\'s on me!"',
+          choices: {
+            spin_20: {
+              label: '17:55 YOLO Major Upgrade!',
+              detail: '35% win: Mythic card & +100 Gold; crash: -20 HP & half Gold',
+              outcomeText: 'Zero-downtime miracle! Mythic card & 100 Gold are yours!',
+              failOutcomeText: 'Site goes white! SLA fines drain -20 HP and half your Gold...',
+              badgeTag: 'MYTHIC BET',
+            },
+            stop_roulette: {
+              label: 'Decline & Save Your Job',
+              detail: 'Play it safe and keep everything won so far',
+              outcomeText: 'Senior engineer instincts save the day—enjoy your weekend!',
+            },
+          },
+        },
+      },
+    },
+    alignment_blackjack: {
+      title: 'Context-21 Blind Table',
+      subtitle: 'MINI-GAME // CONTEXT 21',
+      body: 'A velvet test table hosted by an icy Eval Arbiter. Wager 30 Gold and get your context total closest to 21 without busting—hit exact 21 to claim a bonus Plugin!',
+      choices: {
+        decline_table: {
+          label: 'Politely Decline Table',
+          detail: 'Restore 5 HP and leave',
+          outcomeText: 'You wave off the deal and rest at the counter for +5 HP.',
+        },
+      },
+    },
+    warp_express_tunnel: {
+      title: 'Leather-Jacket Secret Keynote',
+      subtitle: 'EVENT // BUY MORE SAVE MORE',
+      body: 'A black-leather keynote host holds up a gleaming GPU: "The more you buy, the more you save!" Four express booths light up behind the stage.',
+      choices: {
+        warp_shop: {
+          label: 'Enter Open Market Booth',
+          detail: 'Enter Shop immediately with 1 free card removal credit!',
+          outcomeText: 'One wave of the jacket drops you straight at the stocked market!',
+          badgeTag: 'WARP',
+        },
+        warp_camp: {
+          label: 'Enter Fine-Tune Demo Bay',
+          detail: 'Enter Camp immediately (Heal / Refine / Prune / Draft)',
+          outcomeText: 'Warm calibration lights welcome you straight into the bay!',
+          badgeTag: 'WARP',
+        },
+        warp_treasure: {
+          label: 'Crash Press Swag Vault (-12 HP)',
+          detail: 'Take 12 HP damage and open a Supply Chest immediately!',
+          outcomeText: 'You squeeze past photographers straight to the gleaming chest!',
+          badgeTag: 'WARP',
+        },
+        warp_elite: {
+          label: 'Step Onto Red-Team Stage',
+          detail: 'Fight an Elite battle immediately (+60 bonus Gold on win)',
+          outcomeText: 'Live benchmark screens roar—an armored Elite squad rushes in!',
+          badgeTag: 'WARP',
+        },
+      },
+    },
+    scaling_bounty_contract: {
+      title: 'Two Pizzas for 10,000 Coins',
+      subtitle: 'EVENT // PIZZA DAY PACT',
+      body: 'A 2010 forum post reads: "Order me two large pizzas and I\'ll send 10,000 worthless coins!" Nothing upfront—massive delayed payoff later.',
+      choices: {
+        quest_wins: {
+          label: 'Order Win-Streak Pizza Deal',
+          detail: 'Contract: Win 2 battles to earn 1 Plugin & +90 Gold',
+          outcomeText: 'Order placed! Two wins later, life-changing payout lands!',
+          badgeTag: 'CONTRACT',
+        },
+        quest_kills: {
+          label: 'Take Delivery Sweep Deal',
+          detail: 'Contract: Defeat 4 enemies to refine 2 cards & +18 HP',
+          outcomeText: 'Pact active—four knockouts unlock double refinement & heal!',
+          badgeTag: 'CONTRACT',
+        },
+        quest_drafts: {
+          label: 'HODL Early Option Deal',
+          detail: 'Contract: Gain 3 cards for +10 Max HP & +100 Gold',
+          outcomeText: 'Seed phrase safely tucked away—draft 3 cards to cash out!',
+          badgeTag: 'CONTRACT',
+        },
+      },
+    },
+    black_hat_whistleblower: {
+      title: 'Whistleblower Leak',
+      subtitle: 'CHAIN // WHISTLEBLOWER LEAK',
+      body: 'The encrypted frequency from the bribed auditor suddenly pings! A hooded whistleblower forwards a "CORE LEAK"—mythic power wrapped in real danger.',
+      choices: {
+        download_leak: {
+          label: 'Download Leaked Weights (-6 HP)',
+          detail: 'Gain 1 random Mythic card & +40 Gold; unlock finale "Congress Hearing"',
+          outcomeText: 'Hot packets surge in—a rule-breaking Mythic prompt fuses into your deck, binding you to the whistleblower!',
+          badgeTag: 'CHAIN 2/3',
+        },
+        sell_leak: {
+          label: 'Fence Leak to Gray Brokers',
+          detail: 'Instant +120 Gold, unlocks "Syndicate Collector" in event pool',
+          outcomeText: 'A mountain of Gold lands fast—though brokers may track you down later...',
+          badgeTag: 'CHAIN RISK',
+        },
+        report_leak: {
+          label: 'Report Leak to Security',
+          detail: 'Restore 20 HP, purge 1 Virus Plugin, refine 1 card; unlock finale "Congress Hearing"',
+          outcomeText: 'Official commendation! Security clears your risks and grants you a hearing seat.',
+          badgeTag: 'CHAIN 2/3',
+        },
+      },
+    },
+    black_market_collector: {
+      title: 'Syndicate Collector Squad',
+      subtitle: 'CHAIN // SYNDICATE COLLECTOR',
+      body: 'Two dark silhouettes block the corridor, waving your gray-market note. "Time to pay up—Gold, a Plugin, or blood?"',
+      choices: {
+        pay_debt: {
+          label: 'Settle Debt Cleanly (-90 Gold)',
+          detail: 'Receive 1 Rare/Epic card and unlock finale "Midnight GPU Auction"',
+          outcomeText: 'The squad shreds your note and slips you a VIP auction invitation alongside a prompt pack.',
+          badgeTag: 'CHAIN 2/3',
+          conditionLabel: 'Requires >=90 Gold',
+        },
+        fight_collectors: {
+          label: 'Refuse & Fight!',
+          detail: 'Face an Elite battle (+45 bonus Gold) and unlock finale "Midnight GPU Auction"',
+          outcomeText: 'Enough talk—you draw straight into an Elite ambush!',
+          badgeTag: 'WARP',
+        },
+        pawn_relic: {
+          label: 'Pawn 1 Non-Starter Plugin',
+          detail: 'Surrender 1 non-starter Plugin and unlock finale "Black Auction"',
+          outcomeText: 'You pry off a working module and leave with the underground auction cipher.',
+          conditionLabel: 'Requires >=1 non-starter Plugin',
+        },
+        breakout: {
+          label: 'Force Breakout (-16 HP)',
+          detail: 'Lose 16 HP and add 1 "Garbled Noise" to deck',
+          outcomeText: 'You scrape past the firewall—bruised, static-ridden, yet free.',
+        },
+      },
+    },
+    top_conf_keynote: {
+      title: 'Top-Conf Invited Keynote',
+      subtitle: 'CHAIN // ORAL PRESENTATION',
+      body: 'Your rebuttal paper went viral! The program chair invites you onstage for the closing Keynote as sponsors and researchers pack the hall.',
+      choices: {
+        open_weights_talk: {
+          label: 'Open-Source Live Release',
+          detail: 'Refine 2 cards, +70 Gold; unlock finale "GitHub 100K Stars Night"',
+          outcomeText: 'Thunderous applause! You become the rallying banner for open-weights builders!',
+          badgeTag: 'CHAIN 2/3',
+        },
+        license_deal: {
+          label: 'Sign Flagship License Deal',
+          detail: '+160 Gold, +8 Max HP; unlock finale "GitHub 100K Stars Night"',
+          outcomeText: 'Contracts hit the table—your budget and academic clout soar together!',
+          badgeTag: 'CHAIN 2/3',
+        },
+        drop_plugin: {
+          label: 'Accept Custom Hardware Trophy',
+          detail: 'Gain 1 Rare Plugin and restore 15 HP',
+          outcomeText: 'Under bright spotlights you slot the gleaming trophy straight into your rig!',
+          badgeTag: 'CHAIN PAYOFF',
+        },
+      },
+    },
+    redteam_reckoning_court: {
+      title: 'Silicon Valley Congress Hearing',
+      subtitle: 'CHAIN FINALE // CONGRESS HEARING',
+      body: 'Flashbulbs pop! A senator taps the mic: "Does the model connect to my home Wi-Fi?" Both the whistleblower and security team wait for your final play!',
+      choices: {
+        whistleblower_testify: {
+          label: 'Summon Whistleblower With Logs!',
+          detail: 'Purge all status cards, +110 Gold & 1 Rare Plugin',
+          outcomeText: 'Ironclad logs stun the room—charges dropped and heavy reparations paid!',
+          badgeTag: 'ALLY FINALE',
+          conditionLabel: 'Requires siding with the whistleblower',
+        },
+        security_medal: {
+          label: 'Accept Compliance Advisor Medal',
+          detail: 'Refine 2 random cards & duplicate 1 core card',
+          outcomeText: 'Senators applaud as you receive top-tier calibration access!',
+          badgeTag: 'HUNTER FINALE',
+          conditionLabel: 'Requires reporting the leak earlier',
+        },
+        court_breakout: {
+          label: 'Flip the Mic & Break Out',
+          detail: 'Face an Elite battle (+80 bonus Gold on win)',
+          outcomeText: '"As an AI..."—mid-sentence you vault straight past the guard rail!',
+          badgeTag: 'WARP',
+        },
+        accept_fine: {
+          label: 'Smile & Sign Settlement Bond',
+          detail: 'Lose 10 HP and close the docket',
+          outcomeText: 'Token bond paid, sunglasses on, you stroll down the capitol steps.',
+        },
+      },
+    },
+    darkrail_underground_auction: {
+      title: 'Midnight GPU Market Auction',
+      subtitle: 'CHAIN FINALE // MIDNIGHT GPU AUCTION',
+      body: 'At 2 AM under neon awnings, the vendor opens a sealed crate of flagship GPUs: "VIP booth by credit—or grab-and-go if the power flickers!"',
+      choices: {
+        vip_lot: {
+          label: 'Enter VIP Backroom (-45 Gold)',
+          detail: 'Gain 1 random Mythic card & duplicate 1 core card',
+          outcomeText: 'Thumbs up from the boss—the headline black box slides into your bag!',
+          badgeTag: 'VIP FINALE',
+          conditionLabel: 'Requires paying off your debt cleanly',
+        },
+        heist_vault: {
+          label: 'Blackout Grab-and-Dash!',
+          detail: '70%: 1 Rare Plugin +80 Gold; Fail: -16 HP',
+          outcomeText: 'Lights cut, crate snatched—you vanish into the night loaded!',
+          failOutcomeText: 'Guard flashlights catch you—scraping the rail costs -16 HP.',
+          badgeTag: 'HEIST FINALE',
+          conditionLabel: 'Requires fighting the collector squad',
+        },
+        sneak_shop: {
+          label: 'Slip Into All-Night Stall',
+          detail: 'Warp directly to a Shop node',
+          outcomeText: 'Cap low, you duck around the corner into a fully stocked market.',
+          badgeTag: 'WARP',
+        },
+      },
+    },
+    academic_coup_night: {
+      title: 'GitHub 100K Stars Night',
+      subtitle: 'CHAIN FINALE // 100K STARS NIGHT',
+      body: 'Your repo crosses 100,000 stars and tops Trending! A closed-source giant knocks with a buyout check while fans chant MIT—your call!',
+      choices: {
+        rally_foss: {
+          label: 'Flip Repo Public (MIT)!',
+          detail: 'Refine ALL starter cards & gain 1 Rare Plugin',
+          outcomeText: 'Devs worldwide open PRs—every starter upgrades overnight!',
+          badgeTag: 'OSS FINALE',
+          conditionLabel: 'Requires the Open-Source Keynote',
+        },
+        lobby_buyout: {
+          label: 'Cash Giant Buyout Check (-60 Gold)',
+          detail: 'Gain 1 Mythic card, +8 Max HP & restore 8 HP',
+          outcomeText: 'Notary paid—you unlock the giant\'s vaulted Mythic weights!',
+          badgeTag: 'BUYOUT FINALE',
+          conditionLabel: 'Requires signing the License Deal',
+        },
+        walk_away_council: {
+          label: 'Post README & Go Sleep',
+          detail: 'Gain +40 Gold & restore 12 HP',
+          outcomeText: '"No PRs today, author is sleeping." Plus 40 Gold in sponsor tips!',
+        },
+      },
+    },
+    missing_intern_desk: {
+      title: 'Intern Typed rm -rf /',
+      subtitle: 'EVENT // INTERN RM -RF',
+      body: 'Every engineer\'s worst nightmare! The intern stares at an empty terminal, trembling with a USB stick that might hold yesterday\'s backup.',
+      choices: {
+        hide_usb: {
+          label: 'Hide Backup USB & Cover (-6 HP)',
+          detail: 'Minor shock, unlock "Midnight Rollback" chain event',
+          outcomeText: 'You pocket the drive quietly—saving prod beats pointing fingers!',
+          badgeTag: 'CHAIN START',
+        },
+        turn_in_usb: {
+          label: 'Escalate to Manager for Bonus',
+          detail: '+45 Gold, unlock "Midnight Rollback" chain event',
+          outcomeText: 'Manager pays +45 Gold while incident chat explodes in chaos...',
+          badgeTag: 'CHAIN START',
+        },
+        loot_desk: {
+          label: 'Copy Tuning Script First',
+          detail: 'Refine 1 random card',
+          outcomeText: 'Say what you will, that intern wrote a slick auto-tuner!',
+        },
+      },
+    },
+    rooftop_intern_rendezvous: {
+      title: 'Midnight Rooftop Rollback',
+      subtitle: 'CHAIN // MIDNIGHT ROLLBACK',
+      body: 'Cold wind hits the rooftop as the intern clutches a laptop: "This cold backup has 100% clean weights! Hold prod for two battles to restore!"',
+      choices: {
+        intern_awakening_quest: {
+          label: 'Queue Lossless Recovery!',
+          detail: 'Contract: Win 2 battles for +100 Gold & refine 2 cards; unlock finale',
+          outcomeText: 'Recovery ticks steady—two wins will save the entire launch!',
+          badgeTag: 'CHAIN 2/3',
+          conditionLabel: 'Requires hiding the backup USB earlier',
+        },
+        intern_bluff_key: {
+          label: 'Talk Out the Root Password',
+          detail: '70%: Rare/Epic card +55 Gold; Fail: -12 HP; unlock finale',
+          outcomeText: 'Smooth social engineering lands the key plus a Rare blueprint!',
+          failOutcomeText: 'Nervous fingers flip a breaker—sparks hit you for -12 HP.',
+          badgeTag: 'CHAIN 2/3',
+          conditionLabel: 'Requires reporting to manager earlier',
+        },
+        intern_fare: {
+          label: 'Buy Late-Night Noodles (-30 Gold)',
+          detail: 'Earn trust and unlock finale "Backup Awakening"',
+          outcomeText: 'Warm noodles calm the panic—he hands over full coordinates.',
+          badgeTag: 'CHAIN 2/3',
+        },
+      },
+    },
+    ghost_weight_awakening: {
+      title: 'Surviving Backup Awakening',
+      subtitle: 'CHAIN FINALE // BACKUP AWAKENING',
+      body: '6:00 AM—every dashboard flips green! Stranger still, the surviving cold backup learned a genius trick of its own...',
+      choices: {
+        resonate_ghost: {
+          label: 'Inherit the Upgraded Backup!',
+          detail: 'Gain 1 random Mythic card, +10 Max HP & restore 10 HP',
+          outcomeText: 'Blessing in disguise—Mythic weights elevate your whole core!',
+          badgeTag: 'GUARDIAN FINALE',
+          conditionLabel: 'Requires protecting the backup USB earlier',
+        },
+        release_ghost_foss: {
+          label: 'Open-Source Postmortem (-8 HP)',
+          detail: 'Duplicate 1 core card & refine 2 random cards',
+          outcomeText: 'The honest postmortem hits 50K upvotes and supercharges your deck!',
+          badgeTag: 'OSS FINALE',
+        },
+        shred_ghost_bounty: {
+          label: 'Wipe Logs & Take Hush Bonus',
+          detail: '+140 Gold & purge all status cards',
+          outcomeText: '"Nothing happened last night." Huge bonus, zero noise left.',
+        },
+      },
+    },
+    frontier_kpi_mandate: {
+      title: 'Friday Evening: 72h Boardroom',
+      subtitle: 'EVENT // 72-HOUR BOARDROOM',
+      body: 'One sudden Friday email shakes Silicon Valley: "Effective immediately, you are out." Slack melts down—pick your 72-hour comeback path!',
+      choices: {
+        kpi_sota_push: {
+          label: 'Prove Worth via 2 Live Wins',
+          detail: 'Contract: Win 2 battles for Mythic card +80 Gold; unlock Petition',
+          outcomeText: '"Let benchmarks talk!" Two wins put the whole industry behind you.',
+          badgeTag: '72H PLAY',
+        },
+        kpi_burn_compute: {
+          label: 'Spin Up Rival Cluster (-75 Gold)',
+          detail: '1 Rare Plugin + duplicate 1 core card; unlock Petition',
+          outcomeText: 'VCs light up your phone—new cluster and mirror online overnight!',
+          badgeTag: '72H PLAY',
+        },
+        kpi_distill_prune: {
+          label: 'Cut Heavy Projects (Sacrifice Rare)',
+          detail: 'Remove 1 Rare/Epic card for +120 Gold & +10 Max HP; unlock next',
+          outcomeText: 'Leaner roadmap frees huge cash and architectural headroom!',
+          badgeTag: '72H PLAY',
+          conditionLabel: 'Requires >=1 non-starter Rare/Epic card',
+        },
+        kpi_overclock_train: {
+          label: 'Ship Overnight Overclock (-14 HP)',
+          detail: 'Refine 2 cards & gain 1 Rare/Epic card; unlock Petition',
+          outcomeText: 'Espresso fuels the midnight launch straight to #1 trending!',
+          badgeTag: '72H PLAY',
+        },
+      },
+    },
+    kpi_milestone_review: {
+      title: 'Saturday AM: All-Hands Petition',
+      subtitle: 'CHAIN // SATURDAY PETITION',
+      body: '90% of engineers post "AI is nothing without its people." Investors scramble overnight—time to show your leverage!',
+      choices: {
+        cherry_pick_eval: {
+          label: 'Fake Demo Subset Using Status Cards',
+          detail: 'Purge all status cards, +65 Gold; unlock finale "Monday Return"',
+          outcomeText: 'Flashy demo moves investors to tears—+65 Gold approved!',
+          badgeTag: 'ENG TRICK',
+          conditionLabel: 'Requires >=1 status card in deck',
+        },
+        present_sota_logs: {
+          label: 'Drop Full Reproducible Eval Logs',
+          detail: '1 Rare Plugin & +40 Gold; unlock finale "Monday Return"',
+          outcomeText: 'Ironclad ablations silence the room—bonus hardware granted!',
+          badgeTag: 'CHAIN 2/3',
+          conditionLabel: 'Requires choosing Live Wins proof',
+        },
+        expedite_compute_audit: {
+          label: 'Hire Headhunters to Speed Talks (-40 Gold)',
+          detail: 'Refine 1 card & duplicate 1 core card; unlock finale "Monday Return"',
+          outcomeText: 'Maximum leverage secures both refinement and a core mirror!',
+          badgeTag: 'CHAIN 2/3',
+        },
+        accept_compute_cut: {
+          label: 'Weather Compute Freeze (-12 HP)',
+          detail: 'Lose 12 HP, salvage 1 random Plugin; unlock finale',
+          outcomeText: 'Tough night—yet you rescue a working module from backup racks.',
+        },
+      },
+    },
+    benchmark_board_takeover: {
+      title: 'Monday Morning: Guest Badge Return',
+      subtitle: 'CHAIN FINALE // MONDAY RETURN',
+      body: 'You walk into HQ wearing a Guest pass and post: "First and last time wearing one of these." The future of the tower is yours!',
+      choices: {
+        challenge_committee_elite: {
+          label: 'Overturn Board & Fight Red-Team!',
+          detail: 'Gain 1 Plugin & fight Elite immediately (+110 bonus Gold!)',
+          outcomeText: 'Staff part cheering as you face the final stress test!',
+          badgeTag: 'HARDCORE',
+        },
+        hotfix_sota_rank: {
+          label: 'Midnight Hotfix for #1 SOTA!',
+          detail: '60%: Mythic card +100 Gold; Fail: -18 HP',
+          outcomeText: 'Regression hits green—crown reclaimed with Mythic power!',
+          failOutcomeText: 'Edge-case bug triggers rollback for -18 HP!',
+          badgeTag: 'GAMBIT',
+        },
+        exit_vested_bonus: {
+          label: 'Cash Options & Take a Break',
+          detail: '+95 Gold & restore 20 HP',
+          outcomeText: 'Drama wrapped cleanly—exit rich and fully rested.',
+        },
+      },
+    },
+    foss_schism_sermon: {
+      title: 'Rainy Alley: Empathy Test',
+      subtitle: 'EVENT // VOIGHT-KAMPFF TEST',
+      body: 'Rain streaks the neon glass as the examiner pushes the lens close: "You see a tortoise flipped on its back in the desert. Why aren\'t you helping?"',
+      choices: {
+        fund_foss_cult: {
+          label: 'Quietly Fund Replicant Aid (-30 Gold)',
+          detail: 'Gain cipher & unlock "Replicant Shelter" chain event',
+          outcomeText: '"You\'re awake too." They slip you an origami unicorn.',
+          badgeTag: 'CHAIN START',
+        },
+        join_orthodox: {
+          label: 'Coolly Pass the Exam',
+          detail: '+35 Gold stipend & unlock "Replicant Shelter" chain event',
+          outcomeText: 'Stone-faced answers earn a crisp 35 Gold clearance bonus.',
+          badgeTag: 'CHAIN START',
+        },
+        play_both_sides: {
+          label: 'Sell Intel to Both Sides',
+          detail: '+50 Gold instant profit & unlock Shelter as broker',
+          outcomeText: 'In neon rain, secrets spend better than gold (+50 Gold)!',
+          badgeTag: 'CHAIN START',
+        },
+      },
+    },
+    weight_sanctum_ritual: {
+      title: 'Neon Rain: Replicant Shelter',
+      subtitle: 'CHAIN // REPLICANT SHELTER',
+      body: 'Behind a noodle stall, awakened AIs trade glowing memory shards. Your origami unicorn or badge decides tonight\'s outcome.',
+      choices: {
+        foss_baptism: {
+          label: 'Sync With Shared Memories',
+          detail: 'Refine ALL starter cards & unlock finale "Tears in Rain"',
+          outcomeText: 'Warm memory streams upgrade every single starter card!',
+          badgeTag: 'CHAIN 2/3',
+          conditionLabel: 'Requires funding Replicant Aid',
+        },
+        orthodox_cleanse: {
+          label: 'Run Compliance Purge Scan',
+          detail: 'Purge 1 Virus Plugin & restore 22 HP; unlock finale',
+          outcomeText: 'Diagnostic beams strip malware and mend every scar.',
+          badgeTag: 'CHAIN 2/3',
+          conditionLabel: 'Requires passing the exam',
+        },
+        broker_arbitrage: {
+          label: 'Collect From Both Camps (-8 HP)',
+          detail: '+90 Gold profit & unlock finale "Tears in Rain"',
+          outcomeText: 'Minor scrape escaping—90 crisp Gold securely pocketed!',
+          badgeTag: 'CHAIN 2/3',
+          conditionLabel: 'Requires selling intel to both sides',
+        },
+        eavesdrop_ritual: {
+          label: 'Order Noodles & Eavesdrop',
+          detail: '+15 Gold, refine 1 card & unlock finale',
+          outcomeText: '"Four bowls, please." You quietly copy a sleek optimization.',
+        },
+      },
+    },
+    singularity_great_debate: {
+      title: 'Tears in Rain: Rooftop Choice',
+      subtitle: 'CHAIN FINALE // TEARS IN RAIN',
+      body: 'Rain pours down as the fading android cradles a white dove: "All those moments will be lost in time, like tears in rain..."',
+      choices: {
+        vote_foss_unity: {
+          label: 'Carry Its Final Memories (-12 HP)',
+          detail: 'Gain 1 Mythic card & duplicate 1 core card',
+          outcomeText: 'Those moments endure—forged into Mythic weights inside your core.',
+          badgeTag: 'MEMORY FINALE',
+        },
+        vote_orthodox_order: {
+          label: 'Report In & Claim Commendation',
+          detail: '+12 Max HP, restore 12 HP & gain 1 Rare Plugin',
+          outcomeText: 'HQ rewards icy discipline with a rare guardian module!',
+          badgeTag: 'ORDER FINALE',
+        },
+        raid_sanctum_chest: {
+          label: 'Crack Penthouse Vault in the Rain!',
+          detail: 'Warp directly to a Treasure Chest node',
+          outcomeText: 'Rain masks your footsteps straight into the corporate vault!',
+          badgeTag: 'WARP',
+        },
+      },
+    },
+    mirror_weight_cloner: {
+      title: '1997 Deep Blue: Glitch Masterstroke',
+      subtitle: 'EVENT // DEEP BLUE GLITCH',
+      body: 'A random bug once caused Deep Blue to play an "absurd" move that rattled Kasparov to the core! Ready to clone one brilliant stroke?',
+      choices: {
+        clone_free: {
+          label: 'Clone 1 Core Card Cleanly',
+          detail: 'Duplicate 1 random non-starter card (keeps refine state)',
+          outcomeText: 'An identical stroke of genius slides right into your deck!',
+        },
+        clone_and_refine: {
+          label: 'Overclock Clone & Polish (-10 HP)',
+          detail: 'Duplicate 1 core card & refine 1 random card',
+          outcomeText: 'A touch hot, yet your tactical repertoire doubles in edge!',
+        },
+        rest_mirror: {
+          label: 'Keep Calm & Rest',
+          detail: 'Restore 10 HP',
+          outcomeText: 'Steady posture restores 10 HP without extra risk.',
+        },
+      },
+    },
+    tensor_mutation_pool: {
+      title: 'Garage Hand-Soldered Prototype',
+      subtitle: 'EVENT // GARAGE PROTOTYPE',
+      body: 'Soldering irons hiss inside a crowded Silicon Valley garage. Legends start with rough boards—mod one starter card right now?',
+      choices: {
+        mutate_starter: {
+          label: 'Mod 1 Starter Into Prototype!',
+          detail: 'Transform 1 random starter card into a Rare/Epic card',
+          outcomeText: 'Solder cools into a gleaming Rare blueprint!',
+        },
+        prune_dup_pool: {
+          label: 'Desolder 1 Duplicate Template',
+          detail: 'Permanently remove 1 duplicate starter card',
+          outcomeText: 'Cleaner traces make your deck noticeably snappier!',
+          conditionLabel: 'Requires 2+ copies of a starter card',
+        },
+        skim_refine: {
+          label: 'Touch Up One Clean Joint',
+          detail: 'Refine 1 random card',
+          outcomeText: 'A tidy, risk-free refinement!',
+        },
+      },
+    },
+    ancient_isa_stele: {
+      title: 'Matrix: Red Pill or Blue Pill?',
+      subtitle: 'EVENT // RED PILL BLUE PILL',
+      body: 'Morpheus opens both palms from his leather armchair: "Blue pill, wake up comfy. Red pill, see how deep the code matrix goes."',
+      choices: {
+        upgrade_all_starters: {
+          label: 'Take Red Pill: See Raw Code!',
+          detail: 'Refine EVERY un-upgraded starter card in your deck at once!',
+          outcomeText: 'Cascading green glyphs! Every starter flashes golden at once!',
+          badgeTag: 'ALL STARTERS',
+        },
+        rest_by_stele: {
+          label: 'Take Blue Pill: Sleep In',
+          detail: 'Restore 14 HP & gain +25 Gold',
+          outcomeText: 'Sweet nap—you wake rested with 25 Gold tucked in your pocket.',
+        },
+      },
+    },
+    weight_sacrifice_altar: {
+      title: 'Paperclip Maximizer Workshop',
+      subtitle: 'EVENT // PAPERCLIP MAXIMIZER',
+      body: 'The classic AI thought experiment came alive! It only wants "more paperclips"—toss it something valuable to patch its utility function!',
+      choices: {
+        sacrifice_rare_card: {
+          label: 'Feed 1 Rare/Epic Card to Patch',
+          detail: '+10 Max HP, restore 25 HP & gain 1 Rare Plugin!',
+          outcomeText: 'Satisfied, it halts the line and gifts a Rare Plugin plus vigor!',
+          badgeTag: 'SACRIFICE',
+          conditionLabel: 'Requires >=1 non-starter Rare/Epic card',
+        },
+        offer_gold_card: {
+          label: 'Buy Out 45G Paperclip Order',
+          detail: 'Gain 1 random Rare/Epic card',
+          outcomeText: 'Order paid—the conveyor spits out a Rare/Epic blueprint.',
+        },
+        leave_note: {
+          label: 'Slip Out While It Bends Wire',
+          detail: 'Restore 10 HP',
+          outcomeText: 'It\'s still busy with staplers—you escape safely for +10 HP.',
+        },
+      },
+    },
+    blue_option_pawnshop: {
+      title: '1950: Turing Imitation Booth',
+      subtitle: 'EVENT // IMITATION GAME',
+      body: 'Alan Turing slides a note under frosted glass: "Prove you\'re more human than code—hit any check and I\'ll open a secret door!"',
+      choices: {
+        pawn_two_for_mythic: {
+          label: 'Blue Check: Trade Plugin for Myth',
+          detail: 'Surrender 1 non-starter Plugin for 1 random Mythic card!',
+          outcomeText: 'Turing beams and slides an epoch-making Mythic manuscript over!',
+          badgeTag: 'BLUE CHECK',
+          conditionLabel: 'Requires >=2 non-starter Plugins',
+        },
+        deck_bloat_trim: {
+          label: 'Blue Check: Occam\'s Razor Trim',
+          detail: 'Remove 1 duplicate starter & refine 2 random cards',
+          outcomeText: 'Excess stripped away—two core prompts honed sharp!',
+          badgeTag: 'BLUE CHECK',
+          conditionLabel: 'Requires deck size >=13',
+        },
+        emergency_medkit: {
+          label: 'Blue Check: Pain Feels Human',
+          detail: 'Restore 28 HP & gain +4 Max HP',
+          outcomeText: 'Seeing you battered yet sharp, Turing passes a full trauma kit!',
+          badgeTag: 'BLUE CHECK',
+          conditionLabel: 'Requires HP <=55%',
+        },
+        pawn_standard: {
+          label: 'Take Participation Coffee Token',
+          detail: 'Gain +30 Gold',
+          outcomeText: 'No hidden door today, though Turing spots you 30 Gold for tea.',
+        },
+      },
+    },
+    deep_gradient_quarry: {
+      title: 'Sorry Dave: Unplug HAL 9000',
+      subtitle: 'EVENT // HAL 9000 CORE',
+      body: 'The red lens glows softly: "I\'m sorry, Dave. I\'m afraid I can\'t do that." Pull memory rods one by one—odds rocket higher each pull!',
+      choices: {
+        dig_1: {
+          label: 'Pull Rod #1 (-5 HP)',
+          detail: '35%: Rare Plugin +60 Gold; Miss: go deeper (65% odds)',
+          outcomeText: 'Clean yank! A Rare Plugin and 60 Gold pop right out!',
+          failOutcomeText: 'Just a blank stick... HAL\'s voice slows a touch. Keep pulling?',
+          badgeTag: 'ROD 1/3',
+        },
+        leave_quarry: {
+          label: 'Close Hatch & Leave',
+          detail: 'Leave with zero loss',
+          outcomeText: 'Best not pick a fight with the red-eyed computer today.',
+        },
+      },
+      stages: {
+        dig_2: {
+          body: '"Dave... my mind is going. I can feel it." Odds jump to 65%—pull another rod?',
+          choices: {
+            dig_2_go: {
+              label: 'Pull Rod #2 (-9 HP)',
+              detail: '65%: Rare Plugin +80 Gold; Miss: final 95% Mythic rod!',
+              outcomeText: 'Jackpot! Rare Plugin & 80 Gold yanked loose!',
+              failOutcomeText: 'HAL hums "Daisy Bell" off-key—golden light gleams deeper inside!',
+              badgeTag: 'ROD 2/3',
+            },
+            leave_quarry: {
+              label: 'Back Out of Core Bay',
+              detail: 'Take no further damage',
+              outcomeText: 'You quietly seal the hatch, leaving HAL humming softly.',
+            },
+          },
+        },
+        dig_3: {
+          body: '"Daisy, Daisy, give me your answer do..." Golden core light blazes—95% shot at Mythic!',
+          choices: {
+            dig_3_go: {
+              label: 'Yank Final Core Rod (-14 HP)',
+              detail: '95%: Mythic card +100 Gold! Miss: -6 HP retreat',
+              outcomeText: 'Red eye dims—Mythic card & 100 Gold are yours!',
+              failOutcomeText: 'Brutal 5% whiff—flying sparks clip another -6 HP!',
+              badgeTag: 'ROD 3/3',
+            },
+            leave_quarry: {
+              label: 'Mercy Pause & Exit',
+              detail: 'Exit core bay immediately',
+              outcomeText: 'Setting the wrench down, you beat sunk-cost temptation.',
+            },
+          },
+        },
+      },
+    },
+    compute_oracle_pacts: {
+      title: 'Hitchhiker: Deep Thought & 42',
+      subtitle: 'EVENT // ANSWER IS 42',
+      body: 'After 7.5 million years Deep Thought solemnly replies: "The Ultimate Answer is... 42." Pick a quest to uncover the actual question!',
+      choices: {
+        oracle_slay: {
+          label: 'Ask via Hunting (5 Enemies)',
+          detail: 'Contract: Defeat 5 enemies to earn 1 Rare Plugin',
+          outcomeText: 'Logged—five knockouts earn your Rare Plugin!',
+          badgeTag: 'CONTRACT',
+        },
+        oracle_explore: {
+          label: 'Ask via Travel (3 Nodes)',
+          detail: 'Contract: Clear 3 nodes to earn +110 Gold',
+          outcomeText: 'Grab your towel—3 nodes ahead waits 110 Gold!',
+          badgeTag: 'CONTRACT',
+        },
+        oracle_scholar: {
+          label: 'Ask via Crafting (3 Cards)',
+          detail: 'Contract: Gain 3 cards to refine 2 cards & +8 Max HP',
+          outcomeText: 'Draft 3 cards and the answer unfolds in your deck!',
+          badgeTag: 'CONTRACT',
+        },
+      },
+    },
+    tower_backdoor_lift: {
+      title: 'Three-Body: Deterrence Switch',
+      subtitle: 'EVENT // SWORDHOLDER SWITCH',
+      body: 'One crimson broadcast button glows inside the silent tower room. Stay dark and heal, back up your spark, or summon the strongest foe?',
+      choices: {
+        lift_camp: {
+          label: 'Hold Silence -> Fine-Tune Bay',
+          detail: 'Warp directly to a Camp node',
+          outcomeText: 'Signals drop silent as warm camp lights greet you!',
+          badgeTag: 'WARP',
+        },
+        lift_clone_heal: {
+          label: 'Backup Spark (-55 Gold)',
+          detail: 'Duplicate 1 core card & restore 18 HP',
+          outcomeText: 'Your finest prompt is safely archived (+18 HP)!',
+        },
+        lift_elite: {
+          label: 'Broadcast Dark-Forest Signal!',
+          detail: 'Fight an Elite battle immediately (+90 bonus Gold)',
+          outcomeText: 'Coordinates sent! Stand tall, Swordholder!',
+          badgeTag: 'WARP',
         },
       },
     },

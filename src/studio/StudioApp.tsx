@@ -413,7 +413,25 @@ export default function StudioApp() {
           if (!baselineEnemyMap.has(se.id)) mergedEnemies.push({ ...se, isDraft: true });
         }
         const savedEventMap = new Map((res.spec.events ?? []).map((e) => [e.id, e]));
-        const mergedEvents = baselineEvents.map((b) => savedEventMap.get(b.id) ?? b);
+        const modifiedEventIdSet = new Set(res.spec.pendingSync?.modifiedEventIds ?? []);
+        const mergedEvents = baselineEvents.map((b) => {
+          const saved = savedEventMap.get(b.id);
+          if (!saved) return b;
+          const keepSaved =
+            modifiedEventIdSet.has(b.id) || (saved.designerNote ?? '').trim() !== '';
+          return keepSaved
+            ? {
+                ...b,
+                ...saved,
+                chainOnly: b.chainOnly,
+                chainSeries: b.chainSeries,
+                chainChapter: b.chainChapter,
+                minAct: b.minAct,
+                miniGame: b.miniGame,
+                stages: b.stages,
+              }
+            : b;
+        });
         for (const sv of res.spec.events ?? []) {
           if (!baselineEventMap.has(sv.id)) mergedEvents.push({ ...sv, isDraft: true });
         }

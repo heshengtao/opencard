@@ -216,21 +216,43 @@ export function localizeEvent(ev: EventDef, locale: Locale): EventDef {
   const pack = getContentPack(locale);
   const tr = pack?.events[ev.id];
   if (!tr) return ev;
+  const mapChoice = (
+    ch: EventDef['choices'][number],
+    dict: Record<string, { label: string; detail: string; outcomeText: string; failOutcomeText?: string; conditionLabel?: string; badgeTag?: string }>
+  ) => {
+    const chTr = dict[ch.id];
+    if (!chTr) return ch;
+    return {
+      ...ch,
+      label: chTr.label,
+      detail: chTr.detail,
+      outcomeText: chTr.outcomeText,
+      failOutcomeText: chTr.failOutcomeText ?? ch.failOutcomeText,
+      conditionLabel: chTr.conditionLabel ?? ch.conditionLabel,
+      badgeTag: chTr.badgeTag ?? ch.badgeTag,
+    };
+  };
+  let nextStages = ev.stages;
+  if (ev.stages && tr.stages) {
+    nextStages = {};
+    for (const [sid, st] of Object.entries(ev.stages)) {
+      const stTr = tr.stages[sid];
+      nextStages[sid] = stTr
+        ? {
+            ...st,
+            body: stTr.body,
+            choices: st.choices.map((ch) => mapChoice(ch, stTr.choices)),
+          }
+        : st;
+    }
+  }
   return {
     ...ev,
     title: tr.title,
     subtitle: tr.subtitle,
     body: tr.body,
-    choices: ev.choices.map((ch) => {
-      const chTr = tr.choices[ch.id];
-      if (!chTr) return ch;
-      return {
-        ...ch,
-        label: chTr.label,
-        detail: chTr.detail,
-        outcomeText: chTr.outcomeText,
-      };
-    }),
+    choices: ev.choices.map((ch) => mapChoice(ch, tr.choices)),
+    stages: nextStages,
   };
 }
 

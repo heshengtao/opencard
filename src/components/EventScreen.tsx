@@ -1,11 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowRight, CheckCircle2, Eye, X } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Eye, Lock, X } from 'lucide-react';
 import { CARDS, extractReferencedCards, resolveCard } from '../engine/data/cards';
+import { CUSTOM_CARD_ART_IDS } from '../engine/data/customCardArt';
 import { extractCardKeywords, tokenizeDescription } from '../engine/data/keywords';
 import type { KeywordDef } from '../engine/data/keywords';
 import { RELIC_RARITY_COLOR } from '../engine/data/relics';
-import type { EventChoice, EventDef, RunState } from '../engine/types';
+import { checkEventChoiceCondition } from '../engine/run';
+import type {
+  ArtMotif,
+  CardRarity,
+  Context21State,
+  EventChoice,
+  EventDef,
+  RunState,
+  TokenMatchState,
+} from '../engine/types';
 import { useI18n } from '../i18n';
 import { assetUrl } from '../ui/assetUrl';
 import { isFinePointer } from '../ui/pointerEnv';
@@ -85,7 +95,7 @@ function ChoiceDeltaChips({
   compact?: boolean;
   stackRight?: boolean;
 }) {
-  const { ui, tCardDef, tRelic } = useI18n();
+  const { locale, ui, tCardDef, tRelic } = useI18n();
   const chips: Array<{
     key: string;
     label: string;
@@ -153,13 +163,56 @@ function ChoiceDeltaChips({
     chips.push({
       key: 'card',
       label: ui.event.addCard(def.name),
-      bg: isBad ? '#2A1228' : '#FAF6EC',
+      bg: isBad ? '#FFF0F3' : '#FAF6EC',
       border: isBad ? '#BE123C' : '#181A1F',
-      color: isBad ? '#FDA4AF' : '#181A1F',
+      color: isBad ? '#9F1239' : '#181A1F',
       down: isBad,
     });
   }
-  if (choice.upgradeRandomCard) {
+  if (choice.addRandomMythicCard) {
+    chips.push({
+      key: 'mythic',
+      label: locale === 'en' ? 'Mythic Card' : '随机神话牌',
+      bg: '#BE123C',
+      border: '#181A1F',
+      color: '#FFFDF8',
+    });
+  }
+  if (choice.addRandomRareOrEpicCard) {
+    chips.push({
+      key: 'rare_card',
+      label: locale === 'en' ? 'Rare/Epic Card' : '稀有/史诗牌',
+      bg: '#0284C7',
+      border: '#181A1F',
+      color: '#FFFDF8',
+    });
+  }
+  if (choice.addRandomRareRelic) {
+    chips.push({
+      key: 'rare_relic',
+      label: locale === 'en' ? 'Rare Plugin' : '稀有插件',
+      bg: '#181A1F',
+      border: '#181A1F',
+      color: '#7DD3FC',
+    });
+  }
+  if (choice.upgradeAllBasics) {
+    chips.push({
+      key: 'up_basics',
+      label: locale === 'en' ? 'Refine All Starters' : '全基础牌精炼',
+      bg: '#181A1F',
+      border: '#181A1F',
+      color: '#F0BE00',
+    });
+  } else if (choice.upgradeRandomCardsCount && choice.upgradeRandomCardsCount > 1) {
+    chips.push({
+      key: 'up_multi',
+      label: locale === 'en' ? `Refine ${choice.upgradeRandomCardsCount}` : `精炼 ${choice.upgradeRandomCardsCount} 张`,
+      bg: '#181A1F',
+      border: '#181A1F',
+      color: '#F0BE00',
+    });
+  } else if (choice.upgradeRandomCard) {
     chips.push({
       key: 'up',
       label: ui.event.upgradeRandom,
@@ -168,13 +221,128 @@ function ChoiceDeltaChips({
       color: '#FFFDF8',
     });
   }
+  if (choice.duplicateRandomNonStarterCard) {
+    chips.push({
+      key: 'dup_card',
+      label: locale === 'en' ? 'Duplicate Core' : '复制核心牌',
+      bg: '#181A1F',
+      border: '#181A1F',
+      color: '#7DD3FC',
+    });
+  }
+  if (choice.transformRandomBasicCard) {
+    chips.push({
+      key: 'xf_basic',
+      label: locale === 'en' ? 'Transform Starter' : '基础牌蜕变',
+      bg: '#0D9488',
+      border: '#181A1F',
+      color: '#FFFDF8',
+    });
+  }
+  if (choice.removeRandomRareOrEpicCard) {
+    chips.push({
+      key: 'rm_rare',
+      label: locale === 'en' ? 'Sacrifice Rare/Epic' : '献祭高稀有牌',
+      bg: '#E04832',
+      border: '#181A1F',
+      color: '#FFFDF8',
+      down: true,
+    });
+  }
   if (choice.removeRandomBasicCard) {
     chips.push({
       key: 'rm',
-      label: ui.event.removeBasic,
+      label: locale === 'en' ? 'Prune Dup Starter' : '删重复基础牌',
       bg: '#5C6D82',
       border: '#181A1F',
       color: '#FFFDF8',
+    });
+  }
+  if (choice.removeRandomVirusRelic) {
+    chips.push({
+      key: 'rm_virus',
+      label: locale === 'en' ? 'Purge Virus' : '清除病毒插件',
+      bg: '#0D9488',
+      border: '#181A1F',
+      color: '#FFFDF8',
+    });
+  }
+  if (choice.removeRandomNonStarterRelic) {
+    chips.push({
+      key: 'rm_relic',
+      label: locale === 'en' ? 'Surrender Plugin' : '抵押 1 插件',
+      bg: '#E04832',
+      border: '#181A1F',
+      color: '#FFFDF8',
+      down: true,
+    });
+  }
+  if (choice.purgeAllStatusCards) {
+    chips.push({
+      key: 'purge_status',
+      label: locale === 'en' ? 'Purge Status' : '清空干扰牌',
+      bg: '#0D9488',
+      border: '#181A1F',
+      color: '#FFFDF8',
+    });
+  }
+  if (choice.chancePercent !== undefined) {
+    chips.push({
+      key: 'chance',
+      label: locale === 'en' ? `${choice.chancePercent}% ODDS` : `${choice.chancePercent}% 胜率`,
+      bg: '#F0BE00',
+      border: '#181A1F',
+      color: '#181A1F',
+    });
+  }
+  if (choice.addQuest) {
+    chips.push({
+      key: 'quest',
+      label: locale === 'en' ? 'DELAYED PACT' : '延迟契约',
+      bg: '#F0BE00',
+      border: '#181A1F',
+      color: '#181A1F',
+    });
+  }
+  if (choice.unlockEventIds && choice.unlockEventIds.length > 0) {
+    chips.push({
+      key: 'chain',
+      label: locale === 'en' ? 'CHAIN UNLOCK' : '解锁事件链',
+      bg: '#7C3AED',
+      border: '#181A1F',
+      color: '#FFFDF8',
+    });
+  }
+  if (choice.gotoPhase) {
+    const mapZh: Record<string, string> = {
+      shop: '跳转集市',
+      camp: '跳转微调站',
+      treasure: '跳转宝箱',
+      elite_battle: '迎战红队',
+    };
+    const mapEn: Record<string, string> = {
+      shop: 'WARP: SHOP',
+      camp: 'WARP: CAMP',
+      treasure: 'WARP: CHEST',
+      elite_battle: 'WARP: ELITE',
+    };
+    chips.push({
+      key: 'warp',
+      label: locale === 'en' ? mapEn[choice.gotoPhase] : mapZh[choice.gotoPhase],
+      bg: choice.gotoPhase === 'elite_battle' ? '#E04832' : '#1D4ED8',
+      border: '#181A1F',
+      color: '#FFFDF8',
+      down: choice.gotoPhase === 'elite_battle',
+    });
+  }
+  if (choice.loseHalfGold) {
+    chips.push({
+      key: 'half_gold',
+      label: locale === 'en' ? '-50% Gold on Fail' : '失利扣半金币',
+      bg: '#E04832',
+      border: '#181A1F',
+      color: '#FFFDF8',
+      down: true,
     });
   }
 
@@ -326,9 +494,1584 @@ function hasChoicePills(choice: EventChoice): boolean {
       choice.maxHpDelta ||
       choice.addRelicId ||
       choice.addRandomRelic ||
+      choice.addRandomRareRelic ||
       choice.addCardId ||
+      choice.addRandomMythicCard ||
+      choice.addRandomRareOrEpicCard ||
       choice.upgradeRandomCard ||
-      choice.removeRandomBasicCard
+      choice.upgradeRandomCardsCount ||
+      choice.upgradeAllBasics ||
+      choice.duplicateRandomNonStarterCard ||
+      choice.transformRandomBasicCard ||
+      choice.removeRandomRareOrEpicCard ||
+      choice.removeRandomBasicCard ||
+      choice.removeRandomVirusRelic ||
+      choice.removeRandomNonStarterRelic ||
+      choice.purgeAllStatusCards ||
+      choice.chancePercent !== undefined ||
+      choice.addQuest ||
+      (choice.unlockEventIds && choice.unlockEventIds.length > 0) ||
+      choice.gotoPhase ||
+      choice.loseHalfGold
+  );
+}
+
+const MINI_CARD_ART_FALLBACK: Record<ArtMotif, string> = {
+  whale_tail: 'whale_tail',
+  deep_wave: 'deep_wave',
+  book_tea: 'book_tea',
+  whale_star: 'whale_star',
+  pages: 'pages',
+  compass: 'compass',
+  knot: 'knot',
+  shield: 'shield',
+  spark: 'spark',
+  prism: 'counter_prism',
+  hourglass: 'hourglass',
+  circuit: 'circuit',
+  eclipse: 'zero_core',
+  feather: 'lora_branch',
+  glitch: 'glitch',
+  guardrail_wall: 'guardrail_wall',
+  counter_prism: 'counter_prism',
+  zero_core: 'zero_core',
+  server_cluster: 'server_cluster',
+  root_terminal: 'root_terminal',
+  lora_branch: 'lora_branch',
+  sota_crown: 'sota_crown',
+  quant_matrix: 'quant_matrix',
+};
+
+const MINI_CARD_RARITY_BORDER: Record<CardRarity, string> = {
+  basic: '#78716C',
+  common: '#475569',
+  rare: '#2563EB',
+  epic: '#7C3AED',
+  legendary: '#EA580C',
+  mythic: '#BE123C',
+  special: '#0F766E',
+  status: '#E04832',
+};
+
+const MG_CLIP = (tr: number, bl: number) =>
+  `polygon(0 0, calc(100% - ${tr}px) 0, 100% ${tr}px, 100% 100%, ${bl}px 100%, 0 calc(100% - ${bl}px))`;
+
+function MiniCardFace({ defId, compact = false }: { defId: string; compact?: boolean }) {
+  const { tCardDef } = useI18n();
+  const def = tCardDef(defId);
+  const [imgFailed, setImgFailed] = useState(false);
+  useEffect(() => setImgFailed(false), [defId]);
+  const fallback = MINI_CARD_ART_FALLBACK[def.artMotif] ?? 'whale_tail';
+  const artSrc = assetUrl(
+    CUSTOM_CARD_ART_IDS.has(def.id) && !imgFailed
+      ? `/assets/cards/art/${def.id}.webp`
+      : `/assets/cards/${fallback}.webp`
+  );
+  const stroke = MINI_CARD_RARITY_BORDER[def.rarity] ?? '#475569';
+  const bg = def.kind === 'power' ? '#FFFBF0' : def.kind === 'status' ? '#FFF5F3' : '#FCFDFD';
+
+  return (
+    <div
+      className="relative shrink-0"
+      style={{
+        width: compact ? 64 : 104,
+        height: compact ? 50 : 66,
+        filter: 'drop-shadow(0 2px 3px rgba(24,26,31,0.2))',
+      }}
+    >
+      <ArkFrame
+        chamfer={{ tl: 4, tr: 9, br: 4, bl: 9 }}
+        fill={bg}
+        stroke={stroke}
+        strokeWidth={1.8}
+        strokeOnTop
+        className="h-full w-full"
+      >
+        <div className="flex h-full w-full flex-col overflow-hidden">
+          <div className="mx-[2.5px] mt-[2.5px] min-h-0 flex-1 overflow-hidden border border-[#181A1F]/22 bg-[#EDE7D9]">
+            <img
+              src={artSrc}
+              alt={def.name}
+              draggable={false}
+              decoding="async"
+              onError={() => setImgFailed(true)}
+              className="h-full w-full object-cover object-center"
+            />
+          </div>
+          <div className="shrink-0 bg-[#181A1F] px-1 py-[2px] text-center">
+            <span
+              className={`block truncate font-black leading-[1.1] text-[#FFFDF8] ${
+                compact ? 'text-[7px]' : 'text-[9.5px]'
+              }`}
+            >
+              {def.name}
+            </span>
+          </div>
+        </div>
+      </ArkFrame>
+    </div>
+  );
+}
+
+function TokenLockEmblem({ color, size }: { color: string; size: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 28 28" fill="none" aria-hidden="true">
+      <polygon points="14,2 25,14 14,26 3,14" stroke={color} strokeWidth="1.8" opacity="0.92" />
+      <polygon points="14,7.5 20,14 14,20.5 8,14" fill={color} opacity="0.22" />
+      <circle cx="14" cy="14" r="2.6" fill={color} />
+    </svg>
+  );
+}
+
+function TokenGoldPrism({ size }: { size: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 28 28" fill="none" aria-hidden="true">
+      <polygon points="14,3 24,10 20,24 8,24 4,10" fill="#F0BE00" stroke="#181A1F" strokeWidth="1.8" />
+      <polygon points="14,3 24,10 14,13 4,10" fill="#FFE27A" />
+      <line x1="14" y1="13" x2="14" y2="24" stroke="#181A1F" strokeWidth="1.4" />
+    </svg>
+  );
+}
+
+function TokenHealCross({ size }: { size: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path d="M6 2h4v4h4v4h-4v4H6v-4H2V6h4V2z" fill="#0D9488" stroke="#181A1F" strokeWidth="1.2" />
+    </svg>
+  );
+}
+
+function TokenTrapDiamond({ size }: { size: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <polygon points="8,1 15,8 8,15 1,8" fill="#E04832" stroke="#181A1F" strokeWidth="1.2" />
+      <line x1="8" y1="4.8" x2="8" y2="9.2" stroke="#FFFDF8" strokeWidth="1.8" />
+      <rect x="7.1" y="10.4" width="1.8" height="1.8" fill="#FFFDF8" />
+    </svg>
+  );
+}
+
+function TokenMatchBoard({
+  mg,
+  onAction,
+  compact = false,
+}: {
+  mg: TokenMatchState;
+  onAction: (action: string) => void;
+  compact?: boolean;
+}) {
+  const { locale, tRelic } = useI18n();
+  const isEn = locale === 'en';
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const ch = compact ? 7 : 10;
+
+  return (
+    <div data-minigame="token_match" className={`flex w-full flex-col ${compact ? 'gap-2.5' : 'gap-3.5'}`}>
+      {/* Section Header */}
+      <div className="flex items-center gap-2">
+        <span
+          aria-hidden="true"
+          className="inline-block h-0 w-0 shrink-0"
+          style={{
+            borderTop: `${compact ? 5.5 : 6.5}px solid transparent`,
+            borderBottom: `${compact ? 5.5 : 6.5}px solid transparent`,
+            borderLeft: `${compact ? 8.5 : 10}px solid #F0BE00`,
+          }}
+        />
+        <span
+          className={`whitespace-nowrap font-mono-ui font-black tracking-[0.09em] text-[#181A1F] ${
+            compact ? 'text-[10.5px]' : 'text-[13px]'
+          }`}
+        >
+          {compact ? 'TOKEN MATRIX // 12-CELL' : 'TOKEN MATRIX // 12-CELL MEMORY ARRAY'}
+        </span>
+        <span className="h-[1.5px] flex-1 bg-[#181A1F]/22" />
+        {!compact && (
+          <div className="hidden items-center gap-1 sm:flex">
+            {['#181A1F', '#0284C7', '#F0BE00'].map((c, i) => (
+              <span
+                key={i}
+                className="h-[7px] w-[13px]"
+                style={{ transform: 'skewX(-24deg)', backgroundColor: c }}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Modular Telemetry HUD Strip (Open grid, no outer white box) */}
+      {compact ? (
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <span className="font-mono-ui text-[8.5px] font-black text-[#181A1F]">TRY</span>
+            <div className="flex items-center gap-[3px]">
+              {[0, 1, 2, 3, 4].map((i) => (
+                <span
+                  key={i}
+                  className="h-[10px] w-[12px] border-[1.5px] border-[#181A1F]"
+                  style={{
+                    transform: 'skewX(-20deg)',
+                    backgroundColor: i < mg.attemptsLeft ? '#F0BE00' : 'transparent',
+                    opacity: i < mg.attemptsLeft ? 1 : 0.32,
+                  }}
+                />
+              ))}
+            </div>
+            <span className="font-mono-ui text-[11.5px] font-black text-[#E04832]">
+              {String(mg.attemptsLeft).padStart(2, '0')}/05
+            </span>
+          </div>
+          <ArkFrame
+            chamfer={{ tr: 5, bl: 5 }}
+            fill="#0D9488"
+            stroke="#181A1F"
+            strokeWidth={1.5}
+            strokeOnTop
+          >
+            <span className="block px-2.5 py-[3px] font-mono-ui text-[9px] font-black text-[#FFFDF8]">
+              SYNC {mg.matchesFound} / 6
+            </span>
+          </ArkFrame>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-4 border-y-[1.5px] border-[#181A1F]/20 py-2">
+          <div className="flex items-center gap-3">
+            <span className="font-mono-ui text-[10.5px] font-black text-[#181A1F]">
+              {isEn ? 'ATTEMPTS' : 'ATTEMPTS // 剩余配对'}
+            </span>
+            <div className="flex items-center gap-[5px]">
+              {[0, 1, 2, 3, 4].map((i) => (
+                <span
+                  key={i}
+                  className="h-[14px] w-[18px] border-[1.8px] border-[#181A1F]"
+                  style={{
+                    transform: 'skewX(-20deg)',
+                    backgroundColor: i < mg.attemptsLeft ? '#F0BE00' : 'transparent',
+                    opacity: i < mg.attemptsLeft ? 1 : 0.32,
+                  }}
+                />
+              ))}
+            </div>
+            <span className="font-mono-ui text-[15px] font-black leading-none text-[#E04832]">
+              {String(mg.attemptsLeft).padStart(2, '0')}
+              <span className="text-[11px] text-[#5C6D82]"> / 05</span>
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            <span className="font-mono-ui text-[10.5px] font-black text-[#0F766E]">
+              {isEn ? 'SYNCED' : 'SYNCED // 已解锁'}
+            </span>
+            <div className="flex items-center gap-1">
+              {[0, 1, 2, 3, 4, 5].map((i) => (
+                <span
+                  key={i}
+                  className="h-[11px] w-[11px] border-[1.6px]"
+                  style={{
+                    borderColor: i < mg.matchesFound ? '#181A1F' : 'rgba(24,26,31,0.32)',
+                    backgroundColor: i < mg.matchesFound ? '#0D9488' : 'rgba(255,253,248,0.65)',
+                  }}
+                />
+              ))}
+            </div>
+            <span className="font-mono-ui text-[15px] font-black leading-none text-[#0F766E]">
+              {String(mg.matchesFound).padStart(2, '0')}
+              <span className="text-[11px] text-[#5C6D82]"> / 06</span>
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* 4x3 Chamfered Token Module Grid */}
+      <div className={`grid grid-cols-4 ${compact ? 'gap-[7px] py-0.5' : 'gap-[13px] py-1 pr-1'}`}>
+        {mg.tiles.map((tile) => {
+          const revealed = tile.matched || mg.flipped.includes(tile.index);
+          const isFocused = !revealed && !mg.finished && hoveredIdx === tile.index;
+          const code = `T-${String(tile.index + 1).padStart(2, '0')}`;
+          const isTrap = tile.rewardKind === 'trap';
+          const isCard = tile.rewardKind === 'card';
+          const isRelic = tile.rewardKind === 'relic';
+          const relicName = isRelic && tile.relicId ? tRelic(tile.relicId).name : tile.label;
+          const displayLabel =
+            isEn && tile.rewardKind !== 'card' && tile.rewardKind !== 'relic'
+              ? tile.labelEn
+              : isRelic
+                ? relicName
+                : tile.label;
+
+          return (
+            <div
+              key={tile.index}
+              className="relative"
+              style={{
+                height: compact ? 74 : 96,
+                transform: isFocused
+                  ? 'translate(-2px, -2px)'
+                  : revealed && !tile.matched
+                    ? 'translate(-1.5px, -1.5px)'
+                    : undefined,
+                transition: 'transform 140ms ease',
+              }}
+            >
+              {(isFocused || (revealed && !tile.matched)) && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 bg-[#181A1F]"
+                  style={{
+                    transform: 'translate(3.5px, 3.5px)',
+                    clipPath: MG_CLIP(ch, ch),
+                  }}
+                />
+              )}
+              <FocusCornerTriangles active={isFocused && !compact} size={9} />
+              <button
+                type="button"
+                data-mg-tile={tile.index}
+                data-mg-revealed={revealed ? 'true' : 'false'}
+                disabled={mg.finished || tile.matched}
+                onMouseEnter={() => setHoveredIdx(tile.index)}
+                onMouseLeave={() => setHoveredIdx((prev) => (prev === tile.index ? null : prev))}
+                onClick={() => onAction(`mg_flip:${tile.index}`)}
+                className="touch-safe-button relative z-10 block h-full w-full cursor-pointer text-left disabled:cursor-default"
+              >
+                {!revealed ? (
+                  <ArkFrame
+                    chamfer={{ tr: ch, bl: ch }}
+                    fill={isFocused ? '#242832' : '#181A1F'}
+                    stroke={isFocused ? '#F0BE00' : '#181A1F'}
+                    strokeWidth={2}
+                    strokeOnTop
+                    className="h-full w-full"
+                  >
+                    <div
+                      className="relative flex h-full w-full flex-col items-center justify-center overflow-hidden"
+                      style={{
+                        backgroundImage: isFocused
+                          ? 'repeating-linear-gradient(-45deg, rgba(240,190,0,0.08) 0px, rgba(240,190,0,0.08) 2px, transparent 2px, transparent 9px)'
+                          : 'repeating-linear-gradient(-45deg, rgba(255,253,248,0.045) 0px, rgba(255,253,248,0.045) 2px, transparent 2px, transparent 9px)',
+                      }}
+                    >
+                      <span
+                        className={`pointer-events-none absolute font-mono-ui font-extrabold ${
+                          compact ? 'left-[6px] top-[5px] text-[7px]' : 'left-[9px] top-[7px] text-[8.5px]'
+                        }`}
+                        style={{ color: isFocused ? '#F0BE00' : 'rgba(255,253,248,0.48)' }}
+                      >
+                        {code}
+                      </span>
+                      {isFocused && (
+                        <span
+                          className={`pointer-events-none absolute font-mono-ui font-black text-[#F0BE00] ${
+                            compact ? 'right-[8px] top-[5px] text-[6px]' : 'right-[13px] top-[7px] text-[7px]'
+                          }`}
+                        >
+                          SCAN
+                        </span>
+                      )}
+                      <TokenLockEmblem
+                        color={isFocused ? '#F0BE00' : 'rgba(240,190,0,0.82)'}
+                        size={compact ? 22 : 30}
+                      />
+                      <span
+                        className={`mt-1 font-mono-ui font-extrabold tracking-[0.14em] ${
+                          compact ? 'text-[6px]' : 'text-[7.5px]'
+                        }`}
+                        style={{ color: isFocused ? '#FFFDF8' : 'rgba(255,253,248,0.42)' }}
+                      >
+                        {isFocused ? 'LOCK' : 'ENC'}
+                      </span>
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute bottom-0 right-0 bg-[#F0BE00]"
+                        style={{
+                          width: compact ? 11 : 15,
+                          height: compact ? 11 : 15,
+                          clipPath: 'polygon(100% 0, 100% 100%, 0 100%)',
+                        }}
+                      />
+                    </div>
+                  </ArkFrame>
+                ) : tile.matched ? (
+                  <ArkFrame
+                    chamfer={{ tr: ch, bl: ch }}
+                    fill={isTrap ? '#FFF5F5' : '#FAF6EC'}
+                    stroke={isTrap ? '#E04832' : '#0D9488'}
+                    strokeWidth={1.8}
+                    strokeOnTop
+                    className="h-full w-full"
+                  >
+                    <div className="flex h-full w-full items-stretch overflow-hidden">
+                      <div
+                        className="shrink-0"
+                        style={{ width: compact ? 4 : 6, backgroundColor: isTrap ? '#E04832' : '#0D9488' }}
+                      />
+                      <div className="relative flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 pt-2">
+                        <span
+                          className={`pointer-events-none absolute font-mono-ui font-extrabold text-[#5C6D82] ${
+                            compact ? 'left-[4px] top-[3px] text-[6px]' : 'left-[7px] top-[5px] text-[7.5px]'
+                          }`}
+                        >
+                          {code}
+                        </span>
+                        <span
+                          className={`pointer-events-none absolute right-0 top-0 font-mono-ui font-black text-[#FFFDF8] ${
+                            compact ? 'px-1.5 py-[1px] text-[6px]' : 'px-2 py-[2px] text-[7px]'
+                          }`}
+                          style={{
+                            backgroundColor: isTrap ? '#E04832' : '#0D9488',
+                            clipPath: 'polygon(0 0, 100% 0, 100% 100%, 5px 100%)',
+                          }}
+                        >
+                          {compact ? '✓' : 'SYNC ✓'}
+                        </span>
+                        {isCard && tile.cardDefId ? (
+                          <MiniCardFace defId={tile.cardDefId} compact={compact} />
+                        ) : isRelic && tile.relicId ? (
+                          <>
+                            <RelicVectorGlyph relicId={tile.relicId} size={compact ? 26 : 36} />
+                            <span
+                              className={`max-w-full truncate font-black text-[#181A1F] ${
+                                compact ? 'text-[7.5px]' : 'text-[10.5px]'
+                              }`}
+                            >
+                              {displayLabel}
+                            </span>
+                          </>
+                        ) : isTrap ? (
+                          <>
+                            <TokenTrapDiamond size={compact ? 16 : 22} />
+                            <span
+                              className={`font-black text-[#B91C1C] ${compact ? 'text-[9.5px]' : 'text-[12.5px]'}`}
+                            >
+                              {displayLabel}
+                            </span>
+                          </>
+                        ) : tile.rewardKind === 'heal' ? (
+                          <>
+                            <TokenHealCross size={compact ? 16 : 22} />
+                            <span
+                              className={`font-black text-[#0F766E] ${compact ? 'text-[9.5px]' : 'text-[12.5px]'}`}
+                            >
+                              {displayLabel}
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <TokenGoldPrism size={compact ? 18 : 25} />
+                            <span
+                              className={`font-black text-[#181A1F] ${compact ? 'text-[9.5px]' : 'text-[12.5px]'}`}
+                            >
+                              {displayLabel}
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </ArkFrame>
+                ) : (
+                  <ArkFrame
+                    chamfer={{ tr: ch, bl: ch }}
+                    fill={isCard ? '#FAF6EC' : isTrap ? '#FFF5F5' : '#FFFDF8'}
+                    stroke="#181A1F"
+                    strokeWidth={2}
+                    strokeOnTop
+                    className="h-full w-full"
+                  >
+                    <div className="flex h-full w-full flex-col overflow-hidden">
+                      <div
+                        className={`flex shrink-0 items-center justify-between border-b-[1.5px] border-[#181A1F] font-mono-ui font-black ${
+                          compact ? 'h-[13px] px-1 text-[5.5px]' : 'h-[16px] px-2 text-[7px]'
+                        }`}
+                        style={{
+                          backgroundColor: isCard
+                            ? '#0284C7'
+                            : isRelic
+                              ? '#F0BE00'
+                              : isTrap
+                                ? '#E04832'
+                                : tile.rewardKind === 'heal'
+                                  ? '#0D9488'
+                                  : '#FFE27A',
+                          color: isRelic || tile.rewardKind === 'gold' ? '#181A1F' : '#FFFDF8',
+                        }}
+                      >
+                        <span className="tracking-[0.1em]">
+                          {isCard
+                            ? 'CARD'
+                            : isRelic
+                              ? 'PLUGIN'
+                              : isTrap
+                                ? 'TRAP'
+                                : tile.rewardKind === 'heal'
+                                  ? 'HEAL'
+                                  : 'GOLD'}
+                        </span>
+                        <span className="opacity-85">{code}</span>
+                      </div>
+                      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-0.5 px-1">
+                        {isCard && tile.cardDefId ? (
+                          <MiniCardFace defId={tile.cardDefId} compact={compact} />
+                        ) : isRelic && tile.relicId ? (
+                          <>
+                            <RelicVectorGlyph relicId={tile.relicId} size={compact ? 29 : 40} />
+                            <span
+                              className={`max-w-full truncate font-black leading-tight text-[#181A1F] ${
+                                compact ? 'text-[8px]' : 'text-[11px]'
+                              }`}
+                            >
+                              {displayLabel}
+                            </span>
+                          </>
+                        ) : isTrap ? (
+                          <>
+                            <TokenTrapDiamond size={compact ? 17 : 22} />
+                            <span
+                              className={`font-black text-[#B91C1C] ${compact ? 'text-[9.5px]' : 'text-[12.5px]'}`}
+                            >
+                              {displayLabel}
+                            </span>
+                          </>
+                        ) : tile.rewardKind === 'heal' ? (
+                          <>
+                            <TokenHealCross size={compact ? 17 : 22} />
+                            <span
+                              className={`font-black text-[#0F766E] ${compact ? 'text-[9.5px]' : 'text-[12.5px]'}`}
+                            >
+                              {displayLabel}
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <TokenGoldPrism size={compact ? 19 : 26} />
+                            <span
+                              className={`font-black text-[#181A1F] ${compact ? 'text-[9.5px]' : 'text-[12.5px]'}`}
+                            >
+                              {displayLabel}
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </ArkFrame>
+                )}
+              </button>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Reward Legend Micro-Strip */}
+      <div
+        className={`flex items-center font-bold text-[#4A4F5A] ${
+          compact ? 'justify-between text-[8.5px]' : 'flex-wrap gap-3.5 text-[10px]'
+        }`}
+      >
+        <span className="inline-flex items-center gap-1">
+          <span className="inline-block h-2.5 w-2.5 border border-[#181A1F] bg-[#0284C7]" />
+          {compact ? '牌×2' : isEn ? 'Card ×2' : '卡牌 ×2'}
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <span className="inline-block h-2.5 w-2.5 border border-[#181A1F] bg-[#F0BE00]" />
+          {compact ? '插件×1' : isEn ? 'Plugin ×1' : '插件 ×1'}
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <span className="inline-block h-2.5 w-2.5 border border-[#181A1F] bg-[#FFE27A]" />
+          {compact ? '金币×1' : isEn ? 'Gold ×1' : '金币 ×1'}
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <TokenHealCross size={compact ? 10 : 12} />
+          {compact ? '治×1' : isEn ? 'Heal ×1' : '治疗 ×1'}
+        </span>
+        <span className="inline-flex items-center gap-1 text-[#9F1239]">
+          <TokenTrapDiamond size={compact ? 10 : 12} />
+          {compact ? '陷阱×1' : isEn ? 'Trap ×1 (-8 HP)' : '过热陷阱 ×1（-8 生命）'}
+        </span>
+      </div>
+
+      {/* Bottom Terminal LOG Ticker + Chamfered EXIT Button */}
+      <div className={`flex ${compact ? 'flex-col gap-2' : 'items-stretch gap-3.5 pt-0.5'}`}>
+        <ArkFrame
+          chamfer={{ tr: compact ? 7 : 9, bl: compact ? 7 : 9 }}
+          fill="#FFFDF8"
+          stroke="#181A1F"
+          strokeWidth={2}
+          strokeOnTop
+          className={compact ? 'h-[34px] w-full' : 'h-[44px] min-w-0 flex-1'}
+        >
+          <div className="flex h-full w-full items-stretch overflow-hidden">
+            <span
+              className={`flex shrink-0 items-center bg-[#181A1F] font-mono-ui font-black tracking-[0.1em] text-[#F0BE00] ${
+                compact ? 'px-2.5 text-[8.5px]' : 'px-3.5 text-[10px]'
+              }`}
+            >
+              LOG //
+            </span>
+            <span
+              className={`flex min-w-0 flex-1 items-center truncate font-extrabold text-[#181A1F] ${
+                compact ? 'px-2.5 text-[10px]' : 'px-3.5 text-[12px]'
+              }`}
+            >
+              {mg.lastResult
+                ? isEn
+                  ? mg.lastResultEn ?? mg.lastResult
+                  : mg.lastResult
+                : isEn
+                  ? 'Select any encrypted module to scan.'
+                  : '点击任意加密模块开始配对扫描。'}
+            </span>
+          </div>
+        </ArkFrame>
+
+        <div className={`relative ${compact ? 'w-full' : 'shrink-0'}`}>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-[#181A1F]"
+            style={{
+              transform: 'translate(3px, 3px)',
+              clipPath: MG_CLIP(compact ? 10 : 9, compact ? 10 : 9),
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => onAction('mg_leave')}
+            className={`touch-safe-button relative z-10 block cursor-pointer transition-transform duration-150 hover:-translate-x-0.5 hover:-translate-y-0.5 active:scale-[0.99] ${
+              compact ? 'h-[42px] w-full' : 'h-[44px]'
+            }`}
+          >
+            <ArkFrame
+              chamfer={{ tr: compact ? 10 : 9, bl: compact ? 10 : 9 }}
+              fill="#FFFDF8"
+              stroke="#181A1F"
+              strokeWidth={2}
+              strokeOnTop
+              className="h-full w-full"
+            >
+              <div className="flex h-full w-full items-stretch overflow-hidden">
+                <span
+                  className={`flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap font-black text-[#181A1F] ${
+                    compact ? 'px-4 text-[12.5px]' : 'px-4 text-[12.5px]'
+                  }`}
+                >
+                  <span className="font-mono-ui text-[9px] text-[#5C6D82]">EXIT //</span>
+                  {isEn ? 'Cash Out & Leave' : '收手并离开'}
+                </span>
+                <span className="flex w-[30px] shrink-0 items-center justify-center bg-[#181A1F] text-[14px] font-black text-[#F0BE00]">
+                  ▸
+                </span>
+              </div>
+            </ArkFrame>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function DataPacketCard({
+  code,
+  value,
+  variant = 'player',
+  compact = false,
+}: {
+  code: string;
+  value: string;
+  variant?: 'player' | 'arbiter' | 'sealed';
+  compact?: boolean;
+}) {
+  const w = compact ? 50 : 66;
+  const h = compact ? 66 : 86;
+  const ch = compact ? 7 : 10;
+
+  if (variant === 'sealed') {
+    return (
+      <div className="relative shrink-0" style={{ width: w, height: h }}>
+        <ArkFrame
+          chamfer={{ tr: ch, bl: ch }}
+          fill="#22262E"
+          stroke="#F0BE00"
+          strokeWidth={2}
+          strokeOnTop
+          className="h-full w-full"
+        >
+          <div className="flex h-full w-full flex-col items-center justify-between overflow-hidden">
+            <div
+              className="w-full shrink-0 border-b border-[#181A1F]"
+              style={{
+                height: compact ? 8 : 10,
+                backgroundImage:
+                  'repeating-linear-gradient(-45deg, #F0BE00 0px, #F0BE00 5px, #181A1F 5px, #181A1F 10px)',
+              }}
+            />
+            <div className="flex flex-col items-center justify-center">
+              <div
+                className="flex items-center justify-center border-[1.8px] border-[#F0BE00] bg-[#F0BE00]/12"
+                style={{
+                  width: compact ? 22 : 28,
+                  height: compact ? 22 : 28,
+                  transform: 'rotate(45deg)',
+                }}
+              >
+                <span
+                  className={`font-mono-ui font-black leading-none text-[#F0BE00] ${
+                    compact ? 'text-[12px]' : 'text-[16px]'
+                  }`}
+                  style={{ transform: 'rotate(-45deg)' }}
+                >
+                  ?
+                </span>
+              </div>
+              <span
+                className={`mt-1 font-mono-ui font-black tracking-[0.12em] text-[#F0BE00] ${
+                  compact ? 'text-[6px]' : 'text-[7.5px]'
+                }`}
+              >
+                SEALED
+              </span>
+            </div>
+            <div
+              className="w-full shrink-0 border-t border-[#181A1F]"
+              style={{
+                height: compact ? 8 : 10,
+                backgroundImage:
+                  'repeating-linear-gradient(-45deg, #F0BE00 0px, #F0BE00 5px, #181A1F 5px, #181A1F 10px)',
+              }}
+            />
+          </div>
+        </ArkFrame>
+      </div>
+    );
+  }
+
+  const isArb = variant === 'arbiter';
+  return (
+    <div className="relative shrink-0" style={{ width: w, height: h }}>
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0"
+        style={{
+          backgroundColor: isArb ? '#0B0D10' : '#181A1F',
+          transform: compact ? 'translate(2.5px, 2.5px)' : 'translate(3.5px, 3.5px)',
+          clipPath: MG_CLIP(ch, ch),
+        }}
+      />
+      <ArkFrame
+        chamfer={{ tr: ch, bl: ch }}
+        fill={isArb ? '#FAF6EC' : '#FFFDF8'}
+        stroke="#181A1F"
+        strokeWidth={2}
+        strokeOnTop
+        className="relative z-10 h-full w-full"
+      >
+        <div className="flex h-full w-full flex-col overflow-hidden">
+          <div
+            className={`flex shrink-0 items-center border-b-[1.5px] border-[#181A1F] font-mono-ui font-black text-[#FFFDF8] ${
+              compact ? 'h-[13px] px-1 text-[6px]' : 'h-[16px] px-1.5 text-[7px]'
+            }`}
+            style={{ backgroundColor: isArb ? '#E04832' : '#0D9488' }}
+          >
+            {code}
+          </div>
+          <div className="flex flex-1 items-center justify-center">
+            <span
+              className={`font-display font-black leading-none ${
+                compact ? 'text-[24px]' : 'text-[32px]'
+              }`}
+              style={{ color: isArb ? '#181A1F' : '#0F766E' }}
+            >
+              {value}
+            </span>
+          </div>
+          <div className="flex items-center justify-center gap-[2.5px] pb-1.5 opacity-40">
+            {[2, 1, 3, 1.5, 2, 1, 3].map((bw, i) => (
+              <span
+                key={i}
+                className="bg-[#181A1F]"
+                style={{ width: bw, height: compact ? 4 : 5 }}
+              />
+            ))}
+          </div>
+        </div>
+      </ArkFrame>
+    </div>
+  );
+}
+
+function ContextLoadGauge({ value, compact = false }: { value: number; compact?: boolean }) {
+  const isBust = value > 21;
+  const isOpt = value >= 18 && value <= 21;
+  const badgeBg = isBust ? '#E04832' : isOpt ? '#F0BE00' : '#0D9488';
+  const badgeFg = isOpt ? '#181A1F' : '#FFFDF8';
+
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center justify-between gap-2">
+        <span
+          className={`font-mono-ui font-black tracking-[0.1em] text-[#181A1F] ${
+            compact ? 'text-[8px]' : 'text-[9.5px]'
+          }`}
+        >
+          CONTEXT LOAD // 上下文负载
+        </span>
+        <div className="flex items-center gap-1.5">
+          <span
+            className={`border border-[#B45309] bg-[#FBF4DF] px-1.5 py-[1px] font-mono-ui font-black text-[#92400E] ${
+              compact ? 'text-[7px]' : 'text-[8.5px]'
+            }`}
+          >
+            OPTIMAL 18–21
+          </span>
+          <span className={`font-mono-ui font-black text-[#5C6D82] ${compact ? 'text-[7px]' : 'text-[8.5px]'}`}>
+            21 MAX
+          </span>
+        </div>
+      </div>
+      <div className="flex items-center gap-2">
+        <div className={`flex flex-1 items-center ${compact ? 'gap-[2px]' : 'gap-[3px]'}`}>
+          {Array.from({ length: 21 }, (_, idx) => {
+            const n = idx + 1;
+            const lit = n <= value;
+            const optimal = n >= 18;
+            const bg = lit
+              ? isBust
+                ? '#E04832'
+                : optimal
+                  ? '#F0BE00'
+                  : '#0D9488'
+              : optimal
+                ? 'rgba(240,190,0,0.16)'
+                : 'rgba(24,26,31,0.08)';
+            const border = lit ? '#181A1F' : optimal ? '#B45309' : 'rgba(24,26,31,0.28)';
+            return (
+              <span
+                key={n}
+                className="flex-1"
+                style={{
+                  height: compact ? 18 : 22,
+                  backgroundColor: bg,
+                  border: `1.3px solid ${border}`,
+                  borderTop: optimal && !lit ? '2.5px solid #F0BE00' : `1.3px solid ${border}`,
+                }}
+              />
+            );
+          })}
+        </div>
+        <ArkFrame
+          chamfer={{ tr: 6, bl: 6 }}
+          fill={badgeBg}
+          stroke="#181A1F"
+          strokeWidth={1.8}
+          strokeOnTop
+          className="shrink-0"
+        >
+          <span
+            className={`flex items-baseline gap-0.5 font-mono-ui font-black ${
+              compact ? 'px-2 py-[3px]' : 'px-3 py-[4px]'
+            }`}
+            style={{ color: badgeFg }}
+          >
+            <span className={compact ? 'text-[13px] leading-none' : 'text-[16px] leading-none'}>
+              {value}
+            </span>
+            <span className={compact ? 'text-[8.5px] opacity-85' : 'text-[10px] opacity-85'}>/21</span>
+          </span>
+        </ArkFrame>
+      </div>
+    </div>
+  );
+}
+
+function Context21Table({
+  mg,
+  gold,
+  onAction,
+  compact = false,
+}: {
+  mg: Context21State;
+  gold: number;
+  onAction: (action: string) => void;
+  compact?: boolean;
+}) {
+  const { locale } = useI18n();
+  const isEn = locale === 'en';
+  const [hitHover, setHitHover] = useState(false);
+  const sum = (arr: number[]) => arr.reduce((a, b) => a + b, 0);
+  const pSum = sum(mg.playerCards);
+  const dVisible = mg.stood ? mg.dealerCards : mg.dealerCards.slice(0, 1);
+  const dSumText = mg.stood
+    ? `${sum(mg.dealerCards)}`
+    : mg.dealerCards.length > 0
+      ? `${mg.dealerCards[0]} + ?`
+      : '-';
+  const canAfford = gold >= mg.wager;
+
+  if (!mg.started) {
+    return (
+      <div data-minigame="context_21" className={`flex w-full flex-col ${compact ? 'gap-3' : 'gap-4'}`}>
+        {/* Payout Divider */}
+        <div className="flex items-center gap-2">
+          <span
+            aria-hidden="true"
+            className="inline-block h-0 w-0 shrink-0"
+            style={{
+              borderTop: `${compact ? 5.5 : 6.5}px solid transparent`,
+              borderBottom: `${compact ? 5.5 : 6.5}px solid transparent`,
+              borderLeft: `${compact ? 8.5 : 10}px solid #F0BE00`,
+            }}
+          />
+          <span
+            className={`whitespace-nowrap font-mono-ui font-black tracking-[0.09em] text-[#181A1F] ${
+              compact ? 'text-[10.5px]' : 'text-[13px]'
+            }`}
+          >
+            {isEn ? 'STAKE PROTOCOL // PAYOUTS' : 'STAKE PROTOCOL // 盲审赔率表'}
+          </span>
+          <span className="h-[1.5px] flex-1 bg-[#181A1F]/22" />
+          {!compact && (
+            <div className="hidden items-center gap-1 sm:flex">
+              {['#0D9488', '#F0BE00', '#E04832'].map((c, i) => (
+                <span
+                  key={i}
+                  className="h-[7px] w-[13px]"
+                  style={{ transform: 'skewX(-24deg)', backgroundColor: c }}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* 3 Chamfered Payout Cards on open grid */}
+        <div className={`grid ${compact ? 'grid-cols-3 gap-2' : 'grid-cols-3 gap-3.5'}`}>
+          {/* 01 WIN */}
+          <div className="relative">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-[#181A1F]"
+              style={{ transform: 'translate(3px, 3px)', clipPath: MG_CLIP(10, 10) }}
+            />
+            <ArkFrame
+              chamfer={{ tr: 10, bl: 10 }}
+              fill="#FFFDF8"
+              stroke="#181A1F"
+              strokeWidth={2}
+              strokeOnTop
+              className={`relative z-10 ${compact ? 'h-[108px]' : 'h-[140px]'}`}
+            >
+              <div className="flex h-full w-full flex-col overflow-hidden">
+                <div
+                  className={`flex shrink-0 items-center justify-between border-b-[2px] border-[#181A1F] bg-[#0D9488] font-mono-ui font-black text-[#FFFDF8] ${
+                    compact ? 'h-[22px] px-1.5 text-[7.5px]' : 'h-[26px] px-3 text-[10px]'
+                  }`}
+                >
+                  <span>01 · WIN</span>
+                  {!compact && <span>{isEn ? 'WIN' : '胜出'}</span>}
+                </div>
+                <div className={`flex flex-1 flex-col justify-between ${compact ? 'p-2' : 'p-3.5'}`}>
+                  <div>
+                    <div className={`font-black leading-tight text-[#0F766E] ${compact ? 'text-[14px]' : 'text-[20px]'}`}>
+                      +95 {isEn ? 'G' : '金币'}
+                    </div>
+                    <div className={`mt-1 font-extrabold text-[#181A1F] ${compact ? 'text-[9px]' : 'text-[12px]'}`}>
+                      {isEn ? '+ Refine 1 card' : '+ 精炼 1 张提示词牌'}
+                    </div>
+                  </div>
+                  {!compact && (
+                    <span className="font-mono-ui text-[8.5px] font-extrabold text-[#5C6D82]">
+                      TOTAL &gt; ARBITER (≤21)
+                    </span>
+                  )}
+                </div>
+              </div>
+            </ArkFrame>
+          </div>
+
+          {/* 02 EXACT 21 */}
+          <div className="relative" style={{ transform: compact ? undefined : 'translateY(-4px)' }}>
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-[#181A1F]"
+              style={{ transform: 'translate(3.5px, 3.5px)', clipPath: MG_CLIP(10, 10) }}
+            />
+            <ArkFrame
+              chamfer={{ tr: 10, bl: 10 }}
+              fill="#FBF4DF"
+              stroke="#181A1F"
+              strokeWidth={2}
+              strokeOnTop
+              className={`relative z-10 ${compact ? 'h-[108px]' : 'h-[140px]'}`}
+            >
+              <div className="flex h-full w-full flex-col overflow-hidden">
+                <div
+                  className={`flex shrink-0 items-center justify-between border-b-[2px] border-[#181A1F] bg-[#F0BE00] font-mono-ui font-black text-[#181A1F] ${
+                    compact ? 'h-[22px] px-1.5 text-[7.5px]' : 'h-[26px] px-3 text-[10px]'
+                  }`}
+                >
+                  <span>02 · 21</span>
+                  {!compact && <span>{isEn ? 'EXACT' : '精准 21 点'}</span>}
+                </div>
+                <div className={`flex flex-1 flex-col justify-between ${compact ? 'p-2' : 'p-3.5'}`}>
+                  <div>
+                    <div className={`font-black leading-tight text-[#181A1F] ${compact ? 'text-[14px]' : 'text-[20px]'}`}>
+                      +120 {isEn ? 'G' : '金币'}
+                    </div>
+                    <div className={`mt-1 font-extrabold text-[#B45309] ${compact ? 'text-[9px]' : 'text-[12px]'}`}>
+                      {isEn ? '+ 1 Bonus Plugin' : '+ 额外带走 1 件插件'}
+                    </div>
+                  </div>
+                  {!compact && (
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono-ui text-[8.5px] font-black text-[#92400E]">
+                        PERFECT 21 / 21
+                      </span>
+                      <span
+                        aria-hidden="true"
+                        className="inline-block h-3 w-3 border-[1.5px] border-[#181A1F] bg-[#F0BE00]"
+                        style={{ transform: 'rotate(45deg)' }}
+                      />
+                    </div>
+                  )}
+                </div>
+              </div>
+            </ArkFrame>
+          </div>
+
+          {/* 03 BUST */}
+          <div className="relative">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-[#181A1F]"
+              style={{ transform: 'translate(3px, 3px)', clipPath: MG_CLIP(10, 10) }}
+            />
+            <ArkFrame
+              chamfer={{ tr: 10, bl: 10 }}
+              fill="#FFF5F5"
+              stroke="#181A1F"
+              strokeWidth={2}
+              strokeOnTop
+              className={`relative z-10 ${compact ? 'h-[108px]' : 'h-[140px]'}`}
+            >
+              <div className="flex h-full w-full flex-col overflow-hidden">
+                <div
+                  className={`flex shrink-0 items-center justify-between border-b-[2px] border-[#181A1F] bg-[#181A1F] font-mono-ui font-black text-[#FCA5A5] ${
+                    compact ? 'h-[22px] px-1.5 text-[7.5px]' : 'h-[26px] px-3 text-[10px]'
+                  }`}
+                >
+                  <span>03 · BUST</span>
+                  {!compact && <span className="text-[#FFFDF8]">{isEn ? 'LOSS' : '爆窗/落败'}</span>}
+                </div>
+                <div
+                  className="h-[6px] w-full shrink-0 border-b border-[#181A1F]"
+                  style={{
+                    backgroundImage:
+                      'repeating-linear-gradient(-45deg, #E04832 0px, #E04832 5px, #181A1F 5px, #181A1F 10px)',
+                  }}
+                />
+                <div className={`flex flex-1 flex-col justify-between ${compact ? 'p-2' : 'px-3.5 py-2.5'}`}>
+                  <div>
+                    <div className={`font-black leading-tight text-[#B91C1C] ${compact ? 'text-[14px]' : 'text-[20px]'}`}>
+                      -{mg.wager} {isEn ? 'G' : '金币'}
+                    </div>
+                    <div className={`mt-1 font-extrabold text-[#7F1D1D] ${compact ? 'text-[9px]' : 'text-[12px]'}`}>
+                      {isEn ? '-10 HP penalty' : '并承受 -10 点生命'}
+                    </div>
+                  </div>
+                  {!compact && (
+                    <span className="font-mono-ui text-[8.5px] font-extrabold text-[#991B1B]">
+                      TOTAL &gt; 21 OR &lt; ARB
+                    </span>
+                  )}
+                </div>
+              </div>
+            </ArkFrame>
+          </div>
+        </div>
+
+        {/* Decision Divider */}
+        <div className="flex items-center gap-2 pt-1">
+          <span
+            aria-hidden="true"
+            className="inline-block h-0 w-0 shrink-0"
+            style={{
+              borderTop: `${compact ? 5.5 : 6.5}px solid transparent`,
+              borderBottom: `${compact ? 5.5 : 6.5}px solid transparent`,
+              borderLeft: `${compact ? 8.5 : 10}px solid #F0BE00`,
+            }}
+          />
+          <span
+            className={`whitespace-nowrap font-mono-ui font-black tracking-[0.09em] text-[#181A1F] ${
+              compact ? 'text-[10.5px]' : 'text-[13px]'
+            }`}
+          >
+            {isEn ? 'SELECT ACTION // WAGER' : 'SELECT ACTION // 押注决策'}
+          </span>
+          <span className="h-[1.5px] flex-1 bg-[#181A1F]/22" />
+        </div>
+
+        {/* 2 Architectural Action Plaques */}
+        <div className="flex flex-col gap-3">
+          {/* 01 ACT */}
+          <div className="relative">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-[#181A1F]"
+              style={{ transform: 'translate(4px, 4px)', clipPath: MG_CLIP(compact ? 12 : 16, compact ? 12 : 16) }}
+            />
+            <button
+              type="button"
+              disabled={!canAfford}
+              onClick={() => onAction('bj_start')}
+              className="touch-safe-button relative z-10 block w-full cursor-pointer text-left transition-transform duration-150 hover:-translate-x-0.5 hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              <ArkFrame
+                chamfer={{ tr: compact ? 12 : 16, bl: compact ? 12 : 16 }}
+                fill="#FFFDF8"
+                stroke="#181A1F"
+                strokeWidth={2}
+                strokeOnTop
+                className="w-full"
+              >
+                <div className="flex w-full items-stretch overflow-hidden">
+                  <div
+                    className={`flex shrink-0 flex-col items-center justify-center border-r-[2px] border-[#181A1F] bg-[#F0BE00] text-[#181A1F] ${
+                      compact ? 'w-[42px]' : 'w-[64px]'
+                    }`}
+                  >
+                    <span className={`font-display font-black leading-none ${compact ? 'text-[17px]' : 'text-[24px]'}`}>
+                      01
+                    </span>
+                    <span className={`font-mono-ui font-black ${compact ? 'text-[6.5px]' : 'text-[8.5px]'}`}>
+                      ACT
+                    </span>
+                  </div>
+                  <div className={`flex min-w-0 flex-1 flex-col justify-center ${compact ? 'px-3 py-2.5' : 'px-5 py-3.5'}`}>
+                    <div className={`font-black text-[#181A1F] ${compact ? 'text-[14px]' : 'text-[18px]'}`}>
+                      {canAfford
+                        ? isEn
+                          ? `Wager ${mg.wager} Gold & Deal`
+                          : `押注 ${mg.wager} 金币开局发牌`
+                        : isEn
+                          ? `Need ${mg.wager} Gold`
+                          : `金币不足 (${mg.wager})`}
+                    </div>
+                    <div className={`mt-0.5 font-semibold text-[#4A4F5A] ${compact ? 'text-[10.5px]' : 'text-[12.5px]'}`}>
+                      {isEn
+                        ? `Draw 2 packets against the Arbiter (Gold: ${gold})`
+                        : `立即抽取 2 个数据包迎战评测仲裁官（当前持有 ${gold} 金币）`}
+                    </div>
+                  </div>
+                  {!compact && (
+                    <>
+                      <div className="flex w-[220px] shrink-0 flex-col items-end justify-center gap-1.5 border-l-[1.5px] border-[#181A1F] bg-[#FBF4DF] px-4 py-2.5">
+                        <span className="inline-flex items-center gap-1.5 border-[1.5px] border-[#181A1F] bg-[#E04832] px-2 py-[3px] text-[10px] font-black text-[#FFFDF8]">
+                          <TriDown />-{mg.wager}G {isEn ? 'Risk' : '押注风险'}
+                        </span>
+                        <span className="inline-flex items-center gap-1.5 border-[1.5px] border-[#181A1F] bg-[#F0BE00] px-2 py-[3px] text-[10px] font-black text-[#181A1F]">
+                          <TriUp />{isEn ? 'Up to +120G+Plugin' : '最高 +120G + 插件'}
+                        </span>
+                      </div>
+                      <div className="flex w-[30px] shrink-0 items-center justify-center bg-[#181A1F] text-[17px] font-black text-[#F0BE00]">
+                        ▸
+                      </div>
+                    </>
+                  )}
+                </div>
+              </ArkFrame>
+            </button>
+          </div>
+
+          {/* 02 EXIT */}
+          <button
+            type="button"
+            onClick={() => onAction('bj_decline')}
+            className="touch-safe-button relative block w-full cursor-pointer text-left transition-transform duration-150 hover:-translate-x-0.5 hover:-translate-y-0.5"
+          >
+            <ArkFrame
+              chamfer={{ tr: compact ? 12 : 16, bl: compact ? 12 : 16 }}
+              fill="#FFFDF8"
+              stroke="#181A1F"
+              strokeWidth={2}
+              strokeOnTop
+              className="w-full"
+            >
+              <div className="flex w-full items-stretch overflow-hidden">
+                <div
+                  className={`flex shrink-0 flex-col items-center justify-center border-r-[2px] border-[#181A1F] bg-[#0D9488] text-[#FFFDF8] ${
+                    compact ? 'w-[42px]' : 'w-[64px]'
+                  }`}
+                >
+                  <span className={`font-display font-black leading-none ${compact ? 'text-[17px]' : 'text-[24px]'}`}>
+                    02
+                  </span>
+                  <span className={`font-mono-ui font-black ${compact ? 'text-[6.5px]' : 'text-[8.5px]'}`}>
+                    EXIT
+                  </span>
+                </div>
+                <div className={`flex min-w-0 flex-1 flex-col justify-center ${compact ? 'px-3 py-2.5' : 'px-5 py-3.5'}`}>
+                  <div className={`font-black text-[#181A1F] ${compact ? 'text-[14px]' : 'text-[17.5px]'}`}>
+                    {isEn ? 'Decline Wager' : '礼貌婉拒赌局'}
+                  </div>
+                  <div className={`mt-0.5 font-semibold text-[#4A4F5A] ${compact ? 'text-[10.5px]' : 'text-[12.5px]'}`}>
+                    {isEn ? 'Step away cleanly and recover 5 HP' : '稳健离开赌桌，在吧台休整并小幅恢复生命值'}
+                  </div>
+                </div>
+                {!compact && (
+                  <div className="flex w-[220px] shrink-0 items-center justify-end gap-1.5 border-l-[1.5px] border-[#181A1F]/16 bg-[#EAF7F5] px-4 py-2.5">
+                    <span className="inline-flex items-center gap-1 border-[1.5px] border-[#181A1F] bg-[#0D9488] px-2 py-[3px] text-[10px] font-black text-[#FFFDF8]">
+                      <TriUp />+5 {isEn ? 'HP' : '生命'}
+                    </span>
+                    <span className="inline-flex items-center border-[1.5px] border-[#0D9488] bg-[#EAF7F5] px-2 py-[3px] text-[10px] font-black text-[#0F766E]">
+                      SAFE
+                    </span>
+                  </div>
+                )}
+              </div>
+            </ArkFrame>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div data-minigame="context_21" className={`flex w-full flex-col ${compact ? 'gap-2.5' : 'gap-3'}`}>
+      {!compact && (
+        <div className="flex items-center gap-2">
+          <span
+            aria-hidden="true"
+            className="inline-block h-0 w-0 shrink-0"
+            style={{
+              borderTop: '6.5px solid transparent',
+              borderBottom: '6.5px solid transparent',
+              borderLeft: '10px solid #F0BE00',
+            }}
+          />
+          <span className="whitespace-nowrap font-mono-ui text-[13px] font-black tracking-[0.09em] text-[#181A1F]">
+            CONTEXT 21 // BLIND ARBITRATION
+          </span>
+          <span className="h-[1.5px] flex-1 bg-[#181A1F]/22" />
+          <div className="hidden items-center gap-1 sm:flex">
+            {['#181A1F', '#F0BE00', '#0D9488'].map((c, i) => (
+              <span
+                key={i}
+                className="h-[7px] w-[13px]"
+                style={{ transform: 'skewX(-24deg)', backgroundColor: c }}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Inline Stake & Payout Chips */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span
+          className={`border-[1.5px] border-[#181A1F] bg-[#181A1F] font-mono-ui font-black text-[#F0BE00] ${
+            compact ? 'px-1.5 py-[2px] text-[8px]' : 'px-2 py-[3px] text-[10px]'
+          }`}
+        >
+          WAGER · {mg.wager}G
+        </span>
+        <span
+          className={`inline-flex items-center gap-1 border-[1.5px] border-[#181A1F] bg-[#0D9488] font-black text-[#FFFDF8] ${
+            compact ? 'px-1.5 py-[2px] text-[8px]' : 'px-2 py-[3px] text-[10px]'
+          }`}
+        >
+          <TriUp />WIN +95G{compact ? '' : isEn ? ' + Refine' : ' + 精炼 1 牌'}
+        </span>
+        <span
+          className={`inline-flex items-center gap-1 border-[1.5px] border-[#181A1F] bg-[#F0BE00] font-black text-[#181A1F] ${
+            compact ? 'px-1.5 py-[2px] text-[8px]' : 'px-2 py-[3px] text-[10px]'
+          }`}
+        >
+          <TriUp />21 +120G+{isEn ? 'Plugin' : '插件'}
+        </span>
+        <span
+          className={`inline-flex items-center gap-1 border-[1.5px] border-[#181A1F] bg-[#E04832] font-black text-[#FFFDF8] ${
+            compact ? 'px-1.5 py-[2px] text-[8px]' : 'px-2 py-[3px] text-[10px]'
+          }`}
+        >
+          <TriDown />BUST -{mg.wager}G/-10HP
+        </span>
+      </div>
+
+      {/* Upper Obsidian Blueprint Slab: ARBITER CONTEXT */}
+      <ArkFrame
+        chamfer={{ tr: compact ? 12 : 16, bl: compact ? 12 : 16 }}
+        fill="#181A1F"
+        stroke="#181A1F"
+        strokeWidth={2}
+        strokeOnTop
+        className="w-full"
+      >
+        <div
+          className={`flex w-full items-stretch overflow-hidden ${compact ? 'min-h-[94px]' : 'min-h-[116px]'}`}
+          style={{
+            backgroundImage:
+              'linear-gradient(to right, rgba(255,253,248,0.055) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,253,248,0.055) 1px, transparent 1px)',
+            backgroundSize: '20px 20px',
+          }}
+        >
+          <div
+            className={`flex shrink-0 flex-col items-center justify-center border-r-[2px] border-[#181A1F] bg-[#E04832] text-[#FFFDF8] ${
+              compact ? 'w-[36px] gap-0.5' : 'w-[54px] gap-1'
+            }`}
+          >
+            <span className={`font-mono-ui font-black leading-none ${compact ? 'text-[8.5px]' : 'text-[12.5px]'}`}>
+              ARB
+            </span>
+            <span className={`bg-[#FFFDF8]/65 ${compact ? 'h-[1.2px] w-[12px]' : 'h-[1.5px] w-[18px]'}`} />
+            <span className={`font-mono-ui font-extrabold leading-none opacity-90 ${compact ? 'text-[6.5px]' : 'text-[8px]'}`}>
+              CPU
+            </span>
+          </div>
+          <div
+            className={`flex flex-1 items-center justify-between gap-2 ${
+              compact ? 'px-3 py-3' : 'px-5 py-3.5'
+            }`}
+          >
+            <div className="flex flex-wrap items-center gap-2.5">
+              {dVisible.map((v, i) => (
+                <DataPacketCard
+                  key={i}
+                  code={`PKT-${String(i + 1).padStart(2, '0')}`}
+                  value={String(v)}
+                  variant="arbiter"
+                  compact={compact}
+                />
+              ))}
+              {!mg.stood && mg.dealerCards.length > 1 && (
+                <DataPacketCard code="SEALED" value="?" variant="sealed" compact={compact} />
+              )}
+            </div>
+            <div className="flex shrink-0 flex-col items-end gap-1">
+              <span
+                className={`font-mono-ui font-extrabold text-[#FFFDF8]/70 ${
+                  compact ? 'text-[7px]' : 'text-[9.5px]'
+                }`}
+              >
+                {compact ? (isEn ? 'ARBITER' : '仲裁官上下文') : isEn ? 'ARBITER CONTEXT' : 'ARBITER // 仲裁官上下文'}
+              </span>
+              <div
+                className="border-[1.5px] border-[#181A1F] bg-[#F0BE00] text-[#181A1F]"
+                style={{
+                  padding: compact ? '4px 10px' : '5px 14px',
+                  clipPath: MG_CLIP(compact ? 5 : 7, compact ? 5 : 7),
+                }}
+              >
+                <span className={`font-mono-ui font-black leading-none ${compact ? 'text-[16px]' : 'text-[22px]'}`}>
+                  {dSumText}
+                </span>
+              </div>
+              {!compact && (
+                <span className="font-mono-ui text-[8px] font-extrabold text-[#F0BE00]/85">
+                  {mg.stood ? 'ARBITRATION REVEALED' : 'HOLE PACKET ENCRYPTED'}
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+      </ArkFrame>
+
+      {/* Central 21-Segment Context Gauge */}
+      <ContextLoadGauge value={pSum} compact={compact} />
+
+      {/* Lower Cream+Teal Slab: YOUR CONTEXT */}
+      <div className="relative">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-[#181A1F]"
+          style={{
+            transform: compact ? 'translate(3px, 3px)' : 'translate(4px, 4px)',
+            clipPath: MG_CLIP(compact ? 12 : 16, compact ? 12 : 16),
+          }}
+        />
+        <ArkFrame
+          chamfer={{ tr: compact ? 12 : 16, bl: compact ? 12 : 16 }}
+          fill="#FFFDF8"
+          stroke="#181A1F"
+          strokeWidth={2}
+          strokeOnTop
+          className="relative z-10 w-full"
+        >
+          <div className={`flex w-full items-stretch overflow-hidden ${compact ? 'min-h-[94px]' : 'min-h-[116px]'}`}>
+            <div
+              className={`flex shrink-0 flex-col items-center justify-center border-r-[2px] border-[#181A1F] bg-[#0D9488] text-[#FFFDF8] ${
+                compact ? 'w-[36px] gap-0.5' : 'w-[54px] gap-1'
+              }`}
+            >
+              <span className={`font-mono-ui font-black leading-none ${compact ? 'text-[8.5px]' : 'text-[12.5px]'}`}>
+                YOU
+              </span>
+              <span className={`bg-[#FFFDF8]/65 ${compact ? 'h-[1.2px] w-[12px]' : 'h-[1.5px] w-[18px]'}`} />
+              <span className={`font-mono-ui font-extrabold leading-none opacity-90 ${compact ? 'text-[6.5px]' : 'text-[8px]'}`}>
+                ACT
+              </span>
+            </div>
+            <div
+              className={`flex flex-1 items-center justify-between gap-2 ${
+                compact ? 'px-3 py-3' : 'px-5 py-3.5'
+              }`}
+            >
+              <div className={`flex flex-wrap items-center ${compact ? 'gap-1.5' : 'gap-2.5'}`}>
+                {mg.playerCards.map((v, i) => (
+                  <DataPacketCard
+                    key={i}
+                    code={`PKT-${String(i + 1).padStart(2, '0')}`}
+                    value={String(v)}
+                    variant="player"
+                    compact={compact}
+                  />
+                ))}
+              </div>
+              <div className="flex shrink-0 flex-col items-end gap-0.5">
+                <span
+                  className={`font-mono-ui font-extrabold text-[#0F766E] ${
+                    compact ? 'text-[7px]' : 'text-[9.5px]'
+                  }`}
+                >
+                  {compact ? (isEn ? 'YOUR TOTAL' : '你的点数') : isEn ? 'YOUR CONTEXT' : 'YOUR CONTEXT // 你的上下文'}
+                </span>
+                <span
+                  className={`font-display font-black leading-none ${
+                    compact ? 'text-[24px]' : 'text-[32px]'
+                  }`}
+                  style={{ color: pSum > 21 ? '#E04832' : pSum === 21 ? '#B45309' : '#0F766E' }}
+                >
+                  {pSum}
+                  {!compact && <span className="font-mono-ui text-[14px] text-[#5C6D82]"> / 21</span>}
+                </span>
+                <span className={`font-mono-ui font-extrabold text-[#5C6D82] ${compact ? 'text-[7px]' : 'text-[8.5px]'}`}>
+                  {pSum > 21 ? 'OVERFLOW' : pSum === 21 ? 'EXACT 21!' : `+${21 - pSum} MAX`}
+                </span>
+              </div>
+            </div>
+          </div>
+        </ArkFrame>
+      </div>
+
+      {/* Dual Asymmetric Beveled Command Buttons */}
+      {!mg.settled && (
+        <div
+          className={`grid ${compact ? 'grid-cols-[1.1fr_1fr] gap-2.5 pt-1' : 'grid-cols-[1.15fr_1fr] gap-4 pt-1.5'}`}
+        >
+          {/* 01 HIT */}
+          <div
+            className="relative transition-transform duration-150"
+            style={{ transform: hitHover && !compact ? 'translate(-2px, -2px)' : undefined }}
+          >
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-[#F0BE00]"
+              style={{
+                transform: compact ? 'translate(3px, 3px)' : 'translate(5px, 5px)',
+                clipPath: MG_CLIP(compact ? 10 : 12, compact ? 10 : 12),
+              }}
+            />
+            <FocusCornerTriangles active={hitHover && !compact} size={10} />
+            <button
+              type="button"
+              onMouseEnter={() => setHitHover(true)}
+              onMouseLeave={() => setHitHover(false)}
+              onClick={() => onAction('bj_hit')}
+              className={`touch-safe-button relative z-10 block w-full cursor-pointer text-left active:scale-[0.99] ${
+                compact ? 'h-[54px]' : 'h-[62px]'
+              }`}
+            >
+              <ArkFrame
+                chamfer={{ tr: compact ? 10 : 12, bl: compact ? 10 : 12 }}
+                fill="#181A1F"
+                stroke="#181A1F"
+                strokeWidth={2}
+                strokeOnTop
+                className="h-full w-full"
+              >
+                <div className="flex h-full w-full items-stretch overflow-hidden">
+                  <div
+                    className={`flex shrink-0 flex-col items-center justify-center border-r-[2px] border-[#181A1F] bg-[#F0BE00] text-[#181A1F] ${
+                      compact ? 'w-[34px]' : 'w-[52px]'
+                    }`}
+                  >
+                    <span className={`font-mono-ui font-black leading-none ${compact ? 'text-[13px]' : 'text-[17px]'}`}>
+                      01
+                    </span>
+                    <span className={`mt-0.5 font-mono-ui font-black ${compact ? 'text-[6.5px]' : 'text-[7.5px]'}`}>
+                      HIT
+                    </span>
+                  </div>
+                  <div className={`flex flex-1 flex-col justify-center ${compact ? 'px-2.5' : 'px-4'}`}>
+                    <span className={`font-black leading-tight text-[#FFFDF8] ${compact ? 'text-[13px]' : 'text-[17px]'}`}>
+                      {isEn ? 'Hit (+Packet)' : '继续抽数'}
+                    </span>
+                    <span className={`mt-0.5 font-mono-ui font-extrabold text-[#F0BE00] ${compact ? 'text-[7px]' : 'text-[8.5px]'}`}>
+                      +1~9 {compact ? 'PKT' : 'TOKEN PACKET'}
+                    </span>
+                  </div>
+                  {!compact && (
+                    <div className="flex w-[32px] shrink-0 items-center justify-center text-[18px] font-black text-[#F0BE00]">
+                      ▸
+                    </div>
+                  )}
+                </div>
+              </ArkFrame>
+            </button>
+          </div>
+
+          {/* 02 HOLD */}
+          <div className="relative">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-[#181A1F]"
+              style={{
+                transform: compact ? 'translate(3px, 3px)' : 'translate(3px, 3px)',
+                clipPath: MG_CLIP(compact ? 10 : 12, compact ? 10 : 12),
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => onAction('bj_stand')}
+              className={`touch-safe-button relative z-10 block w-full cursor-pointer text-left transition-transform duration-150 hover:-translate-x-0.5 hover:-translate-y-0.5 active:scale-[0.99] ${
+                compact ? 'h-[54px]' : 'h-[62px]'
+              }`}
+            >
+              <ArkFrame
+                chamfer={{ tr: compact ? 10 : 12, bl: compact ? 10 : 12 }}
+                fill="#FFFDF8"
+                stroke="#181A1F"
+                strokeWidth={2}
+                strokeOnTop
+                className="h-full w-full"
+              >
+                <div className="flex h-full w-full items-stretch overflow-hidden">
+                  <div
+                    className={`flex shrink-0 flex-col items-center justify-center border-r-[2px] border-[#181A1F] bg-[#0D9488] text-[#FFFDF8] ${
+                      compact ? 'w-[34px]' : 'w-[52px]'
+                    }`}
+                  >
+                    <span className={`font-mono-ui font-black leading-none ${compact ? 'text-[13px]' : 'text-[17px]'}`}>
+                      02
+                    </span>
+                    <span className={`mt-0.5 font-mono-ui font-black ${compact ? 'text-[6.5px]' : 'text-[7.5px]'}`}>
+                      HOLD
+                    </span>
+                  </div>
+                  <div className={`flex flex-1 flex-col justify-center ${compact ? 'px-2.5' : 'px-4'}`}>
+                    <span className={`font-black leading-tight text-[#181A1F] ${compact ? 'text-[13px]' : 'text-[17px]'}`}>
+                      {isEn ? 'Stand (Lock)' : '停牌比点'}
+                    </span>
+                    <span className={`mt-0.5 font-mono-ui font-extrabold text-[#5C6D82] ${compact ? 'text-[7px]' : 'text-[8.5px]'}`}>
+                      {compact ? 'LOCK IN' : 'LOCK & ARBITRATE'}
+                    </span>
+                  </div>
+                  {!compact && (
+                    <div className="flex w-[32px] shrink-0 items-center justify-center text-[18px] font-black text-[#181A1F]">
+                      ▸
+                    </div>
+                  )}
+                </div>
+              </ArkFrame>
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -336,6 +2079,7 @@ function EventChoicePlaque({
   choice,
   index,
   cantAfford,
+  lockReason,
   onChoose,
   onInspectMobile,
   compact = false,
@@ -343,6 +2087,7 @@ function EventChoicePlaque({
   choice: EventChoice;
   index: number;
   cantAfford: boolean;
+  lockReason?: string;
   onChoose: (choiceId: string) => void;
   onInspectMobile?: (choice: EventChoice) => void;
   compact?: boolean;
@@ -408,7 +2153,11 @@ function EventChoicePlaque({
   const hasNegative = Boolean(
     (choice.hpDelta && choice.hpDelta < 0) ||
       (choice.maxHpDelta && choice.maxHpDelta < 0) ||
-      (choice.goldDelta && choice.goldDelta < 0)
+      (choice.goldDelta && choice.goldDelta < 0) ||
+      choice.gotoPhase === 'elite_battle' ||
+      choice.loseHalfGold ||
+      choice.removeRandomNonStarterRelic ||
+      choice.removeRandomRareOrEpicCard
   );
   const chipCount = [
     choice.goldDelta,
@@ -416,9 +2165,25 @@ function EventChoicePlaque({
     choice.maxHpDelta,
     choice.addRelicId,
     choice.addRandomRelic,
+    choice.addRandomRareRelic,
     choice.addCardId,
+    choice.addRandomMythicCard,
+    choice.addRandomRareOrEpicCard,
     choice.upgradeRandomCard,
+    choice.upgradeRandomCardsCount,
+    choice.upgradeAllBasics,
+    choice.duplicateRandomNonStarterCard,
+    choice.transformRandomBasicCard,
+    choice.removeRandomRareOrEpicCard,
     choice.removeRandomBasicCard,
+    choice.removeRandomVirusRelic,
+    choice.removeRandomNonStarterRelic,
+    choice.purgeAllStatusCards,
+    choice.chancePercent !== undefined,
+    choice.addQuest,
+    choice.unlockEventIds?.length,
+    choice.gotoPhase,
+    choice.loseHalfGold,
   ].filter(Boolean).length;
 
   if (compact) {
@@ -496,7 +2261,14 @@ function EventChoicePlaque({
                     )}
                   </div>
                   <div className="mt-1 text-[11px] font-semibold leading-[1.35] text-[#4A4F5A]">
-                    {cantAfford ? ui.event.insufficientGold : renderDetailText(choice.detail)}
+                    {cantAfford ? (
+                      <span className="inline-flex items-center gap-1 font-bold text-[#B91C1C]">
+                        <Lock size={11} />
+                        {lockReason ?? ui.event.insufficientGold}
+                      </span>
+                    ) : (
+                      renderDetailText(choice.detail)
+                    )}
                   </div>
                 </div>
 
@@ -582,11 +2354,25 @@ function EventChoicePlaque({
 
               {/* Title + concise description */}
               <div className="flex min-w-0 flex-1 flex-col justify-center gap-1 px-5 py-4">
-                <div className="text-[18.5px] font-black tracking-[0.02em] text-[#181A1F] transition-colors group-hover:text-[#BE123C]">
-                  {choice.label}
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[18px] font-black tracking-[0.02em] text-[#181A1F] transition-colors group-hover:text-[#BE123C]">
+                    {choice.label}
+                  </span>
+                  {choice.badgeTag && !cantAfford && (
+                    <span className="shrink-0 whitespace-nowrap border border-[#181A1F] bg-[#181A1F] px-1.5 py-[1.5px] font-mono-ui text-[8.5px] font-black tracking-[0.08em] text-[#F0BE00]">
+                      {choice.badgeTag}
+                    </span>
+                  )}
                 </div>
                 <div className="text-[12.5px] font-semibold leading-[1.45] text-[#4A4F5A]">
-                  {cantAfford ? ui.event.insufficientGold : renderDetailText(choice.detail)}
+                  {cantAfford ? (
+                    <span className="inline-flex items-center gap-1.5 font-bold text-[#B91C1C]">
+                      <Lock size={12} />
+                      {lockReason ?? ui.event.insufficientGold}
+                    </span>
+                  ) : (
+                    renderDetailText(choice.detail)
+                  )}
                 </div>
               </div>
 
@@ -950,11 +2736,16 @@ export function EventScreen({
   const ev = tEvent(run.activeEvent.defId);
   const accent = ev.accentColor ?? '#0D9488';
   const sceneBg = ev.backdrop ?? '/assets/bg/room_hub_corridor.webp';
-  const resolvedOutcome = run.activeEvent.resolvedChoiceId
-    ? ev.choices.find((c) => c.id === run.activeEvent!.resolvedChoiceId)?.outcomeText ??
-      run.activeEvent.resolvedText
-    : run.activeEvent.resolvedText;
-  const hasInspectableChoices = ev.choices.some((ch) => Boolean(ch.addCardId || ch.addRelicId));
+  const activeStage = run.activeEvent.stageId ? ev.stages?.[run.activeEvent.stageId] : undefined;
+  const activeBody = activeStage?.body ?? ev.body;
+  const activeChoices = activeStage?.choices ?? ev.choices;
+  const lastStepNote =
+    !run.activeEvent.resolvedText && run.activeEvent.historyLog?.length
+      ? run.activeEvent.historyLog[run.activeEvent.historyLog.length - 1]
+      : null;
+  const resolvedOutcome = run.activeEvent.resolvedText;
+  const mg = run.activeEvent.miniGameState;
+  const hasInspectableChoices = activeChoices.some((ch) => Boolean(ch.addCardId || ch.addRelicId));
 
   if (isCompact) {
     return (
@@ -1012,10 +2803,16 @@ export function EventScreen({
                     className="flex shrink-0 items-baseline justify-between gap-2 bg-[#181A1F] px-3.5 py-2 text-[#FFFDF8]"
                     style={{ borderTop: `3px solid ${accent}` }}
                   >
-                    <h1 className="m-0 text-[18px] font-black tracking-[0.03em]">{ev.title}</h1>
-                    <span className="shrink-0 font-mono-ui text-[8.5px] font-bold text-[#F0BE00]">
-                      {ev.subtitle.replace(/^EVENT\s*\/\/\s*/i, '')}
-                    </span>
+                    <h1 className="m-0 min-w-0 truncate text-[18px] font-black tracking-[0.03em]">{ev.title}</h1>
+                    {ev.chainOnly ? (
+                      <span className="shrink-0 border border-[#FFFDF8]/30 bg-[#7C3AED] px-1.5 py-[1.5px] font-mono-ui text-[8px] font-black text-[#FFFDF8]">
+                        {isEn ? `CH.${ev.chainChapter ?? 2}/3` : `链 ${ev.chainChapter ?? 2}/3`}
+                      </span>
+                    ) : (
+                      <span className="shrink-0 font-mono-ui text-[8.5px] font-bold text-[#F0BE00]">
+                        {ev.subtitle.replace(/^EVENT\s*\/\/\s*/i, '')}
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>
@@ -1026,45 +2823,72 @@ export function EventScreen({
                 className="m-0 shrink-0 border-l-[3.5px] pl-3 text-[12.5px] font-semibold leading-[1.54] text-[#2B2F38]"
                 style={{ borderLeftColor: accent }}
               >
-                {ev.body}
+                {activeBody}
               </p>
 
-              {/* Section Divider */}
-              <div className="flex shrink-0 items-center gap-2">
-                <span
-                  aria-hidden="true"
-                  className="inline-block h-0 w-0 shrink-0"
-                  style={{
-                    borderTop: '5.5px solid transparent',
-                    borderBottom: '5.5px solid transparent',
-                    borderLeft: '8.5px solid #F0BE00',
-                  }}
-                />
-                <span className="font-mono-ui text-[11px] font-black tracking-[0.08em] text-[#181A1F]">
-                  {isEn ? 'SELECT ACTION' : 'SELECT ACTION // 轻点决策'}
-                </span>
-                <span className="h-[1.5px] flex-1 bg-[#181A1F]/22" />
-              </div>
+              {lastStepNote && (
+                <ArkFrame
+                  chamfer={{ tr: 7, bl: 7 }}
+                  fill="#FFFDF8"
+                  stroke="#181A1F"
+                  strokeWidth={1.8}
+                  strokeOnTop
+                  className="w-full shrink-0"
+                >
+                  <div className="flex w-full items-stretch overflow-hidden">
+                    <span className="flex shrink-0 items-center bg-[#181A1F] px-2.5 font-mono-ui text-[8.5px] font-black tracking-[0.1em] text-[#F0BE00]">
+                      LOG //
+                    </span>
+                    <span className="flex min-w-0 flex-1 items-center px-2.5 py-2 text-[11px] font-bold leading-snug text-[#181A1F]">
+                      {lastStepNote}
+                    </span>
+                  </div>
+                </ArkFrame>
+              )}
 
-              {/* Spacious 2-Row Decision Cards */}
-              <div className="flex w-full shrink-0 flex-col gap-3 pb-1">
-                {ev.choices.map((ch, idx) => {
-                  const cantAfford = Boolean(
-                    ch.goldDelta && ch.goldDelta < 0 && run.gold < Math.abs(ch.goldDelta)
-                  );
-                  return (
-                    <EventChoicePlaque
-                      key={ch.id}
-                      choice={ch}
-                      index={idx}
-                      cantAfford={cantAfford}
-                      onChoose={onChoose}
-                      onInspectMobile={setInspectChoice}
-                      compact
+              {mg?.kind === 'token_match' ? (
+                <TokenMatchBoard mg={mg} onAction={onChoose} compact />
+              ) : mg?.kind === 'context_21' ? (
+                <Context21Table mg={mg} gold={run.gold} onAction={onChoose} compact />
+              ) : (
+                <>
+                  {/* Section Divider */}
+                  <div className="flex shrink-0 items-center gap-2">
+                    <span
+                      aria-hidden="true"
+                      className="inline-block h-0 w-0 shrink-0"
+                      style={{
+                        borderTop: '5.5px solid transparent',
+                        borderBottom: '5.5px solid transparent',
+                        borderLeft: '8.5px solid #F0BE00',
+                      }}
                     />
-                  );
-                })}
-              </div>
+                    <span className="font-mono-ui text-[11px] font-black tracking-[0.08em] text-[#181A1F]">
+                      {isEn ? 'SELECT ACTION' : 'SELECT ACTION // 轻点决策'}
+                    </span>
+                    <span className="h-[1.5px] flex-1 bg-[#181A1F]/22" />
+                  </div>
+
+                  {/* Spacious 2-Row Decision Cards */}
+                  <div className="flex w-full shrink-0 flex-col gap-3 pb-1">
+                    {activeChoices.map((ch, idx) => {
+                      const cond = checkEventChoiceCondition(run, ch);
+                      return (
+                        <EventChoicePlaque
+                          key={ch.id}
+                          choice={ch}
+                          index={idx}
+                          cantAfford={!cond.allowed}
+                          lockReason={isEn ? cond.reasonEn : cond.reasonZh}
+                          onChoose={onChoose}
+                          onInspectMobile={setInspectChoice}
+                          compact
+                        />
+                      );
+                    })}
+                  </div>
+                </>
+              )}
             </div>
           )}
         </main>
@@ -1155,11 +2979,20 @@ export function EventScreen({
           {/* RIGHT ~60%: OPEN HAIRLINE GRID (NO giant enclosing white modal box!) */}
           <div className="ark-enter-right ark-delay-1 col-span-7 flex flex-col justify-center gap-5">
             <div>
-              <div
-                className="font-mono-ui text-[11px] font-extrabold tracking-[0.16em]"
-                style={{ color: accent }}
-              >
-                /// {ev.subtitle}
+              <div className="flex flex-wrap items-center gap-2">
+                <div
+                  className="font-mono-ui text-[11px] font-extrabold tracking-[0.16em]"
+                  style={{ color: accent }}
+                >
+                  /// {ev.subtitle}
+                </div>
+                {ev.chainOnly && (
+                  <span className="border-[1.5px] border-[#181A1F] bg-[#7C3AED] px-2 py-[1.5px] font-mono-ui text-[9.5px] font-black text-[#FFFDF8]">
+                    {isEn
+                      ? `CHAIN · CH.${ev.chainChapter ?? 2}/3`
+                      : `事件链 · 第 ${ev.chainChapter ?? 2}/3 幕`}
+                  </span>
+                )}
               </div>
               <h1 className="mt-1.5 text-[38px] font-black leading-[1.08] tracking-[0.04em] text-[#181A1F]">
                 {ev.title}
@@ -1176,64 +3009,89 @@ export function EventScreen({
               className="m-0 max-w-[660px] border-l-[4px] py-1 pl-4 text-[15px] font-semibold leading-[1.72] text-[#2B2F38]"
               style={{ borderLeftColor: accent }}
             >
-              {resolvedOutcome ?? ev.body}
+              {resolvedOutcome ?? activeBody}
             </p>
 
-            {!resolvedOutcome ? (
-              <div className="flex flex-col gap-4">
-                <div className="flex items-center gap-2.5">
-                  <span
-                    aria-hidden="true"
-                    className="inline-block h-0 w-0 shrink-0"
-                    style={{
-                      borderTop: '7.5px solid transparent',
-                      borderBottom: '7.5px solid transparent',
-                      borderLeft: '11px solid #F0BE00',
-                    }}
-                  />
-                  <span className="font-mono-ui text-[14.5px] font-black tracking-[0.08em] text-[#181A1F]">
-                    SELECT ACTION <span className="text-[#5C6D82]">//</span>{' '}
-                    {isEn ? 'CHOOSE PATH' : '决策方案'}
+            {lastStepNote && (
+              <ArkFrame
+                chamfer={{ tr: 8, bl: 8 }}
+                fill="#FFFDF8"
+                stroke="#181A1F"
+                strokeWidth={1.8}
+                strokeOnTop
+                className="w-full max-w-[660px]"
+              >
+                <div className="flex w-full items-stretch overflow-hidden">
+                  <span className="flex shrink-0 items-center bg-[#181A1F] px-3.5 font-mono-ui text-[9.5px] font-black tracking-[0.1em] text-[#F0BE00]">
+                    LOG //
                   </span>
-                  <span className="h-[1.5px] flex-1 bg-[#181A1F]/22" />
-                  <div className="hidden items-center gap-1 sm:flex">
-                    {[0, 1, 2].map((i) => (
-                      <span
-                        key={i}
-                        className="h-[7px] w-[14px]"
-                        style={{
-                          transform: 'skewX(-24deg)',
-                          backgroundColor: i % 2 === 0 ? '#181A1F' : '#F0BE00',
-                        }}
-                      />
-                    ))}
-                  </div>
+                  <span className="flex min-w-0 flex-1 items-center px-3.5 py-2 text-[12px] font-bold leading-snug text-[#181A1F]">
+                    {lastStepNote}
+                  </span>
                 </div>
+              </ArkFrame>
+            )}
 
-                <div className="flex flex-col gap-4 py-1 pr-2.5">
-                  {ev.choices.map((ch, idx) => {
-                    const cantAfford = Boolean(
-                      ch.goldDelta && ch.goldDelta < 0 && run.gold < Math.abs(ch.goldDelta)
-                    );
-                    return (
-                      <EventChoicePlaque
-                        key={ch.id}
-                        choice={ch}
-                        index={idx}
-                        cantAfford={cantAfford}
-                        onChoose={onChoose}
-                      />
-                    );
-                  })}
-                </div>
-
-                {hasInspectableChoices && (
-                  <div className="flex items-center justify-between border-t-[1.5px] border-[#181A1F]/14 pt-2 font-mono-ui text-[10px] font-bold tracking-[0.1em] text-[#5C6D82]">
-                    <span>{ui.event.hoverInspectHint}</span>
-                    <span>OPEN GRID LAYOUT ▸</span>
+            {!resolvedOutcome ? (
+              mg?.kind === 'token_match' ? (
+                <TokenMatchBoard mg={mg} onAction={onChoose} />
+              ) : mg?.kind === 'context_21' ? (
+                <Context21Table mg={mg} gold={run.gold} onAction={onChoose} />
+              ) : (
+                <div className="flex flex-col gap-4">
+                  <div className="flex items-center gap-2.5">
+                    <span
+                      aria-hidden="true"
+                      className="inline-block h-0 w-0 shrink-0"
+                      style={{
+                        borderTop: '7.5px solid transparent',
+                        borderBottom: '7.5px solid transparent',
+                        borderLeft: '11px solid #F0BE00',
+                      }}
+                    />
+                    <span className="font-mono-ui text-[14.5px] font-black tracking-[0.08em] text-[#181A1F]">
+                      SELECT ACTION <span className="text-[#5C6D82]">//</span>{' '}
+                      {isEn ? 'CHOOSE PATH' : '决策方案'}
+                    </span>
+                    <span className="h-[1.5px] flex-1 bg-[#181A1F]/22" />
+                    <div className="hidden items-center gap-1 sm:flex">
+                      {[0, 1, 2].map((i) => (
+                        <span
+                          key={i}
+                          className="h-[7px] w-[14px]"
+                          style={{
+                            transform: 'skewX(-24deg)',
+                            backgroundColor: i % 2 === 0 ? '#181A1F' : '#F0BE00',
+                          }}
+                        />
+                      ))}
+                    </div>
                   </div>
-                )}
-              </div>
+
+                  <div className="flex flex-col gap-3.5 py-1 pr-2.5">
+                    {activeChoices.map((ch, idx) => {
+                      const cond = checkEventChoiceCondition(run, ch);
+                      return (
+                        <EventChoicePlaque
+                          key={ch.id}
+                          choice={ch}
+                          index={idx}
+                          cantAfford={!cond.allowed}
+                          lockReason={isEn ? cond.reasonEn : cond.reasonZh}
+                          onChoose={onChoose}
+                        />
+                      );
+                    })}
+                  </div>
+
+                  {hasInspectableChoices && (
+                    <div className="flex items-center justify-between border-t-[1.5px] border-[#181A1F]/14 pt-2 font-mono-ui text-[10px] font-bold tracking-[0.1em] text-[#5C6D82]">
+                      <span>{ui.event.hoverInspectHint}</span>
+                      <span>OPEN GRID LAYOUT ▸</span>
+                    </div>
+                  )}
+                </div>
+              )
             ) : (
               <div className="mt-2 flex flex-wrap items-center justify-between gap-4 border-t-[1.5px] border-[#181A1F]/18 pt-5">
                 <div className="inline-flex items-center gap-2 border-[1.5px] border-[#0D9488] bg-[#EAF7F5] px-3.5 py-1.5 text-xs font-black text-[#0F766E]">

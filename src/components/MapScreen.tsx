@@ -19,6 +19,7 @@ import { assetUrl, preloadAsset } from '../ui/assetUrl';
 import { useViewportSize } from '../ui/useViewportSize';
 import { ArkFrame, PORTRAIT_CROP } from './ArkShapes';
 import { OrnatePlaqueButton, RelicBadge } from './GameArtUI';
+import { ActiveQuestsBadge } from './RunTopBar';
 import { RelicsModal } from './RelicsModal';
 
 const LEGEND_ITEMS: { type: MapNodeType; side: 'left' | 'right' }[] = [
@@ -389,6 +390,7 @@ export function MapScreen({
 
         {/* Stat chips with tiny colored triangles (scales cleanly from 390px to 844px) */}
         <div className="flex shrink-0 items-center gap-1">
+          <ActiveQuestsBadge quests={run.quests ?? []} compact />
           <span data-hp-hud="true" className="inline-flex h-7 items-center gap-1 border border-[#181A1F]/25 bg-[#FFFDF8] px-1.5 font-mono-ui text-[10px] font-bold text-[#181A1F]">
             <span
               className="inline-block h-2 w-2 shrink-0 bg-[#E04832]"
@@ -1145,17 +1147,20 @@ export function MapScreen({
 
             {/* Plugins Section */}
             <div>
-              <div className="mb-2 flex items-center justify-between">
+              <div className="mb-2 flex items-center justify-between gap-2">
                 <span className="font-mono-ui text-[11px] font-black tracking-[0.12em] text-[#181A1F]">
                   {ui.map.pluginsLabel} [ {run.relics.length} ]
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setShowRelics(true)}
-                  className="cursor-pointer font-mono-ui text-[10px] font-bold tracking-[0.08em] text-[#5B606B] hover:text-[#181A1F]"
-                >
-                  {ui.map.allPlugins(run.relics.length)}
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <ActiveQuestsBadge quests={run.quests ?? []} compact />
+                  <button
+                    type="button"
+                    onClick={() => setShowRelics(true)}
+                    className="cursor-pointer font-mono-ui text-[10px] font-bold tracking-[0.08em] text-[#5B606B] hover:text-[#181A1F]"
+                  >
+                    {ui.map.allPlugins(run.relics.length)}
+                  </button>
+                </div>
               </div>
               <div data-relics-btn="true" className="flex flex-wrap gap-1.5">
                 {run.relics.slice(0, 8).map((rid) => {

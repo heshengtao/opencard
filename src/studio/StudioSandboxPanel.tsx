@@ -52,6 +52,7 @@ import {
   runEndTurn,
   runFinishEnemyPhaseToNextTurn,
   runPlayCard,
+  createActiveEventForRun,
   runResolvePendingHandChoice,
   runStepEnemyTurn,
   skipRewardCards,
@@ -219,13 +220,18 @@ export function buildBattleSandboxRun(
 
 export function buildEventSandboxRun(eventId: string): RunState {
   const base = createInitialRun('deepseek', 2026);
-  return {
+  const seeded: RunState = {
     ...base,
     floor: 6,
     gold: 165,
     hp: 58,
     phase: 'event',
-    activeEvent: { defId: eventId },
+  };
+  const created = createActiveEventForRun(seeded, eventId);
+  return {
+    ...seeded,
+    rngState: created.rngState,
+    activeEvent: created.activeEvent,
   };
 }
 

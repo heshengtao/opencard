@@ -47,6 +47,7 @@ import {
 import {
   buyShopRelic,
   campRest,
+  checkEventChoiceCondition,
   chooseCheckpointOption,
   chooseEventOption,
   claimRewardGold,
@@ -1171,7 +1172,7 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
       }
     }
 
-    // Every event + all choices
+    // Every event + all choices + multi-step stages
     for (const ev of EVENTS) {
       const tr = CONTENT_EN.events[ev.id];
       expect(tr, `Missing EN event translation for ${ev.id}`).toBeDefined();
@@ -1183,11 +1184,32 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
         expect(hasCjk(chTr.label)).toBe(false);
         expect(hasCjk(chTr.detail)).toBe(false);
         expect(hasCjk(chTr.outcomeText)).toBe(false);
+        if (chTr.failOutcomeText) expect(hasCjk(chTr.failOutcomeText)).toBe(false);
+        if (chTr.conditionLabel) expect(hasCjk(chTr.conditionLabel)).toBe(false);
+        if (chTr.badgeTag) expect(hasCjk(chTr.badgeTag)).toBe(false);
         if (ch.addCardId) {
           const zhCardName = CARDS[ch.addCardId].name;
           const enCardName = CONTENT_EN.cards[ch.addCardId].name;
           expect(ch.detail, `Event ${ev.id}.${ch.id} ZH detail missing ${zhCardName}`).toContain(`「${zhCardName}」`);
           expect(chTr.detail, `Event ${ev.id}.${ch.id} EN detail missing ${enCardName}`).toContain(`"${enCardName}"`);
+        }
+      }
+      if (ev.stages) {
+        expect(tr.stages, `Missing EN stages for ${ev.id}`).toBeDefined();
+        for (const [sid, st] of Object.entries(ev.stages)) {
+          const stTr = tr.stages?.[sid];
+          expect(stTr, `Missing EN stage ${ev.id}.${sid}`).toBeDefined();
+          expect(hasCjk(stTr!.body)).toBe(false);
+          for (const ch of st.choices) {
+            const chTr = stTr!.choices[ch.id];
+            expect(chTr, `Missing EN stage choice ${ev.id}.${sid}.${ch.id}`).toBeDefined();
+            expect(hasCjk(chTr.label)).toBe(false);
+            expect(hasCjk(chTr.detail)).toBe(false);
+            expect(hasCjk(chTr.outcomeText)).toBe(false);
+            if (chTr.failOutcomeText) expect(hasCjk(chTr.failOutcomeText)).toBe(false);
+            if (chTr.conditionLabel) expect(hasCjk(chTr.conditionLabel)).toBe(false);
+            if (chTr.badgeTag) expect(hasCjk(chTr.badgeTag)).toBe(false);
+          }
         }
       }
     }
@@ -2782,6 +2804,249 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
           const adjIds = new Set<string>([...(parents.get(e.id) ?? []), ...e.nextIds]);
           const campAdjCount = Array.from(adjIds).filter((id) => byId.get(id)?.type === 'camp').length;
           expect(campAdjCount).toBe(1);
+        }
+      }
+    }
+  });
+
+  it('Event Overhaul v3: 42 zero-duplicate events, 6 three-chapter Sultan-style chains, new deck mutators, minAct, duplicate-basic rule, multi-step, quests, and 2 mini-games', () => {
+    expect(EVENTS.length).toBe(42);
+    expect(EVENTS.filter((e) => e.chainOnly).length).toBe(12);
+    expect(new Set(EVENTS.map((e) => e.chainSeries).filter(Boolean)).size).toBe(6);
+
+    // Zero duplicate event choice-set fingerprints across all 42 events
+    const sigs = EVENTS.map((ev) =>
+      ev.choices
+        .map((c) =>
+          [
+            c.hpDelta ?? 0,
+            c.goldDelta ?? 0,
+            c.maxHpDelta ?? 0,
+            c.addCardId ?? '',
+            c.addRelicId ?? '',
+            c.addRandomRelic ? 1 : 0,
+            c.addRandomRareRelic ? 1 : 0,
+            c.addRandomMythicCard ? 1 : 0,
+            c.addRandomRareOrEpicCard ? 1 : 0,
+            c.upgradeRandomCardsCount ?? (c.upgradeRandomCard ? 1 : 0),
+            c.upgradeAllBasics ? 1 : 0,
+            c.duplicateRandomNonStarterCard ? 1 : 0,
+            c.transformRandomBasicCard ? 1 : 0,
+            c.removeRandomRareOrEpicCard ? 1 : 0,
+            c.removeRandomBasicCard ? 1 : 0,
+            c.gotoPhase ?? '',
+            c.addQuest?.trigger ?? '',
+            (c.unlockEventIds ?? []).join('+'),
+            (c.setFlags ?? []).join('+'),
+            c.chancePercent ?? 100,
+          ].join(':')
+        )
+        .sort()
+        .join('|')
+    );
+    expect(new Set(sigs).size).toBe(EVENTS.length);
+
+    // 1. Studio duplicate-basic rule on deprecated_vault
+    let dupRun = createInitialRun('deepseek', 404);
+    dupRun = {
+      ...dupRun,
+      phase: 'event',
+      activeEvent: { defId: 'deprecated_vault', stepCount: 0, historyLog: [] },
+      deck: [
+        { uid: 'b1', defId: 'ds_whale_leap', upgraded: false },
+        { uid: 'b2', defId: 'ds_whale_leap', upgraded: false },
+        { uid: 'b3', defId: 'ds_deep_dive', upgraded: false },
+      ],
+    };
+    const pruneChoice = EVENTS.find((e) => e.id === 'deprecated_vault')!.choices.find((c) => c.id === 'prune_old')!;
+    expect(checkEventChoiceCondition(dupRun, pruneChoice).allowed).toBe(true);
+    const afterPrune = chooseEventOption(dupRun, 'prune_old');
+    expect(afterPrune.deck.length).toBe(2);
+    expect(afterPrune.deck.some((c) => c.uid === 'b3')).toBe(true); // unique starter untouched!
+    // Now no duplicates remain -> choice MUST lock!
+    expect(checkEventChoiceCondition({ ...afterPrune, activeEvent: { defId: 'deprecated_vault' } }, pruneChoice).allowed).toBe(false);
+
+    // 2. Multi-step kiln + Roulette cheat with low_temp_sampler
+    let kiln = createInitialRun('deepseek', 505);
+    kiln = { ...kiln, phase: 'event', activeEvent: { defId: 'synthetic_distill_kiln', stepCount: 0, historyLog: [] } };
+    kiln = chooseEventOption(kiln, 'ignite_1');
+    expect(kiln.activeEvent?.stageId).toBe('kiln2');
+    expect(kiln.deck.filter((c) => c.upgraded).length).toBe(1);
+    expect(kiln.activeEvent?.resolvedText).toBeUndefined();
+
+    let roul = createInitialRun('deepseek', 506);
+    roul = {
+      ...roul,
+      phase: 'event',
+      relics: [...roul.relics, 'low_temp_sampler'],
+      activeEvent: { defId: 'temperature_roulette', stepCount: 0, historyLog: [] },
+    };
+    const roulGold0 = roul.gold;
+    roul = chooseEventOption(roul, 'cheat_08');
+    expect(roul.gold).toBe(roulGold0 + 45);
+    expect(roul.activeEvent?.stageId).toBe('temp14');
+
+    // 3. Conditional virus purge + chain unlock in distill_atelier
+    let audit = createInitialRun('deepseek', 507);
+    audit = {
+      ...audit,
+      phase: 'event',
+      gold: 100,
+      relics: [...audit.relics, 'virus_market_ban'],
+      activeEvent: { defId: 'distill_atelier', stepCount: 0, historyLog: [] },
+    };
+    const purged = chooseEventOption(audit, 'frame_virus');
+    expect(purged.relics.includes('virus_market_ban')).toBe(false);
+    expect(purged.gold).toBe(150);
+    const bribed = chooseEventOption(audit, 'bribe_auditor');
+    expect(bribed.unlockedEventIds).toContain('black_hat_whistleblower');
+
+    // 4. Direct node warp (shop with free purge + elite_battle)
+    let warp = createInitialRun('deepseek', 508);
+    warp = { ...warp, phase: 'event', activeEvent: { defId: 'warp_express_tunnel' } };
+    const toShop = chooseEventOption(warp, 'warp_shop');
+    expect(toShop.phase).toBe('shop');
+    expect(toShop.freeShopPurgeAvailable).toBe(true);
+    const toElite = chooseEventOption(warp, 'warp_elite');
+    expect(toElite.phase).toBe('battle');
+    expect(toElite.battle?.nodeType).toBe('elite');
+    expect(toElite.battle?.bonusGoldEarned).toBe(60);
+
+    // 5. Delayed gratification quest triggers on nodes_cleared
+    let qRun = createInitialRun('deepseek', 509);
+    qRun = { ...qRun, phase: 'event', gold: 50, activeEvent: { defId: 'context_sanctum' } };
+    qRun = chooseEventOption(qRun, 'queue_grant');
+    expect(qRun.quests?.length).toBe(1);
+    expect(qRun.quests?.[0].target).toBe(3);
+    // Simulate clearing 3 nodes (enter checkpoint -> battle -> etc.)
+    const cp = qRun.map.find((n) => n.floor === 0)!;
+    qRun = enterMapNode(qRun, cp.id); // floor 0 does NOT count
+    expect(qRun.quests?.[0].progress).toBe(0);
+    const f1 = getSelectableNodeIds(qRun.map, qRun.currentNodeId)[0];
+    qRun = enterMapNode(qRun, f1); // 1/3
+    expect(qRun.quests?.[0].progress).toBe(1);
+    const f2 = getSelectableNodeIds(qRun.map, qRun.currentNodeId)[0];
+    qRun = enterMapNode(qRun, f2); // 2/3
+    expect(qRun.quests?.[0].progress).toBe(2);
+    const f3 = getSelectableNodeIds(qRun.map, qRun.currentNodeId)[0];
+    const relicsBefore = qRun.relics.length;
+    qRun = enterMapNode(qRun, f3); // 3/3 -> completes & auto-grants +110G + 1 relic!
+    expect(qRun.quests?.length).toBe(0);
+    expect(qRun.gold).toBe(160);
+    expect(qRun.relics.length).toBeGreaterThanOrEqual(relicsBefore + 1);
+
+    // 6. Mini-games: Token Match & Context 21
+    let mg1 = createInitialRun('deepseek', 510);
+    mg1 = {
+      ...mg1,
+      phase: 'event',
+      activeEvent: {
+        defId: 'token_match_arcade',
+        miniGameState: {
+          kind: 'token_match',
+          tiles: [
+            { index: 0, pairId: 'gold', rewardKind: 'gold', label: '+60 金币', labelEn: '+60G', amount: 60, matched: false },
+            { index: 1, pairId: 'gold', rewardKind: 'gold', label: '+60 金币', labelEn: '+60G', amount: 60, matched: false },
+          ],
+          flipped: [],
+          attemptsLeft: 5,
+          matchesFound: 0,
+          finished: false,
+        },
+      },
+    };
+    const mg1Gold0 = mg1.gold;
+    mg1 = chooseEventOption(mg1, 'mg_flip:0');
+    mg1 = chooseEventOption(mg1, 'mg_flip:1');
+    expect(mg1.gold).toBe(mg1Gold0 + 60);
+    expect(mg1.activeEvent?.miniGameState?.kind === 'token_match' && mg1.activeEvent.miniGameState.matchesFound).toBe(1);
+
+    let bj = createInitialRun('deepseek', 511);
+    bj = {
+      ...bj,
+      phase: 'event',
+      gold: 100,
+      activeEvent: {
+        defId: 'alignment_blackjack',
+        miniGameState: {
+          kind: 'context_21',
+          wager: 30,
+          started: false,
+          playerCards: [],
+          dealerCards: [],
+          stood: false,
+          settled: false,
+        },
+      },
+    };
+    bj = chooseEventOption(bj, 'bj_start');
+    if (bj.activeEvent?.miniGameState?.kind === 'context_21' && !bj.activeEvent.miniGameState.settled) {
+      bj = chooseEventOption(bj, 'bj_stand');
+    }
+    expect(bj.activeEvent?.resolvedText).toBeTruthy();
+
+    // 7. New AI-lab 3-chapter chain flags + new deck mutators
+    let sRun = createInitialRun('deepseek', 612);
+    sRun = {
+      ...sRun,
+      phase: 'event',
+      activeEvent: { defId: 'frontier_kpi_mandate' },
+    };
+    sRun = chooseEventOption(sRun, 'kpi_sota_push');
+    expect(sRun.eventFlags).toContain('kpi_sota_push');
+    expect(sRun.unlockedEventIds).toContain('kpi_milestone_review');
+
+    // Flag-gated choice on chapter 2 unlocks properly
+    const ch2 = EVENTS.find((e) => e.id === 'kpi_milestone_review')!;
+    const sealChoice = ch2.choices.find((c) => c.id === 'present_sota_logs')!;
+    expect(checkEventChoiceCondition(sRun, sealChoice).allowed).toBe(true);
+    expect(checkEventChoiceCondition(createInitialRun('deepseek', 613), sealChoice).allowed).toBe(false);
+
+    // Upgrade all basics on ancient_isa_stele
+    let stele = createInitialRun('deepseek', 614);
+    stele = { ...stele, phase: 'event', activeEvent: { defId: 'ancient_isa_stele' } };
+    stele = chooseEventOption(stele, 'upgrade_all_starters');
+    expect(stele.deck.every((c) => c.upgraded || !CARDS[c.defId].starter || !CARDS[c.defId].upgrade)).toBe(true);
+
+    // Duplicate non-starter card
+    let clone = createInitialRun('deepseek', 615);
+    clone = {
+      ...clone,
+      phase: 'event',
+      deck: [...clone.deck, { uid: 'core1', defId: 'ds_local_deploy', upgraded: true }],
+      activeEvent: { defId: 'mirror_weight_cloner' },
+    };
+    clone = chooseEventOption(clone, 'clone_free');
+    expect(clone.deck.filter((c) => c.defId === 'ds_local_deploy').length).toBe(2);
+
+    // Transform random starter card into Rare/Epic
+    let mut = createInitialRun('deepseek', 616);
+    const starterBefore = mut.deck.filter((c) => CARDS[c.defId].starter).length;
+    mut = { ...mut, phase: 'event', activeEvent: { defId: 'tensor_mutation_pool' } };
+    mut = chooseEventOption(mut, 'mutate_starter');
+    expect(mut.deck.filter((c) => CARDS[c.defId].starter).length).toBe(starterBefore - 1);
+
+    // Sacrifice Rare/Epic card check + execution
+    let sac = createInitialRun('deepseek', 617);
+    const sacChoice = EVENTS.find((e) => e.id === 'weight_sacrifice_altar')!.choices.find((c) => c.id === 'sacrifice_rare_card')!;
+    expect(checkEventChoiceCondition(sac, sacChoice).allowed).toBe(false);
+    sac = {
+      ...sac,
+      phase: 'event',
+      deck: [...sac.deck, { uid: 'r1', defId: 'ds_local_deploy', upgraded: false }],
+      activeEvent: { defId: 'weight_sacrifice_altar' },
+    };
+    expect(checkEventChoiceCondition(sac, sacChoice).allowed).toBe(true);
+    sac = chooseEventOption(sac, 'sacrifice_rare_card');
+    expect(sac.deck.some((c) => c.defId === 'ds_local_deploy')).toBe(false);
+
+    // Verify all chainOnly events belong to a chainSeries and every unlockEventIds target exists
+    const allIds = new Set(EVENTS.map((e) => e.id));
+    for (const ev of EVENTS) {
+      if (ev.chainOnly) expect(ev.chainSeries, ev.id).toBeTruthy();
+      for (const ch of ev.choices) {
+        for (const tid of ch.unlockEventIds ?? []) {
+          expect(allIds.has(tid), `${ev.id}.${ch.id} unlocks missing ${tid}`).toBe(true);
         }
       }
     }

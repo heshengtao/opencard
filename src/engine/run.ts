@@ -13,6 +13,7 @@ import {
   GIFT_CARD_IDS,
   getCardDef,
   getRewardPoolForCharacter,
+  MYTHIC_CARD_IDS,
   MYTHIC_CARDS_BY_PIONEER,
 } from './data/cards';
 import { getCharacterDef } from './data/characters';
@@ -33,16 +34,24 @@ import { nextRand, pickOneDeterministic, randInt, shuffleDeterministic } from '.
 import { getStorageAdapter } from './storage';
 import type {
   ActiveCheckpointState,
+  ActiveEventState,
   ActNumber,
   BattleState,
   CardInstance,
   CardRarity,
   CharacterId,
   CheckpointOptionRoll,
+  Context21State,
+  EventChoice,
+  EventOutcomePayload,
   PlayableCharacterId,
   RewardState,
+  RunQuest,
+  RunQuestTrigger,
   RunState,
   ShopState,
+  TokenMatchState,
+  TokenMatchTile,
 } from './types';
 
 export const SAVE_KEY = 'opencard_run_save_v4';
@@ -89,6 +98,9 @@ export function createInitialRun(
     activeCheckpoint: null,
     treasure: null,
     seenEventIds: [],
+    unlockedEventIds: [],
+    eventFlags: [],
+    quests: [],
     campDone: false,
     nextUid,
     stats: {
@@ -120,7 +132,12 @@ function stripConsumedGiftCards(deck: CardInstance[], battle: BattleState): Card
  * Adds a card to the player's run deck and triggers `arch_seal` (技术白皮书):
  * +3 Max HP & +3 HP whenever an Epic or Legendary card is added!
  */
-function addCardToRunDeck(run: RunState, defId: string, upgraded = false): RunState {
+function addCardToRunDeck(
+  run: RunState,
+  defId: string,
+  upgraded = false,
+  opts?: { fromQuest?: boolean }
+): RunState {
   const def = getCardDef(defId);
   const nextDeck = [...run.deck, makeDeckCard(run, defId, upgraded)];
   let maxHp = run.maxHp;
@@ -133,12 +150,16 @@ function addCardToRunDeck(run: RunState, defId: string, upgraded = false): RunSt
     maxHp += 3;
     hp = Math.min(maxHp, hp + 3);
   }
-  return {
+  const updated: RunState = {
     ...run,
     deck: nextDeck,
     maxHp,
     hp,
   };
+  if (!opts?.fromQuest && def.kind !== 'status' && !def.giftCard) {
+    return advanceQuests(updated, 'cards_gained', 1);
+  }
+  return updated;
 }
 
 /**
@@ -631,7 +652,7 @@ export function enterMapNode(run: RunState, nodeId: string): RunState {
   const node = run.map.find((n) => n.id === nodeId);
   if (!node) return run;
 
-  const next: RunState = {
+  let next: RunState = {
     ...run,
     currentNodeId: nodeId,
     visitedNodeIds: [...run.visitedNodeIds, nodeId],
@@ -647,6 +668,10 @@ export function enterMapNode(run: RunState, nodeId: string): RunState {
     campDone: false,
     campCardChoices: undefined,
   };
+
+  if (node.floor >= 1) {
+    next = advanceQuests(next, 'nodes_cleared', 1);
+  }
 
   if (node.type === 'checkpoint') {
     const built = buildActiveCheckpoint(next);
@@ -757,14 +782,83 @@ export function enterMapNode(run: RunState, nodeId: string): RunState {
     return next;
   }
 
-  const unseen = EVENTS.filter((e) => !next.seenEventIds.includes(e.id));
-  const pool = unseen.length > 0 ? unseen : EVENTS;
-  const picked = pickOneDeterministic(pool, next.rngState);
-  next.rngState = picked.state;
-  next.seenEventIds = [...next.seenEventIds, picked.item.id];
-  next.activeEvent = { defId: picked.item.id };
+  // Prioritize unlocked chain-only events (75% chance when available), else unseen act-eligible standard events
+  const unlocked = next.unlockedEventIds ?? [];
+  const unseenChains = EVENTS.filter(
+    (e) =>
+      e.chainOnly &&
+      unlocked.includes(e.id) &&
+      !next.seenEventIds.includes(e.id) &&
+      (e.minAct === undefined || next.act >= e.minAct) &&
+      (e.maxAct === undefined || next.act <= e.maxAct)
+  );
+  const eligibleStd = EVENTS.filter(
+    (e) =>
+      !e.chainOnly &&
+      (e.minAct === undefined || next.act >= e.minAct) &&
+      (e.maxAct === undefined || next.act <= e.maxAct)
+  );
+  const unseenStd = eligibleStd.filter((e) => !next.seenEventIds.includes(e.id));
+  let pickedEv = unseenStd[0] ?? eligibleStd[0] ?? EVENTS[0];
+  if (unseenChains.length > 0) {
+    const chRoll = nextRand(next.rngState);
+    next.rngState = chRoll.state;
+    if (chRoll.value < 0.75 || unseenStd.length === 0) {
+      const p = pickOneDeterministic(unseenChains, next.rngState);
+      next.rngState = p.state;
+      pickedEv = p.item;
+    } else {
+      const p = pickOneDeterministic(unseenStd, next.rngState);
+      next.rngState = p.state;
+      pickedEv = p.item;
+    }
+  } else {
+    const pool = unseenStd.length > 0 ? unseenStd : eligibleStd.length > 0 ? eligibleStd : EVENTS.filter((e) => !e.chainOnly);
+    const p = pickOneDeterministic(pool, next.rngState);
+    next.rngState = p.state;
+    pickedEv = p.item;
+  }
+
+  next.seenEventIds = [...next.seenEventIds, pickedEv.id];
+  const createdEv = createActiveEventForRun(next, pickedEv.id);
+  next.rngState = createdEv.rngState;
+  next.activeEvent = createdEv.activeEvent;
   next.phase = 'event';
   return next;
+}
+
+export function createActiveEventForRun(
+  run: RunState,
+  eventId: string
+): { activeEvent: ActiveEventState; rngState: number } {
+  const pickedEv = getEventDef(eventId);
+  if (pickedEv.miniGame === 'token_match') {
+    const mg = createTokenMatchState(run);
+    return {
+      activeEvent: {
+        defId: pickedEv.id,
+        miniGameState: mg.state,
+        stepCount: 0,
+        historyLog: [],
+      },
+      rngState: mg.rngState,
+    };
+  }
+  if (pickedEv.miniGame === 'context_21') {
+    return {
+      activeEvent: {
+        defId: pickedEv.id,
+        miniGameState: createContext21State(),
+        stepCount: 0,
+        historyLog: [],
+      },
+      rngState: run.rngState,
+    };
+  }
+  return {
+    activeEvent: { defId: pickedEv.id, stepCount: 0, historyLog: [] },
+    rngState: run.rngState,
+  };
 }
 
 export function finalizeBattleIfEnded(run: RunState): RunState {
@@ -790,53 +884,57 @@ export function finalizeBattleIfEnded(run: RunState): RunState {
   }
 
   if (b.status === 'victory') {
-    if (updated.relics.includes('cooldown_fan')) {
-      updated.hp = Math.min(updated.maxHp, updated.hp + 5);
+    let winState: RunState = { ...updated };
+    if (winState.relics.includes('cooldown_fan')) {
+      winState.hp = Math.min(winState.maxHp, winState.hp + 5);
     }
-    if (updated.relics.includes('github_sponsor') && p.openSourceCount >= 4) {
-      updated.hp = Math.min(updated.maxHp, updated.hp + 6);
+    if (winState.relics.includes('github_sponsor') && p.openSourceCount >= 4) {
+      winState.hp = Math.min(winState.maxHp, winState.hp + 6);
     }
     // Gradient Descent (`梯度校准模块`): auto-refine 1 random card & heal +4 HP (4 wins)
-    const gradCharges = updated.relicCharges?.gradient_descent ?? 0;
-    if (updated.relics.includes('gradient_descent') && gradCharges > 0) {
-      updated.hp = Math.min(updated.maxHp, updated.hp + 4);
-      const upgradable = updated.deck.filter((c) => !c.upgraded && getCardDef(c.defId).upgrade);
+    const gradCharges = winState.relicCharges?.gradient_descent ?? 0;
+    if (winState.relics.includes('gradient_descent') && gradCharges > 0) {
+      winState.hp = Math.min(winState.maxHp, winState.hp + 4);
+      const upgradable = winState.deck.filter((c) => !c.upgraded && getCardDef(c.defId).upgrade);
       if (upgradable.length > 0) {
-        const upPick = pickOneDeterministic(upgradable, updated.rngState);
-        updated.rngState = upPick.state;
-        updated.deck = updated.deck.map((c) =>
+        const upPick = pickOneDeterministic(upgradable, winState.rngState);
+        winState.rngState = upPick.state;
+        winState.deck = winState.deck.map((c) =>
           c.uid === upPick.item.uid ? { ...c, upgraded: true } : c
         );
       }
       const left = Math.max(0, gradCharges - 1);
-      updated.relicCharges = { ...(updated.relicCharges ?? {}), gradient_descent: left };
-      if (left === 0 && !updated.exhaustedRelics.includes('gradient_descent')) {
-        updated.exhaustedRelics = [...updated.exhaustedRelics, 'gradient_descent'];
+      winState.relicCharges = { ...(winState.relicCharges ?? {}), gradient_descent: left };
+      if (left === 0 && !winState.exhaustedRelics.includes('gradient_descent')) {
+        winState.exhaustedRelics = [...winState.exhaustedRelics, 'gradient_descent'];
       }
     }
-    updated.gold = Math.max(0, updated.gold + b.bonusGoldEarned);
-    updated.stats = {
-      ...updated.stats,
-      enemiesDefeated: updated.stats.enemiesDefeated + b.enemies.length,
+    winState.gold = Math.max(0, winState.gold + b.bonusGoldEarned);
+    winState.stats = {
+      ...winState.stats,
+      enemiesDefeated: winState.stats.enemiesDefeated + b.enemies.length,
     };
+    winState = advanceQuests(winState, 'battles_won', 1);
+    winState = advanceQuests(winState, 'enemies_defeated', b.enemies.length);
     if (b.nodeType === 'boss') {
-      if (updated.act >= TOTAL_ACTS) {
-        updated.battle = null;
-        updated.phase = 'victory';
-        return updated;
+      if (winState.act >= TOTAL_ACTS) {
+        winState.battle = null;
+        winState.phase = 'victory';
+        return winState;
       }
-      const r = buildReward(updated, 'boss');
-      updated.reward = r.reward;
-      updated.rngState = r.state;
-      updated.battle = null;
-      updated.phase = 'reward';
-      return updated;
+      const r = buildReward(winState, 'boss');
+      winState.reward = r.reward;
+      winState.rngState = r.state;
+      winState.battle = null;
+      winState.phase = 'reward';
+      return winState;
     }
-    const r = buildReward(updated, b.nodeType === 'elite' ? 'elite' : 'battle');
-    updated.reward = r.reward;
-    updated.rngState = r.state;
-    updated.battle = null;
-    updated.phase = 'reward';
+    const r = buildReward(winState, b.nodeType === 'elite' ? 'elite' : 'battle');
+    winState.reward = r.reward;
+    winState.rngState = r.state;
+    winState.battle = null;
+    winState.phase = 'reward';
+    return winState;
   }
 
   return updated;
@@ -1215,64 +1313,813 @@ export function purgeShopCard(run: RunState, cardUid: string): RunState {
   };
 }
 
-export function chooseEventOption(run: RunState, choiceId: string): RunState {
-  if (run.phase !== 'event' || !run.activeEvent || run.activeEvent.resolvedText) return run;
-  const ev = getEventDef(run.activeEvent.defId);
-  const choice = ev.choices.find((c) => c.id === choiceId);
-  if (!choice) return run;
+function getDuplicateBasicCards(deck: CardInstance[]): CardInstance[] {
+  const counts = new Map<string, number>();
+  for (const c of deck) {
+    if (getCardDef(c.defId).starter) {
+      counts.set(c.defId, (counts.get(c.defId) ?? 0) + 1);
+    }
+  }
+  return deck.filter((c) => getCardDef(c.defId).starter && (counts.get(c.defId) ?? 0) >= 2);
+}
 
-  const next: RunState = {
+export function checkEventChoiceCondition(
+  run: RunState,
+  choice: EventChoice
+): { allowed: boolean; reasonZh?: string; reasonEn?: string } {
+  if (choice.goldDelta && choice.goldDelta < 0 && run.gold < Math.abs(choice.goldDelta)) {
+    const need = Math.abs(choice.goldDelta);
+    return { allowed: false, reasonZh: `需 ≥${need} 金币`, reasonEn: `Requires >=${need} Gold` };
+  }
+  const cond = choice.condition;
+  if (!cond) return { allowed: true };
+  if (cond.minGold !== undefined && run.gold < cond.minGold) {
+    return {
+      allowed: false,
+      reasonZh: `需 ≥${cond.minGold} 金币`,
+      reasonEn: `Requires >=${cond.minGold} Gold`,
+    };
+  }
+  if (cond.minHp !== undefined && run.hp < cond.minHp) {
+    return {
+      allowed: false,
+      reasonZh: `需 ≥${cond.minHp} 生命`,
+      reasonEn: `Requires >=${cond.minHp} HP`,
+    };
+  }
+  if (cond.requireDuplicateBasic && getDuplicateBasicCards(run.deck).length === 0) {
+    return {
+      allowed: false,
+      reasonZh: '需有 ≥2 张同名初始基础牌',
+      reasonEn: 'Requires 2+ copies of a starter card',
+    };
+  }
+  if (
+    cond.requireVirusRelic &&
+    !run.relics.some((rid) => getRelicDef(rid).rarity === 'virus')
+  ) {
+    return {
+      allowed: false,
+      reasonZh: '需携带至少 1 件病毒插件',
+      reasonEn: 'Requires >=1 Virus Plugin',
+    };
+  }
+  if (
+    cond.requireStatusCard &&
+    !run.deck.some((c) => getCardDef(c.defId).kind === 'status')
+  ) {
+    return {
+      allowed: false,
+      reasonZh: '需牌库中存在干扰/状态牌',
+      reasonEn: 'Requires >=1 status card in deck',
+    };
+  }
+  if (
+    cond.requireRelicIds &&
+    cond.requireRelicIds.length > 0 &&
+    !cond.requireRelicIds.some((rid) => run.relics.includes(rid))
+  ) {
+    return {
+      allowed: false,
+      reasonZh: choice.conditionLabel ?? '缺少前置插件',
+      reasonEn: choice.conditionLabel ?? 'Missing required plugin',
+    };
+  }
+  if (
+    cond.minUpgradedCards !== undefined &&
+    run.deck.filter((c) => c.upgraded).length < cond.minUpgradedCards
+  ) {
+    return {
+      allowed: false,
+      reasonZh: `需拥有 ≥${cond.minUpgradedCards} 张已精炼牌`,
+      reasonEn: `Requires >=${cond.minUpgradedCards} refined cards`,
+    };
+  }
+  if (cond.minNonStarterRelics !== undefined) {
+    const nonStarterCount = run.relics.filter(
+      (rid) => !['starter', 'virus'].includes(getRelicDef(rid).rarity)
+    ).length;
+    if (nonStarterCount < cond.minNonStarterRelics) {
+      return {
+        allowed: false,
+        reasonZh: `需持有至少 ${cond.minNonStarterRelics} 件非初始插件`,
+        reasonEn: `Requires >=${cond.minNonStarterRelics} non-starter Plugin`,
+      };
+    }
+  }
+  if (cond.requireFlags && cond.requireFlags.length > 0) {
+    const flags = run.eventFlags ?? [];
+    if (!cond.requireFlags.every((f) => flags.includes(f))) {
+      return {
+        allowed: false,
+        reasonZh: choice.conditionLabel ?? '需特定剧情前置',
+        reasonEn: choice.conditionLabel ?? 'Requires prior story flag',
+      };
+    }
+  }
+  if (cond.forbidFlags && cond.forbidFlags.length > 0) {
+    const flags = run.eventFlags ?? [];
+    if (cond.forbidFlags.some((f) => flags.includes(f))) {
+      return {
+        allowed: false,
+        reasonZh: choice.conditionLabel ?? '与此前抉择冲突',
+        reasonEn: choice.conditionLabel ?? 'Blocked by prior choice',
+      };
+    }
+  }
+  if (cond.minRareOrEpicCards !== undefined) {
+    const rareEpicCount = run.deck.filter((c) => {
+      const def = getCardDef(c.defId);
+      return !def.starter && (def.rarity === 'rare' || def.rarity === 'epic');
+    }).length;
+    if (rareEpicCount < cond.minRareOrEpicCards) {
+      return {
+        allowed: false,
+        reasonZh: `需拥有 ≥${cond.minRareOrEpicCards} 张稀有/史诗牌`,
+        reasonEn: `Requires >=${cond.minRareOrEpicCards} Rare/Epic card`,
+      };
+    }
+  }
+  if (cond.minDeckSize !== undefined && run.deck.length < cond.minDeckSize) {
+    return {
+      allowed: false,
+      reasonZh: `需牌库 ≥${cond.minDeckSize} 张`,
+      reasonEn: `Requires deck size >=${cond.minDeckSize}`,
+    };
+  }
+  if (cond.maxHpPercent !== undefined && run.hp * 100 > run.maxHp * cond.maxHpPercent) {
+    return {
+      allowed: false,
+      reasonZh: `需当前生命 ≤${cond.maxHpPercent}%`,
+      reasonEn: `Requires HP <=${cond.maxHpPercent}%`,
+    };
+  }
+  return { allowed: true };
+}
+
+function advanceQuests(run: RunState, trigger: RunQuestTrigger, amount: number): RunState {
+  const active = run.quests ?? [];
+  if (active.length === 0 || amount <= 0) return run;
+  let next: RunState = { ...run };
+  const remaining: RunQuest[] = [];
+  const completedRewards: EventOutcomePayload[] = [];
+  for (const q of active) {
+    if (q.trigger !== trigger) {
+      remaining.push(q);
+      continue;
+    }
+    const nextProg = Math.min(q.target, q.progress + amount);
+    if (nextProg >= q.target) {
+      completedRewards.push(q.reward);
+    } else {
+      remaining.push({ ...q, progress: nextProg });
+    }
+  }
+  next.quests = remaining;
+  for (const reward of completedRewards) {
+    next = applyEventOutcomePayload(next, reward, { fromQuest: true });
+  }
+  return next;
+}
+
+function applyEventOutcomePayload(
+  run: RunState,
+  payload: EventOutcomePayload,
+  opts?: { fromQuest?: boolean }
+): RunState {
+  let next: RunState = {
     ...run,
     deck: [...run.deck],
     relics: [...run.relics],
-    activeEvent: {
-      ...run.activeEvent,
-      resolvedChoiceId: choice.id,
-      resolvedText: choice.outcomeText,
-    },
+    unlockedEventIds: [...(run.unlockedEventIds ?? [])],
+    eventFlags: [...(run.eventFlags ?? [])],
+    quests: [...(run.quests ?? [])],
   };
 
-  if (choice.maxHpDelta) next.maxHp += choice.maxHpDelta;
-  if (choice.hpDelta) next.hp = Math.max(1, Math.min(next.maxHp, next.hp + choice.hpDelta));
-  if (choice.goldDelta) next.gold = Math.max(0, next.gold + choice.goldDelta);
-  if (choice.addCardId) {
-    Object.assign(next, addCardToRunDeck(next, choice.addCardId));
+  if (payload.maxHpDelta) {
+    next.maxHp = Math.max(20, next.maxHp + payload.maxHpDelta);
+    next.hp = Math.min(next.hp, next.maxHp);
   }
-  if (choice.upgradeRandomCard) {
-    const upgradable = next.deck.filter((c) => !c.upgraded && getCardDef(c.defId).upgrade);
-    if (upgradable.length > 0) {
-      const p = pickOneDeterministic(upgradable, next.rngState);
-      next.rngState = p.state;
-      next.deck = next.deck.map((c) => (c.uid === p.item.uid ? { ...c, upgraded: true } : c));
+  if (payload.hpDelta) {
+    next.hp = Math.max(1, Math.min(next.maxHp, next.hp + payload.hpDelta));
+  }
+  if (payload.goldDelta) {
+    next.gold = Math.max(0, next.gold + payload.goldDelta);
+  }
+  if (payload.loseHalfGold) {
+    next.gold = Math.floor(next.gold / 2);
+  }
+  if (payload.addCardId) {
+    next = addCardToRunDeck(next, payload.addCardId, false, opts);
+  }
+  if (payload.addRandomMythicCard) {
+    const ownedDefs = new Set(next.deck.map((c) => c.defId));
+    const freshMythics = MYTHIC_CARD_IDS.filter((id) => !ownedDefs.has(id));
+    const pool = freshMythics.length > 0 ? freshMythics : MYTHIC_CARD_IDS;
+    const p = pickOneDeterministic(pool, next.rngState);
+    next.rngState = p.state;
+    next = addCardToRunDeck(next, p.item, false, opts);
+  }
+  if (payload.addRandomRareOrEpicCard) {
+    const rolled = rollCardChoices(next.characterId, next.rngState, 1, 'elite');
+    next.rngState = rolled.state;
+    if (rolled.choices[0]) {
+      next = addCardToRunDeck(next, rolled.choices[0], false, opts);
     }
   }
-  if (choice.removeRandomBasicCard) {
-    const basics = next.deck.filter((c) => Boolean(getCardDef(c.defId).starter));
-    if (basics.length > 0) {
-      const p = pickOneDeterministic(basics, next.rngState);
+  if (payload.upgradeAllBasics) {
+    next.deck = next.deck.map((c) => {
+      const def = getCardDef(c.defId);
+      if (def.starter && !c.upgraded && def.upgrade) {
+        return { ...c, upgraded: true };
+      }
+      return c;
+    });
+  }
+  const upgradeCount = payload.upgradeRandomCardsCount ?? (payload.upgradeRandomCard ? 1 : 0);
+  if (upgradeCount > 0) {
+    const upgradable = next.deck.filter((c) => !c.upgraded && getCardDef(c.defId).upgrade);
+    const shuffled = shuffleDeterministic(upgradable, next.rngState);
+    next.rngState = shuffled.state;
+    const pickedUids = new Set(shuffled.items.slice(0, upgradeCount).map((c) => c.uid));
+    next.deck = next.deck.map((c) => (pickedUids.has(c.uid) ? { ...c, upgraded: true } : c));
+  }
+  if (payload.duplicateRandomNonStarterCard) {
+    const nonStarter = next.deck.filter((c) => {
+      const def = getCardDef(c.defId);
+      return !def.starter && def.kind !== 'status';
+    });
+    const pool = nonStarter.length > 0 ? nonStarter : next.deck.filter((c) => getCardDef(c.defId).kind !== 'status');
+    if (pool.length > 0) {
+      const p = pickOneDeterministic(pool, next.rngState);
+      next.rngState = p.state;
+      next.deck.push({
+        uid: `c_${next.nextUid++}`,
+        defId: p.item.defId,
+        upgraded: p.item.upgraded,
+      });
+      if (!opts?.fromQuest) {
+        next = advanceQuests(next, 'cards_gained', 1);
+      }
+    }
+  }
+  if (payload.transformRandomBasicCard) {
+    const starters = next.deck.filter((c) => getCardDef(c.defId).starter);
+    const pool = starters.length > 0 ? starters : next.deck.filter((c) => getCardDef(c.defId).rarity === 'common');
+    if (pool.length > 0) {
+      const p = pickOneDeterministic(pool, next.rngState);
+      next.rngState = p.state;
+      const rolled = rollCardChoices(next.characterId, next.rngState, 1, 'elite');
+      next.rngState = rolled.state;
+      const newDefId = rolled.choices[0];
+      if (newDefId) {
+        next.deck = next.deck.filter((c) => c.uid !== p.item.uid);
+        next = addCardToRunDeck(next, newDefId, false, opts);
+      }
+    }
+  }
+  if (payload.removeRandomRareOrEpicCard) {
+    const rares = next.deck.filter((c) => {
+      const def = getCardDef(c.defId);
+      return !def.starter && (def.rarity === 'rare' || def.rarity === 'epic');
+    });
+    if (rares.length > 0) {
+      const p = pickOneDeterministic(rares, next.rngState);
       next.rngState = p.state;
       next.deck = next.deck.filter((c) => c.uid !== p.item.uid);
     }
   }
-  if (choice.addRelicId) {
-    if (!next.relics.includes(choice.addRelicId)) {
-      Object.assign(next, equipRelicOntoRun(next, choice.addRelicId));
+  if (payload.removeRandomBasicCard) {
+    const dups = getDuplicateBasicCards(next.deck);
+    if (dups.length > 0) {
+      const p = pickOneDeterministic(dups, next.rngState);
+      next.rngState = p.state;
+      next.deck = next.deck.filter((c) => c.uid !== p.item.uid);
+    }
+  }
+  if (payload.purgeAllStatusCards) {
+    next.deck = next.deck.filter((c) => getCardDef(c.defId).kind !== 'status');
+  }
+  if (payload.addRelicId) {
+    if (!next.relics.includes(payload.addRelicId)) {
+      next = equipRelicOntoRun(next, payload.addRelicId);
     } else {
       next.gold += 45;
     }
   }
-  if (choice.addRandomRelic) {
+  if (payload.addRandomRelic) {
     const rp = rollWeightedRelic(next.characterId, next.relics, next.rngState, [
       { rarity: 'common', weight: 55 },
       { rarity: 'rare', weight: 45 },
     ]);
     next.rngState = rp.state;
     if (rp.relicId) {
-      Object.assign(next, equipRelicOntoRun(next, rp.relicId));
+      next = equipRelicOntoRun(next, rp.relicId);
     }
+  }
+  if (payload.addRandomRareRelic) {
+    const rp = rollWeightedRelic(next.characterId, next.relics, next.rngState, [
+      { rarity: 'rare', weight: 100 },
+    ]);
+    next.rngState = rp.state;
+    if (rp.relicId) {
+      next = equipRelicOntoRun(next, rp.relicId);
+    } else {
+      next.gold += 65;
+    }
+  }
+  if (payload.removeRandomVirusRelic) {
+    const viruses = next.relics.filter((rid) => getRelicDef(rid).rarity === 'virus');
+    if (viruses.length > 0) {
+      const p = pickOneDeterministic(viruses, next.rngState);
+      next.rngState = p.state;
+      next.relics = next.relics.filter((rid) => rid !== p.item);
+    }
+  }
+  if (payload.removeRandomNonStarterRelic) {
+    const candidates = next.relics.filter(
+      (rid) => !['starter', 'virus'].includes(getRelicDef(rid).rarity)
+    );
+    if (candidates.length > 0) {
+      const p = pickOneDeterministic(candidates, next.rngState);
+      next.rngState = p.state;
+      next.relics = next.relics.filter((rid) => rid !== p.item);
+    }
+  }
+  if (payload.unlockEventIds && payload.unlockEventIds.length > 0) {
+    const set = new Set([...(next.unlockedEventIds ?? []), ...payload.unlockEventIds]);
+    next.unlockedEventIds = Array.from(set);
+  }
+  if (payload.setFlags && payload.setFlags.length > 0) {
+    const set = new Set([...(next.eventFlags ?? []), ...payload.setFlags]);
+    next.eventFlags = Array.from(set);
+  }
+  if (payload.addQuest && !opts?.fromQuest) {
+    next.quests = [
+      ...(next.quests ?? []),
+      {
+        id: `q_${next.nextUid++}`,
+        progress: 0,
+        ...payload.addQuest,
+      },
+    ];
   }
 
   return next;
+}
+
+function transitionToWarpPhase(
+  run: RunState,
+  target: 'shop' | 'camp' | 'treasure' | 'elite_battle',
+  eliteBonusGold = 0,
+  fromChoiceId?: string
+): RunState {
+  const next: RunState = {
+    ...run,
+    activeEvent: null,
+  };
+  if (target === 'shop') {
+    const s = generateShop(next);
+    next.shop = s.shop;
+    next.rngState = s.state;
+    if (fromChoiceId === 'warp_shop') {
+      next.freeShopPurgeAvailable = true;
+    }
+    next.phase = 'shop';
+    return next;
+  }
+  if (target === 'camp') {
+    const rolled = rollCardChoices(next.characterId, next.rngState, 3, 'normal');
+    next.campCardChoices = rolled.choices;
+    next.rngState = rolled.state;
+    next.campDone = false;
+    next.phase = 'camp';
+    return next;
+  }
+  if (target === 'treasure') {
+    const goldRoll = randInt(next.rngState, 35, 55);
+    next.rngState = goldRoll.state;
+    const rp = rollWeightedRelic(next.characterId, next.relics, next.rngState, [
+      { rarity: 'rare', weight: 70 },
+      { rarity: 'common', weight: 30 },
+    ]);
+    next.rngState = rp.state;
+    let bonusCardDefId: string | undefined;
+    let gold = goldRoll.value;
+    if (!rp.relicId) {
+      gold += 75;
+      const rolled = rollCardChoices(next.characterId, next.rngState, 1, 'elite');
+      next.rngState = rolled.state;
+      bonusCardDefId = rolled.choices[0];
+    }
+    next.treasure = { opened: false, relicId: rp.relicId, gold, bonusCardDefId };
+    next.phase = 'treasure';
+    return next;
+  }
+  // elite_battle
+  const encPick = pickOneDeterministic(ELITE_ENCOUNTERS, next.rngState);
+  next.rngState = encPick.state;
+  next.battle = startBattle({
+    seed: next.seed,
+    rngState: next.rngState,
+    act: next.act,
+    floor: next.floor,
+    nodeType: 'elite',
+    characterId: next.characterId,
+    hp: next.hp,
+    maxHp: next.maxHp,
+    baseEnergy: next.baseEnergy,
+    deck: next.deck,
+    relics: next.relics,
+    exhaustedRelics: next.exhaustedRelics ?? [],
+    relicCharges: next.relicCharges ?? {},
+    enemyDefIds: encPick.item,
+  });
+  if (eliteBonusGold > 0) {
+    next.battle = { ...next.battle, bonusGoldEarned: next.battle.bonusGoldEarned + eliteBonusGold };
+  }
+  next.rngState = next.battle.rngState;
+  next.phase = 'battle';
+  return next;
+}
+
+function createTokenMatchState(run: RunState): { state: TokenMatchState; rngState: number } {
+  let s = run.rngState;
+  const rolledCards = rollCardChoices(run.characterId, s, 2, 'elite');
+  s = rolledCards.state;
+  const c1 = rolledCards.choices[0] ?? 'neu_cache_hit';
+  const c2 = rolledCards.choices[1] ?? 'neu_system_pin';
+  const rp = rollWeightedRelic(run.characterId, run.relics, s, [
+    { rarity: 'rare', weight: 50 },
+    { rarity: 'common', weight: 50 },
+  ]);
+  s = rp.state;
+  const relicId = rp.relicId;
+
+  const pairs: Array<Omit<TokenMatchTile, 'index' | 'matched'>> = [
+    {
+      pairId: 'card_1',
+      rewardKind: 'card',
+      label: getCardDef(c1).name,
+      labelEn: c1,
+      cardDefId: c1,
+    },
+    {
+      pairId: 'card_2',
+      rewardKind: 'card',
+      label: getCardDef(c2).name,
+      labelEn: c2,
+      cardDefId: c2,
+    },
+    {
+      pairId: 'relic',
+      rewardKind: relicId ? 'relic' : 'gold',
+      label: relicId ? getRelicDef(relicId).name : '+70 金币',
+      labelEn: relicId ? relicId : '+70G',
+      relicId,
+      amount: relicId ? undefined : 70,
+    },
+    { pairId: 'gold', rewardKind: 'gold', label: '+60 金币', labelEn: '+60G', amount: 60 },
+    { pairId: 'heal', rewardKind: 'heal', label: '+16 生命', labelEn: '+16 HP', amount: 16 },
+    { pairId: 'trap', rewardKind: 'trap', label: '-8 生命', labelEn: '-8 HP', amount: -8 },
+  ];
+
+  const rawTiles = pairs.flatMap((p) => [{ ...p }, { ...p }]);
+  const sh = shuffleDeterministic(rawTiles, s);
+  s = sh.state;
+  const tiles: TokenMatchTile[] = sh.items.map((t, index) => ({ ...t, index, matched: false }));
+
+  return {
+    state: {
+      kind: 'token_match',
+      tiles,
+      flipped: [],
+      attemptsLeft: 5,
+      matchesFound: 0,
+      finished: false,
+    },
+    rngState: s,
+  };
+}
+
+function createContext21State(): Context21State {
+  return {
+    kind: 'context_21',
+    wager: 30,
+    started: false,
+    playerCards: [],
+    dealerCards: [],
+    stood: false,
+    settled: false,
+  };
+}
+
+const sumPackets = (cards: number[]) => cards.reduce((a, b) => a + b, 0);
+
+export function chooseEventOption(run: RunState, choiceId: string): RunState {
+  if (run.phase !== 'event' || !run.activeEvent || run.activeEvent.resolvedText) return run;
+  const ev = getEventDef(run.activeEvent.defId);
+
+  // ===== Mini-Game 1: Token Memory Match =====
+  if (run.activeEvent.miniGameState?.kind === 'token_match') {
+    const mg = run.activeEvent.miniGameState;
+    if (choiceId === 'mg_leave' || choiceId === 'leave_arcade') {
+      return {
+        ...run,
+        activeEvent: {
+          ...run.activeEvent,
+          miniGameState: { ...mg, finished: true },
+          resolvedChoiceId: 'leave_arcade',
+          resolvedText: `配对结束，共成功解锁 ${mg.matchesFound} 对奖励！`,
+        },
+      };
+    }
+    if (mg.finished || !choiceId.startsWith('mg_flip:')) return run;
+    const idx = Number(choiceId.slice('mg_flip:'.length));
+    const tile = mg.tiles[idx];
+    if (!tile || tile.matched) return run;
+    if (mg.flipped.length === 1 && mg.flipped[0] === idx) return run;
+
+    let flipped = mg.flipped.length === 2 ? [] : [...mg.flipped];
+    if (flipped.includes(idx)) return run;
+    flipped.push(idx);
+
+    let nextRun: RunState = { ...run };
+    let nextTiles = mg.tiles.map((t) => ({ ...t }));
+    let attemptsLeft = mg.attemptsLeft;
+    let matchesFound = mg.matchesFound;
+    let lastResult = mg.lastResult;
+    let lastResultEn = mg.lastResultEn;
+    let finished = false;
+
+    if (flipped.length === 2) {
+      attemptsLeft -= 1;
+      const tA = nextTiles[flipped[0]];
+      const tB = nextTiles[flipped[1]];
+      if (tA.pairId === tB.pairId) {
+        tA.matched = true;
+        tB.matched = true;
+        matchesFound += 1;
+        flipped = [];
+        if (tA.rewardKind === 'card' && tA.cardDefId) {
+          nextRun = addCardToRunDeck(nextRun, tA.cardDefId);
+          lastResult = `配对成功！获得「${tA.label}」`;
+          lastResultEn = `Matched! Gained card "${tA.label}"`;
+        } else if (tA.rewardKind === 'relic' && tA.relicId) {
+          nextRun = equipRelicOntoRun(nextRun, tA.relicId);
+          lastResult = `配对成功！获得插件「${tA.label}」`;
+          lastResultEn = `Matched! Equipped plugin "${tA.label}"`;
+        } else if (tA.rewardKind === 'gold') {
+          nextRun.gold += tA.amount ?? 60;
+          lastResult = `配对成功！+${tA.amount ?? 60} 金币`;
+          lastResultEn = `Matched! +${tA.amount ?? 60} Gold`;
+        } else if (tA.rewardKind === 'heal') {
+          nextRun.hp = Math.min(nextRun.maxHp, nextRun.hp + (tA.amount ?? 16));
+          lastResult = `配对成功！恢复 ${tA.amount ?? 16} 生命`;
+          lastResultEn = `Matched! Restored ${tA.amount ?? 16} HP`;
+        } else {
+          nextRun.hp = Math.max(1, nextRun.hp + (tA.amount ?? -8));
+          lastResult = `踩中过热陷阱！${tA.amount ?? -8} 生命`;
+          lastResultEn = `Overheat trap! ${tA.amount ?? -8} HP`;
+        }
+      } else {
+        lastResult = '未配对成功，记住这两个位置再试一次！';
+        lastResultEn = 'No match—remember those positions!';
+      }
+
+      if (attemptsLeft <= 0 || nextTiles.every((t) => t.matched)) {
+        finished = true;
+      }
+    }
+
+    return {
+      ...nextRun,
+      activeEvent: {
+        ...nextRun.activeEvent!,
+        miniGameState: {
+          ...mg,
+          tiles: nextTiles,
+          flipped,
+          attemptsLeft,
+          matchesFound,
+          lastResult,
+          lastResultEn,
+          finished,
+        },
+        ...(finished
+          ? {
+              resolvedChoiceId: 'leave_arcade',
+              resolvedText: lastResult
+                ? `${lastResult}（街机结束，共命中 ${matchesFound} 对）`
+                : `街机结束，共命中 ${matchesFound} 对！`,
+            }
+          : {}),
+      },
+    };
+  }
+
+  // ===== Mini-Game 2: Context 21 (Blackjack) =====
+  if (run.activeEvent.miniGameState?.kind === 'context_21') {
+    const mg = run.activeEvent.miniGameState;
+    if (choiceId === 'bj_decline' || choiceId === 'decline_table') {
+      return {
+        ...run,
+        hp: Math.min(run.maxHp, run.hp + 5),
+        activeEvent: {
+          ...run.activeEvent,
+          miniGameState: { ...mg, settled: true },
+          resolvedChoiceId: 'decline_table',
+          resolvedText: '你摆摆手拒绝了牌局，在吧台歇了一口气恢复 5 点生命。',
+        },
+      };
+    }
+    if (mg.settled) return run;
+
+    let s = run.rngState;
+    const drawNum = (min: number, max: number) => {
+      const r = randInt(s, min, max);
+      s = r.state;
+      return r.value;
+    };
+
+    if (choiceId === 'bj_start' && !mg.started) {
+      if (run.gold < mg.wager) return run;
+      const pCards = [drawNum(4, 10), drawNum(3, 10)];
+      const dCards = [drawNum(4, 10), drawNum(3, 10)];
+      const pSum = sumPackets(pCards);
+      if (pSum === 21) {
+        let settled = applyEventOutcomePayload(
+          { ...run, rngState: s },
+          { goldDelta: 120, addRandomRelic: true }
+        );
+        return {
+          ...settled,
+          activeEvent: {
+            ...settled.activeEvent!,
+            miniGameState: {
+              ...mg,
+              started: true,
+              stood: true,
+              settled: true,
+              playerCards: pCards,
+              dealerCards: dCards,
+              outcome: 'blackjack',
+              summary: '天胡 21 点！赢得 +120 金币与 1 件随机插件！',
+              summaryEn: 'Instant 21! Won +120 Gold & 1 random Plugin!',
+            },
+            resolvedChoiceId: 'bj_start',
+            resolvedText: '天胡 21 点！赢得 +120 金币与 1 件随机插件！',
+          },
+        };
+      }
+      return {
+        ...run,
+        rngState: s,
+        activeEvent: {
+          ...run.activeEvent,
+          miniGameState: { ...mg, started: true, playerCards: pCards, dealerCards: dCards },
+        },
+      };
+    }
+
+    if (choiceId === 'bj_hit' && mg.started && !mg.stood) {
+      const pCards = [...mg.playerCards, drawNum(1, 9)];
+      const pSum = sumPackets(pCards);
+      if (pSum > 21) {
+        const settled = applyEventOutcomePayload(
+          { ...run, rngState: s },
+          { hpDelta: -10, goldDelta: -mg.wager }
+        );
+        return {
+          ...settled,
+          activeEvent: {
+            ...settled.activeEvent!,
+            miniGameState: {
+              ...mg,
+              playerCards: pCards,
+              stood: true,
+              settled: true,
+              outcome: 'bust',
+              summary: `爆窗（${pSum} > 21）！损失 ${mg.wager} 金币与 10 点生命。`,
+              summaryEn: `Bust (${pSum} > 21)! Lost ${mg.wager} Gold & 10 HP.`,
+            },
+            resolvedChoiceId: 'bj_hit',
+            resolvedText: `上下文爆窗（${pSum} > 21）！损失 ${mg.wager} 金币与 10 点生命。`,
+          },
+        };
+      }
+      return {
+        ...run,
+        rngState: s,
+        activeEvent: {
+          ...run.activeEvent,
+          miniGameState: { ...mg, playerCards: pCards },
+        },
+      };
+    }
+
+    if (choiceId === 'bj_stand' && mg.started && !mg.stood) {
+      const dCards = [...mg.dealerCards];
+      while (sumPackets(dCards) < 17) {
+        dCards.push(drawNum(2, 9));
+      }
+      const pSum = sumPackets(mg.playerCards);
+      const dSum = sumPackets(dCards);
+      let outcome: Context21State['outcome'];
+      let summary: string;
+      let summaryEn: string;
+      let payload: EventOutcomePayload;
+
+      if (pSum === 21 && dSum !== 21) {
+        outcome = 'blackjack';
+        summary = `精准 21 点击败仲裁官（${pSum} vs ${dSum}）！+120 金币与 1 件插件！`;
+        summaryEn = `Exact 21 (${pSum} vs ${dSum})! +120 Gold & 1 Plugin!`;
+        payload = { goldDelta: 120, addRandomRelic: true };
+      } else if (dSum > 21 || pSum > dSum) {
+        outcome = 'win';
+        summary = `胜利（${pSum} vs ${dSum}）！赢得 +95 金币并精炼 1 张牌！`;
+        summaryEn = `Win (${pSum} vs ${dSum})! +95 Gold & refine 1 card!`;
+        payload = { goldDelta: 95, upgradeRandomCard: true };
+      } else if (pSum === dSum) {
+        outcome = 'push';
+        summary = `平局（${pSum} vs ${dSum}）！退回赌注并获 +10 金币小费。`;
+        summaryEn = `Push (${pSum} vs ${dSum})! Wager returned +10 Gold tip.`;
+        payload = { goldDelta: 10 };
+      } else {
+        outcome = 'lose';
+        summary = `惜败（${pSum} vs ${dSum}）！损失 ${mg.wager} 金币与 10 点生命。`;
+        summaryEn = `Loss (${pSum} vs ${dSum})! Lost ${mg.wager} Gold & 10 HP.`;
+        payload = { goldDelta: -mg.wager, hpDelta: -10 };
+      }
+
+      const settled = applyEventOutcomePayload({ ...run, rngState: s }, payload);
+      return {
+        ...settled,
+        activeEvent: {
+          ...settled.activeEvent!,
+          miniGameState: {
+            ...mg,
+            dealerCards: dCards,
+            stood: true,
+            settled: true,
+            outcome,
+            summary,
+            summaryEn,
+          },
+          resolvedChoiceId: 'bj_stand',
+          resolvedText: summary,
+        },
+      };
+    }
+
+    return run;
+  }
+
+  // ===== Standard, Multi-Stage, Conditional, Probability, Warp, Chain, Quest Choices =====
+  const activeStage = run.activeEvent.stageId ? ev.stages?.[run.activeEvent.stageId] : undefined;
+  const choices = activeStage?.choices ?? ev.choices;
+  const choice = choices.find((c) => c.id === choiceId);
+  if (!choice) return run;
+  if (!checkEventChoiceCondition(run, choice).allowed) return run;
+
+  let next: RunState = { ...run };
+  let isFail = false;
+  if (choice.chancePercent !== undefined) {
+    const roll = nextRand(next.rngState);
+    next.rngState = roll.state;
+    isFail = roll.value * 100 >= choice.chancePercent;
+  }
+
+  const payload: EventOutcomePayload = isFail ? (choice.failOutcome ?? {}) : choice;
+  const outText = isFail ? (choice.failOutcomeText ?? choice.outcomeText) : choice.outcomeText;
+
+  next = applyEventOutcomePayload(next, payload);
+
+  if (payload.gotoPhase) {
+    return transitionToWarpPhase(next, payload.gotoPhase, payload.eliteBonusGold ?? 0, choice.id);
+  }
+
+  if (payload.nextStageId && ev.stages?.[payload.nextStageId]) {
+    return {
+      ...next,
+      activeEvent: {
+        ...next.activeEvent!,
+        stageId: payload.nextStageId,
+        stepCount: (next.activeEvent!.stepCount ?? 0) + 1,
+        historyLog: [...(next.activeEvent!.historyLog ?? []), outText],
+      },
+    };
+  }
+
+  return {
+    ...next,
+    activeEvent: {
+      ...next.activeEvent!,
+      resolvedChoiceId: choice.id,
+      resolvedText: outText,
+      historyLog: [...(next.activeEvent!.historyLog ?? []), outText],
+    },
+  };
 }
 
 export function openTreasureChest(run: RunState): RunState {
