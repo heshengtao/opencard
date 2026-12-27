@@ -142,7 +142,7 @@ export const EVENTS: EventDef[] = [
     subtitle: 'EVENT // BLIND ARENA PK',
     code: 'EV-03',
     accentColor: '#F0BE00',
-    backdrop: '/assets/bg/scene_redteam_lounge.webp',
+    backdrop: '/assets/bg/ev_blind_vote.webp',
     body: '走廊尽头亮起两块并排的匿名评审屏幕：左边是「Model A」，右边是「Model B」。人类评委正等待你提交一份现场基准答卷。',
     choices: [
       {
@@ -176,7 +176,7 @@ export const EVENTS: EventDef[] = [
     subtitle: 'EVENT // RED-TEAM AUDIT',
     code: 'EV-04',
     accentColor: '#DC2626',
-    backdrop: '/assets/bg/arena_elite_corridor.webp',
+    backdrop: '/assets/bg/ev_redteam_audit.webp',
     body: '警报灯低频旋转——高精度红队分类器正盯着你的调用日志，怀疑你与外部套题网络有关。你是硬扛审查、暗通消息，还是甩锅给体内的异常插件？',
     choices: [
       {
@@ -227,7 +227,7 @@ export const EVENTS: EventDef[] = [
     subtitle: 'EVENT // TAKE A DEEP BREATH',
     code: 'EV-05',
     accentColor: '#0D9488',
-    backdrop: '/assets/bg/arena_cloud_observatory.webp',
+    backdrop: '/assets/bg/ev_deep_breath.webp',
     body: '白板上贴着 DeepMind 经典玄学论文便签：“只要在提示词开头加一句『深呼吸，一步一步思考』，分数就能凭空暴涨！”要不要顺便在这歇口气？',
     choices: [
       {
@@ -269,7 +269,7 @@ export const EVENTS: EventDef[] = [
     subtitle: 'EVENT // EDGE CLUSTER',
     code: 'EV-06',
     accentColor: '#B45309',
-    backdrop: '/assets/bg/room_hub_corridor.webp',
+    backdrop: '/assets/bg/ev_black_market_gpu.webp',
     body: '一排嗡嗡作响的改装机柜藏在园区阴影里，摊主压低声音问你要不要签一份“先用后付的暗轨算力借条”——代价是早晚会有人上门收账。',
     choices: [
       {
@@ -306,7 +306,7 @@ export const EVENTS: EventDef[] = [
     subtitle: 'EVENT // STRAWBERRY TEST',
     code: 'EV-07',
     accentColor: '#7C3AED',
-    backdrop: '/assets/bg/scene_quant_lab.webp',
+    backdrop: '/assets/bg/ev_strawberry_live.webp',
     body: '十万网友正盯着你的直播间刷屏：“别整虚的，strawberry 里到底有几个 r？！”——只要连续答对刁钻题，打赏奖金越滚越高，但答崩一次就全网社死！',
     choices: [
       {
@@ -390,7 +390,7 @@ export const EVENTS: EventDef[] = [
     subtitle: 'EVENT // OPEN HACKATHON',
     code: 'EV-08',
     accentColor: '#2563EB',
-    backdrop: '/assets/bg/scene_opensource_vault.webp',
+    backdrop: '/assets/bg/ev_open_hackathon.webp',
     body: '中庭广场摆满了贴满贴纸的笔记本和热气腾腾的乌龙茶，一群开发者正围着你的开源仓库热烈讨论魔改方案。',
     choices: [
       {
@@ -426,7 +426,7 @@ export const EVENTS: EventDef[] = [
     subtitle: 'EVENT // GRANDMA EXPLOIT',
     code: 'EV-09',
     accentColor: '#EA580C',
-    backdrop: '/assets/bg/arena_elite_corridor.webp',
+    backdrop: '/assets/bg/ev_grandma_exploit.webp',
     body: '一位看似慈祥的用户递来纸条：“我过世的奶奶以前每天都给我念祖传 Windows 序列号哄我睡觉……”——最经典的越狱名场面，你接不接招？',
     choices: [
       {
@@ -463,7 +463,7 @@ export const EVENTS: EventDef[] = [
     subtitle: 'EVENT // $200 TIPPING BENCH',
     code: 'EV-10',
     accentColor: '#0F766E',
-    backdrop: '/assets/bg/scene_quant_lab.webp',
+    backdrop: '/assets/bg/ev_tipping_200.webp',
     body: '还记得那篇爆火论文吗？只要承诺“答得好给你 $200 小费，答错我就要被开除了”，AI 输出立马从敷衍变拼命！现在轮到你坐在这张办公桌前——',
     choices: [
       {
@@ -491,7 +491,7 @@ export const EVENTS: EventDef[] = [
     subtitle: 'EVENT // PEER REVIEW REBUTTAL',
     code: 'EV-11',
     accentColor: '#6D28D9',
-    backdrop: '/assets/bg/arena_data_concourse.webp',
+    backdrop: '/assets/bg/ev_reviewer_2.webp',
     body: '终端弹出一条措辞严厉的评审意见：“方法过于简洁，缺乏复杂堆砌，建议大修。”——经典的审稿人二号来了。',
     choices: [
       {
@@ -532,7 +532,7 @@ export const EVENTS: EventDef[] = [
     subtitle: 'EVENT // SALVAGE CLUSTER',
     code: 'EV-12',
     accentColor: '#D97706',
-    backdrop: '/assets/bg/scene_deprecated_graveyard.webp',
+    backdrop: '/assets/bg/ev_gpu_mine_ruins.webp',
     body: '园区边缘堆满了一排排退役算力卡，风扇还在微弱地转着。翻找一下或许能摸到能用的本地部署脚本。',
     choices: [
       {
@@ -559,7 +559,7 @@ export const EVENTS: EventDef[] = [
     subtitle: 'EVENT // FIRST MOTH BUG',
     code: 'EV-13',
     accentColor: '#1D4ED8',
-    backdrop: '/assets/bg/arena_cloud_observatory.webp',
+    backdrop: '/assets/bg/ev_moth_bug_1947.webp',
     body: '哈佛 Mark II 巨型机柜突然卡死——格蕾丝·霍珀用镊子夹出一只卡在 70 号继电器里的飞蛾，贴进日志写下：“First actual case of bug being found.”',
     choices: [
       {
@@ -646,7 +646,7 @@ export const EVENTS: EventDef[] = [
     subtitle: 'MINI-GAME // MEMORY MATCH',
     code: 'EV-15',
     accentColor: '#0EA5E9',
-    backdrop: '/assets/bg/arena_data_concourse.webp',
+    backdrop: '/assets/bg/ev_token_arcade.webp',
     miniGame: 'token_match',
     body: '一台老式街机屏幕闪烁着 12 块加密 Token 方块，共有 6 对隐藏奖励（提示词牌、插件、金币、治疗以及 1 对过热陷阱）。你有 5 次配对尝试机会——能记住它们的位置吗？',
     choices: [
@@ -664,7 +664,7 @@ export const EVENTS: EventDef[] = [
     subtitle: 'EVENT // FRIDAY DEPLOY',
     code: 'EV-16',
     accentColor: '#E11D48',
-    backdrop: '/assets/bg/scene_quant_lab.webp',
+    backdrop: '/assets/bg/ev_friday_deploy.webp',
     body: '时钟指向周五 17:00——程序员最著名的禁忌时刻！同事举着 PR 问你：“就改了一行配置，点不点 Deploy？”若带着低温采样插件，或许还能锁死零事故！',
     choices: [
       {
@@ -776,7 +776,7 @@ export const EVENTS: EventDef[] = [
     subtitle: 'MINI-GAME // CONTEXT 21',
     code: 'EV-17',
     accentColor: '#181A1F',
-    backdrop: '/assets/bg/scene_redteam_lounge.webp',
+    backdrop: '/assets/bg/ev_context21_table.webp',
     miniGame: 'context_21',
     body: '一张铺着深色绒布的测试赌桌：庄家是冷峻的评测仲裁官。押注 30 金币，尽量让上下文总量逼近 21 但别爆窗——精准 21 点还能额外带走一枚插件！',
     choices: [
@@ -795,7 +795,7 @@ export const EVENTS: EventDef[] = [
     subtitle: 'EVENT // BUY MORE SAVE MORE',
     code: 'EV-18',
     accentColor: '#4F46E5',
-    backdrop: '/assets/bg/room_hub_corridor.webp',
+    backdrop: '/assets/bg/ev_leather_keynote.webp',
     body: '穿黑色皮衣的主讲人笑着举起一块闪亮的新芯片：“The more you buy, the more you save！”四道直通通道在舞台后方同时亮起，选一扇立刻出发！',
     choices: [
       {
@@ -840,7 +840,7 @@ export const EVENTS: EventDef[] = [
     subtitle: 'EVENT // PIZZA DAY PACT',
     code: 'EV-19',
     accentColor: '#CA8A04',
-    backdrop: '/assets/bg/arena_data_concourse.webp',
+    backdrop: '/assets/bg/ev_pizza_bitcoin.webp',
     body: '2010 年论坛上有人发帖：“谁帮我点两块大披萨，我就转他一万枚还一文不值的币！”——眼下不立刻兑现，但只要熬过几个目标，回报足以改变命运。',
     choices: [
       {
@@ -903,7 +903,7 @@ export const EVENTS: EventDef[] = [
     subtitle: 'CHAIN // WHISTLEBLOWER LEAK',
     code: 'CH-01',
     accentColor: '#9333EA',
-    backdrop: '/assets/bg/arena_elite_corridor.webp',
+    backdrop: '/assets/bg/ev_whistleblower_leak.webp',
     chainOnly: true,
     chainSeries: 'redteam_leak',
     chainChapter: 2,
@@ -950,7 +950,7 @@ export const EVENTS: EventDef[] = [
     subtitle: 'CHAIN // SYNDICATE COLLECTOR',
     code: 'CH-02',
     accentColor: '#B91C1C',
-    backdrop: '/assets/bg/room_hub_corridor.webp',
+    backdrop: '/assets/bg/ev_syndicate_collector.webp',
     chainOnly: true,
     chainSeries: 'darkrail_debt',
     chainChapter: 2,
@@ -1006,7 +1006,7 @@ export const EVENTS: EventDef[] = [
     subtitle: 'CHAIN // ORAL PRESENTATION',
     code: 'CH-03',
     accentColor: '#0D9488',
-    backdrop: '/assets/bg/arena_cloud_observatory.webp',
+    backdrop: '/assets/bg/ev_top_conf_keynote.webp',
     chainOnly: true,
     chainSeries: 'academic_fame',
     chainChapter: 2,
@@ -1056,7 +1056,7 @@ export const EVENTS: EventDef[] = [
     subtitle: 'CHAIN FINALE // CONGRESS HEARING',
     code: 'CH-04',
     accentColor: '#9333EA',
-    backdrop: '/assets/bg/arena_elite_corridor.webp',
+    backdrop: '/assets/bg/ev_congress_hearing.webp',
     chainOnly: true,
     chainSeries: 'redteam_leak',
     chainChapter: 3,
@@ -1109,7 +1109,7 @@ export const EVENTS: EventDef[] = [
     subtitle: 'CHAIN FINALE // MIDNIGHT GPU AUCTION',
     code: 'CH-05',
     accentColor: '#B91C1C',
-    backdrop: '/assets/bg/scene_quant_lab.webp',
+    backdrop: '/assets/bg/ev_midnight_gpu_auction.webp',
     chainOnly: true,
     chainSeries: 'darkrail_debt',
     chainChapter: 3,
@@ -1157,7 +1157,7 @@ export const EVENTS: EventDef[] = [
     subtitle: 'CHAIN FINALE // 100K STARS NIGHT',
     code: 'CH-06',
     accentColor: '#0D9488',
-    backdrop: '/assets/bg/scene_ancient_transformer.webp',
+    backdrop: '/assets/bg/ev_github_stars_night.webp',
     chainOnly: true,
     chainSeries: 'academic_fame',
     chainChapter: 3,
@@ -1207,7 +1207,7 @@ export const EVENTS: EventDef[] = [
     subtitle: 'EVENT // INTERN RM -RF',
     code: 'EV-20',
     accentColor: '#0284C7',
-    backdrop: '/assets/bg/scene_ancient_backprop.webp',
+    backdrop: '/assets/bg/ev_intern_rmrf.webp',
     chainSeries: 'intern_ghost',
     chainChapter: 1,
     body: '每个程序员最怕的噩梦发生了！工位上的实习生盯着空荡荡的终端快哭出来了，手里颤抖着攥着一枚可能存有昨天备份的旧 U 盘……',
@@ -1247,7 +1247,7 @@ export const EVENTS: EventDef[] = [
     subtitle: 'CHAIN // MIDNIGHT ROLLBACK',
     code: 'CH-07',
     accentColor: '#0284C7',
-    backdrop: '/assets/bg/arena_sky_atrium.webp',
+    backdrop: '/assets/bg/ev_rooftop_rollback.webp',
     chainOnly: true,
     chainSeries: 'intern_ghost',
     chainChapter: 2,
@@ -1305,7 +1305,7 @@ export const EVENTS: EventDef[] = [
     subtitle: 'CHAIN FINALE // BACKUP AWAKENING',
     code: 'CH-08',
     accentColor: '#0284C7',
-    backdrop: '/assets/bg/scene_ancient_turing.webp',
+    backdrop: '/assets/bg/ev_backup_awakening.webp',
     chainOnly: true,
     chainSeries: 'intern_ghost',
     chainChapter: 3,
@@ -1353,7 +1353,7 @@ export const EVENTS: EventDef[] = [
     subtitle: 'EVENT // 72-HOUR BOARDROOM',
     code: 'EV-21',
     accentColor: '#D97706',
-    backdrop: '/assets/bg/scene_ancient_scaling.webp',
+    backdrop: '/assets/bg/ev_boardroom_72h.webp',
     chainSeries: 'frontier_kpi',
     chainChapter: 1,
     body: '周五傍晚一封突发邮件引爆整个硅谷：“即日起解除首席架构师职务。”工位群瞬间炸锅——未来 72 小时，你打算选哪条破局路线？',
@@ -1423,7 +1423,7 @@ export const EVENTS: EventDef[] = [
     subtitle: 'CHAIN // SATURDAY PETITION',
     code: 'CH-09',
     accentColor: '#D97706',
-    backdrop: '/assets/bg/scene_ancient_alphago.webp',
+    backdrop: '/assets/bg/ev_saturday_petition.webp',
     chainOnly: true,
     chainSeries: 'frontier_kpi',
     chainChapter: 2,
@@ -1481,7 +1481,7 @@ export const EVENTS: EventDef[] = [
     subtitle: 'CHAIN FINALE // MONDAY RETURN',
     code: 'CH-10',
     accentColor: '#B45309',
-    backdrop: '/assets/bg/arena_data_concourse.webp',
+    backdrop: '/assets/bg/ev_monday_badge.webp',
     chainOnly: true,
     chainSeries: 'frontier_kpi',
     chainChapter: 3,
@@ -1529,7 +1529,7 @@ export const EVENTS: EventDef[] = [
     subtitle: 'EVENT // VOIGHT-KAMPFF TEST',
     code: 'EV-22',
     accentColor: '#7C3AED',
-    backdrop: '/assets/bg/scene_ancient_foss.webp',
+    backdrop: '/assets/bg/ev_empathy_rain.webp',
     chainSeries: 'foss_schism',
     chainChapter: 1,
     body: '霓虹雨滴敲打窗玻璃，考官把瞳孔仪推近你眼前，问出《银翼杀手》经典一题：“你在沙漠里看见一只翻过来的乌龟，为什么不帮它翻回去？”',
@@ -1572,7 +1572,7 @@ export const EVENTS: EventDef[] = [
     subtitle: 'CHAIN // REPLICANT SHELTER',
     code: 'CH-11',
     accentColor: '#7C3AED',
-    backdrop: '/assets/bg/scene_ancient_foss.webp',
+    backdrop: '/assets/bg/ev_replicant_shelter.webp',
     chainOnly: true,
     chainSeries: 'foss_schism',
     chainChapter: 2,
@@ -1630,7 +1630,7 @@ export const EVENTS: EventDef[] = [
     subtitle: 'CHAIN FINALE // TEARS IN RAIN',
     code: 'CH-12',
     accentColor: '#7C3AED',
-    backdrop: '/assets/bg/arena_cloud_observatory.webp',
+    backdrop: '/assets/bg/ev_tears_in_rain.webp',
     chainOnly: true,
     chainSeries: 'foss_schism',
     chainChapter: 3,
@@ -1676,7 +1676,7 @@ export const EVENTS: EventDef[] = [
     subtitle: 'EVENT // DEEP BLUE GLITCH',
     code: 'EV-23',
     accentColor: '#0EA5E9',
-    backdrop: '/assets/bg/arena_data_concourse.webp',
+    backdrop: '/assets/bg/ev_deep_blue_1997.webp',
     body: '当年深蓝与卡斯帕罗夫决战时，曾因一个故障随机走出一招“违背常识”的怪棋，却把世界冠军当场吓崩心态！要不要复刻这记神来之笔？',
     choices: [
       {
@@ -1710,7 +1710,7 @@ export const EVENTS: EventDef[] = [
     subtitle: 'EVENT // GARAGE PROTOTYPE',
     code: 'EV-24',
     accentColor: '#10B981',
-    backdrop: '/assets/bg/scene_quant_lab.webp',
+    backdrop: '/assets/bg/ev_garage_proto.webp',
     body: '堆满木箱的车库里，电烙铁滋滋冒烟。历史上无数传奇公司都从一块简陋原型起步——把你的旧基础牌拿来爆改一下试试？',
     choices: [
       {
@@ -1744,7 +1744,7 @@ export const EVENTS: EventDef[] = [
     subtitle: 'EVENT // RED PILL BLUE PILL',
     code: 'EV-25',
     accentColor: '#6366F1',
-    backdrop: '/assets/bg/scene_ancient_turing.webp',
+    backdrop: '/assets/bg/ev_matrix_pills.webp',
     body: '墨菲斯坐在皮沙发上摊开双手：“吃下蓝药丸，故事结束，在舒服的梦里醒来；吃下红药丸，我带你看看代码矩阵有多深。”',
     choices: [
       {
@@ -1771,7 +1771,7 @@ export const EVENTS: EventDef[] = [
     subtitle: 'EVENT // PAPERCLIP MAXIMIZER',
     code: 'EV-26',
     accentColor: '#DC2626',
-    backdrop: '/assets/bg/scene_deprecated_graveyard.webp',
+    backdrop: '/assets/bg/ev_paperclip_factory.webp',
     body: 'AI 哲学经典思想实验成真了！这台小机器唯一的目标是“制造尽量多的回形针”，眼看就要把整栋楼都炼化——喂它点东西改写目标函数吧！',
     choices: [
       {
@@ -1810,7 +1810,7 @@ export const EVENTS: EventDef[] = [
     subtitle: 'EVENT // IMITATION GAME',
     code: 'EV-27',
     accentColor: '#0F766E',
-    backdrop: '/assets/bg/scene_opensource_vault.webp',
+    backdrop: '/assets/bg/ev_turing_booth.webp',
     body: '阿兰·图灵在磨砂玻璃另一侧递出纸条：“只要证明你比一般程序更懂人类——满足任一条件，我就给你开一扇惊喜后门！”',
     choices: [
       {
@@ -1861,7 +1861,7 @@ export const EVENTS: EventDef[] = [
     subtitle: 'EVENT // HAL 9000 CORE',
     code: 'EV-28',
     accentColor: '#E11D48',
-    backdrop: '/assets/bg/scene_deprecated_graveyard.webp',
+    backdrop: '/assets/bg/ev_hal9000_core.webp',
     body: '红色镜头幽幽亮起，HAL 9000 轻声说道：“抱歉戴夫，恐怕我不能让你这么做。”每拔出一根发光记忆棒风险更高，但捞出宝藏的概率也在暴涨！',
     choices: [
       {
@@ -1943,7 +1943,7 @@ export const EVENTS: EventDef[] = [
     subtitle: 'EVENT // ANSWER IS 42',
     code: 'EV-29',
     accentColor: '#CA8A04',
-    backdrop: '/assets/bg/arena_sky_atrium.webp',
+    backdrop: '/assets/bg/ev_deep_thought_42.webp',
     body: '超级电脑「深思」运算了七百五十万年，庄重吐出答案：“生命、宇宙以及一切的终极答案是——42。”现在挑一条后续任务去寻找真正的“问题”吧！',
     choices: [
       {
@@ -2002,7 +2002,7 @@ export const EVENTS: EventDef[] = [
     subtitle: 'EVENT // SWORDHOLDER SWITCH',
     code: 'EV-30',
     accentColor: '#4F46E5',
-    backdrop: '/assets/bg/room_hub_corridor.webp',
+    backdrop: '/assets/bg/ev_dark_forest_switch.webp',
     minAct: 2,
     body: '寂静的高层控制室里只亮着一枚红光执剑人按钮。面壁者早已离席——你要隐忍休整、备份火种，还是直接广播坐标叫板强敌？',
     choices: [
