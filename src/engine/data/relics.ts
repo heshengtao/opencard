@@ -386,7 +386,7 @@ export const RELICS: Record<string, RelicDef> = {
   backprop_rage: {
     id: 'backprop_rage',
     name: '反向梯度芯片',
-    description: '每场战斗开始时获得梯度(2)（本场每次失去生命或归档牌，所有攻击伤害 +2）。',
+    description: '每场战斗开始时获得梯度(2)（本场每次归档牌，对随机敌人造成 2 点伤害）。',
     rarity: 'boss',
     motif: 'circuit',
     checkpointOnly: true,
@@ -510,7 +510,7 @@ export const RELIC_RARITY_COLOR: Record<RelicRarity, { bg: string; text: string;
   shop: { bg: '#FEF3C7', text: '#B45309', border: '#D97706' },
   boss: { bg: '#FEE2E2', text: '#B91C1C', border: '#E04832' },
   event: { bg: '#F3E8FF', text: '#6D28D9', border: '#7C3AED' },
-  virus: { bg: '#2A1228', text: '#FDA4AF', border: '#BE123C' },
+  virus: { bg: '#FFE4E8', text: '#9F1239', border: '#BE123C' },
 };
 
 /** Backward-compatible standard drop list (Common + Rare). */

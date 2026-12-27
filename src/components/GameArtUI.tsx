@@ -128,6 +128,29 @@ const PAINTED_RELIC_IDS = new Set([
   'reviewer_approval',
   'salvaged_heatsink',
   'golden_citation',
+  // Checkpoint Overclock (15/15 painted)
+  'one_hp_opener',
+  'turing_axiom_draft',
+  'multihead_preload',
+  'focus_retain',
+  'high_heat_attention',
+  'foss_class_gift',
+  'open_crowdfund',
+  'gradient_descent',
+  'backprop_rage',
+  'residual_link',
+  'joseki_guard',
+  'ko_counter',
+  'fortress_contract',
+  'scaling_heavy_discount',
+  'scaling_law_pact',
+  // Checkpoint Virus (6/6 painted)
+  'virus_market_ban',
+  'virus_bandwidth_cap',
+  'virus_thermal_leak',
+  'virus_skip_tax',
+  'virus_t1_lag',
+  'virus_context_throttle',
 ]);
 
 /** Bespoke consistent Arknights industrial hardware plugin artwork (painted icons + motif-coded vector emblems fallback). */
@@ -377,7 +400,7 @@ export function RelicBadge({
       >
         <ArkFrame
           chamfer={{ tl: cut, tr: cut, br: cut, bl: cut }}
-          fill={exhausted ? '#E2E0DC' : isVirus ? '#2A1228' : '#F9F6EE'}
+          fill={exhausted ? '#E2E0DC' : isVirus ? '#FFF0F3' : '#F9F6EE'}
           stroke={exhausted ? '#991B1B' : isVirus ? '#BE123C' : 'rgba(24,26,31,0.38)'}
           strokeWidth={exhausted || isVirus ? 1.6 : 1.3}
           shadow="drop-shadow(0 2px 4px rgba(24,26,31,0.08))"
@@ -1379,20 +1402,21 @@ export function getActivePlayerPowers(
         : '每回合你打出的第 1 张牌变为开源，并向抽牌堆洗入 1 张它的镜像。',
     });
   }
-  if (p.gradientPerTrigger > 0 || player.gradientBonusDmg > 0) {
+  if (p.gradientPerTrigger > 0) {
     list.push({
       id: 'neutral_gradient',
       name: isEn ? `Gradient (${p.gradientPerTrigger})` : `梯度 (${p.gradientPerTrigger})`,
       en: 'GRADIENT',
       icon: 'flame',
       accentColor: '#DC2626',
-      badgeValue: `+${player.gradientBonusDmg}`,
+      badgeValue: String(p.gradientPerTrigger),
       description: isEn
-        ? `Attack bonus +${player.gradientBonusDmg}. Whenever you lose HP or Archive a card, Attack dmg gains +${p.gradientPerTrigger}.`
-        : `当前攻击伤害 +${player.gradientBonusDmg}；每次失去生命或归档牌时，攻击伤害再 +${p.gradientPerTrigger}。`,
+        ? `Whenever you Archive a card this battle, deal ${p.gradientPerTrigger} damage to a random enemy.`
+        : `本场战斗中，每次你归档牌时，对随机敌人造成 ${p.gradientPerTrigger} 点伤害。`,
     });
   }
-  if (p.endTurnBlockToRandomDmg) {
+  if (p.endTurnBlockToRandomDmg || p.playerEndTurnBlockToRandomDmg) {
+    const onPlayerTurn = p.playerEndTurnBlockToRandomDmg;
     list.push({
       id: 'myth_mcts_foresight',
       name: isEn ? 'Monte Carlo Foresight' : '蒙特卡洛推演',
@@ -1401,21 +1425,30 @@ export function getActivePlayerPowers(
       accentColor: '#059669',
       badgeValue: `${player.block}`,
       description: isEn
-        ? 'At the end of the enemy turn, deal damage equal to your remaining Armor to a random enemy.'
-        : '敌方回合结束时，对随机敌人造成等同于你剩余护甲的伤害。',
+        ? onPlayerTurn
+          ? 'At the end of your turn, deal damage equal to your Armor to a random enemy.'
+          : 'At the end of the enemy turn, deal damage equal to your Armor to a random enemy.'
+        : onPlayerTurn
+          ? '你的回合结束时，对随机敌人造成等同于护甲的伤害。'
+          : '敌方回合结束时，对随机敌人造成等同于护甲的伤害。',
     });
   }
-  if (p.heavyCardsCostOne) {
+  if (p.heavyCardsCostOne || p.allCardsCostOne) {
+    const allOne = p.allCardsCostOne && !p.heavyCardsCostOne;
     list.push({
       id: 'myth_chinchilla_law',
       name: isEn ? 'Trillion-Param Overload' : '万亿参数过载',
       en: 'MYTHIC POWER',
       icon: 'zap',
       accentColor: '#7C3AED',
-      badgeValue: '→1',
+      badgeValue: allOne ? '=1' : '→1',
       description: isEn
-        ? 'All cards with base cost ≥2 cost 1 for the rest of this battle.'
-        : '本场战斗中，所有基础费用 ≥2 的牌费用全部降为 1。',
+        ? allOne
+          ? 'All cards cost 1 Compute for the rest of this battle.'
+          : 'All cards with base cost ≥2 cost 1 Compute for the rest of this battle.'
+        : allOne
+          ? '本场战斗中，所有的牌算力消耗全部变为 1。'
+          : '本场战斗中，所有基础算力消耗 ≥2 的牌算力消耗全部降为 1。',
     });
   }
   if (p.godelAlternatingLimit > 0) {

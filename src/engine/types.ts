@@ -183,11 +183,14 @@ export interface CardEffect {
     | 'git_reset_turn_start' // 回滚生命、算力与手牌至本回合开始状态（保留敌方伤害）
     | 'power_fork_first_open_mirror' // 每回合第 1 张牌变为开源并向抽牌堆洗入 1 张镜像
     | 'gradient_and_lost_hp_nuke' // 获得梯度(value)并造成本场累计已损生命×secondaryValue 伤
+    | 'gradient_and_archive_all_hand' // 获得梯度(value)，所有手牌获得「归档」
     | 'backprop_mirror_last_played' // 将本场刚打出的最后 value 张牌生成镜像加入手牌
     | 'move_37_steal_armor_stun' // 夺取目标全部护甲并令其眩晕（+secondaryValue 暴露）
     | 'power_end_turn_block_to_dmg' // 每回合结束将全部剩余护甲转为随机敌人等量伤害
     | 'spend_all_energy_aoe_attention' // 消耗全部算力，每点全体 value 伤并施加注意力 secondaryValue
+    | 'spend_all_energy_play_all_hand' // 消耗全部算力（若 value>0 每点抽 value 张），随后随机打出全部手牌
     | 'power_heavy_cards_cost_one' // 本场所有基础费用≥2的牌费用全部降为 1
+    | 'power_all_cards_cost_one' // 本场所有牌算力消耗全部变为 1
     // Legacy aliases retained for safe compilation if referenced
     | 'power_turn_start_energy_draw'
     | 'draw_zero_open_all'
@@ -456,9 +459,11 @@ export interface PlayerPowers {
   godelAlternatingDouble: boolean; // 哥德尔不完备定理：费用与上一张不同时自动再触发一次
   agiFirstCardMirrors: number; // AGI 奇点时刻：每回合第 1 张牌生成 N 张镜像
   forkFirstOpenMirror: number; // 开源分叉宇宙：每回合第 1 张牌变为开源并洗入 1 张镜像
-  gradientPerTrigger: number; // 梯度(X)：本场每次失去生命或归档牌时所有攻击伤害 +X
-  endTurnBlockToRandomDmg: boolean; // 蒙特卡洛推演：回合结束剩余护甲转为随机敌人伤害
-  heavyCardsCostOne: boolean; // 万亿参数过载：所有基础费≥2的牌费用降为 1
+  gradientPerTrigger: number; // 梯度(X)：本场每次归档牌时对随机敌人造成 X 点伤害
+  endTurnBlockToRandomDmg: boolean; // 蒙特卡洛推演：敌方回合结束剩余护甲转为随机敌人伤害
+  playerEndTurnBlockToRandomDmg: boolean; // 蒙特卡洛推演+：己方回合结束护甲转为随机敌人伤害
+  heavyCardsCostOne: boolean; // 万亿参数过载+：所有基础费≥2的牌费用降为 1
+  allCardsCostOne: boolean; // 万亿参数过载：所有牌算力消耗全部变为 1
 }
 
 export interface PlayerState {

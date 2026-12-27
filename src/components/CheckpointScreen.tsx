@@ -173,47 +173,6 @@ function OptionVisualShowcase({
   }
 
   if (roll.relicIds && roll.relicIds.length > 0) {
-    const isSingle = roll.relicIds.length === 1;
-    const singleRelicId = roll.relicIds[0];
-    const useFallback =
-      isSingle &&
-      (singleRelicId === 'one_hp_opener' ||
-        singleRelicId === 'turing_axiom_draft' ||
-        singleRelicId === 'multihead_preload' ||
-        singleRelicId === 'focus_retain' ||
-        singleRelicId === 'high_heat_attention' ||
-        singleRelicId === 'foss_class_gift' ||
-        singleRelicId === 'open_crowdfund' ||
-        singleRelicId === 'gradient_descent' ||
-        singleRelicId === 'backprop_rage' ||
-        singleRelicId === 'residual_link' ||
-        singleRelicId === 'joseki_guard' ||
-        singleRelicId === 'ko_counter' ||
-        singleRelicId === 'fortress_contract' ||
-        singleRelicId === 'scaling_heavy_discount' ||
-        singleRelicId === 'scaling_law_pact');
-    if (useFallback) {
-      return (
-        <div
-          className="relative flex shrink-0 items-center justify-center overflow-hidden border-[2px] border-[#181A1F] bg-[#EDE7D9]"
-          style={clipStyle}
-        >
-          <img
-            src={assetUrl(fallbackArt)}
-            alt=""
-            draggable={false}
-            decoding="async"
-            className="h-full w-full object-cover"
-          />
-          {size >= 60 && (
-            <span className="pointer-events-none absolute bottom-0 right-0 bg-[#181A1F] px-1.5 py-[1px] font-mono-ui text-[7px] font-black tracking-[0.08em] text-[#F0BE00]">
-              PLUGIN
-            </span>
-          )}
-        </div>
-      );
-    }
-
     return (
       <div
         className="relative flex shrink-0 items-center justify-center overflow-hidden border-[2px] border-[#181A1F] bg-[#FAF6EC]"
@@ -902,7 +861,7 @@ function CheckpointChoiceCard({
                   </span>
                 </div>
                 <div className="flex items-center gap-3 px-3 py-2">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center border border-[#BE123C] bg-[#2A1228]">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center border border-[#BE123C] bg-[#FFF0F3]">
                     <RelicVectorGlyph relicId={vr.id} size={22} />
                   </div>
                   <p className="m-0 text-[11.5px] leading-[1.48] text-[#881337]">

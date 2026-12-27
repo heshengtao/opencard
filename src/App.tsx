@@ -11,8 +11,8 @@ import { HomeScreen } from './components/HomeScreen';
 import { KnowledgeBaseScreen } from './components/KnowledgeBaseScreen';
 import { MapScreen } from './components/MapScreen';
 import { RewardModal } from './components/RewardModal';
-import { RunChangeToastOverlay } from './components/RunChangeToastOverlay';
-import type { RunChangeBatch, RunChangeEvent } from './components/RunChangeToastOverlay';
+import { ResourceFxOverlay, RunChangeToastOverlay } from './components/RunChangeToastOverlay';
+import type { ResourceFxEvent, RunChangeBatch, RunChangeEvent } from './components/RunChangeToastOverlay';
 import { RunEndScreen } from './components/RunEndScreen';
 import { SettingsModal } from './components/SettingsModal';
 import { ShopScreen } from './components/ShopScreen';
@@ -129,44 +129,27 @@ function GameApp() {
   const [showHomeSettings, setShowHomeSettings] = useState(false);
   const prevRunRef = useRef<RunState | null>(null);
   const toastSeqRef = useRef(1);
-  const toastLeaveTimerRef = useRef<number | null>(null);
-  const toastClearTimerRef = useRef<number | null>(null);
   const [toastBatch, setToastBatch] = useState<RunChangeBatch | null>(null);
-
-  const clearToastTimers = () => {
-    if (toastLeaveTimerRef.current !== null) {
-      window.clearTimeout(toastLeaveTimerRef.current);
-      toastLeaveTimerRef.current = null;
-    }
-    if (toastClearTimerRef.current !== null) {
-      window.clearTimeout(toastClearTimerRef.current);
-      toastClearTimerRef.current = null;
-    }
-  };
-
-  const dismissToast = () => {
-    clearToastTimers();
-    setToastBatch((curr) => (curr ? { ...curr, leaving: true } : null));
-    toastClearTimerRef.current = window.setTimeout(() => {
-      setToastBatch(null);
-      toastClearTimerRef.current = null;
-    }, 240);
-  };
+  const [resourceFxList, setResourceFxList] = useState<ResourceFxEvent[]>([]);
 
   useEffect(() => {
     const prev = prevRunRef.current;
     prevRunRef.current = run;
     if (!run || !prev || prev.seed !== run.seed) return;
 
-    const prevDeckUids = new Set(prev.deck.map((c) => c.uid));
+    const prevDeckMap = new Map(prev.deck.map((c) => [c.uid, c]));
     const nextDeckUids = new Set(run.deck.map((c) => c.uid));
     const prevRelics = new Set(prev.relics);
     const nextRelics = new Set(run.relics);
+    const prevExhausted = new Set(prev.exhaustedRelics ?? []);
 
     const items: RunChangeEvent[] = [];
     for (const c of run.deck) {
-      if (!prevDeckUids.has(c.uid)) {
+      const prevCard = prevDeckMap.get(c.uid);
+      if (!prevCard) {
         items.push({ id: toastSeqRef.current++, kind: 'card_gain', card: c });
+      } else if (!prevCard.upgraded && c.upgraded) {
+        items.push({ id: toastSeqRef.current++, kind: 'card_upgrade', card: c });
       }
     }
     for (const c of prev.deck) {
@@ -184,23 +167,44 @@ function GameApp() {
         items.push({ id: toastSeqRef.current++, kind: 'relic_remove', relicId: rid });
       }
     }
+    for (const rid of run.exhaustedRelics ?? []) {
+      if (!prevExhausted.has(rid) && nextRelics.has(rid)) {
+        items.push({ id: toastSeqRef.current++, kind: 'relic_exhaust', relicId: rid });
+      }
+    }
 
-    if (items.length === 0) return;
-    const durationMs = items.length > 1 ? 3200 : 2500;
-    const id = toastSeqRef.current++;
-    clearToastTimers();
-    setToastBatch({ id, items, durationMs, leaving: false });
-    toastLeaveTimerRef.current = window.setTimeout(() => {
-      setToastBatch((curr) => (curr && curr.id === id ? { ...curr, leaving: true } : curr));
-      toastLeaveTimerRef.current = null;
-    }, durationMs);
-    toastClearTimerRef.current = window.setTimeout(() => {
-      setToastBatch((curr) => (curr && curr.id === id ? null : curr));
-      toastClearTimerRef.current = null;
-    }, durationMs + 260);
+    if (items.length > 0) {
+      setToastBatch({ id: toastSeqRef.current++, items });
+    }
+
+    const resItems: ResourceFxEvent[] = [];
+    const prevEffGold = prev.gold + (prev.battle?.bonusGoldEarned ?? 0);
+    const nextEffGold = run.gold + (run.battle?.bonusGoldEarned ?? 0);
+    const goldDelta = nextEffGold - prevEffGold;
+    if (goldDelta > 0) {
+      resItems.push({ id: toastSeqRef.current++, kind: 'gold_gain', amount: goldDelta });
+    } else if (goldDelta < 0) {
+      resItems.push({ id: toastSeqRef.current++, kind: 'gold_spend', amount: -goldDelta });
+    }
+
+    const maxHpDelta = run.maxHp - prev.maxHp;
+    if (maxHpDelta !== 0) {
+      resItems.push({ id: toastSeqRef.current++, kind: 'max_hp_change', amount: maxHpDelta });
+    }
+
+    if (prev.phase !== 'battle' && run.phase !== 'battle') {
+      const hpDelta = run.hp - prev.hp;
+      if (hpDelta > 0) {
+        resItems.push({ id: toastSeqRef.current++, kind: 'hp_heal', amount: hpDelta });
+      } else if (hpDelta < 0) {
+        resItems.push({ id: toastSeqRef.current++, kind: 'hp_loss', amount: -hpDelta });
+      }
+    }
+
+    if (resItems.length > 0) {
+      setResourceFxList((list) => [...list, ...resItems]);
+    }
   }, [run]);
-
-  useEffect(() => () => clearToastTimers(), []);
 
   // Trigger Arknights diagonal shutter transition whenever major view changes!
   const activeViewKey = phase === 'run' && run ? run.phase : phase;
@@ -449,8 +453,12 @@ function GameApp() {
         viewKey={transitionState.key}
       />
       {toastBatch && (
-        <RunChangeToastOverlay batch={toastBatch} onDismiss={dismissToast} />
+        <RunChangeToastOverlay batch={toastBatch} onDone={() => setToastBatch(null)} />
       )}
+      <ResourceFxOverlay
+        events={resourceFxList}
+        onDone={(id) => setResourceFxList((list) => list.filter((e) => e.id !== id))}
+      />
       {showBootIntro && <ArkBootIntro onDone={() => setShowBootIntro(false)} />}
     </>
   );

@@ -1354,8 +1354,8 @@
       "target": "self",
       "owner": "deepseek",
       "artMotif": "sota_crown",
-      "description": "开源你的全部手牌。",
-      "exhaust": false,
+      "description": "开源你的全部手牌。归档。",
+      "exhaust": true,
       "retain": false,
       "innate": false,
       "unplayable": false,
@@ -1363,7 +1363,7 @@
       "isToken": false,
       "upgradeName": "开源普罗米修斯+",
       "upgradeCost": 1,
-      "upgradeDescription": "开源你的全部手牌。",
+      "upgradeDescription": "开源你的全部手牌。归档。",
       "designerNote": ""
     },
     {
@@ -1921,7 +1921,7 @@
       "target": "self",
       "owner": "neutral",
       "artMotif": "hourglass",
-      "description": "将生命、算力与手牌全部回滚至本回合开始状态（保留敌方伤害）。归档。",
+      "description": "将你的生命、算力与手牌全部回滚至本回合开始状态。归档。",
       "exhaust": true,
       "retain": false,
       "innate": false,
@@ -1930,7 +1930,7 @@
       "isToken": false,
       "upgradeName": "Git Reset --hard+",
       "upgradeCost": 0,
-      "upgradeDescription": "将生命、算力与手牌全部回滚至本回合开始状态（保留敌方伤害）。归档。",
+      "upgradeDescription": "将你的生命、算力与手牌全部回滚至本回合开始状态。归档。",
       "designerNote": ""
     },
     {
@@ -2000,9 +2000,9 @@
       "id": "myth_gradient_explosion",
       "name": "梯度爆炸",
       "cost": 1,
-      "kind": "attack",
+      "kind": "skill",
       "rarity": "mythic",
-      "target": "enemy",
+      "target": "self",
       "owner": "neutral",
       "artMotif": "spark",
       "description": "获得梯度(6)。你的所有手牌获得「归档」。归档。",
@@ -2084,9 +2084,9 @@
       "id": "myth_scaling_emergence",
       "name": "涌现临界点",
       "cost": 0,
-      "kind": "attack",
+      "kind": "skill",
       "rarity": "mythic",
-      "target": "all_enemies",
+      "target": "self",
       "owner": "neutral",
       "artMotif": "sota_crown",
       "description": "消耗全部算力，然后随机使用你的所有手牌。归档。",
@@ -3338,7 +3338,7 @@
     {
       "id": "backprop_rage",
       "name": "反向梯度芯片",
-      "description": "每场战斗开始时获得梯度(2)（本场每次失去生命或归档牌，所有攻击伤害 +2）。",
+      "description": "每场战斗开始时获得梯度(2)（本场每次归档牌，对随机敌人造成 2 点伤害）。",
       "rarity": "boss",
       "motif": "circuit",
       "owner": "neutral",
@@ -4299,16 +4299,9 @@
     }
   ],
   "pendingSync": {
-    "modifiedCardIds": [
-      "myth_gradient_explosion",
-      "myth_mcts_foresight",
-      "myth_scaling_emergence",
-      "myth_chinchilla_law"
-    ],
+    "modifiedCardIds": [],
     "addedCardIds": [],
-    "modifiedKeywordIds": [
-      "gradient"
-    ],
+    "modifiedKeywordIds": [],
     "addedKeywordIds": [],
     "modifiedRelicIds": [
       "rice_ladle",
@@ -4364,5 +4357,5 @@
     "modifiedEventIds": [],
     "addedEventIds": []
   },
-  "updatedAt": "2026-12-27T08:03:20.361Z"
+  "updatedAt": "2026-12-27T11:31:24.434Z"
 }

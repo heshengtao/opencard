@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowRight, Info, RefreshCw, Sparkles, X } from 'lucide-react';
 import { getActDef, TOTAL_ACTS } from '../engine/data/acts';
@@ -116,6 +116,9 @@ export function RewardModal({
   const [hoveredCardId, setHoveredCardId] = useState<string | null>(null);
   const [inspectCardId, setInspectCardId] = useState<string | null>(null);
   const [inspectRelicId, setInspectRelicId] = useState<string | null>(null);
+  useEffect(() => {
+    setHoveredCardId(null);
+  }, [reward.cardChoices]);
   const isEn = locale === 'en';
   const relic = reward.relicId ? tRelic(reward.relicId) : null;
   const relicPal = relic ? RELIC_RARITY_COLOR[relic.rarity] : null;
@@ -160,10 +163,7 @@ export function RewardModal({
     ? `${ui.reward.rerollFreeBtn}${rerollsLeft > 1 ? ` (${rerollsLeft})` : ''}`
     : ui.reward.rerollBtn;
 
-  const isCardFocused = (defId: string, idx: number) =>
-    hoveredCardId !== null
-      ? hoveredCardId === defId
-      : idx === Math.floor(reward.cardChoices.length / 2);
+  const isCardFocused = (defId: string) => hoveredCardId === defId;
 
   // Flat geometric corner planes + crosshair registration ticks (1:1 matching proto_v2_reward_desktop.png)
   const backgroundDecor = (
@@ -296,8 +296,8 @@ export function RewardModal({
           className="flex w-full items-stretch justify-center px-1 pb-1 pt-2"
           style={{ gap: `${gap}px` }}
         >
-          {reward.cardChoices.map((defId, idx) => {
-            const focused = isCardFocused(defId, idx);
+          {reward.cardChoices.map((defId) => {
+            const focused = isCardFocused(defId);
             const upgraded = Boolean(reward.upgradedChoiceIds?.includes(defId));
             return (
               <div
@@ -565,12 +565,13 @@ export function RewardModal({
                 className="flex flex-wrap items-center justify-center gap-10 px-4 pb-3 pt-5"
                 onMouseLeave={() => setHoveredCardId(null)}
               >
-                {reward.cardChoices.map((defId, idx) => {
-                  const focused = isCardFocused(defId, idx);
+                {reward.cardChoices.map((defId) => {
+                  const focused = isCardFocused(defId);
                   return (
                     <div
                       key={defId}
                       onMouseEnter={() => setHoveredCardId(defId)}
+                      onMouseLeave={() => setHoveredCardId(null)}
                       className={`relative transition-transform duration-150 ${
                         focused ? '-translate-y-3' : 'hover:-translate-y-2'
                       }`}

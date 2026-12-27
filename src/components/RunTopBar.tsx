@@ -63,6 +63,7 @@ export function RunTopBar({
 
         <div className="flex shrink-0 items-center gap-1">
           <span
+            data-hp-hud="true"
             className="flex h-7 items-center gap-1 border border-[#181A1F]/28 bg-[#FFFDF8] px-1.5 font-display text-[11px] font-bold text-[#181A1F]"
             title={ui.common.hp}
           >
@@ -74,6 +75,7 @@ export function RunTopBar({
             <span className="text-[9px] font-medium text-[#5B606B]">/{run.maxHp}</span>
           </span>
           <span
+            data-gold-hud="true"
             className="flex h-7 items-center gap-1 border border-[#181A1F]/28 bg-[#FFFDF8] px-1.5 font-display text-[11px] font-bold text-[#181A1F]"
             title={ui.common.gold}
           >
@@ -85,6 +87,7 @@ export function RunTopBar({
           </span>
           <button
             type="button"
+            data-relics-btn="true"
             onClick={() => setShowRelics(true)}
             aria-label={ui.common.plugins}
             title={`${ui.common.plugins} (${run.relics.length})`}
@@ -110,6 +113,7 @@ export function RunTopBar({
           </button>
           <button
             type="button"
+            data-deck-btn="true"
             onClick={() => setShowDeck(true)}
             aria-label={ui.common.deck}
             title={ui.common.deck}
@@ -167,7 +171,7 @@ export function RunTopBar({
 
           <span className="hidden h-5 w-[1.5px] shrink-0 bg-[#181A1F]/28 xl:inline-block" />
 
-          <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto no-scrollbar">
+          <div data-relics-btn="true" className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto no-scrollbar">
             {run.relics.slice(0, 12).map((rid) => (
               <RelicBadge
                 key={rid}
@@ -190,7 +194,7 @@ export function RunTopBar({
         </div>
 
         <div className={`flex shrink-0 items-center ${isShortDesktop ? 'gap-1.5' : 'gap-2.5'}`}>
-          <div className={`flex items-center gap-1.5 border-[1.5px] border-[#181A1F] bg-[#FFFDF8] font-display font-bold text-[#181A1F] ${isShortDesktop ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-[12.5px]'}`}>
+          <div data-hp-hud="true" className={`flex items-center gap-1.5 border-[1.5px] border-[#181A1F] bg-[#FFFDF8] font-display font-bold text-[#181A1F] ${isShortDesktop ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-[12.5px]'}`}>
             <span
               className="inline-block h-2.5 w-2.5 bg-[#E04832]"
               style={{ clipPath: 'polygon(0 0, 100% 50%, 0 100%)' }}
@@ -200,7 +204,7 @@ export function RunTopBar({
             </span>
           </div>
 
-          <div className={`flex items-center gap-1 border-[1.5px] border-[#181A1F] bg-[#FFFDF8] ${isShortDesktop ? 'px-2 py-0.5' : 'px-2.5 py-1'}`} title={ui.common.gold}>
+          <div data-gold-hud="true" className={`flex items-center gap-1 border-[1.5px] border-[#181A1F] bg-[#FFFDF8] ${isShortDesktop ? 'px-2 py-0.5' : 'px-2.5 py-1'}`} title={ui.common.gold}>
             <ShardIcon size={isShortDesktop ? 13 : 16} />
             <span className={`font-display font-black leading-none text-[#181A1F] ${isShortDesktop ? 'text-[12px]' : 'text-[15px]'}`}>{run.gold}</span>
           </div>
@@ -226,6 +230,7 @@ export function RunTopBar({
           </button>
 
           <button
+            data-deck-btn="true"
             onClick={() => setShowDeck(true)}
             className="cursor-pointer transition-transform hover:-translate-y-0.5"
           >

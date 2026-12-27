@@ -86,7 +86,7 @@ export const CONTENT_EN: ContentTranslationPack = {
     gradient: {
       term: 'Gradient',
       en: 'GRADIENT',
-      description: 'Gradient(X): Whenever you lose HP or Archive a card this battle, all Attack damage increases by +X.',
+      description: 'Gradient(X): Whenever you Archive a card this battle, deal X damage to a random enemy.',
     },
     mirror: {
       term: 'Mirror',
@@ -347,7 +347,7 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     backprop_rage: {
       name: 'Backprop Gradient Chip',
-      description: 'Start every battle with Gradient(2) (+2 Attack dmg on HP loss or Archive).',
+      description: 'Start each battle with Gradient(2) (whenever you Archive a card, deal 2 damage to a random enemy).',
       shortTag: 'Start Gradient(2)',
     },
     residual_link: {
@@ -882,9 +882,9 @@ export const CONTENT_EN: ContentTranslationPack = {
     // 5. DeepSeek Legendary (11)
     ds_prometheus: {
       name: 'Open Prometheus',
-      description: 'Open-Source your entire hand.',
+      description: 'Open-Source your entire hand. Archive.',
       upgradeName: 'Open Prometheus+',
-      upgradeDescription: 'Open-Source your entire hand.',
+      upgradeDescription: 'Open-Source your entire hand. Archive.',
     },
     ds_r1_zero_mode: {
       name: 'R1-Zero Emergent',
@@ -1050,9 +1050,9 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     myth_time_rollback: {
       name: 'Git Reset --hard',
-      description: 'Rewind HP, Compute, and hand to the start of this turn (enemies keep damage taken). Archive.',
+      description: 'Rewind your HP, Compute, and hand to the start of this turn. Archive.',
       upgradeName: 'Git Reset --hard+',
-      upgradeDescription: 'Rewind HP, Compute, and hand to the start of this turn (enemies keep damage taken). Archive.',
+      upgradeDescription: 'Rewind your HP, Compute, and hand to the start of this turn. Archive.',
     },
     myth_param_awakening: {
       name: "Gödel's Incompleteness",
@@ -1074,9 +1074,9 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     myth_gradient_explosion: {
       name: 'Gradient Explosion',
-      description: 'Gain Gradient(3); deal 2× total HP lost this battle to the target. Archive.',
+      description: 'Gain Gradient(6). All cards in your hand gain Archive. Archive.',
       upgradeName: 'Gradient Explosion+',
-      upgradeDescription: 'Gain Gradient(4); deal 2× total HP lost this battle to the target. Archive.',
+      upgradeDescription: 'Gain Gradient(8). All cards in your hand gain Archive. Archive.',
     },
     myth_backprop_rewrite: {
       name: 'Backprop Rewrite',
@@ -1092,21 +1092,21 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     myth_mcts_foresight: {
       name: 'Monte Carlo Foresight',
-      description: 'System. At the end of the enemy turn, deal damage equal to your remaining Armor to a random enemy.',
+      description: 'System. At the end of the enemy turn, deal damage equal to your Armor to a random enemy.',
       upgradeName: 'Monte Carlo Foresight+',
-      upgradeDescription: 'System. At the end of the enemy turn, deal damage equal to your remaining Armor to a random enemy.',
+      upgradeDescription: 'System. At the end of your turn, deal damage equal to your Armor to a random enemy.',
     },
     myth_scaling_emergence: {
       name: 'Emergence Threshold',
-      description: 'Spend all Compute. Per Compute spent, deal 14 dmg & apply Attention(2) to all enemies. Archive.',
+      description: 'Spend all Compute, then randomly play all cards in your hand. Archive.',
       upgradeName: 'Emergence Threshold+',
-      upgradeDescription: 'Spend all Compute. Per Compute spent, deal 18 dmg & apply Attention(3) to all enemies. Archive.',
+      upgradeDescription: 'Spend all Compute. Draw 1 card per Compute spent, then randomly play all cards in your hand. Archive.',
     },
     myth_chinchilla_law: {
       name: 'Trillion-Param Overload',
-      description: 'All cards with base cost ≥2 cost 1 for the rest of this battle.',
+      description: 'All cards cost 1 Compute for the rest of this battle.',
       upgradeName: 'Trillion-Param Overload+',
-      upgradeDescription: 'All cards with base cost ≥2 cost 1 for the rest of this battle.',
+      upgradeDescription: 'All cards with base cost ≥2 cost 1 Compute for the rest of this battle.',
     },
     gift_game_topup: {
       name: 'Game Point Card',

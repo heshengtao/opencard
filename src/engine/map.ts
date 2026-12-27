@@ -203,6 +203,133 @@ export function generateActMap(seed = 1337, act: ActNumber = 1): MapNode[] {
     return 'battle';
   };
 
+  // Pre-assign all Floors 1..14 so we can run a global constraint pass on elite <-> camp adjacency
+  const floorKeys: Array<{ id: string; floor: number; col: number }> = [];
+  for (let f = 1; f <= TOTAL_FLOORS - 1; f++) {
+    const cols = Array.from(activeByFloor[f]).sort((a, b) => a - b);
+    for (const col of cols) {
+      const id = nodeId(f, col);
+      const type = pickRoomType(f, col);
+      typeByKey.set(id, type);
+      floorKeys.push({ id, floor: f, col });
+    }
+  }
+
+  // Enforce: every `elite` node has STRICTLY 1 adjacent `camp` node in (parents ∪ children)
+  // while preserving no camp->camp and no elite->elite edges and fixed Floor 1/8/14/15 rooms.
+  const floorOf = (id: string) => Number(id.slice(1, id.indexOf('_')));
+  const isMutable = (id: string) => {
+    const fl = floorOf(id);
+    return fl >= 2 && fl <= TOTAL_FLOORS - 2 && fl !== 8;
+  };
+  const getAdj = (id: string): string[] => {
+    const set = new Set<string>([
+      ...(parentsByKey.get(id) ?? []),
+      ...(childrenByKey.get(id) ?? []),
+    ]);
+    return Array.from(set);
+  };
+  const pickNonCampFallback = (): MapNodeType => {
+    const r = nextRand(s);
+    s = r.state;
+    return r.value < 0.5 ? 'battle' : 'event';
+  };
+  const canBecomeCamp = (v: string, forEliteId: string): boolean => {
+    if (!isMutable(v)) return false;
+    const vt = typeByKey.get(v);
+    if (vt === 'elite' || vt === 'camp') return false;
+    const vAdj = getAdj(v);
+    if (vAdj.some((n) => typeByKey.get(n) === 'camp')) return false;
+    for (const n of vAdj) {
+      if (n !== forEliteId && typeByKey.get(n) === 'elite') {
+        const otherCamps = getAdj(n).filter((x) => typeByKey.get(x) === 'camp').length;
+        if (otherCamps > 0) return false;
+      }
+    }
+    return true;
+  };
+
+  for (let pass = 0; pass < 4; pass++) {
+    let changed = false;
+    for (const { id: u } of floorKeys) {
+      if (typeByKey.get(u) !== 'elite') continue;
+      const adj = getAdj(u);
+      const campAdj = adj.filter((v) => typeByKey.get(v) === 'camp');
+      if (campAdj.length === 1) continue;
+      if (campAdj.length > 1) {
+        const fixedCamps = campAdj.filter((v) => !isMutable(v));
+        if (fixedCamps.length >= 2) {
+          typeByKey.set(u, pickNonCampFallback());
+          changed = true;
+          continue;
+        }
+        let keep = fixedCamps[0];
+        if (!keep) {
+          keep = campAdj[0];
+          let bestScore = -1;
+          for (const c of campAdj) {
+            const eliteCount = getAdj(c).filter((n) => typeByKey.get(n) === 'elite').length;
+            if (eliteCount > bestScore) {
+              bestScore = eliteCount;
+              keep = c;
+            }
+          }
+        }
+        for (const v of campAdj) {
+          if (v !== keep && isMutable(v)) {
+            typeByKey.set(v, pickNonCampFallback());
+            changed = true;
+          }
+        }
+      } else {
+        const candidates = adj.filter((v) => canBecomeCamp(v, u));
+        if (candidates.length > 0) {
+          const pick = randInt(s, 0, candidates.length - 1);
+          s = pick.state;
+          typeByKey.set(candidates[pick.value], 'camp');
+          changed = true;
+        } else {
+          typeByKey.set(u, pickNonCampFallback());
+          changed = true;
+        }
+      }
+    }
+    if (!changed) break;
+  }
+
+  // Final safety pass: ensure strictly 1 adjacent camp for every remaining elite
+  for (const { id: u } of floorKeys) {
+    if (typeByKey.get(u) !== 'elite') continue;
+    const campCount = getAdj(u).filter((v) => typeByKey.get(v) === 'camp').length;
+    if (campCount !== 1) {
+      typeByKey.set(u, pickNonCampFallback());
+    }
+  }
+
+  // Guarantee at least 1 elite per Act map while preserving strictly 1 adjacent camp
+  if (!floorKeys.some(({ id }) => typeByKey.get(id) === 'elite')) {
+    let placed = false;
+    for (const { id: u, floor } of floorKeys) {
+      if (placed || floor < 4 || floor > 12 || floor === 8) continue;
+      const ut = typeByKey.get(u);
+      if (ut !== 'battle' && ut !== 'event') continue;
+      const adj = getAdj(u);
+      if (adj.some((n) => typeByKey.get(n) === 'elite')) continue;
+      const campAdj = adj.filter((n) => typeByKey.get(n) === 'camp');
+      if (campAdj.length === 1) {
+        typeByKey.set(u, 'elite');
+        placed = true;
+      } else if (campAdj.length === 0) {
+        const cand = adj.find((v) => canBecomeCamp(v, u));
+        if (cand) {
+          typeByKey.set(u, 'elite');
+          typeByKey.set(cand, 'camp');
+          placed = true;
+        }
+      }
+    }
+  }
+
   const nodes: MapNode[] = [];
 
   // Floor 00 Initial Node: Model Checkpoint (Ancient Pioneer 3-choice protocol gateway!)
@@ -226,8 +353,7 @@ export function generateActMap(seed = 1337, act: ActNumber = 1): MapNode[] {
 
     for (const col of cols) {
       const id = nodeId(f, col);
-      const type = pickRoomType(f, col);
-      typeByKey.set(id, type);
+      const type = typeByKey.get(id) ?? 'battle';
 
       // Gentle deterministic organic jitter (small enough to NEVER collide with neighbors)
       const jx = nextRand(s);

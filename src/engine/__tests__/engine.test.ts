@@ -2299,7 +2299,7 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     attnB = playCard(attnB, 'dd1').battle;
     expect(attnB.enemies[0].hp).toBe(55); // Attention(5) triggered by playing a Skill card!
 
-    //    - myth_gradient_explosion: Gradient(3) + 2× total HP lost battle nuke; Archiving triggers +3 Attack dmg!
+    //    - myth_gradient_explosion: grants Gradient(6) + marks all hand cards Archive; archiving itself fires Gradient(6) random dmg!
     let gx = startBattle({
       seed: 801,
       rngState: 801,
@@ -2308,7 +2308,7 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
       hp: 76,
       maxHp: 76,
       baseEnergy: 5,
-      deck: makeDeck(['myth_gradient_explosion', 'ds_whale_leap']),
+      deck: makeDeck(['myth_gradient_explosion']),
       relics: [],
       enemyDefIds: ['semantic_grimoire'],
     });
@@ -2324,12 +2324,63 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
         ],
       }],
     };
-    gx = playCard(gx, 'gx1', gx.enemies[0].uid).battle;
-    expect(gx.enemies[0].hp).toBe(56); // 12 * 2 = 24 dmg!
-    expect(gx.players[0].powers.gradientPerTrigger).toBe(3);
-    expect(gx.players[0].gradientBonusDmg).toBe(3); // triggered by archiving itself!
+    gx = playCard(gx, 'gx1').battle;
+    expect(gx.players[0].powers.gradientPerTrigger).toBe(6);
+    expect(gx.enemies[0].hp).toBe(74); // 6 dmg triggered by archiving itself!
+    const w1InHand = gx.players[0].hand.find((c) => c.uid === 'w1');
+    expect(w1InHand?.tempExhaust).toBe(true); // all hand cards gain Archive!
     gx = playCard(gx, 'w1', gx.enemies[0].uid).battle;
-    expect(gx.enemies[0].hp).toBe(47); // 6 + 3 gradient = 9 dmg!
+    expect(gx.enemies[0].hp).toBe(62); // 6 base attack + 6 Gradient trigger on archiving w1 = 12 dmg!
+    // Gradient does NOT trigger on HP loss anymore
+    let gHp = startBattle({
+      seed: 811,
+      rngState: 811,
+      nodeType: 'battle',
+      characterId: 'deepseek',
+      hp: 76,
+      maxHp: 76,
+      baseEnergy: 3,
+      deck: makeDeck(['ds_whale_leap']),
+      relics: ['backprop_rage'],
+      enemyDefIds: ['semantic_grimoire'],
+    });
+    gHp = {
+      ...gHp,
+      enemies: [{ ...gHp.enemies[0], hp: 50, block: 0, traits: [], currentIntent: { type: 'attack', value: 5, label: 'Atk' } }],
+      players: [{ ...gHp.players[0], block: 0, hand: [{ uid: 'w2', defId: 'ds_whale_leap', upgraded: false }] }],
+    };
+    const hpBeforeEnemy = gHp.enemies[0].hp;
+    gHp = endPlayerTurn(gHp);
+    expect(gHp.players[0].hp).toBe(71);
+    expect(gHp.enemies[0].hp).toBe(hpBeforeEnemy);
+    expect(gHp.players[0].gradientBonusDmg).toBe(0);
+
+    //    - ds_prometheus: open-sources hand AND archives itself!
+    let prom = startBattle({
+      seed: 812,
+      rngState: 812,
+      nodeType: 'battle',
+      characterId: 'deepseek',
+      hp: 76,
+      maxHp: 76,
+      baseEnergy: 5,
+      deck: makeDeck(['ds_prometheus']),
+      relics: [],
+      enemyDefIds: ['semantic_grimoire'],
+    });
+    prom = {
+      ...prom,
+      players: [{
+        ...prom.players[0],
+        hand: [
+          { uid: 'pm1', defId: 'ds_prometheus', upgraded: false },
+          { uid: 'pmw', defId: 'ds_whale_leap', upgraded: false },
+        ],
+      }],
+    };
+    prom = playCard(prom, 'pm1').battle;
+    expect(prom.players[0].hand.find((c) => c.uid === 'pmw')?.openSourced).toBe(true);
+    expect(prom.players[0].exhaustPile.some((c) => c.uid === 'pm1')).toBe(true);
 
     //    - myth_move_37: steals ALL enemy Armor + Stuns!
     let m37 = startBattle({
@@ -2380,7 +2431,32 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     expect(mcts.enemies[0].hp).toBe(mctsHp0 - 12); // remaining 12 Armor blasted enemy AFTER its attack!
     expect(mcts.players[0].block).toBe(10); // checkpoint_anchor STILL retained 10 Armor cleanly!
 
-    //    - myth_scaling_emergence: spends all Compute for AoE (14/E) + Attention(2/E)
+    //    - myth_mcts_foresight+: fires at END OF PLAYER TURN (before enemy attack strips armor)!
+    let mctsPlus = startBattle({
+      seed: 813,
+      rngState: 813,
+      nodeType: 'battle',
+      characterId: 'deepseek',
+      hp: 76,
+      maxHp: 76,
+      baseEnergy: 5,
+      deck: makeDeck(['myth_mcts_foresight']),
+      relics: [],
+      enemyDefIds: ['semantic_grimoire'],
+    });
+    const mctsPlusHp0 = mctsPlus.enemies[0].hp;
+    mctsPlus = {
+      ...mctsPlus,
+      enemies: [{ ...mctsPlus.enemies[0], block: 0, traits: [], currentIntent: { type: 'attack', value: 8, label: 'Atk' } }],
+      players: [{ ...mctsPlus.players[0], block: 20, hand: [{ uid: 'mcp1', defId: 'myth_mcts_foresight', upgraded: true }] }],
+    };
+    mctsPlus = playCard(mctsPlus, 'mcp1').battle;
+    expect(mctsPlus.players[0].energy).toBe(4); // upgraded cost is still 1!
+    expect(mctsPlus.players[0].powers.playerEndTurnBlockToRandomDmg).toBe(true);
+    mctsPlus = endPlayerTurn(mctsPlus);
+    expect(mctsPlus.enemies[0].hp).toBe(mctsPlusHp0 - 20); // full 20 Armor fired BEFORE enemy attacked!
+
+    //    - myth_scaling_emergence: spends all Compute, then randomly plays all playable hand cards for free!
     let sc = startBattle({
       seed: 804,
       rngState: 804,
@@ -2389,21 +2465,63 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
       hp: 76,
       maxHp: 76,
       baseEnergy: 3,
-      deck: makeDeck(['myth_scaling_emergence']),
+      deck: makeDeck(['myth_scaling_emergence', 'ds_whale_leap', 'ds_open_slash']),
       relics: [],
       enemyDefIds: ['semantic_grimoire'],
     });
     sc = {
       ...sc,
       enemies: [{ ...sc.enemies[0], hp: 80, block: 0, traits: [] }],
-      players: [{ ...sc.players[0], energy: 3, hand: [{ uid: 'se1', defId: 'myth_scaling_emergence', upgraded: false }] }],
+      players: [{
+        ...sc.players[0],
+        energy: 3,
+        drawPile: [],
+        hand: [
+          { uid: 'se1', defId: 'myth_scaling_emergence', upgraded: false },
+          { uid: 'sw1', defId: 'ds_whale_leap', upgraded: false },
+          { uid: 'so1', defId: 'ds_open_slash', upgraded: false },
+        ],
+      }],
     };
     sc = playCard(sc, 'se1').battle;
     expect(sc.players[0].energy).toBe(0);
-    expect(sc.enemies[0].hp).toBe(80 - 42); // 3 * 14 = 42
-    expect(sc.enemies[0].attentionStacks).toBe(6); // 3 * 2 = 6
+    expect(sc.players[0].hand.length).toBe(0); // both cards auto-played for free!
+    expect(sc.enemies[0].hp).toBeLessThan(80);
+    expect(sc.players[0].exhaustPile.some((c) => c.uid === 'se1')).toBe(true);
 
-    //    - myth_chinchilla_law: all ≥2-cost cards drop to 1 cost!
+    //    - myth_scaling_emergence+: spends all Compute, draws 1 per Compute spent, then auto-plays hand!
+    let scPlus = startBattle({
+      seed: 814,
+      rngState: 814,
+      nodeType: 'battle',
+      characterId: 'deepseek',
+      hp: 76,
+      maxHp: 76,
+      baseEnergy: 2,
+      deck: makeDeck(['myth_scaling_emergence']),
+      relics: [],
+      enemyDefIds: ['semantic_grimoire'],
+    });
+    scPlus = {
+      ...scPlus,
+      enemies: [{ ...scPlus.enemies[0], hp: 80, block: 0, traits: [] }],
+      players: [{
+        ...scPlus.players[0],
+        energy: 2,
+        drawPile: [
+          { uid: 'd1', defId: 'ds_whale_leap', upgraded: false },
+          { uid: 'd2', defId: 'ds_whale_leap', upgraded: false },
+        ],
+        hand: [{ uid: 'sep1', defId: 'myth_scaling_emergence', upgraded: true }],
+      }],
+    };
+    scPlus = playCard(scPlus, 'sep1').battle;
+    expect(scPlus.players[0].energy).toBe(0);
+    expect(scPlus.players[0].drawPile.length).toBe(0); // drew 2 cards!
+    expect(scPlus.players[0].hand.length).toBe(0); // played both drawn cards!
+    expect(scPlus.enemies[0].hp).toBe(80 - 12); // 2 * 6 = 12 dmg!
+
+    //    - myth_chinchilla_law: ALL cards cost 1; myth_chinchilla_law+: only ≥2-cost cards drop to 1!
     let ch = startBattle({
       seed: 805,
       rngState: 805,
@@ -2412,7 +2530,7 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
       hp: 76,
       maxHp: 76,
       baseEnergy: 5,
-      deck: makeDeck(['myth_chinchilla_law', 'ds_open_slash']),
+      deck: makeDeck(['myth_chinchilla_law', 'ds_open_slash', 'ds_busy_token']),
       relics: [],
       enemyDefIds: ['semantic_grimoire'],
     });
@@ -2421,8 +2539,31 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
       players: [{ ...ch.players[0], hand: [{ uid: 'ch1', defId: 'myth_chinchilla_law', upgraded: false }] }],
     };
     ch = playCard(ch, 'ch1').battle;
-    expect(ch.players[0].powers.heavyCardsCostOne).toBe(true);
+    expect(ch.players[0].powers.allCardsCostOne).toBe(true);
     expect(getCardEffectiveCost(ch.players[0], resolveCard({ uid: 'os', defId: 'ds_open_slash', upgraded: false }))).toBe(1);
+    expect(getCardEffectiveCost(ch.players[0], resolveCard({ uid: 'bz', defId: 'ds_busy_token', upgraded: false }))).toBe(1);
+
+    let chPlus = startBattle({
+      seed: 815,
+      rngState: 815,
+      nodeType: 'battle',
+      characterId: 'deepseek',
+      hp: 76,
+      maxHp: 76,
+      baseEnergy: 5,
+      deck: makeDeck(['myth_chinchilla_law', 'ds_open_slash', 'ds_busy_token']),
+      relics: [],
+      enemyDefIds: ['semantic_grimoire'],
+    });
+    chPlus = {
+      ...chPlus,
+      players: [{ ...chPlus.players[0], hand: [{ uid: 'chp1', defId: 'myth_chinchilla_law', upgraded: true }] }],
+    };
+    chPlus = playCard(chPlus, 'chp1').battle;
+    expect(chPlus.players[0].energy).toBe(3); // upgraded cost is still 2!
+    expect(chPlus.players[0].powers.heavyCardsCostOne).toBe(true);
+    expect(getCardEffectiveCost(chPlus.players[0], resolveCard({ uid: 'os', defId: 'ds_open_slash', upgraded: false }))).toBe(1);
+    expect(getCardEffectiveCost(chPlus.players[0], resolveCard({ uid: 'bz', defId: 'ds_busy_token', upgraded: false }))).toBe(0);
 
     //    - myth_backprop_rewrite: spawns Mirrors of last 3 played cards!
     let bp = startBattle({
@@ -2611,5 +2752,38 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     };
     campRun = finalizeBattleIfEnded(campRun);
     expect(campRun.phase).toBe('victory');
+  });
+
+  it('Map elite/camp invariant: across 150 seeds×acts, every elite has STRICTLY 1 adjacent camp, no camp->camp, no elite->elite, and >=1 elite', () => {
+    for (let seed = 1; seed <= 50; seed++) {
+      for (const act of [1, 2, 3] as const) {
+        const map = generateActMap(seed * 97 + act * 13, act);
+        expect(hasUnavoidableMidNode(map)).toBe(false);
+        const byId = new Map(map.map((n) => [n.id, n]));
+        const parents = new Map<string, string[]>();
+        for (const n of map) {
+          for (const cid of n.nextIds) {
+            const arr = parents.get(cid) ?? [];
+            arr.push(n.id);
+            parents.set(cid, arr);
+          }
+        }
+        const elites = map.filter((n) => n.type === 'elite');
+        expect(elites.length).toBeGreaterThanOrEqual(1);
+        for (const n of map) {
+          for (const cid of n.nextIds) {
+            const ch = byId.get(cid);
+            if (!ch) continue;
+            if (n.type === 'camp') expect(ch.type).not.toBe('camp');
+            if (n.type === 'elite') expect(ch.type).not.toBe('elite');
+          }
+        }
+        for (const e of elites) {
+          const adjIds = new Set<string>([...(parents.get(e.id) ?? []), ...e.nextIds]);
+          const campAdjCount = Array.from(adjIds).filter((id) => byId.get(id)?.type === 'camp').length;
+          expect(campAdjCount).toBe(1);
+        }
+      }
+    }
   });
 });

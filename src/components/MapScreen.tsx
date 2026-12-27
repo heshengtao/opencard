@@ -32,10 +32,11 @@ const LEGEND_ITEMS: { type: MapNodeType; side: 'left' | 'right' }[] = [
   { type: 'event', side: 'right' },
 ];
 
-function MiniLegendShape({ type }: { type: MapNodeType }) {
+function MiniLegendShape({ type, scale = 1 }: { type: MapNodeType; scale?: number }) {
+  const s = (n: number) => Math.round(n * scale);
   if (type === 'checkpoint') {
     return (
-      <svg viewBox="0 0 22 22" width={18} height={18} className="shrink-0">
+      <svg viewBox="0 0 22 22" width={s(18)} height={s(18)} className="shrink-0">
         <polygon points="3,3 17,3 20,6 20,19 6,19 3,16" fill="#181A1F" stroke="#F0BE00" strokeWidth="1.4" />
         <polygon points="9,7.5 16,11 9,14.5" fill="#F0BE00" />
       </svg>
@@ -43,7 +44,7 @@ function MiniLegendShape({ type }: { type: MapNodeType }) {
   }
   if (type === 'battle') {
     return (
-      <svg viewBox="0 0 22 22" width={18} height={18} className="shrink-0">
+      <svg viewBox="0 0 22 22" width={s(18)} height={s(18)} className="shrink-0">
         <polygon points="11,2 20,11 11,20 2,11" fill="#FFFDF8" stroke="#181A1F" strokeWidth="1.6" />
         <path d="M8 8l6 6M14 8l-6 6" stroke="#181A1F" strokeWidth="1.6" strokeLinecap="round" />
       </svg>
@@ -51,7 +52,7 @@ function MiniLegendShape({ type }: { type: MapNodeType }) {
   }
   if (type === 'elite') {
     return (
-      <svg viewBox="0 0 22 22" width={18} height={18} className="shrink-0">
+      <svg viewBox="0 0 22 22" width={s(18)} height={s(18)} className="shrink-0">
         <polygon points="11,2 20.5,19 1.5,19" fill="#E04832" stroke="#181A1F" strokeWidth="1.5" strokeLinejoin="miter" />
         <path d="M11 8v5M11 15.5v.5" stroke="#FFFFFF" strokeWidth="2" strokeLinecap="round" />
       </svg>
@@ -59,7 +60,7 @@ function MiniLegendShape({ type }: { type: MapNodeType }) {
   }
   if (type === 'boss') {
     return (
-      <svg viewBox="0 0 26 14" width={20} height={12} className="shrink-0">
+      <svg viewBox="0 0 26 14" width={s(20)} height={s(12)} className="shrink-0">
         <rect x="0.75" y="0.75" width="24.5" height="12.5" fill="#181A1F" stroke="#181A1F" strokeWidth="1.2" />
         <polygon points="4,13 10,1 14,1 8,13" fill="#F0BE00" />
         <polygon points="13,13 19,1 23,1 17,13" fill="#F0BE00" />
@@ -68,7 +69,7 @@ function MiniLegendShape({ type }: { type: MapNodeType }) {
   }
   if (type === 'treasure') {
     return (
-      <svg viewBox="0 0 22 18" width={18} height={15} className="shrink-0">
+      <svg viewBox="0 0 22 18" width={s(18)} height={s(15)} className="shrink-0">
         <polygon points="3,1 19,1 21,3 21,15 19,17 3,17 1,15 1,3" fill="#0D9488" stroke="#181A1F" strokeWidth="1.5" />
         <rect x="6" y="6" width="10" height="7" fill="none" stroke="#FFFFFF" strokeWidth="1.4" />
         <path d="M6 9h10" stroke="#FFFFFF" strokeWidth="1.2" />
@@ -77,7 +78,7 @@ function MiniLegendShape({ type }: { type: MapNodeType }) {
   }
   if (type === 'camp') {
     return (
-      <svg viewBox="0 0 22 22" width={18} height={18} className="shrink-0">
+      <svg viewBox="0 0 22 22" width={s(18)} height={s(18)} className="shrink-0">
         <polygon points="11,2 20,11 11,20 2,11" fill="#F0BE00" stroke="#181A1F" strokeWidth="1.6" />
         <path d="M7.5 9h7M7.5 13h7" stroke="#181A1F" strokeWidth="1.5" strokeLinecap="round" />
         <circle cx="9.5" cy="9" r="1.4" fill="#181A1F" />
@@ -87,16 +88,16 @@ function MiniLegendShape({ type }: { type: MapNodeType }) {
   }
   if (type === 'shop') {
     return (
-      <svg viewBox="0 0 22 18" width={18} height={15} className="shrink-0">
+      <svg viewBox="0 0 22 18" width={s(18)} height={s(15)} className="shrink-0">
         <polygon points="3,1 19,1 21,3 21,15 19,17 3,17 1,15 1,3" fill="#5C6D82" stroke="#181A1F" strokeWidth="1.5" />
         <path d="M6 6h2l1.4 5.5h6L16.5 7.5H8.3" fill="none" stroke="#FFFFFF" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
     );
   }
   return (
-    <svg viewBox="0 0 22 18" width={18} height={15} className="shrink-0">
-      <polygon points="3,1 19,1 21,3 21,15 19,17 3,17 1,15 1,3" fill="#FAF6EC" stroke="#181A1F" strokeWidth="1.5" />
-      <text x="11" y="13" textAnchor="middle" fill="#181A1F" fontSize="11" fontWeight="900" fontFamily="monospace">
+    <svg viewBox="0 0 22 18" width={s(18)} height={s(15)} className="shrink-0">
+      <polygon points="3,1 19,1 21,3 21,15 19,17 3,17 1,15 1,3" fill="#7C3AED" stroke="#181A1F" strokeWidth="1.5" />
+      <text x="11" y="13" textAnchor="middle" fill="#FFFFFF" fontSize="11" fontWeight="900" fontFamily="monospace">
         ?
       </text>
     </svg>
@@ -174,7 +175,9 @@ export function MapScreen({
   const topologyRef = useRef<HTMLDivElement | null>(null);
   const [topoWidth, setTopoWidth] = useState(760);
   const { width, height, isCompact } = useViewportSize();
-  const isShortDesktop = !isCompact && (width < 1024 || height < 540);
+  const isShortDesktop = !isCompact && (width < 1024 || height < 640);
+  const isTightHeight = height < 780;
+  const legendScale = Math.max(0.82, Math.min(1.22, (height - 460) / 340));
   const char = tCharacter(run.characterId);
   const crop = PORTRAIT_CROP[char.id];
   const actDef = getActDef(run.act ?? 1);
@@ -386,14 +389,14 @@ export function MapScreen({
 
         {/* Stat chips with tiny colored triangles (scales cleanly from 390px to 844px) */}
         <div className="flex shrink-0 items-center gap-1">
-          <span className="inline-flex h-7 items-center gap-1 border border-[#181A1F]/25 bg-[#FFFDF8] px-1.5 font-mono-ui text-[10px] font-bold text-[#181A1F]">
+          <span data-hp-hud="true" className="inline-flex h-7 items-center gap-1 border border-[#181A1F]/25 bg-[#FFFDF8] px-1.5 font-mono-ui text-[10px] font-bold text-[#181A1F]">
             <span
               className="inline-block h-2 w-2 shrink-0 bg-[#E04832]"
               style={{ clipPath: 'polygon(0 0, 100% 50%, 0 100%)' }}
             />
             <span className="font-display font-bold">{run.hp}/{run.maxHp}</span>
           </span>
-          <span className="inline-flex h-7 items-center gap-1 border border-[#181A1F]/25 bg-[#FFFDF8] px-1.5 font-mono-ui text-[10px] font-bold text-[#181A1F]">
+          <span data-gold-hud="true" className="inline-flex h-7 items-center gap-1 border border-[#181A1F]/25 bg-[#FFFDF8] px-1.5 font-mono-ui text-[10px] font-bold text-[#181A1F]">
             <span
               className="inline-block h-2 w-2 shrink-0 bg-[#F0BE00]"
               style={{ clipPath: 'polygon(0 0, 100% 50%, 0 100%)' }}
@@ -881,7 +884,7 @@ export function MapScreen({
                             ? '#0D9488'
                             : isShop
                               ? '#5C6D82'
-                              : '#FAF6EC'
+                              : '#7C3AED'
                       }
                       stroke="#181A1F"
                       strokeWidth={1.8}
@@ -890,11 +893,7 @@ export function MapScreen({
                       <div
                         className="flex h-full w-full flex-col items-center justify-center gap-0.5"
                         style={{
-                          color: node.cleared
-                            ? '#F0BE00'
-                            : isTreasure || isShop
-                              ? '#FFFFFF'
-                              : '#181A1F',
+                          color: node.cleared ? '#F0BE00' : '#FFFFFF',
                         }}
                       >
                         {node.cleared ? (
@@ -950,7 +949,7 @@ export function MapScreen({
                               ? '#0D9488'
                               : isShop
                                 ? '#5C6D82'
-                                : '#FAF6EC'
+                                : '#7C3AED'
                         }
                         stroke="#181A1F"
                         strokeWidth={2}
@@ -959,11 +958,7 @@ export function MapScreen({
                         <div
                           className="flex h-full w-full items-center justify-center"
                           style={{
-                            color: node.cleared
-                              ? '#F0BE00'
-                              : isTreasure || isShop
-                                ? '#FFFFFF'
-                                : '#181A1F',
+                            color: node.cleared ? '#F0BE00' : '#FFFFFF',
                           }}
                         >
                           {node.cleared ? (
@@ -977,7 +972,10 @@ export function MapScreen({
                           )}
                         </div>
                       </ArkFrame>
-                      <span className="mt-1 whitespace-nowrap bg-[#FAF6EC]/90 px-1 font-mono-ui text-[9px] font-black tracking-[0.06em] text-[#181A1F]">
+                      <span
+                        className="mt-1 whitespace-nowrap bg-[#FAF6EC]/90 px-1 font-mono-ui text-[9px] font-black tracking-[0.06em]"
+                        style={{ color: isEvent && !node.cleared ? '#6D28D9' : '#181A1F' }}
+                      >
                         {nodeDisplayLabel}
                       </span>
                     </div>
@@ -1015,12 +1013,12 @@ export function MapScreen({
         {!isCompact && (
         <aside
           className={`relative z-20 flex shrink-0 flex-col justify-between overflow-hidden border-l-[1.5px] border-[#181A1F] bg-[#FAF6EC] ${
-            isShortDesktop ? 'w-[250px] p-2.5' : 'w-[344px] p-5'
-          }`}
+            isShortDesktop ? 'w-[250px]' : 'w-[344px]'
+          } p-[clamp(10px,1.8vh,20px)]`}
         >
-          <div className={`flex min-h-0 flex-1 flex-col overflow-y-auto pr-0.5 ${isShortDesktop ? 'gap-2' : 'gap-4'}`}>
+          <div className="flex min-h-0 flex-1 flex-col gap-[clamp(6px,1.2vh,14px)] overflow-hidden">
             {/* Title */}
-            <div className={`flex items-center justify-between border-b-[1.5px] border-[#181A1F] ${isShortDesktop ? 'pb-1' : 'pb-2'}`}>
+            <div className={`flex shrink-0 items-center justify-between border-b-[1.5px] border-[#181A1F] ${isShortDesktop ? 'pb-1' : 'pb-2'}`}>
               <span className={`font-mono-ui font-black tracking-[0.16em] text-[#181A1F] ${isShortDesktop ? 'text-[10.5px]' : 'text-[13px]'}`}>
                 OPERATOR DOSSIER
               </span>
@@ -1032,7 +1030,7 @@ export function MapScreen({
             </div>
 
             {/* Diagonal Triangle-Masked Character Portrait Frame */}
-            <div className={`relative w-full shrink-0 overflow-hidden border-[1.5px] border-[#181A1F] bg-[#FFFDF8] ${isShortDesktop ? 'h-[88px]' : 'h-[156px]'}`}>
+            <div className="relative h-[clamp(76px,15.5vh,148px)] w-full shrink-0 overflow-hidden border-[1.5px] border-[#181A1F] bg-[#FFFDF8]">
               {/* Teal diagonal triangle backing */}
               <div
                 aria-hidden="true"
@@ -1095,7 +1093,7 @@ export function MapScreen({
 
             {/* Flat Chamfered HP Bar with closed SVG stroke */}
             <div>
-              <div className="flex items-center gap-2.5">
+              <div data-hp-hud="true" className="flex items-center gap-2.5">
                 <span className="font-mono-ui text-[12px] font-black tracking-[0.08em] text-[#181A1F]">
                   HP
                 </span>
@@ -1126,7 +1124,7 @@ export function MapScreen({
 
               {/* Hairline Gold / Compute Row */}
               <div className="mt-3 flex items-center justify-between border-y border-[#181A1F]/28 py-2 font-mono-ui text-[11px] font-bold text-[#181A1F]">
-                <span className="flex items-center gap-1.5">
+                <span data-gold-hud="true" className="flex items-center gap-1.5">
                   <span
                     className="inline-block h-2.5 w-2.5 bg-[#F0BE00]"
                     style={{ clipPath: 'polygon(50% 0, 100% 50%, 50% 100%, 0 50%)' }}
@@ -1159,23 +1157,26 @@ export function MapScreen({
                   {ui.map.allPlugins(run.relics.length)}
                 </button>
               </div>
-              <div className="flex flex-wrap gap-1.5">
-                {run.relics.slice(0, 8).map((rid) => (
-                  <RelicBadge
-                    key={rid}
-                    relicId={rid}
-                    size={isShortDesktop ? 34 : 48}
-                    exhausted={(run.exhaustedRelics ?? []).includes(rid)}
-                    charges={run.relicCharges?.[rid]}
-                    onClick={() => setShowRelics(true)}
-                  />
-                ))}
+              <div data-relics-btn="true" className="flex flex-wrap gap-1.5">
+                {run.relics.slice(0, 8).map((rid) => {
+                  const badgeSize = isShortDesktop || isTightHeight || run.relics.length > 5 ? 36 : 46;
+                  return (
+                    <RelicBadge
+                      key={rid}
+                      relicId={rid}
+                      size={badgeSize}
+                      exhausted={(run.exhaustedRelics ?? []).includes(rid)}
+                      charges={run.relicCharges?.[rid]}
+                      onClick={() => setShowRelics(true)}
+                    />
+                  );
+                })}
                 {run.relics.length > 8 && (
                   <button
                     type="button"
                     onClick={() => setShowRelics(true)}
                     className={`flex cursor-pointer items-center justify-center border-[1.5px] border-[#181A1F] bg-[#5C6D82] font-display font-black text-[#FFFDF8] ${
-                      isShortDesktop ? 'h-[34px] w-[34px] text-[11px]' : 'h-[48px] w-[48px] text-[13px]'
+                      isShortDesktop || isTightHeight || run.relics.length > 5 ? 'h-[36px] w-[36px] text-[11px]' : 'h-[46px] w-[46px] text-[13px]'
                     }`}
                   >
                     +{run.relics.length - 8}
@@ -1184,15 +1185,22 @@ export function MapScreen({
               </div>
             </div>
 
-            {/* Compact 2-Column Geometric Route Legend */}
-            <div className="border-t-[1.5px] border-[#181A1F]/22 pt-3">
-              <div className="mb-2 font-mono-ui text-[10.5px] font-black tracking-[0.14em] text-[#181A1F]">
-                ROUTE LEGEND
+            {/* Adaptive Centered 2-Column Geometric Route Legend (fluid height, zero scrollbar) */}
+            <div className="flex min-h-0 flex-1 flex-col justify-center border-t-[1.5px] border-[#181A1F]/22 pt-2">
+              <div className="mb-1.5 flex shrink-0 items-center justify-center gap-2">
+                <span className="h-[1px] flex-1 bg-[#181A1F]/22" />
+                <span className="font-mono-ui text-[clamp(9.5px,1.2vh,11px)] font-black tracking-[0.16em] text-[#181A1F]">
+                  ROUTE LEGEND
+                </span>
+                <span className="h-[1px] flex-1 bg-[#181A1F]/22" />
               </div>
-              <div className="grid grid-cols-2 gap-x-3 gap-y-2 text-[11px] font-bold text-[#181A1F]">
+              <div className="grid min-h-0 max-h-[208px] flex-1 grid-cols-2 grid-rows-4 gap-[clamp(4px,0.85vh,10px)] text-[clamp(10px,1.35vh,12.5px)] font-bold text-[#181A1F]">
                 {LEGEND_ITEMS.map((item) => (
-                  <span key={item.type} className="flex items-center gap-2">
-                    <MiniLegendShape type={item.type} />
+                  <span
+                    key={item.type}
+                    className="flex min-h-0 items-center justify-center gap-2 border border-[#181A1F]/16 bg-[#FFFDF8]/85 px-2"
+                  >
+                    <MiniLegendShape type={item.type} scale={legendScale} />
                     <span className="truncate">{ui.mapLegend[item.type]}</span>
                   </span>
                 ))}
@@ -1206,6 +1214,7 @@ export function MapScreen({
               type="button"
               onClick={onOpenDeck}
               data-map-open-deck="true"
+              data-deck-btn="true"
               className="w-full cursor-pointer transition-transform duration-150 hover:-translate-y-0.5"
             >
               <ArkFrame
@@ -1292,6 +1301,7 @@ export function MapScreen({
         <div className="flex shrink-0 items-center gap-1.5">
           <button
             type="button"
+            data-relics-btn="true"
             onClick={() => setShowRelics(true)}
             aria-label={ui.common.plugins}
             className="touch-safe-button flex h-9 cursor-pointer items-center gap-1.5 border-[1.5px] border-[#181A1F] bg-[#181A1F] px-2.5 text-[10.5px] font-black tracking-[0.04em] text-[#FFFDF8]"
@@ -1311,6 +1321,7 @@ export function MapScreen({
             type="button"
             onClick={onOpenDeck}
             data-map-open-deck="true"
+            data-deck-btn="true"
             className="touch-safe-button flex h-9 cursor-pointer items-center gap-1.5 border-[1.5px] border-[#181A1F] bg-[#181A1F] px-2.5 text-[10.5px] font-black tracking-[0.04em] text-[#FFFDF8]"
             style={{
               clipPath: 'polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px)',

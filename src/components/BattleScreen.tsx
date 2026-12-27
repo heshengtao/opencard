@@ -1102,7 +1102,7 @@ export function BattleScreen({
               </span>
             </div>
 
-            <div className="flex min-w-0 items-center gap-1 overflow-x-auto no-scrollbar">
+            <div data-relics-btn="true" className="flex min-w-0 items-center gap-1 overflow-x-auto no-scrollbar">
               {player.relics.map((rid) => (
                 <RelicBadge
                   key={rid}
@@ -1117,7 +1117,7 @@ export function BattleScreen({
           </div>
 
           <div className={`flex shrink-0 items-center ${isShortDesktop ? 'gap-2' : 'gap-3'}`}>
-            <div className="flex items-center gap-1.5" title={ui.common.gold}>
+            <div data-gold-hud="true" className="flex items-center gap-1.5" title={ui.common.gold}>
               <ShardIcon size={isShortDesktop ? 16 : 22} />
               <span className={`font-display font-bold text-[#181A1F] ${isShortDesktop ? 'text-[15px]' : 'text-[22px]'}`}>
                 {gold + battle.bonusGoldEarned}
@@ -1132,7 +1132,7 @@ export function BattleScreen({
                 </span>
               </ArkFrame>
             </button>
-            <button type="button" onClick={(e) => { e.stopPropagation(); setPileView('deck'); }} className="cursor-pointer transition-transform hover:-translate-y-0.5">
+            <button type="button" data-deck-btn="true" onClick={(e) => { e.stopPropagation(); setPileView('deck'); }} className="cursor-pointer transition-transform hover:-translate-y-0.5">
               <ArkFrame chamfer={{ tl: 6, tr: 6, br: 6, bl: 6 }} fill="#FFFDF8" stroke="#181A1F" strokeWidth={1.5} className={isShortDesktop ? 'h-[28px]' : 'h-[36px]'}>
                 <span className={`flex items-center gap-1.5 whitespace-nowrap font-black tracking-[0.06em] text-[#181A1F] ${isShortDesktop ? 'px-2.5 text-[11px]' : 'px-4 text-[13px]'}`}>
                   <BookOpen size={isShortDesktop ? 13 : 16} strokeWidth={2.2} />
@@ -1174,7 +1174,7 @@ export function BattleScreen({
           </div>
 
           <div className="flex shrink-0 items-center gap-1">
-            <span className="flex h-8 items-center gap-0.5 px-1 font-display text-[13px] font-bold text-[#181A1F]" title={ui.common.gold}>
+            <span data-gold-hud="true" className="flex h-8 items-center gap-0.5 px-1 font-display text-[13px] font-bold text-[#181A1F]" title={ui.common.gold}>
               <ShardIcon size={14} />
               {gold + battle.bonusGoldEarned}
             </span>
@@ -1191,6 +1191,7 @@ export function BattleScreen({
             </button>
             <button
               type="button"
+              data-deck-btn="true"
               onClick={(e) => { e.stopPropagation(); setPileView('deck'); }}
               aria-label={ui.common.deck}
               title={ui.common.deck}
@@ -1220,6 +1221,7 @@ export function BattleScreen({
       {isCompact && (
         <div
           data-battle-status-strip="true"
+          data-relics-btn="true"
           data-battle-hud="true"
           style={{ top: statusStripTopCss }}
           className="pointer-events-none absolute left-2 right-2 z-[35] flex h-[34px] items-center"

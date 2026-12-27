@@ -151,7 +151,7 @@ export const KEYWORDS: KeywordDef[] = [
     owner: 'neutral',
     colorLight: '#DC2626',
     colorDark: '#FCA5A5',
-    description: '梯度(X)：本场战斗中，每次你失去生命或归档牌时，本场所有攻击伤害 +X。',
+    description: '梯度(X)：本场战斗中，每次你归档牌时，对随机敌人造成 X 点伤害。',
   },
   {
     id: 'mirror',
