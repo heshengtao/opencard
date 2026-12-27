@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { ChevronsRight, RotateCcw, Users, X } from 'lucide-react';
 import { useI18n } from '../i18n';
+import { assetUrl } from '../ui/assetUrl';
 import { useViewportSize } from '../ui/useViewportSize';
 import { ArkFrame } from './ArkShapes';
-import { CropMarks } from './EditorialDecor';
+import { CropMarks, V2FloorRings, V2GeometricBackdrop, V2TowerWireframe } from './EditorialDecor';
 import { FitStage } from './FitStage';
 import { OrnatePlaqueButton } from './GameArtUI';
 
@@ -392,7 +393,8 @@ export function HomeScreen({
         data-screen="home"
         className="ark-surface relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden select-none"
       >
-        <CropMarks showSlashes={false} className="opacity-80" />
+        <V2GeometricBackdrop topLeftColor="#181A1F" topLeftSubColor="#F0BE00" bottomRightColor="#F0BE00" />
+        <CropMarks showSlashes={false} className="opacity-60" />
 
         {/* Giant understated warm-taupe watermark */}
         <div
@@ -432,40 +434,18 @@ export function HomeScreen({
 
             {/* Right full-height cover splash */}
             <div className="relative h-full min-h-0 min-w-0 flex-1 overflow-hidden">
-              <img
-                src="/assets/decor/tower_blueprint_v3.webp"
-                alt=""
-                draggable={false}
-                className="pointer-events-none absolute bottom-0 right-0 h-[88%] w-auto select-none object-contain opacity-35 mix-blend-multiply"
-              />
-              <svg
-                viewBox="0 0 500 500"
-                className="pointer-events-none absolute left-1/2 top-1/2 h-[96%] w-auto -translate-x-1/2 -translate-y-1/2 opacity-90"
-                fill="none"
-              >
-                <circle cx="250" cy="250" r="205" stroke="#2563EB" strokeWidth="1.2" strokeOpacity="0.32" />
-                <circle
-                  cx="250"
-                  cy="250"
-                  r="162"
-                  stroke="#181A1F"
-                  strokeWidth="0.9"
-                  strokeOpacity="0.2"
-                  strokeDasharray="6 8"
-                />
-                <polygon points="60,450 140,310 162,310 82,450" fill="#2563EB" fillOpacity="0.8" />
-                <polygon points="330,160 450,30 474,30 354,160" fill="#2563EB" fillOpacity="0.88" />
-                <circle cx="380" cy="365" r="5" fill="#F0BE00" />
-              </svg>
+              <V2TowerWireframe className="absolute bottom-0 right-2 h-[88%] w-auto" />
 
-              <div className="pointer-events-none relative z-10 flex h-full items-end justify-center overflow-hidden pr-3 pt-1">
+              <div className="pointer-events-none relative z-10 flex h-full flex-col items-center justify-end overflow-hidden pr-3 pt-1">
                 <img
                   data-home-hero
-                  src={deepseek.sprite}
+                  src={assetUrl(deepseek.sprite)}
                   alt={deepseek.name}
                   draggable={false}
-                  className="max-h-full w-auto max-w-full select-none object-contain object-bottom drop-shadow-[0_20px_32px_rgba(24,26,31,0.2)]"
+                  decoding="async"
+                  className="relative z-10 max-h-[86%] w-auto max-w-full select-none object-contain object-bottom"
                 />
+                <V2FloorRings accent="#F0BE00" className="relative z-0 -mt-5 w-[180px]" />
               </div>
 
               <div className="pointer-events-none absolute left-3 top-3 z-20 font-mono-ui text-[9px] font-bold tracking-[0.12em] text-[#181A1F]/70">
@@ -482,52 +462,28 @@ export function HomeScreen({
             {/* Compact portrait title block */}
             <div className="relative z-20 shrink-0 px-6 pt-8 pb-1">{titleLockup(false)}</div>
 
-            {/* Large centerpiece cover illustration + blueprint tower */}
+            {/* Large centerpiece cover illustration + v2 tower wireframe */}
             <div className="relative z-10 min-h-0 w-full flex-1 overflow-hidden">
-              <img
-                src="/assets/decor/tower_blueprint_v3.webp"
-                alt=""
-                draggable={false}
-                className="pointer-events-none absolute bottom-0 right-[-8%] h-[92%] w-auto select-none object-contain opacity-30 mix-blend-multiply"
-              />
-              <svg
-                viewBox="0 0 500 500"
-                className="pointer-events-none absolute left-[56%] top-1/2 h-[90%] w-auto -translate-x-1/2 -translate-y-1/2 opacity-90"
-                fill="none"
-              >
-                <circle cx="250" cy="250" r="208" stroke="#2563EB" strokeWidth="1.3" strokeOpacity="0.34" />
-                <circle
-                  cx="250"
-                  cy="250"
-                  r="164"
-                  stroke="#181A1F"
-                  strokeWidth="1"
-                  strokeOpacity="0.2"
-                  strokeDasharray="7 9"
-                />
-                <polygon points="42,455 148,286 174,286 68,455" fill="#2563EB" fillOpacity="0.82" />
-                <polygon points="318,150 446,26 472,26 344,150" fill="#2563EB" fillOpacity="0.9" />
-                <polygon points="382,352 418,312 430,312 394,352" fill="#2563EB" fillOpacity="0.72" />
-                <circle cx="106" cy="206" r="5" fill="#2563EB" />
-                <circle cx="404" cy="292" r="5" fill="#F0BE00" />
-              </svg>
+              <V2TowerWireframe className="absolute bottom-0 right-[-2%] h-[92%] w-auto" />
 
               <div className="pointer-events-none absolute left-6 top-2 z-20 font-mono-ui text-[9px] font-bold tracking-[0.12em] text-[#181A1F]/70">
                 <div className="flex items-center gap-1.5">
-                  <span className="inline-block h-2 w-2 bg-[#2563EB]" />
+                  <span className="inline-block h-2 w-2 bg-[#F0BE00]" />
                   DEEPSEEK-CHAN
                 </div>
                 <div className="mt-0.5 pl-3.5 font-medium text-[#4A4F5A]">// UNIT DS-01</div>
               </div>
 
-              <div className="pointer-events-none relative z-10 flex h-full items-end justify-center overflow-hidden">
+              <div className="pointer-events-none relative z-10 flex h-full flex-col items-center justify-end overflow-hidden pb-1">
                 <img
                   data-home-hero
-                  src={deepseek.sprite}
+                  src={assetUrl(deepseek.sprite)}
                   alt={deepseek.name}
                   draggable={false}
-                  className="max-h-full w-auto max-w-full select-none object-contain object-bottom drop-shadow-[0_20px_32px_rgba(24,26,31,0.2)]"
+                  decoding="async"
+                  className="relative z-10 max-h-[88%] w-auto max-w-full select-none object-contain object-bottom"
                 />
+                <V2FloorRings accent="#F0BE00" className="relative z-0 -mt-6 w-[210px]" />
               </div>
             </div>
 
@@ -553,7 +509,8 @@ export function HomeScreen({
       data-screen="home"
       className="ark-surface relative flex h-full min-h-0 w-full flex-1 items-center justify-center overflow-hidden"
     >
-      <CropMarks />
+      <V2GeometricBackdrop topLeftColor="#181A1F" topLeftSubColor="#F0BE00" bottomRightColor="#F0BE00" />
+      <CropMarks showSlashes={false} />
 
       {/* Top-right clean version badge + 3x3 dot matrix */}
       <div className="pointer-events-none fixed right-3 top-3 z-20 flex flex-col items-end gap-2 md:right-6 md:top-5 md:gap-4">
@@ -582,40 +539,19 @@ export function HomeScreen({
         EVAL ∞
       </div>
 
-      {/* Soaring architectural tower blueprint silhouette on bottom-right */}
-      <img
-        src="/assets/decor/tower_blueprint_v3.webp"
-        alt=""
-        draggable={false}
-        className="pointer-events-none fixed bottom-0 right-[-6%] z-10 h-[46vh] w-auto select-none object-contain opacity-30 mix-blend-multiply md:right-[1%] md:h-[92vh] md:opacity-45"
-      />
-
-      {/* Sleek Arknights cobalt-blue geometric vector ribbons & orbital arcs behind DeepSeek */}
-      <svg
-        viewBox="0 0 900 720"
-        className="pointer-events-none absolute right-[-30%] top-[18%] z-10 h-[56vh] w-auto opacity-70 md:right-[4%] md:top-[7%] md:h-[85vh] md:opacity-95"
-        fill="none"
-      >
-        <circle cx="480" cy="360" r="245" stroke="#2563EB" strokeWidth="1.2" strokeOpacity="0.34" />
-        <circle cx="480" cy="360" r="190" stroke="#181A1F" strokeWidth="0.9" strokeOpacity="0.18" strokeDasharray="6 8" />
-        <polygon points="150,620 265,450 296,450 181,620" fill="#2563EB" fillOpacity="0.82" />
-        <polygon points="275,372 308,372 302,382 269,382" fill="#2563EB" fillOpacity="0.85" />
-        <polygon points="560,310 725,115 768,115 603,310" fill="#2563EB" fillOpacity="0.9" />
-        <polygon points="620,468 656,422 666,422 630,468" fill="#2563EB" fillOpacity="0.72" />
-        <circle cx="242" cy="312" r="5" fill="#2563EB" />
-        <circle cx="716" cy="402" r="4" fill="#F0BE00" />
-        <path d="M242 312 L345 312 M560 402 L716 402" stroke="#181A1F" strokeWidth="0.8" strokeOpacity="0.25" />
-      </svg>
+      {/* Minimalist monochrome v2 stepped-tower wireframe behind DeepSeek-chan */}
+      <V2TowerWireframe className="fixed bottom-0 right-[2%] z-0 h-[46vh] w-auto md:right-[5%] md:h-[90vh]" />
 
       {/* Main Layout */}
-      <div className="relative z-20 mx-auto grid h-full min-h-0 w-full max-w-[1440px] grid-cols-1 items-center gap-3 overflow-y-auto overscroll-contain px-4 pb-4 pt-14 md:grid-cols-12 md:gap-6 md:px-14 md:py-8">
+      <FitStage enabled minWidth={1160} maxWidth={1380} className="z-20 h-full min-h-0 w-full flex-1">
+      <div className="grid w-full grid-cols-12 items-center gap-6 px-12 py-6">
         {/* Left architectural vertical guide rail with + crosshairs */}
-        <div className="relative flex flex-col justify-between gap-3 pl-4 md:col-span-5 md:gap-6 md:pl-7">
+        <div className="relative col-span-5 flex flex-col justify-between gap-6 pl-7">
           <div className="pointer-events-none absolute inset-y-4 left-0 w-px bg-[#181A1F]/16" />
 
           {/* Title Block */}
           <div className="ark-enter-left relative">
-            <span className="pointer-events-none absolute -left-[25px] top-1 font-mono-ui text-xs text-[#181A1F]/55 md:-left-[33px]">
+            <span className="pointer-events-none absolute -left-[33px] top-1 font-mono-ui text-xs text-[#181A1F]/55">
               +
             </span>
             <div className="flex items-center gap-3">
@@ -624,7 +560,7 @@ export function HomeScreen({
               </span>
               <span className="ark-bar-reveal h-[1.5px] w-16 bg-[#181A1F]/70" />
             </div>
-            <h1 className="mt-2 text-[36px] font-black leading-none tracking-[0.06em] text-[#181A1F] sm:text-[44px] md:text-[52px] lg:text-[62px]">
+            <h1 className="mt-2 text-[58px] font-black leading-none tracking-[0.06em] text-[#181A1F]">
               {ui.home.title}
             </h1>
             <div className="mt-3 flex items-center gap-5">
@@ -642,7 +578,7 @@ export function HomeScreen({
           </div>
 
           {/* Stacked Closed-Outline Arknights Option Cards (01 Solo / 02 Co-op / 03 Compendium / 04 Settings) */}
-          <nav className="flex w-full max-w-[440px] flex-col gap-2 md:gap-3">
+          <nav className="flex w-full max-w-[440px] flex-col gap-2 py-1 pr-3 md:gap-3">
             {/* 01 进入盲测 */}
             <div className="ark-enter-left ark-delay-1 relative pl-3">
               <span className="pointer-events-none absolute -left-[25px] top-1/2 -translate-y-1/2 font-mono-ui text-xs text-[#181A1F]/55 md:-left-[33px]">
@@ -721,13 +657,16 @@ export function HomeScreen({
           </div>
         </div>
 
-        {/* Right centerpiece character illustration + 4-corner bracketed operator metadata */}
-        <div className="ark-enter-right ark-delay-2 relative flex h-[28vh] min-h-[200px] max-h-[300px] items-end justify-center md:col-span-7 md:h-[90vh] md:max-h-none">
-          <div className="pointer-events-none absolute left-[4%] top-[21%] hidden px-4 py-3 font-mono-ui text-[10px] leading-relaxed tracking-[0.12em] text-[#181A1F]/75 lg:block">
+        {/* Right centerpiece character illustration on v2 concentric rings + triangle */}
+        <div className="ark-enter-right ark-delay-2 relative col-span-7 flex h-[640px] flex-col items-center justify-end pb-4">
+          <div className="pointer-events-none absolute left-[4%] top-[20%] block px-4 py-3 font-mono-ui text-[10px] leading-relaxed tracking-[0.12em] text-[#181A1F]/75">
             <span className="absolute left-0 top-0 h-2.5 w-2.5 border-l-[1.5px] border-t-[1.5px] border-[#181A1F]/65" />
             <span className="absolute bottom-0 left-0 h-2.5 w-2.5 border-b-[1.5px] border-l-[1.5px] border-[#181A1F]/65" />
             <div className="flex items-center gap-2 font-bold text-[#181A1F]">
-              <span className="inline-block h-2.5 w-2.5 bg-[#2563EB]" />
+              <span
+                className="inline-block h-2.5 w-2.5 bg-[#F0BE00]"
+                style={{ clipPath: 'polygon(0 0, 100% 50%, 0 100%)' }}
+              />
               DEEPSEEK-CHAN
             </div>
             <div className="mt-1 pl-4 text-[#4A4F5A]">// BENCHMARK UNIT</div>
@@ -736,13 +675,16 @@ export function HomeScreen({
           </div>
 
           <img
-            src={deepseek.sprite}
+            src={assetUrl(deepseek.sprite)}
             alt={deepseek.name}
             draggable={false}
-            className="animate-float relative z-10 max-h-full w-auto select-none object-contain drop-shadow-[0_24px_38px_rgba(24,26,31,0.18)]"
+            decoding="async"
+            className="animate-float relative z-10 max-h-[84%] w-auto select-none object-contain"
           />
+          <V2FloorRings accent="#F0BE00" className="relative z-0 -mt-8 w-[340px] max-w-[78%]" />
         </div>
       </div>
+      </FitStage>
 
       {coopModal}
     </div>

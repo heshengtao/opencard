@@ -4,12 +4,10 @@ import { CARDS, getCardDef } from '../engine/data/cards';
 import { getCharacterDef } from '../engine/data/characters';
 import {
   getAncientPioneerDef,
-  getCheckpointBlessingDef,
   getCheckpointOptionDef,
 } from '../engine/data/checkpoints';
 import type {
   AncientPioneerDef,
-  CheckpointBlessingDef,
   CheckpointOptionDef,
 } from '../engine/data/checkpoints';
 import { ENEMIES } from '../engine/data/enemies';
@@ -28,7 +26,6 @@ import type {
   MapNodeType,
   RelicDef,
   ResolvedCard,
-  RunBlessingId,
 } from '../engine/types';
 import { CONTENT_EN } from './contentEn';
 import { DEFAULT_LOCALE, SUPPORTED_LOCALES } from './types';
@@ -270,13 +267,6 @@ export function localizePioneer(def: AncientPioneerDef, locale: Locale): Ancient
   return { ...def, name: tr.name, eraTag: tr.eraTag, quote: tr.quote };
 }
 
-export function localizeBlessing(def: CheckpointBlessingDef, locale: Locale): CheckpointBlessingDef {
-  const pack = getContentPack(locale);
-  const tr = pack?.checkpointBlessings?.[def.id];
-  if (!tr) return def;
-  return { ...def, name: tr.name, shortTag: tr.shortTag, description: tr.description };
-}
-
 export function localizeCheckpointOption(
   def: CheckpointOptionDef,
   locale: Locale
@@ -509,7 +499,6 @@ interface I18nContextValue {
   tCharacter: (charId: CharacterId) => CharacterDef;
   tMapNodeLabel: (type: MapNodeType, bossId?: string) => string;
   tPioneer: (id: AncientPioneerId) => AncientPioneerDef;
-  tBlessing: (id: RunBlessingId) => CheckpointBlessingDef;
   tCheckpointOption: (id: string) => CheckpointOptionDef;
   tCombatPopup: (text: string) => string;
 }
@@ -554,7 +543,6 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       tCharacter: (charId) => localizeCharacter(getCharacterDef(charId), locale),
       tMapNodeLabel: (type, bossId) => localizeMapNodeLabel(type, locale, bossId),
       tPioneer: (id) => localizePioneer(getAncientPioneerDef(id), locale),
-      tBlessing: (id) => localizeBlessing(getCheckpointBlessingDef(id), locale),
       tCheckpointOption: (id) => localizeCheckpointOption(getCheckpointOptionDef(id), locale),
       tCombatPopup: (text) => localizeCombatPopup(text, locale),
     };
@@ -586,7 +574,6 @@ export function useI18n(): I18nContextValue {
       tCharacter: (charId) => getCharacterDef(charId),
       tMapNodeLabel: (type, bossId) => localizeMapNodeLabel(type, locale, bossId),
       tPioneer: (id) => getAncientPioneerDef(id),
-      tBlessing: (id) => getCheckpointBlessingDef(id),
       tCheckpointOption: (id) => getCheckpointOptionDef(id),
       tCombatPopup: (text) => text,
     };

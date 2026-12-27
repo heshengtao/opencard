@@ -8,12 +8,14 @@ import { computeFitScale } from '../ui/mobileLayout';
  */
 export function FitStage({
   enabled = true,
+  minWidth = 0,
   maxWidth = 720,
   className = '',
   contentClassName = '',
   children,
 }: {
   enabled?: boolean;
+  minWidth?: number;
   maxWidth?: number;
   className?: string;
   contentClassName?: string;
@@ -37,7 +39,7 @@ export function FitStage({
     return () => ro.disconnect();
   }, [enabled]);
 
-  const layoutWidth = box.width > 0 ? Math.min(box.width, maxWidth) : 0;
+  const layoutWidth = box.width > 0 ? Math.max(minWidth, Math.min(box.width, maxWidth)) : 0;
 
   useLayoutEffect(() => {
     if (!enabled || layoutWidth <= 0) return;

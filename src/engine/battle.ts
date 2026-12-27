@@ -17,7 +17,6 @@ import type {
   PlayableCharacterId,
   PlayerState,
   ResolvedCard,
-  RunBlessingState,
 } from './types';
 
 export const MAX_HAND_SIZE = 10;
@@ -84,7 +83,7 @@ export function getCardEffectiveCost(player: PlayerState, card: ResolvedCard): n
   if (
     !player.highHeatDiscountUsedThisTurn &&
     card.baseCost >= 1 &&
-    player.blessings.some((b) => b.id === 'high_heat_attention')
+    player.relics.includes('high_heat_attention')
   ) {
     return 0;
   }
@@ -332,8 +331,8 @@ function cloneBattle(battle: BattleState): BattleState {
       ...p,
       relics: [...p.relics],
       exhaustedRelics: [...(p.exhaustedRelics ?? [])],
+      relicCharges: { ...(p.relicCharges ?? {}) },
       powers: { ...p.powers },
-      blessings: (p.blessings ?? []).map((b) => ({ ...b })),
       counters: { ...p.counters },
       drawPile: p.drawPile.map((c) => ({ ...c })),
       hand: p.hand.map((c) => ({ ...c })),
@@ -555,7 +554,7 @@ function drawCardsMut(
       !player.heavyDrawDiscountUsedThisTurn &&
       resolveCard(top).baseCost >= 2 &&
       getCardDef(top.defId).kind !== 'status' &&
-      player.blessings.some((b) => b.id === 'scaling_heavy_discount')
+      player.relics.includes('scaling_heavy_discount')
     ) {
       const cur = resolveCard(top).cost;
       if (cur > 0) {
@@ -711,7 +710,7 @@ function dealDamageToPlayerMut(
     if (
       attacker &&
       player.koCounterDrawsThisTurn < 2 &&
-      player.blessings.some((b) => b.id === 'ko_counter')
+      player.relics.includes('ko_counter')
     ) {
       player.koCounterDrawsThisTurn += 1;
       drawCardsMut(battle, player, 1);
@@ -776,7 +775,7 @@ function dealDamageToPlayerMut(
     if (
       attacker &&
       player.koCounterDrawsThisTurn < 2 &&
-      player.blessings.some((b) => b.id === 'ko_counter')
+      player.relics.includes('ko_counter')
     ) {
       player.koCounterDrawsThisTurn += 1;
       drawCardsMut(battle, player, 1);
@@ -934,7 +933,7 @@ export interface StartBattleParams {
   deck: CardInstance[];
   relics: string[];
   exhaustedRelics?: string[];
-  blessings?: RunBlessingState[];
+  relicCharges?: Record<string, number>;
   applyOneHpOpener?: boolean;
   enemyDefIds: string[];
 }
@@ -942,17 +941,16 @@ export interface StartBattleParams {
 export function startBattle(params: StartBattleParams): BattleState {
   const char = getCharacterDef(params.characterId);
   const act: ActNumber = params.act ?? 1;
-  const blessings = params.blessings ?? [];
   const energyBonus =
     (params.relics.includes('quant_core') ? 1 : 0) +
     (params.relics.includes('peak_hour_cluster') ? 1 : 0) +
     (params.relics.includes('async_context_box') ? 1 : 0) +
-    (blessings.some((b) => b.id === 'scaling_law_pact') ? 1 : 0);
+    (params.relics.includes('scaling_law_pact') ? 1 : 0);
   const maxEnergy = params.baseEnergy + energyBonus;
   const initGuardrail =
     (params.relics.includes('sandbox_fuse') ? 1 : 0) +
-    (blessings.some((b) => b.id === 'joseki_guard') ? 1 : 0) +
-    (blessings.some((b) => b.id === 'fortress_contract') ? 2 : 0);
+    (params.relics.includes('joseki_guard') ? 1 : 0) +
+    (params.relics.includes('fortress_contract') ? 2 : 0);
   const deckCopies = params.deck.map((c) => ({
     ...c,
     tempCostOverride: undefined,
@@ -973,7 +971,7 @@ export function startBattle(params: StartBattleParams): BattleState {
     maxHp: params.maxHp,
     block:
       (params.relics.includes('kv_cache') ? 8 : 0) +
-      (blessings.some((b) => b.id === 'joseki_guard') ? 6 : 0),
+      (params.relics.includes('joseki_guard') ? 6 : 0),
     energy: maxEnergy,
     maxEnergy,
     relics: [...params.relics],
@@ -1019,7 +1017,7 @@ export function startBattle(params: StartBattleParams): BattleState {
       godelAlternatingDouble: false,
       agiFirstCardMirrors: 0,
       forkFirstOpenMirror: 0,
-      gradientPerTrigger: blessings.some((b) => b.id === 'backprop_rage') ? 2 : 0,
+      gradientPerTrigger: params.relics.includes('backprop_rage') ? 2 : 0,
       endTurnBlockToRandomDmg: false,
       heavyCardsCostOne: false,
     },
@@ -1034,7 +1032,7 @@ export function startBattle(params: StartBattleParams): BattleState {
     negateHits: initGuardrail,
     damageCapThisTurn: null,
     halveDamageTurns: 0,
-    thornsThisTurn: blessings.some((b) => b.id === 'ko_counter') ? 5 : 0,
+    thornsThisTurn: params.relics.includes('ko_counter') ? 5 : 0,
     discountsThisTurn: 0,
     busyPlayedThisTurn: 0,
     busyConsumedThisTurn: 0,
@@ -1083,11 +1081,11 @@ export function startBattle(params: StartBattleParams): BattleState {
     playedCardHistoryBattle: [],
     firstAttackUsedBattle: false,
     firstAttackUsedTurn1: false,
-    blessings: blessings.map((b) => ({ ...b })),
+    relicCharges: { ...(params.relicCharges ?? {}) },
     counters: { isTurnOne: 1 },
     drawPile: orderedDrawPile,
     hand: [],
-    discardPile: blessings.some((b) => b.id === 'scaling_law_pact')
+    discardPile: params.relics.includes('virus_context_throttle')
       ? [{ uid: 'slp_blk_0', defId: 'rate_limit_block', upgraded: false }]
       : [],
     exhaustPile: [],
@@ -1138,30 +1136,31 @@ export function startBattle(params: StartBattleParams): BattleState {
   if (player.relics.includes('truncated_sampler')) {
     drawCount = Math.max(1, drawCount - 1);
   }
-  if (player.blessings.some((b) => b.id === 'focus_retain')) {
+  if (player.relics.includes('virus_bandwidth_cap')) {
     drawCount = Math.max(1, drawCount - 1);
+    battle.log.push('病毒插件【带宽限流寄生虫】生效：基础抽牌 -1。');
   }
-  if (player.blessings.some((b) => b.id === 'multihead_preload')) {
+  if (player.relics.includes('multihead_preload')) {
     drawCount += 1;
     for (const e of battle.enemies) {
       if (e.alive) e.attentionStacks += 3;
     }
-    battle.log.push('检查点祝福【多头注意力预载】生效：首回合对所有敌人施加注意力(3)并额外抽 1 张牌。');
+    battle.log.push('过载插件【多头预载器】生效：首回合对所有敌人施加注意力(3)并额外抽 1 张牌。');
   }
-  if (player.blessings.some((b) => b.id === 'fortress_contract')) {
+  if (player.relics.includes('virus_t1_lag')) {
     drawCount = Math.max(1, drawCount - 1);
-    battle.log.push('检查点契约【收官铁壁】生效：首回合少抽 1 张牌，获得 2 层护栏与至少 50% 护甲留存。');
+    battle.log.push('病毒插件【首帧延迟蠕虫】生效：首回合少抽 1 张牌。');
   }
-  if (player.blessings.some((b) => b.id === 'scaling_law_pact')) {
+  if (player.relics.includes('scaling_law_pact')) {
     const bonusDraw = Math.floor(params.deck.length / 12);
     if (bonusDraw > 0) drawCount += bonusDraw;
-    battle.log.push(`检查点契约【缩放定律】生效：最大算力 +1，首回合额外抽 ${bonusDraw} 张牌，弃牌堆塞入 1 张限流阻塞。`);
+    battle.log.push(`过载插件【缩放定律核心】生效：最大算力 +1，首回合额外抽 ${bonusDraw} 张牌。`);
   }
   if (params.applyOneHpOpener) {
     for (const e of battle.enemies) {
       addEvent(battle, e.uid, 'debuff', '冷启动 1 HP！');
     }
-    battle.log.push('检查点契约【停机冷启动】生效：本场所有敌人初始生命压低至 1 点！');
+    battle.log.push('过载插件【停机冷启动器】生效：本场所有敌人初始生命压低至 1 点！');
   }
   if (player.block > 0) {
     addEvent(battle, 'player', 'block', `护甲 +${player.block}`);
@@ -1218,9 +1217,9 @@ export function startBattle(params: StartBattleParams): BattleState {
     openSourceHandMut(battle, player, 1);
   }
 
-  if (player.blessings.some((b) => b.id === 'foss_class_gift')) {
+  if (player.relics.includes('foss_class_gift')) {
     openSourceHandMut(battle, player, 2);
-    battle.log.push('检查点祝福【开源权重馈赠】生效：首回合自动开源 2 张手牌。');
+    battle.log.push('过载插件【开源权重模块】生效：首回合自动开源 2 张手牌。');
   }
 
   player.turnStartSnapshot = {
@@ -2692,7 +2691,7 @@ export function playCard(
     !player.allCardsZeroThisTurn &&
     !player.highHeatDiscountUsedThisTurn &&
     card.baseCost >= 1 &&
-    player.blessings.some((b) => b.id === 'high_heat_attention');
+    player.relics.includes('high_heat_attention');
   if (usedHighHeat) {
     player.highHeatDiscountUsedThisTurn = true;
   }
@@ -2704,7 +2703,7 @@ export function playCard(
     player.counters.isTurnOne &&
     card.rarity !== 'basic' &&
     card.rarity !== 'status' &&
-    player.blessings.some((b) => b.id === 'multihead_preload');
+    player.relics.includes('multihead_preload');
   if (usedMultiheadDiscount) {
     player.nonBasicDiscountsUsedT1 += 1;
   }
@@ -2930,7 +2929,7 @@ export function playCard(
     drawCardsMut(next, player, 1);
     addEvent(next, 'player', 'spark', '强行圆场 +6护甲/+1抽');
   }
-  if (player.cardsPlayedThisTurn === 4 && player.blessings.some((b) => b.id === 'residual_link')) {
+  if (player.cardsPlayedThisTurn === 4 && player.relics.includes('residual_link')) {
     player.hp = Math.min(player.maxHp, player.hp + 2);
     player.block += 6;
     addEvent(next, 'player', 'heal', '残差跳连 +2血/+6甲');
@@ -3386,7 +3385,7 @@ export function beginEndPlayerTurnPhase(battle: BattleState): BattleState {
     player.powers.infiniteContextHandMax > 0 ||
     player.relics.includes('truncated_sampler');
   let focusKeepUid: string | null = null;
-  if (!retainAllHand && player.blessings.some((b) => b.id === 'focus_retain')) {
+  if (!retainAllHand && player.relics.includes('focus_retain')) {
     const candidates = player.hand.filter(
       (c) => getCardDef(c.defId).kind !== 'status' && !resolveCard(c).retain
     );
@@ -3452,7 +3451,7 @@ export function beginEndPlayerTurnPhase(battle: BattleState): BattleState {
     }
   }
 
-  if (player.blessings.some((b) => b.id === 'high_heat_attention')) {
+  if (player.relics.includes('virus_thermal_leak')) {
     player.hp = Math.max(0, player.hp - 2);
     if (
       player.hp <= 0 &&
@@ -3464,9 +3463,9 @@ export function beginEndPlayerTurnPhase(battle: BattleState): BattleState {
       player.negateHits += 1;
       addEvent(next, 'player', 'spark', 'UPS 备用电源触发！');
     } else {
-      addEvent(next, 'player', 'damage', '-2 高热');
+      addEvent(next, 'player', 'damage', '-2 过热泄漏');
     }
-    next.log.push('检查点契约【高热注意力协议】代价：回合结束过热失去 2 点生命。');
+    next.log.push('病毒插件【过热泄漏蠕虫】触发：回合结束过热失去 2 点生命。');
     checkBattleStatusMut(next);
   }
   return next;
@@ -3734,7 +3733,7 @@ export function startNextPlayerTurn(battle: BattleState): BattleState {
 
   const effectiveRetainPct = Math.max(
     player.powers.retainBlockPercent,
-    player.blessings.some((b) => b.id === 'fortress_contract') ? 50 : 0
+    player.relics.includes('fortress_contract') ? 50 : 0
   );
   const powerRetainBlock =
     effectiveRetainPct >= 100
@@ -3760,7 +3759,7 @@ export function startNextPlayerTurn(battle: BattleState): BattleState {
   player.damageCapThisTurn = null;
   player.thornsThisTurn =
     player.powers.mctsCounter +
-    (player.blessings.some((b) => b.id === 'ko_counter') ? 5 : 0);
+    (player.relics.includes('ko_counter') ? 5 : 0);
   if (player.powers.mctsTurnGuardrail > 0) {
     player.negateHits += player.powers.mctsTurnGuardrail;
     addEvent(next, 'player', 'buff', `护栏 +${player.powers.mctsTurnGuardrail}`);
@@ -3845,7 +3844,7 @@ export function startNextPlayerTurn(battle: BattleState): BattleState {
     (backpropTriggered ? 1 : 0) +
     (player.relics.includes('overclock_bus') ? 2 : 0) -
     (player.relics.includes('truncated_sampler') ? 1 : 0) -
-    (player.blessings.some((b) => b.id === 'focus_retain') ? 1 : 0);
+    (player.relics.includes('virus_bandwidth_cap') ? 1 : 0);
   nextDrawCount = Math.max(1, nextDrawCount);
   drawCardsMut(next, player, nextDrawCount);
 

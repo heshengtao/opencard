@@ -205,7 +205,7 @@ export function generateActMap(seed = 1337, act: ActNumber = 1): MapNode[] {
 
   const nodes: MapNode[] = [];
 
-  // Floor 00 Initial Node: Model Checkpoint (Ancient Pioneer 3-choice blessing gateway!)
+  // Floor 00 Initial Node: Model Checkpoint (Ancient Pioneer 3-choice protocol gateway!)
   const floor1Cols = Array.from(activeByFloor[1]).sort((a, b) => a - b);
   nodes.push({
     id: 'f0_c0',

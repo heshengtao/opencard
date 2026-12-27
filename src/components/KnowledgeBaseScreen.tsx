@@ -8,7 +8,7 @@ import { useI18n } from '../i18n';
 import { ArkFrame, PORTRAIT_CROP } from './ArkShapes';
 import { CardZoomModal } from './CardZoomModal';
 import { CardView } from './CardView';
-import { CropMarks } from './EditorialDecor';
+import { CropMarks, V2GeometricBackdrop } from './EditorialDecor';
 import { RelicBadge } from './GameArtUI';
 
 type Tab = 'cards' | 'relics' | 'keywords';
@@ -45,6 +45,7 @@ const RELIC_RARITY_FILTER_LIST: Array<'all' | RelicRarity> = [
   'shop',
   'boss',
   'event',
+  'virus',
 ];
 
 function OwnerFilterStrip({
@@ -62,7 +63,7 @@ function OwnerFilterStrip({
 }) {
   const { ui, tCharacter } = useI18n();
   return (
-    <div className={`flex flex-wrap items-center ${compact ? 'gap-1.5' : 'gap-2.5'}`}>
+    <div className={`flex flex-wrap items-center px-1 py-1.5 ${compact ? 'gap-1.5' : 'gap-2.5'}`}>
       <button
         onClick={() => onChange('all')}
         className="cursor-pointer transition-transform hover:-translate-y-0.5"
@@ -277,21 +278,14 @@ export function KnowledgeBaseScreen({ onBack }: { onBack: () => void }) {
 
   return (
     <div data-screen="knowledge" className="ark-surface relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden">
+      <V2GeometricBackdrop topLeftColor="#64748B" bottomRightColor="#F0BE00" />
       <CropMarks showSlashes={false} />
 
-      {/* Subtle architectural tower silhouette behind top header */}
-      <img
-        src="/assets/decor/tower_blueprint_v3.webp"
-        alt=""
-        draggable={false}
-        className="pointer-events-none absolute right-[6%] top-0 z-0 h-[55vh] w-auto select-none object-contain mix-blend-multiply opacity-20"
-      />
-
-      {/* Top Arknights Header (1:1 to v3_04_knowledge_base.png!) */}
+      {/* Top Flat Matte v2 Header */}
       <header
         data-knowledge-header="true"
         style={{ paddingTop: 'calc(0.5rem + env(safe-area-inset-top, 0px))' }}
-        className="relative z-30 shrink-0 border-b border-[#181A1F]/16 bg-[#F5EFE0]/95 px-3 pb-2 backdrop-blur-sm sm:px-6 md:px-12 md:py-3.5"
+        className="relative z-30 shrink-0 border-b-[1.5px] border-[#181A1F] bg-[#FAF6EC] px-3 pb-2 sm:px-6 md:px-12 md:py-3.5"
       >
         <div className="mx-auto max-w-[1400px]">
           <div className="flex flex-nowrap items-center justify-between gap-3">
@@ -315,7 +309,9 @@ export function KnowledgeBaseScreen({ onBack }: { onBack: () => void }) {
                 </ArkFrame>
               </button>
 
-              <span className="h-7 w-[6px] bg-[#F0BE00]" />
+              <svg viewBox="0 0 14 16" width={12} height={14} className="shrink-0">
+                <polygon points="1,1 13,8 1,15" fill="#F0BE00" />
+              </svg>
 
               <div className="flex items-baseline gap-2.5">
                 <h1 className="text-[26px] font-black tracking-[0.06em] text-[#181A1F] md:text-[30px]">
@@ -503,8 +499,8 @@ export function KnowledgeBaseScreen({ onBack }: { onBack: () => void }) {
               <div
                 className={
                   compact
-                    ? 'grid justify-items-center pb-10'
-                    : 'flex flex-wrap justify-center gap-7 pb-14'
+                    ? 'grid justify-items-center px-2 pb-10 pt-3'
+                    : 'flex flex-wrap justify-center gap-7 px-3 pb-14 pt-5'
                 }
                 style={
                   compact
@@ -621,8 +617,14 @@ export function KnowledgeBaseScreen({ onBack }: { onBack: () => void }) {
                     key={r.id}
                     chamfer={{ tl: 10, tr: 10, br: 10, bl: 10 }}
                     fill="#FFFDF8"
-                    stroke={r.rarity === 'boss' ? '#E04832' : 'rgba(24,26,31,0.32)'}
-                    strokeWidth={r.rarity === 'boss' ? 1.6 : 1.3}
+                    stroke={
+                      r.rarity === 'virus'
+                        ? '#BE123C'
+                        : r.rarity === 'boss'
+                          ? '#E04832'
+                          : 'rgba(24,26,31,0.32)'
+                    }
+                    strokeWidth={r.rarity === 'virus' || r.rarity === 'boss' ? 1.6 : 1.3}
                     shadow="drop-shadow(0 4px 12px rgba(24,26,31,0.06))"
                   >
                     <div className="relative flex w-full items-center gap-4 p-5">

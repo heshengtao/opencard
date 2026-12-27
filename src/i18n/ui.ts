@@ -285,13 +285,12 @@ export interface UIMessages {
     tradeoffBadge: string;
     penaltyBadge: string;
     hoverInspectHint: string;
-    blessingPreviewTitle: string;
+    virusPluginPreviewTitle: string;
     mythicCardPreviewTitle: string;
     overclockPluginPreviewTitle: string;
     penaltyCardPreviewTitle: string;
     resolvedNotice: string;
     departBtn: string;
-    blessingBadgeTag: string;
     chargesLeft: (n: number) => string;
   };
   shop: {
@@ -421,6 +420,7 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       shop: '集市',
       boss: '过载',
       event: '事件',
+      virus: '病毒',
     },
     mapLegend: {
       checkpoint: '检查点',
@@ -700,20 +700,19 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
     checkpoint: {
       topTitle: '模型检查点',
       headerCode: 'ANCIENT PIONEER',
-      headerPrompt: '三选一初始祝福 // SELECT 1 BLESSING',
+      headerPrompt: '三选一初始方案 // SELECT 1 PROTOCOL',
       tierSafe: '稳健启动',
       tierOverclock: '过载变局',
       tierMythic: '神话降临',
       tradeoffBadge: '代价',
       penaltyBadge: '负面代价',
-      hoverInspectHint: '悬停选项可预览神话超模卡、过载插件、关联卡牌、负面牌与快捷指令详情',
-      blessingPreviewTitle: '检查点契约',
+      hoverInspectHint: '悬停选项可预览神话超模卡、过载插件、病毒插件、关联卡牌与快捷指令详情',
+      virusPluginPreviewTitle: '感染病毒插件',
       mythicCardPreviewTitle: '神话超模卡预览',
       overclockPluginPreviewTitle: '插件详情预览',
       penaltyCardPreviewTitle: '混入牌库的负面牌',
-      resolvedNotice: '检查点契约已烙印完毕，可即刻踏入盲测路线',
+      resolvedNotice: '检查点方案已装配完毕，可即刻踏入盲测路线',
       departBtn: '踏入盲测路线',
-      blessingBadgeTag: '检查点契约',
       chargesLeft: (n) => `剩余 ${n} 场`,
     },
     shop: {
@@ -844,6 +843,7 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       shop: 'Market',
       boss: 'Overclock',
       event: 'Event',
+      virus: 'Virus',
     },
     mapLegend: {
       checkpoint: 'Checkpoint',
@@ -1137,20 +1137,19 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
     checkpoint: {
       topTitle: 'Model Checkpoint',
       headerCode: 'ANCIENT PIONEER',
-      headerPrompt: 'SELECT 1 STARTING BLESSING',
+      headerPrompt: 'SELECT 1 PROTOCOL',
       tierSafe: 'POSITIVE',
       tierOverclock: 'OVERCLOCK',
       tierMythic: 'MYTHIC',
       tradeoffBadge: 'TRADEOFF',
       penaltyBadge: 'PENALTY',
-      hoverInspectHint: 'HOVER ANY OPTION TO INSPECT CARDS, PLUGINS, COMMANDS & CONTRACTS',
-      blessingPreviewTitle: 'CHECKPOINT CONTRACT',
+      hoverInspectHint: 'HOVER ANY OPTION TO INSPECT CARDS, OVERCLOCK/VIRUS PLUGINS & COMMANDS',
+      virusPluginPreviewTitle: 'VIRUS PLUGIN',
       mythicCardPreviewTitle: 'MYTHIC CARD PREVIEW',
       overclockPluginPreviewTitle: 'PLUGIN PREVIEW',
       penaltyCardPreviewTitle: 'ADDED PENALTY CARD',
-      resolvedNotice: 'Checkpoint contract sealed. Ready to deploy onto the route.',
+      resolvedNotice: 'Checkpoint protocol installed. Ready to deploy onto the route.',
       departBtn: 'Enter Eval Route',
-      blessingBadgeTag: 'CHECKPOINT',
       chargesLeft: (n) => `${n} left`,
     },
     shop: {

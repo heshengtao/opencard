@@ -14,10 +14,12 @@ import { getCardDef } from '../engine/data/cards';
 import { CAMP_PRUNE_HP_COST, getCampDraftChoices } from '../engine/run';
 import type { RunState } from '../engine/types';
 import { useI18n } from '../i18n';
+import { assetUrl } from '../ui/assetUrl';
 import { useViewportSize } from '../ui/useViewportSize';
 import { ArkFrame } from './ArkShapes';
 import { CardView } from './CardView';
 import { DeckModal } from './DeckModal';
+import { V2FloorRings, V2GeometricBackdrop } from './EditorialDecor';
 import { FitStage } from './FitStage';
 import { OrnateHpBar, OrnateModalShell, OrnatePlaqueButton } from './GameArtUI';
 import { RunTopBar } from './RunTopBar';
@@ -160,7 +162,7 @@ export function CampScreen({
           fill="rgba(255,253,248,0.97)"
           stroke="#181A1F"
           strokeWidth={1.6}
-          shadow="drop-shadow(0 8px 16px rgba(24,26,31,0.12))"
+          shadow="drop-shadow(0 4px 10px rgba(24,26,31,0.1))"
           className="h-full w-full"
         >
           <div className="relative flex h-full w-full flex-col overflow-hidden">
@@ -171,9 +173,10 @@ export function CampScreen({
               }`}
             >
               <img
-                src={opt.art}
+                src={assetUrl(opt.art)}
                 alt={opt.title}
                 draggable={false}
+                decoding="async"
                 className="h-full w-full object-cover"
               />
               <span
@@ -257,16 +260,17 @@ export function CampScreen({
           fill="rgba(255,253,248,0.97)"
           stroke="#181A1F"
           strokeWidth={1.7}
-          shadow="drop-shadow(0 10px 22px rgba(24,26,31,0.12))"
+          shadow="drop-shadow(0 4px 10px rgba(24,26,31,0.1))"
           className="h-full w-full"
         >
           <div className="relative flex h-full w-full flex-col overflow-hidden">
             {/* Illustrated art banner */}
             <div className="relative h-[126px] w-full shrink-0 overflow-hidden border-b-[1.5px] border-[#181A1F]/16 bg-[#EDE7D9] xl:h-[144px]">
               <img
-                src={opt.art}
+                src={assetUrl(opt.art)}
                 alt={opt.title}
                 draggable={false}
+                decoding="async"
                 className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105 group-disabled:scale-100"
               />
               <span
@@ -395,7 +399,7 @@ export function CampScreen({
                   </div>
 
                   <div
-                    className="mt-4 grid w-full items-start"
+                    className="mt-2 grid w-full items-start px-2 py-3"
                     style={{
                       gridTemplateColumns: `repeat(${Math.max(1, draftChoices.length)}, minmax(0, 1fr))`,
                       gap: '10px',
@@ -466,19 +470,7 @@ export function CampScreen({
         data-screen="camp"
         className="ark-surface relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden select-none"
       >
-        <img
-          src="/assets/bg/room_hub_corridor.webp"
-          alt=""
-          draggable={false}
-          className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-50"
-        />
-        <div
-          className="pointer-events-none absolute inset-0"
-          style={{
-            background:
-              'linear-gradient(110deg, rgba(245,239,224,0.68) 0%, rgba(250,246,236,0.85) 55%, rgba(245,239,224,0.94) 100%)',
-          }}
-        />
+        <V2GeometricBackdrop topLeftColor="#F0BE00" bottomRightColor="#0D9488" />
 
         <RunTopBar run={run} title={ui.camp.topTitle} enTitle="CHECKPOINT" accentColor="#D97706" />
 
@@ -494,21 +486,15 @@ export function CampScreen({
                   className="w-[27%] shrink-0"
                 >
                   <div className="flex h-full min-h-[280px] w-full flex-col items-center justify-end px-2 pb-3 pt-2">
-                    <div className="relative flex min-h-0 w-full flex-1 items-end justify-center">
-                      <svg
-                        viewBox="0 0 220 64"
-                        className="pointer-events-none absolute bottom-0 left-0 w-full opacity-90"
-                        fill="none"
-                      >
-                        <ellipse cx="110" cy="32" rx="100" ry="24" stroke="#2B303A" strokeWidth="2.2" strokeOpacity="0.4" />
-                        <ellipse cx="110" cy="32" rx="76" ry="18" stroke="#F0BE00" strokeWidth="4.5" strokeDasharray="30 14" />
-                      </svg>
+                    <div className="relative flex min-h-0 w-full flex-1 flex-col items-center justify-end">
                       <img
-                        src={char.sprite}
+                        src={assetUrl(char.sprites?.camp ?? char.sprite)}
                         alt={char.name}
                         draggable={false}
-                        className="relative z-10 max-h-full w-auto object-contain object-bottom drop-shadow-[0_12px_18px_rgba(24,26,31,0.2)]"
+                        decoding="async"
+                        className="relative z-10 max-h-[88%] w-auto object-contain object-bottom"
                       />
+                      <V2FloorRings accent="#F0BE00" className="relative z-0 -mt-5 w-full max-w-[180px]" />
                     </div>
                     <div className="mt-2 shrink-0">
                       <OrnateHpBar hp={run.hp} maxHp={run.maxHp} width={150} tone="player" />
@@ -537,21 +523,15 @@ export function CampScreen({
             ) : (
               <div className="flex w-full flex-col">
                 <div className="flex h-[136px] w-full shrink-0 items-stretch gap-2.5">
-                  <div className="relative flex h-full w-[34%] shrink-0 items-end justify-center overflow-hidden border border-[#181A1F]/25 bg-[#FFFDF8]/55">
-                    <svg
-                      viewBox="0 0 180 56"
-                      className="pointer-events-none absolute bottom-0 left-0 w-full opacity-90"
-                      fill="none"
-                    >
-                      <ellipse cx="90" cy="30" rx="80" ry="20" stroke="#2B303A" strokeWidth="2" strokeOpacity="0.4" />
-                      <ellipse cx="90" cy="30" rx="60" ry="14" stroke="#F0BE00" strokeWidth="4" strokeDasharray="26 12" />
-                    </svg>
+                  <div className="relative flex h-full w-[34%] shrink-0 flex-col items-center justify-end overflow-hidden border-[1.5px] border-[#181A1F] bg-[#FAF6EC] pb-1">
                     <img
-                      src={char.sprite}
+                      src={assetUrl(char.sprites?.camp ?? char.sprite)}
                       alt={char.name}
                       draggable={false}
-                      className="relative z-10 max-h-full w-auto object-contain object-bottom drop-shadow-[0_10px_16px_rgba(24,26,31,0.2)]"
+                      decoding="async"
+                      className="relative z-10 max-h-[86%] w-auto object-contain object-bottom"
                     />
+                    <V2FloorRings accent="#F0BE00" className="relative z-0 -mt-4 w-[108px]" />
                   </div>
                   <div className="flex min-h-0 min-w-0 flex-1 flex-col justify-center gap-1.5">
                     <h1 className="text-[20px] font-black leading-tight tracking-[0.04em] text-[#181A1F]">
@@ -586,78 +566,61 @@ export function CampScreen({
       data-screen="camp"
       className="ark-surface relative flex flex-1 h-full min-h-0 w-full flex-col overflow-hidden select-none"
     >
-      <img
-        src="/assets/bg/room_hub_corridor.webp"
-        alt=""
-        draggable={false}
-        className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-50"
-      />
-      <div
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            'linear-gradient(110deg, rgba(245,239,224,0.68) 0%, rgba(250,246,236,0.85) 55%, rgba(245,239,224,0.94) 100%)',
-        }}
-      />
+      <V2GeometricBackdrop topLeftColor="#F0BE00" bottomRightColor="#0D9488" />
 
       <RunTopBar run={run} title={ui.camp.topTitle} enTitle="CHECKPOINT" accentColor="#D97706" />
 
-      <main className="relative z-20 mx-auto flex w-full max-w-[1260px] flex-1 min-h-0 overflow-y-auto overscroll-contain items-center px-5 py-5 md:px-8">
-        <div className="grid w-full grid-cols-1 items-center gap-8 lg:grid-cols-12">
-          <div className="ark-enter-left relative flex flex-col items-center lg:col-span-4 xl:col-span-4">
-            <div className="mb-3"></div>
-            <div className="relative flex h-[300px] w-full items-end justify-center xl:h-[380px]">
-              <svg
-                viewBox="0 0 360 112"
-                className="pointer-events-none absolute -bottom-3 w-[94%] opacity-95"
-                fill="none"
-              >
-                <ellipse cx="180" cy="58" rx="164" ry="42" stroke="#2B303A" strokeWidth="3.5" strokeOpacity="0.45" />
-                <ellipse cx="180" cy="58" rx="134" ry="34" stroke="#F0BE00" strokeWidth="6.5" strokeDasharray="56 22 34 18" />
-                <ellipse cx="180" cy="58" rx="92" ry="22" stroke="#181A1F" strokeWidth="1.6" strokeDasharray="6 6" strokeOpacity="0.4" />
-              </svg>
+      <main className="relative z-20 min-h-0 w-full flex-1 overflow-hidden px-4 py-3 md:px-8">
+        <FitStage enabled minWidth={1120} maxWidth={1260} className="h-full min-h-0 w-full">
+        <div className="grid w-full grid-cols-12 items-center gap-8 px-2 py-2">
+          <div className="ark-enter-left relative col-span-4 flex flex-col items-center">
+            <div className="relative flex h-[390px] w-full flex-col items-center justify-end">
               <img
-                src={char.sprite}
+                src={assetUrl(char.sprites?.camp ?? char.sprite)}
                 alt={char.name}
                 draggable={false}
-                className="animate-float relative z-10 h-full w-auto object-contain object-bottom drop-shadow-[0_18px_24px_rgba(24,26,31,0.22)]"
+                decoding="async"
+                className="animate-float relative z-10 max-h-[86%] w-auto object-contain object-bottom"
               />
+              <V2FloorRings accent="#F0BE00" className="relative z-0 -mt-7 w-[270px] max-w-[90%]" />
             </div>
             <div className="mt-4">
               <OrnateHpBar hp={run.hp} maxHp={run.maxHp} width={240} tone="player" />
             </div>
           </div>
 
-          <div className="ark-enter-right ark-delay-1 flex flex-col gap-4 lg:col-span-8 xl:col-span-8">
+          <div className="ark-enter-right ark-delay-1 col-span-8 flex flex-col gap-4">
             <div>
               <div className="flex items-center gap-3">
-                <span className="h-7 w-2 bg-[#F0BE00]" style={{ transform: 'skewX(-20deg)' }} />
-                <span className="h-7 w-1.5 bg-[#F0BE00]/65" style={{ transform: 'skewX(-20deg)' }} />
-                <h1 className="text-[28px] font-black tracking-[0.05em] text-[#181A1F] xl:text-[34px]">
+                <svg viewBox="0 0 16 18" width={14} height={16} className="shrink-0">
+                  <polygon points="1,1 15,9 1,17" fill="#F0BE00" />
+                </svg>
+                <h1 className="text-[32px] font-black tracking-[0.05em] text-[#181A1F]">
                   {ui.camp.topTitle}
                 </h1>
-                <span className="hidden font-mono-ui text-sm font-bold tracking-[0.16em] text-[#5B606B] sm:inline">
+                <span className="font-mono-ui text-sm font-bold tracking-[0.16em] text-[#5B606B]">
                   // FINE-TUNING BAY
                 </span>
               </div>
-              <div className="mt-2 flex items-center gap-2">
-                <span className="h-[4px] flex-1 bg-[#F0BE00]" />
+              <div className="mt-2 flex items-center gap-2 border-b-[1.5px] border-[#181A1F] pb-2">
+                <span className="h-[4px] w-16 bg-[#F0BE00]" />
                 <span className="h-[4px] w-3 bg-[#181A1F]" style={{ transform: 'skewX(-24deg)' }} />
                 <span className="h-[4px] w-3 bg-[#E04832]" style={{ transform: 'skewX(-24deg)' }} />
                 <span className="h-[4px] w-3 bg-[#7C3AED]" style={{ transform: 'skewX(-24deg)' }} />
               </div>
-              <p className="mt-2.5 text-xs leading-relaxed text-[#4A4F5A] sm:text-sm">{ui.camp.intro}</p>
+              <p className="mt-2.5 text-sm leading-relaxed text-[#4A4F5A]">{ui.camp.intro}</p>
             </div>
 
             {run.campDone ? (
               donePanel(false)
             ) : (
-              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <div className="grid grid-cols-2 gap-3.5 px-1 py-2">
                 {options.map((opt) => renderDesktopCard(opt))}
               </div>
             )}
           </div>
         </div>
+        </FitStage>
       </main>
 
       {selectionModals}

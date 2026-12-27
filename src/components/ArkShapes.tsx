@@ -50,8 +50,11 @@ function useElementSize<T extends HTMLElement>(
     if (!el) return;
     const update = () => {
       const rect = el.getBoundingClientRect();
-      const nw = Math.max(12, Math.round(rect.width));
-      const nh = Math.max(12, Math.round(rect.height));
+      // Use unscaled layout dimensions when inside FitStage / CSS transform scale so borders never clip.
+      const rawW = el.offsetWidth > 0 ? el.offsetWidth : rect.width;
+      const rawH = el.offsetHeight > 0 ? el.offsetHeight : rect.height;
+      const nw = Math.max(12, Math.round(rawW));
+      const nh = Math.max(12, Math.round(rawH));
       setSize((prev) => (prev.w === nw && prev.h === nh ? prev : { w: nw, h: nh }));
     };
     update();
@@ -166,6 +169,7 @@ export function ArkFrame({
   leftSplitFill,
   leftSplitRatio = 0.36,
   shadow,
+  strokeOnTop = false,
   className = '',
   style,
   children,
@@ -180,6 +184,7 @@ export function ArkFrame({
   leftSplitFill?: string;
   leftSplitRatio?: number;
   shadow?: string;
+  strokeOnTop?: boolean;
   className?: string;
   style?: CSSProperties;
   children: ReactNode;
@@ -202,6 +207,15 @@ export function ArkFrame({
   const clipId = useRef(`arkc_${Math.random().toString(36).slice(2, 9)}`).current;
   const brSize = Math.min(chamfer.br ?? 18, h * 0.48);
   const slantNav = Math.min(24, h * 0.34);
+  const cssClipPoly = strokeOnTop
+    ? `polygon(${points
+        .split(' ')
+        .map((pair) => {
+          const [px, py] = pair.split(',');
+          return `${px}px ${py}px`;
+        })
+        .join(', ')})`
+    : undefined;
 
   return (
     <div
@@ -301,8 +315,8 @@ export function ArkFrame({
           </g>
         )}
 
-        {/* Closed continuous polygon stroke (NEVER clipped!) */}
-        {stroke !== 'none' && strokeWidth > 0 && (
+        {/* Closed continuous polygon stroke (deferred to z-20 overlay when strokeOnTop is true) */}
+        {!strokeOnTop && stroke !== 'none' && strokeWidth > 0 && (
           <polygon
             points={points}
             fill="none"
@@ -332,9 +346,31 @@ export function ArkFrame({
       </svg>
 
       {/* Content sits cleanly above SVG vector layer */}
-      <div className="relative z-10 flex h-full w-full items-center justify-center">
+      <div
+        className="relative z-10 flex h-full w-full items-center justify-center"
+        style={cssClipPoly ? { clipPath: cssClipPoly } : undefined}
+      >
         {children}
       </div>
+
+      {/* Unbroken foreground outline when opaque children touch the polygon edges */}
+      {strokeOnTop && stroke !== 'none' && strokeWidth > 0 && (
+        <svg
+          viewBox={`0 0 ${w} ${h}`}
+          width={w}
+          height={h}
+          className="pointer-events-none absolute inset-0 z-20 h-full w-full overflow-visible"
+          fill="none"
+        >
+          <polygon
+            points={points}
+            fill="none"
+            stroke={stroke}
+            strokeWidth={strokeWidth}
+            strokeLinejoin="miter"
+          />
+        </svg>
+      )}
     </div>
   );
 }

@@ -1,24 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  AlertTriangle,
-  ArrowDown,
   ArrowRight,
   CheckCircle2,
-  Coins,
-  Crown,
-  Flame,
-  GitBranch,
-  Scissors,
-  ShieldAlert,
-  Sparkles,
-  Utensils,
-  Zap,
+  Eye,
+  X,
 } from 'lucide-react';
 import { CARDS, extractReferencedCards, resolveCard } from '../engine/data/cards';
 import { formatCheckpointText } from '../engine/data/checkpoints';
 import type {
-  AncientPioneerDef,
   CheckpointIconKind,
   CheckpointOptionDef,
 } from '../engine/data/checkpoints';
@@ -27,185 +17,251 @@ import type { KeywordDef } from '../engine/data/keywords';
 import { RELIC_RARITY_COLOR } from '../engine/data/relics';
 import type { CheckpointOptionRoll, RunState } from '../engine/types';
 import { useI18n } from '../i18n';
+import { assetUrl } from '../ui/assetUrl';
 import { isFinePointer } from '../ui/pointerEnv';
 import { useViewportSize } from '../ui/useViewportSize';
 import { ArkFrame } from './ArkShapes';
 import { CardView } from './CardView';
+import { V2GeometricBackdrop } from './EditorialDecor';
+import { FitStage } from './FitStage';
 import { OrnatePlaqueButton, RelicVectorGlyph } from './GameArtUI';
 import { RunTopBar } from './RunTopBar';
+
+const CHECKPOINT_ART_MAP: Record<CheckpointIconKind, string> = {
+  prune: '/assets/checkpoint/cp_prune.webp',
+  upgrade: '/assets/checkpoint/cp_upgrade.webp',
+  sft: '/assets/checkpoint/cp_upgrade.webp',
+  gold: '/assets/checkpoint/cp_gold.webp',
+  open: '/assets/checkpoint/cp_open.webp',
+  rewrite: '/assets/checkpoint/cp_open.webp',
+  protocol: '/assets/checkpoint/cp_protocol.webp',
+  turbo: '/assets/checkpoint/cp_overclock.webp',
+  overclock: '/assets/checkpoint/cp_overclock.webp',
+  overheat: '/assets/checkpoint/cp_overheat.webp',
+  skull: '/assets/checkpoint/cp_overheat.webp',
+  mythic: '/assets/checkpoint/cp_mythic.webp',
+  dual_mythic: '/assets/checkpoint/cp_mythic.webp',
+  relic: '/assets/checkpoint/cp_relic.webp',
+  rice: '/assets/checkpoint/cp_relic.webp',
+};
+
+const TIER_SPINE: Record<
+  'safe' | 'overclock' | 'mythic',
+  { bg: string; fg: string; code: string; footerBg: string }
+> = {
+  safe: { bg: '#0D9488', fg: '#FFFDF8', code: 'SAFE', footerBg: '#FAF6EC' },
+  overclock: { bg: '#F0BE00', fg: '#181A1F', code: 'OVR', footerBg: '#FBF4DF' },
+  mythic: { bg: '#E04832', fg: '#FFFDF8', code: 'MYTH', footerBg: '#FDF2F2' },
+};
+
+function FocusCornerTriangles({ active, size = 11 }: { active: boolean; size?: number }) {
+  if (!active) return null;
+  const s = `${size}px`;
+  return (
+    <span aria-hidden="true" className="pointer-events-none absolute -inset-[7px] z-20">
+      <span
+        className="absolute left-0 top-0 bg-[#F0BE00]"
+        style={{ width: s, height: s, clipPath: 'polygon(0 0, 100% 0, 0 100%)' }}
+      />
+      <span
+        className="absolute right-0 top-0 bg-[#F0BE00]"
+        style={{ width: s, height: s, clipPath: 'polygon(0 0, 100% 0, 100% 100%)' }}
+      />
+      <span
+        className="absolute bottom-0 left-0 bg-[#F0BE00]"
+        style={{ width: s, height: s, clipPath: 'polygon(0 0, 100% 100%, 0 100%)' }}
+      />
+      <span
+        className="absolute bottom-0 right-0 bg-[#F0BE00]"
+        style={{ width: s, height: s, clipPath: 'polygon(100% 0, 100% 100%, 0 100%)' }}
+      />
+    </span>
+  );
+}
+
+function TriUp({ className = '' }: { className?: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`inline-block h-0 w-0 shrink-0 ${className}`}
+      style={{
+        borderLeft: '3.5px solid transparent',
+        borderRight: '3.5px solid transparent',
+        borderBottom: '5.5px solid currentColor',
+      }}
+    />
+  );
+}
+
+function TriDown({ className = '' }: { className?: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`inline-block h-0 w-0 shrink-0 ${className}`}
+      style={{
+        borderLeft: '3.5px solid transparent',
+        borderRight: '3.5px solid transparent',
+        borderTop: '5.5px solid currentColor',
+      }}
+    />
+  );
+}
 
 function OptionVisualShowcase({
   tier,
   iconKind,
   roll,
+  size = 74,
 }: {
   tier: 'safe' | 'overclock' | 'mythic';
   iconKind: CheckpointIconKind;
   roll: CheckpointOptionRoll;
+  size?: number;
 }) {
-  // Slot 3 Mythic Card Miniature — tilted crimson-gold prismatic card matching v5_01_checkpoint_ui_proto.png!
-  if (tier === 'mythic' && roll.cardIds && roll.cardIds.length > 0) {
+  const accent =
+    tier === 'mythic' ? '#BE123C' : tier === 'overclock' ? '#F0BE00' : '#0D9488';
+  const fallbackArt =
+    tier === 'mythic' && iconKind === 'gold'
+      ? '/assets/checkpoint/cp_mythic.webp'
+      : (CHECKPOINT_ART_MAP[iconKind] ?? '/assets/checkpoint/cp_protocol.webp');
+  const [imgFailed, setImgFailed] = useState(false);
+  const firstCardId = roll.cardIds?.[0];
+  useEffect(() => {
+    setImgFailed(false);
+  }, [firstCardId]);
+
+  const cut = size <= 54 ? 6 : 8;
+  const clipStyle = {
+    width: size,
+    height: size,
+    clipPath: `polygon(${cut}px 0, 100% 0, 100% calc(100% - ${cut}px), calc(100% - ${cut}px) 100%, 0 100%, 0 ${cut}px)`,
+  };
+
+  if (roll.cardIds && roll.cardIds.length > 0 && firstCardId) {
     const isDual = roll.cardIds.length >= 2;
+    const cardArtSrc = imgFailed
+      ? '/assets/checkpoint/cp_mythic.webp'
+      : `/assets/cards/art/${firstCardId}.webp`;
     return (
       <div
-        className="relative flex h-[78px] w-[78px] shrink-0 items-center justify-center overflow-hidden"
-        style={{
-          background: 'linear-gradient(145deg, #2A1215 0%, #171219 60%, #3F1510 100%)',
-          clipPath: 'polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px)',
-        }}
+        className="relative flex shrink-0 items-center justify-center overflow-hidden border-[2px] border-[#181A1F] bg-[#181A1F]"
+        style={clipStyle}
       >
-        {/* Corner golden L-brackets */}
-        <span className="pointer-events-none absolute left-1.5 top-1.5 h-2.5 w-2.5 border-l-2 border-t-2 border-[#F59E0B]" />
-        <span className="pointer-events-none absolute right-1.5 top-1.5 h-2.5 w-2.5 border-r-2 border-t-2 border-[#F59E0B]" />
-        <span className="pointer-events-none absolute bottom-1.5 left-1.5 h-2.5 w-2.5 border-b-2 border-l-2 border-[#F59E0B]" />
-        <span className="pointer-events-none absolute bottom-1.5 right-1.5 h-2.5 w-2.5 border-b-2 border-r-2 border-[#F59E0B]" />
-
-        {/* Radiant warm aura behind miniature card */}
-        <span
-          className="pointer-events-none absolute h-14 w-14 rounded-full opacity-75 blur-[8px]"
-          style={{ background: 'radial-gradient(circle, #F59E0B 0%, #BE123C 65%, transparent 100%)' }}
+        <img
+          src={assetUrl(cardArtSrc)}
+          alt=""
+          draggable={false}
+          decoding="async"
+          onError={() => setImgFailed(true)}
+          className="h-full w-full object-cover"
         />
-
-        {/* Back ghost card for Dual Mythic */}
         {isDual && (
-          <div
-            className="absolute h-[50px] w-[36px] border-[1.6px] border-[#FBBF24] bg-gradient-to-br from-[#881337] to-[#4C0519]"
-            style={{ transform: 'translate(-8px, -2px) rotate(-14deg)' }}
-          />
-        )}
-
-        {/* Front Crimson-Gold Prismatic Mythic Miniature Card */}
-        <div
-          className="relative flex h-[54px] w-[39px] flex-col items-center justify-center border-[2px] border-[#FDE047] shadow-[0_0_14px_rgba(251,191,36,0.75)]"
-          style={{
-            background: 'linear-gradient(155deg, #BE123C 0%, #881337 52%, #B45309 100%)',
-            transform: isDual ? 'translate(6px, 2px) rotate(10deg)' : 'rotate(8deg)',
-          }}
-        >
-          <span className="absolute inset-[2px] border border-[#FDE047]/45" />
-          <Crown size={18} strokeWidth={2.3} className="text-[#FDE047] drop-shadow" />
-          <span className="mt-0.5 font-mono-ui text-[6.5px] font-black tracking-[0.12em] text-[#FEF08A]">
-            MYTHIC
+          <span className="pointer-events-none absolute left-0.5 top-0.5 border border-[#181A1F] bg-[#F0BE00] px-1 font-mono-ui text-[7px] font-black text-[#181A1F]">
+            ×{roll.cardIds.length}
           </span>
-        </div>
+        )}
+        {size >= 60 && (
+          <span
+            className="pointer-events-none absolute bottom-0 right-0 px-1.5 py-[1px] font-mono-ui text-[7px] font-black tracking-[0.08em] text-[#FFFDF8]"
+            style={{ backgroundColor: tier === 'mythic' ? '#BE123C' : '#181A1F' }}
+          >
+            {tier === 'mythic' ? 'MYTHIC' : 'CARD'}
+          </span>
+        )}
       </div>
     );
   }
 
-  // Slot 1 / 2 with concrete Plugin preview -> show hardware plugin inside dark golden-bracket bay!
   if (roll.relicIds && roll.relicIds.length > 0) {
-    const isOverclock = tier === 'overclock';
+    const isSingle = roll.relicIds.length === 1;
+    const singleRelicId = roll.relicIds[0];
+    const useFallback =
+      isSingle &&
+      (singleRelicId === 'one_hp_opener' ||
+        singleRelicId === 'turing_axiom_draft' ||
+        singleRelicId === 'multihead_preload' ||
+        singleRelicId === 'focus_retain' ||
+        singleRelicId === 'high_heat_attention' ||
+        singleRelicId === 'foss_class_gift' ||
+        singleRelicId === 'open_crowdfund' ||
+        singleRelicId === 'gradient_descent' ||
+        singleRelicId === 'backprop_rage' ||
+        singleRelicId === 'residual_link' ||
+        singleRelicId === 'joseki_guard' ||
+        singleRelicId === 'ko_counter' ||
+        singleRelicId === 'fortress_contract' ||
+        singleRelicId === 'scaling_heavy_discount' ||
+        singleRelicId === 'scaling_law_pact');
+    if (useFallback) {
+      return (
+        <div
+          className="relative flex shrink-0 items-center justify-center overflow-hidden border-[2px] border-[#181A1F] bg-[#EDE7D9]"
+          style={clipStyle}
+        >
+          <img
+            src={assetUrl(fallbackArt)}
+            alt=""
+            draggable={false}
+            decoding="async"
+            className="h-full w-full object-cover"
+          />
+          {size >= 60 && (
+            <span className="pointer-events-none absolute bottom-0 right-0 bg-[#181A1F] px-1.5 py-[1px] font-mono-ui text-[7px] font-black tracking-[0.08em] text-[#F0BE00]">
+              PLUGIN
+            </span>
+          )}
+        </div>
+      );
+    }
+
     return (
       <div
-        className="relative flex h-[78px] w-[78px] shrink-0 items-center justify-center overflow-hidden"
-        style={{
-          background: isOverclock
-            ? 'linear-gradient(145deg, #271E12 0%, #181A1F 60%, #3A2208 100%)'
-            : 'linear-gradient(145deg, #1E242E 0%, #15181F 100%)',
-          clipPath: 'polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px)',
-        }}
+        className="relative flex shrink-0 items-center justify-center overflow-hidden border-[2px] border-[#181A1F] bg-[#FAF6EC]"
+        style={clipStyle}
       >
         <span
-          className="pointer-events-none absolute left-1.5 top-1.5 h-2.5 w-2.5 border-l-2 border-t-2"
-          style={{ borderColor: isOverclock ? '#F59E0B' : '#F0BE00' }}
+          className="pointer-events-none absolute left-0 top-0 h-3 w-3"
+          style={{ backgroundColor: accent, clipPath: 'polygon(0 0, 100% 0, 0 100%)' }}
         />
         <span
-          className="pointer-events-none absolute right-1.5 top-1.5 h-2.5 w-2.5 border-r-2 border-t-2"
-          style={{ borderColor: isOverclock ? '#F59E0B' : '#F0BE00' }}
+          className="pointer-events-none absolute bottom-0 right-0 h-3 w-3"
+          style={{ backgroundColor: '#181A1F', clipPath: 'polygon(100% 0, 100% 100%, 0 100%)' }}
         />
-        <span
-          className="pointer-events-none absolute bottom-1.5 left-1.5 h-2.5 w-2.5 border-b-2 border-l-2"
-          style={{ borderColor: isOverclock ? '#F59E0B' : '#F0BE00' }}
-        />
-        <span
-          className="pointer-events-none absolute bottom-1.5 right-1.5 h-2.5 w-2.5 border-b-2 border-r-2"
-          style={{ borderColor: isOverclock ? '#F59E0B' : '#F0BE00' }}
-        />
-        <span
-          className="pointer-events-none absolute h-12 w-12 rounded-full opacity-55 blur-[8px]"
-          style={{ background: isOverclock ? '#F59E0B' : '#38BDF8' }}
-        />
-        <div className="relative z-10 flex items-center justify-center gap-0.5">
+        <div className="relative z-10 flex items-center justify-center gap-0.5 px-1">
           {roll.relicIds.slice(0, 2).map((rid) => (
-            <div key={rid} className="rounded bg-[#FFFDF8]/95 p-1 shadow-md">
-              <RelicVectorGlyph relicId={rid} size={roll.relicIds!.length > 1 ? 22 : 34} />
-            </div>
+            <RelicVectorGlyph
+              key={rid}
+              relicId={rid}
+              size={roll.relicIds!.length > 1 ? Math.round(size * 0.34) : Math.round(size * 0.54)}
+            />
           ))}
         </div>
       </div>
     );
   }
 
-  // Stylized protocol emblem inside dark obsidian golden-bracket showcase bay
-  const accent =
-    tier === 'mythic' ? '#F43F5E' : tier === 'overclock' ? '#F59E0B' : '#F0BE00';
-
-  const renderGlyph = () => {
-    const props = { size: 32, strokeWidth: 2.2, color: '#FFFDF8' };
-    switch (iconKind) {
-      case 'upgrade':
-      case 'sft':
-        return <Sparkles {...props} />;
-      case 'prune':
-        return <Scissors {...props} />;
-      case 'gold':
-        return <Coins {...props} />;
-      case 'rice':
-        return <Utensils {...props} />;
-      case 'open':
-      case 'rewrite':
-        return <GitBranch {...props} />;
-      case 'skull':
-        return <ShieldAlert {...props} />;
-      case 'turbo':
-        return <Zap {...props} />;
-      case 'overheat':
-        return <Flame {...props} />;
-      default:
-        return <Crown {...props} />;
-    }
-  };
-
   return (
     <div
-      className="relative flex h-[78px] w-[78px] shrink-0 items-center justify-center overflow-hidden"
-      style={{
-        background:
-          tier === 'mythic'
-            ? 'linear-gradient(145deg, #2D1219 0%, #181A1F 65%, #3B1219 100%)'
-            : tier === 'overclock'
-              ? 'linear-gradient(145deg, #2C1E0E 0%, #181A1F 65%, #3A2008 100%)'
-              : 'linear-gradient(145deg, #232018 0%, #181A1F 65%, #2D2614 100%)',
-        clipPath: 'polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px)',
-      }}
+      className="relative flex shrink-0 items-center justify-center overflow-hidden border-[2px] border-[#181A1F] bg-[#EDE7D9]"
+      style={clipStyle}
     >
-      <span
-        className="pointer-events-none absolute left-1.5 top-1.5 h-2.5 w-2.5 border-l-2 border-t-2"
-        style={{ borderColor: accent }}
+      <img
+        src={assetUrl(fallbackArt)}
+        alt=""
+        draggable={false}
+        decoding="async"
+        className="h-full w-full object-cover"
       />
       <span
-        className="pointer-events-none absolute right-1.5 top-1.5 h-2.5 w-2.5 border-r-2 border-t-2"
-        style={{ borderColor: accent }}
+        className="pointer-events-none absolute bottom-0 right-0 h-3 w-3"
+        style={{ backgroundColor: accent, clipPath: 'polygon(100% 0, 100% 100%, 0 100%)' }}
       />
-      <span
-        className="pointer-events-none absolute bottom-1.5 left-1.5 h-2.5 w-2.5 border-b-2 border-l-2"
-        style={{ borderColor: accent }}
-      />
-      <span
-        className="pointer-events-none absolute bottom-1.5 right-1.5 h-2.5 w-2.5 border-b-2 border-r-2"
-        style={{ borderColor: accent }}
-      />
-      <span
-        className="pointer-events-none absolute h-12 w-12 rounded-full opacity-45 blur-[9px]"
-        style={{ backgroundColor: accent }}
-      />
-      <div className="relative z-10">{renderGlyph()}</div>
     </div>
   );
 }
 
 function useCheckpointOptionInspection(roll: CheckpointOptionRoll) {
-  const { locale, cardNameToId, tCard, tCardDef, tRelic, tBlessing, tCheckpointOption, tKeywords } =
+  const { locale, cardNameToId, tCard, tCardDef, tRelic, tCheckpointOption, tKeywords } =
     useI18n();
   const isEn = locale === 'en';
   const def = tCheckpointOption(roll.id);
@@ -222,13 +278,12 @@ function useCheckpointOptionInspection(roll: CheckpointOptionRoll) {
     tCard(resolveCard({ uid: `cp_prev_${id}`, defId: id, upgraded: Boolean(roll.upgradedCardPreview) }))
   );
   const previewRelics = (roll.relicIds ?? []).map((id) => tRelic(id));
-  const previewBlessing = roll.blessingId ? tBlessing(roll.blessingId) : null;
+  const penaltyRelics = (roll.penaltyRelicIds ?? def.penaltyRelicIds ?? []).map((id) => tRelic(id));
   const penaltyCardIds = def.penaltyCardIds ?? [];
   const penaltyCards = penaltyCardIds.map((id) =>
     tCard(resolveCard({ uid: `cp_pen_${id}`, defId: id, upgraded: false }))
   );
 
-  // Gather referenced cards from mentions in copy + extractReferencedCards on preview & penalty cards
   const referencedCards: ReturnType<typeof tCard>[] = [];
   const seenCardIds = new Set<string>([
     ...previewCards.map((c) => c.defId),
@@ -262,8 +317,8 @@ function useCheckpointOptionInspection(roll: CheckpointOptionRoll) {
   };
   scanCardMentions(benefitText);
   scanCardMentions(def.tradeoffText);
-  scanCardMentions(previewBlessing?.description);
   for (const r of previewRelics) scanCardMentions(r.description);
+  for (const vr of penaltyRelics) scanCardMentions(vr.description);
 
   for (const c of [...previewCards, ...penaltyCards]) {
     for (const refDef of extractReferencedCards(c, cardNameToId)) {
@@ -271,7 +326,6 @@ function useCheckpointOptionInspection(roll: CheckpointOptionRoll) {
     }
   }
 
-  // Gather all universal & class shortcuts (快捷指令) across every text layer
   const keywords: KeywordDef[] = [];
   const seenKw = new Set<string>();
   const addKw = (kw: KeywordDef) => {
@@ -285,14 +339,16 @@ function useCheckpointOptionInspection(roll: CheckpointOptionRoll) {
   }
   const scanKwText = (text?: string) => {
     if (!text) return;
-    for (const seg of tokenizeDescription(text, localizedKeywords, isEn)) {
+    // Avoid false-positive combat keyword matches on plugin category labels ("过载插件", "常驻病毒").
+    const cleaned = text.replace(/过载插件/g, '').replace(/常驻病毒/g, '');
+    for (const seg of tokenizeDescription(cleaned, localizedKeywords, isEn)) {
       if (seg.keyword) addKw(seg.keyword);
     }
   };
   scanKwText(benefitText);
   scanKwText(def.tradeoffText);
-  scanKwText(previewBlessing?.description);
   for (const r of previewRelics) scanKwText(r.description);
+  for (const vr of penaltyRelics) scanKwText(vr.description);
 
   const renderHighlightedCopy = (text: string) =>
     tokenizeDescription(text, localizedKeywords, isEn).map((seg, si) =>
@@ -315,7 +371,7 @@ function useCheckpointOptionInspection(roll: CheckpointOptionRoll) {
   const hasTooltip =
     previewCards.length > 0 ||
     previewRelics.length > 0 ||
-    Boolean(previewBlessing) ||
+    penaltyRelics.length > 0 ||
     penaltyCards.length > 0 ||
     referencedCards.length > 0 ||
     keywords.length > 0;
@@ -339,7 +395,7 @@ function useCheckpointOptionInspection(roll: CheckpointOptionRoll) {
     benefitText,
     previewCards,
     previewRelics,
-    previewBlessing,
+    penaltyRelics,
     penaltyCards,
     keywords,
     shownKeywords,
@@ -352,20 +408,95 @@ function useCheckpointOptionInspection(roll: CheckpointOptionRoll) {
   };
 }
 
+function CheckpointDeltaTags({
+  def,
+  previewRelics,
+  penaltyRelics,
+  isEn,
+  compact = false,
+}: {
+  def: CheckpointOptionDef;
+  previewRelics: Array<{ id: string; name: string; rarity: string }>;
+  penaltyRelics: Array<{ id: string; name: string }>;
+  isEn: boolean;
+  compact?: boolean;
+}) {
+  const { ui } = useI18n();
+  const baseTagCls = compact
+    ? 'inline-flex max-w-full items-center gap-1 border-[1.4px] border-[#181A1F] px-1.5 py-[2px] text-[9px] font-black leading-none whitespace-nowrap'
+    : 'inline-flex max-w-full items-center gap-1.5 border-[1.5px] border-[#181A1F] px-2 py-[4px] text-[10px] font-black leading-none whitespace-nowrap';
+
+  const hasOverclock = previewRelics.some((r) => r.rarity === 'boss');
+
+  return (
+    <>
+      {def.tier === 'safe' && (
+        <span className={`${baseTagCls} bg-[#0D9488] text-[#FFFDF8]`}>
+          <TriUp />
+          <span>{ui.checkpoint.tierSafe}</span>
+        </span>
+      )}
+      {def.tier === 'overclock' && (
+        <span className={`${baseTagCls} bg-[#181A1F] text-[#F0BE00]`}>
+          <TriUp />
+          <span>{hasOverclock ? (isEn ? 'OVERCLOCK PLUGIN' : '过载插件') : ui.checkpoint.tierOverclock}</span>
+        </span>
+      )}
+      {def.tier === 'mythic' && (
+        <span className={`${baseTagCls} bg-[#BE123C] text-[#FFFDF8]`}>
+          <TriUp />
+          <span>{hasOverclock ? (isEn ? 'OVERCLOCK' : '过载插件') : ui.checkpoint.tierMythic}</span>
+        </span>
+      )}
+
+      {penaltyRelics.map((vr) => (
+        <span
+          key={vr.id}
+          className={`${compact ? 'inline-flex max-w-full items-center gap-1 border-[1.4px] px-1.5 py-[2px] text-[9px] font-black leading-none whitespace-nowrap' : 'inline-flex max-w-full items-center gap-1.5 border-[1.5px] px-2 py-[4px] text-[10px] font-black leading-none whitespace-nowrap'}`}
+          style={{ backgroundColor: '#2A1228', borderColor: '#BE123C', color: '#FDA4AF' }}
+        >
+          <TriDown />
+          <span className="truncate">{isEn ? `VIRUS · ${vr.name}` : `病毒 · ${vr.name}`}</span>
+        </span>
+      ))}
+
+      {!penaltyRelics.length && def.tradeoffText && (
+        <span className={`${baseTagCls} bg-[#E04832] text-[#FFFDF8]`}>
+          <TriDown />
+          <span className="truncate">{compact ? def.tradeoffText.replace(/；.*/, '') : ui.checkpoint.tradeoffBadge}</span>
+        </span>
+      )}
+
+      {!compact && def.tradeoffText && (
+        <span className="font-mono-ui text-[9.5px] font-extrabold leading-[1.35] text-[#991B1B]">
+          {def.tradeoffText}
+        </span>
+      )}
+
+      {!def.tradeoffText && penaltyRelics.length === 0 && (
+        <span className={`font-mono-ui font-extrabold text-[#0F766E] ${compact ? 'text-[9px]' : 'text-[10px]'}`}>
+          {isEn ? '✓ NO VIRUS' : '✓ 无病毒感染'}
+        </span>
+      )}
+    </>
+  );
+}
+
 function CheckpointChoiceCard({
   roll,
   index,
   onChoose,
+  onInspectMobile,
   compact = false,
 }: {
   roll: CheckpointOptionRoll;
   index: number;
   onChoose: (optionId: string) => void;
+  onInspectMobile?: (roll: CheckpointOptionRoll) => void;
   compact?: boolean;
 }) {
-  const { ui } = useI18n();
-  const { isCompactLandscape, height } = useViewportSize();
   const btnRef = useRef<HTMLButtonElement | null>(null);
+  const [hovered, setHovered] = useState(false);
   const [tipPos, setTipPos] = useState<{ left: number; top: number; side: 'left' | 'right' } | null>(
     null
   );
@@ -376,7 +507,7 @@ function CheckpointChoiceCard({
     benefitText,
     previewCards,
     previewRelics,
-    previewBlessing,
+    penaltyRelics,
     penaltyCards,
     shownKeywords,
     shownRefCards,
@@ -387,19 +518,22 @@ function CheckpointChoiceCard({
     renderHighlightedCopy,
   } = useCheckpointOptionInspection(roll);
 
+  const spine = TIER_SPINE[def.tier];
+
   const openTip = () => {
-    if (!isFinePointer()) return;
+    setHovered(true);
+    if (!isFinePointer() || compact) return;
     const el = btnRef.current;
     if (!el || !hasTooltip) return;
     const rect = el.getBoundingClientRect();
     const tipW = isDualCards ? 304 : 268;
     const cardH = previewCards.length > 0 ? Math.round(356 * cardScale) + 52 : 0;
     const relicH = previewRelics.length * 98;
-    const blessH = previewBlessing ? 96 : 0;
+    const virusH = penaltyRelics.length * 96;
     const penH = penaltyCards.length > 0 ? Math.round(356 * subCardScale) + 46 : 0;
     const refH = shownRefCards.length > 0 ? Math.round(356 * subCardScale) + 46 : 0;
     const kwH = shownKeywords.length * 64;
-    const estH = Math.min(window.innerHeight - 84, cardH + relicH + blessH + penH + refH + kwH + 28);
+    const estH = Math.min(window.innerHeight - 84, cardH + relicH + virusH + penH + refH + kwH + 28);
 
     const leftSpace = rect.left;
     const side: 'left' | 'right' = leftSpace >= tipW + 20 ? 'left' : 'right';
@@ -412,326 +546,274 @@ function CheckpointChoiceCard({
     setTipPos({ left, top, side });
   };
 
+  const closeTip = () => {
+    setHovered(false);
+    setTipPos(null);
+  };
+
   useEffect(() => () => setTipPos(null), []);
 
-  const tierStroke =
-    def.tier === 'mythic'
-      ? tipPos
-        ? '#BE123C'
-        : 'rgba(190,18,60,0.48)'
-      : def.tier === 'overclock'
-        ? tipPos
-          ? '#D97706'
-          : 'rgba(217,119,6,0.45)'
-        : tipPos
-          ? '#181A1F'
-          : 'rgba(24,26,31,0.34)';
+  const { ui } = useI18n();
 
-  const compactBarH = isCompactLandscape ? 70 : height < 640 ? 76 : 80;
+  if (compact) {
+    return (
+      <div className="relative w-full">
+        {hovered && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-[#181A1F]"
+            style={{
+              transform: 'translate(4px, 4px)',
+              clipPath:
+                'polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px))',
+            }}
+          />
+        )}
+        <FocusCornerTriangles active={hovered} size={10} />
+        <button
+          ref={btnRef}
+          type="button"
+          data-checkpoint-option={roll.id}
+          data-checkpoint-slot={roll.slot}
+          onClick={() => {
+            closeTip();
+            onChoose(roll.id);
+          }}
+          className="touch-safe-button relative z-10 block w-full cursor-pointer text-left transition-transform duration-150 active:scale-[0.99]"
+        >
+          <ArkFrame
+            chamfer={{ tl: 0, tr: 12, br: 0, bl: 12 }}
+            fill="#FFFDF8"
+            stroke="#181A1F"
+            strokeWidth={2}
+            strokeOnTop
+            className="w-full"
+          >
+            <div className="flex w-full items-stretch overflow-hidden">
+              {/* Full-height left color index spine */}
+              <div
+                className="flex w-[40px] shrink-0 flex-col items-center justify-center gap-0.5 border-r-[2px] border-[#181A1F]"
+                style={{ backgroundColor: spine.bg, color: spine.fg }}
+              >
+                <span className="font-display text-[17px] font-black leading-none">
+                  {String(index + 1).padStart(2, '0')}
+                </span>
+                <span className="font-mono-ui text-[6.5px] font-black tracking-[0.08em]">
+                  {spine.code}
+                </span>
+              </div>
+
+              {/* 2-row spacious touch content */}
+              <div className="flex min-w-0 flex-1 flex-col">
+                <div className="flex items-center gap-2.5 px-3 pb-2 pt-2.5">
+                  <div data-option-icon className="shrink-0">
+                    <OptionVisualShowcase
+                      tier={def.tier}
+                      iconKind={def.iconKind}
+                      roll={roll}
+                      size={50}
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="text-[14.5px] font-black leading-tight text-[#181A1F]">
+                        {def.name}
+                      </span>
+                      {hasTooltip && onInspectMobile && (
+                        <span
+                          role="button"
+                          tabIndex={0}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onInspectMobile(roll);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.stopPropagation();
+                              e.preventDefault();
+                              onInspectMobile(roll);
+                            }
+                          }}
+                          className="touch-safe-button inline-flex shrink-0 items-center gap-0.5 border border-[#181A1F]/40 bg-[#FAF6EC] px-1.5 py-0.5 font-mono-ui text-[8.5px] font-black text-[#181A1F]"
+                        >
+                          <Eye size={10} />
+                          <span>{isEn ? 'INFO' : '详情'}</span>
+                        </span>
+                      )}
+                    </div>
+                    <p className="m-0 mt-1 line-clamp-2 text-[11px] font-semibold leading-[1.35] text-[#374151]">
+                      {benefitText}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Hairline bottom Delta Footer Strip */}
+                <div
+                  className="flex flex-wrap items-center gap-1.5 border-t-[1.5px] border-[#181A1F]/14 px-3 py-1.5"
+                  style={{ backgroundColor: spine.footerBg }}
+                >
+                  <CheckpointDeltaTags
+                    def={def}
+                    previewRelics={previewRelics}
+                    penaltyRelics={penaltyRelics}
+                    isEn={isEn}
+                    compact
+                  />
+                  <span className="ml-auto font-display text-[12px] font-black text-[#181A1F]">
+                    ▸
+                  </span>
+                </div>
+              </div>
+            </div>
+          </ArkFrame>
+        </button>
+      </div>
+    );
+  }
 
   return (
     <>
-      <button
-        ref={btnRef}
-        data-checkpoint-option={roll.id}
-        data-checkpoint-slot={roll.slot}
-        onClick={() => {
-          setTipPos(null);
-          onChoose(roll.id);
-        }}
-        onMouseEnter={openTip}
-        onMouseLeave={() => setTipPos(null)}
-        onFocus={openTip}
-        onBlur={() => setTipPos(null)}
-        style={compact ? { height: compactBarH } : undefined}
-        className={
-          compact
-            ? 'touch-safe-button group relative block w-full shrink-0 cursor-pointer text-left transition-transform duration-150 active:scale-[0.995]'
-            : 'group relative w-full cursor-pointer text-left transition-transform duration-150 hover:translate-x-1'
-        }
+      <div
+        className={`relative w-full transition-transform duration-150 ${
+          hovered ? '-translate-x-0.5 -translate-y-0.5' : ''
+        }`}
       >
-        <ArkFrame
-          chamfer={{ tl: 10, tr: 18, br: 16, bl: 10 }}
-          fill="#FFFDF8"
-          stroke={tierStroke}
-          strokeWidth={tipPos ? 2 : 1.5}
-          shadow={
-            def.tier === 'mythic'
-              ? 'drop-shadow(0 8px 18px rgba(190,18,60,0.14))'
-              : 'drop-shadow(0 6px 14px rgba(24,26,31,0.08))'
-          }
-          className={compact ? 'h-full w-full' : 'w-full'}
+        {hovered && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-[#181A1F]"
+            style={{
+              transform: 'translate(3px, 3px)',
+              clipPath:
+                'polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 16px 100%, 0 calc(100% - 16px))',
+            }}
+          />
+        )}
+        <FocusCornerTriangles active={hovered} size={12} />
+        <button
+          ref={btnRef}
+          type="button"
+          data-checkpoint-option={roll.id}
+          data-checkpoint-slot={roll.slot}
+          onClick={() => {
+            closeTip();
+            onChoose(roll.id);
+          }}
+          onMouseEnter={openTip}
+          onMouseLeave={closeTip}
+          onFocus={openTip}
+          onBlur={closeTip}
+          className="group relative z-10 w-full cursor-pointer text-left"
         >
-          {compact ? (
-            <div className="relative flex h-full w-full flex-row items-stretch overflow-hidden">
-              <span
-                className="pointer-events-none absolute bottom-0 right-0 h-full w-28 opacity-45"
-                style={{
-                  background:
-                    def.tier === 'mythic'
-                      ? 'linear-gradient(125deg, transparent 48%, rgba(254,226,226,0.9) 100%)'
-                      : def.tier === 'overclock'
-                        ? 'linear-gradient(125deg, transparent 48%, rgba(254,243,199,0.85) 100%)'
-                        : 'linear-gradient(125deg, transparent 48%, rgba(236,253,245,0.85) 100%)',
-                }}
-              />
-
-              {/* LEFT: Yellow slanted 01 corner tab (absolute) + truly centered OptionVisualShowcase */}
-              <div className="relative z-10 h-full w-[52px] shrink-0 border-r border-dashed border-[#181A1F]/18">
-                <div className="pointer-events-none absolute left-0 top-0 z-20 flex items-center">
-                  <span
-                    className="flex h-[15px] w-[32px] items-center justify-center bg-[#F0BE00] pr-1 font-display text-[10px] font-black leading-none text-[#181A1F]"
-                    style={{ clipPath: 'polygon(0 0, 100% 0, 82% 100%, 0 100%)' }}
-                  >
-                    {String(index + 1).padStart(2, '0')}
-                  </span>
-                  <span
-                    className="ml-0.5 inline-block h-[15px] w-[3px] bg-[#F0BE00]/65"
-                    style={{ transform: 'skewX(-18deg)' }}
-                  />
-                </div>
-                <div data-option-icon className="absolute inset-0 flex items-center justify-center">
-                  <CompactOptionVisual
-                    tier={def.tier}
-                    iconKind={def.iconKind}
-                    roll={roll}
-                    size={isCompactLandscape ? 38 : 42}
-                  />
-                </div>
-              </div>
-
-              {/* CENTER: Bold Title + Benefit Copy */}
-              <div className="relative z-10 flex min-w-0 flex-1 flex-col justify-center px-2 py-1">
-                <div className="line-clamp-1 text-[13px] font-black leading-[1.25] tracking-[0.02em] text-[#181A1F] transition-colors group-hover:text-[#BE123C]">
-                  {def.name}
-                </div>
-                <p className="m-0 mt-1 line-clamp-2 text-[10px] font-semibold leading-[1.32] text-[#2B2F38]">
-                  {benefitText}
-                </p>
-              </div>
-
-              {/* RIGHT: Tier Ribbon Badge + Red Tradeoff / Penalty Callout */}
+          <ArkFrame
+            chamfer={{ tl: 0, tr: 16, br: 0, bl: 16 }}
+            fill="#FFFDF8"
+            stroke="#181A1F"
+            strokeWidth={2}
+            strokeOnTop
+            className="w-full"
+          >
+            <div className="flex w-full items-stretch overflow-hidden">
+              {/* Full-height solid color index spine */}
               <div
-                className={`relative z-10 flex shrink-0 flex-col justify-center gap-1 border-l border-[#181A1F]/12 px-1.5 py-1 ${
-                  isCompactLandscape ? 'w-[124px]' : 'w-[94px]'
-                }`}
+                className="flex w-[64px] shrink-0 flex-col items-center justify-center gap-1 border-r-[2px] border-[#181A1F]"
+                style={{ backgroundColor: spine.bg, color: spine.fg }}
               >
-                <div className="flex h-[14px] shrink-0 items-center overflow-hidden">
-                  {def.tier === 'safe' && (
-                    <span
-                      className="inline-flex items-center gap-0.5 whitespace-nowrap bg-[#4D7C0F] px-1.5 font-mono-ui text-[8.5px] font-black leading-[14px] text-[#FFFFFF]"
-                      style={{ clipPath: 'polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%)' }}
-                    >
-                      <Sparkles size={9} />
-                      <span>{ui.checkpoint.tierSafe}</span>
+                <span className="font-display text-[24px] font-black leading-none tracking-tight">
+                  {String(index + 1).padStart(2, '0')}
+                </span>
+                <span className="font-mono-ui text-[8.5px] font-black tracking-[0.14em]">
+                  {spine.code}
+                </span>
+              </div>
+
+              {/* Thumbnail + Bold Title + Benefit Copy */}
+              <div className="flex min-w-0 flex-1 items-center gap-4 px-5 py-4">
+                <OptionVisualShowcase
+                  tier={def.tier}
+                  iconKind={def.iconKind}
+                  roll={roll}
+                  size={76}
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-baseline gap-2">
+                    <span className="text-[19px] font-black tracking-[0.03em] text-[#181A1F] transition-colors group-hover:text-[#BE123C]">
+                      {def.name}
                     </span>
-                  )}
-                  {def.tier === 'overclock' && (
-                    <span
-                      className="inline-flex items-center gap-0.5 whitespace-nowrap bg-[#EA580C] px-1.5 font-mono-ui text-[8.5px] font-black leading-[14px] text-[#FFFFFF]"
-                      style={{ clipPath: 'polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%)' }}
-                    >
-                      <Zap size={9} />
-                      <span>{ui.checkpoint.tierOverclock}</span>
+                    <span className="font-mono-ui text-[10px] font-extrabold tracking-[0.12em] text-[#5C6D82]">
+                      // {def.enName}
                     </span>
-                  )}
-                  {def.tier === 'mythic' && (
-                    <span
-                      className="inline-flex items-center gap-0.5 whitespace-nowrap px-1.5 font-mono-ui text-[8.5px] font-black leading-[14px] text-[#FDE047]"
-                      style={{
-                        background: 'linear-gradient(120deg, #9F1239 0%, #BE123C 75%, #B45309 100%)',
-                        clipPath: 'polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%)',
-                      }}
-                    >
-                      <Crown size={9} />
-                      <span>{ui.checkpoint.tierMythic}</span>
-                    </span>
-                  )}
+                  </div>
+                  <p className="mt-1.5 text-[13px] font-semibold leading-[1.48] text-[#2B2F38]">
+                    {benefitText.split(/(「[^」]+」|"[^"]+")/g).map((chunk, ci) => {
+                      if (!chunk) return null;
+                      if (
+                        (chunk.startsWith('「') && chunk.endsWith('」')) ||
+                        (chunk.startsWith('"') && chunk.endsWith('"'))
+                      ) {
+                        return (
+                          <strong
+                            key={ci}
+                            className="font-black"
+                            style={{
+                              color: def.tier === 'mythic' ? '#BE123C' : '#0F766E',
+                              borderBottom: `1.5px solid ${def.tier === 'mythic' ? 'rgba(190,18,60,0.45)' : 'rgba(15,118,110,0.45)'}`,
+                            }}
+                          >
+                            {chunk}
+                          </strong>
+                        );
+                      }
+                      return tokenizeDescription(chunk, localizedKeywords, isEn).map((seg, si) =>
+                        seg.keyword ? (
+                          <strong
+                            key={`${ci}_${si}`}
+                            style={{
+                              color: seg.keyword.colorLight,
+                              borderBottom: `1.5px solid ${seg.keyword.colorLight}88`,
+                              fontWeight: 800,
+                            }}
+                          >
+                            {seg.text}
+                          </strong>
+                        ) : (
+                          <span key={`${ci}_${si}`}>{seg.text}</span>
+                        )
+                      );
+                    })}
+                  </p>
                 </div>
-
-                {def.tradeoffText ? (
-                  <span className="line-clamp-3 text-[9px] font-bold leading-[1.25] text-[#991B1B]">
-                    {renderHighlightedCopy(def.tradeoffText)}
-                  </span>
-                ) : (
-                  <span className="line-clamp-2 font-mono-ui text-[8.5px] font-bold leading-[1.3] text-[#3F6212]">
-                    {isEn ? 'NO PENALTY' : '无额外代价'}
-                  </span>
-                )}
               </div>
-            </div>
-          ) : (
-          <div className="relative flex w-full flex-col overflow-hidden sm:flex-row sm:items-stretch">
-            {/* Subtle warm diagonal right-edge shading matching v5_01_checkpoint_ui_proto.png */}
-            <span
-              className="pointer-events-none absolute bottom-0 right-0 h-full w-28 opacity-45"
-              style={{
-                background:
-                  def.tier === 'mythic'
-                    ? 'linear-gradient(125deg, transparent 48%, rgba(254,226,226,0.9) 100%)'
-                    : def.tier === 'overclock'
-                      ? 'linear-gradient(125deg, transparent 48%, rgba(254,243,199,0.85) 100%)'
-                      : 'linear-gradient(125deg, transparent 48%, rgba(236,253,245,0.85) 100%)',
-              }}
-            />
 
-            {/* Top-left slanted golden index tab (01 / 02 / 03) */}
-            <div className="absolute left-0 top-0 z-20 flex items-center">
-              <span
-                className="flex h-[24px] w-[48px] items-center justify-center bg-[#F0BE00] pr-1.5 font-display text-[15px] font-black text-[#181A1F]"
-                style={{ clipPath: 'polygon(0 0, 100% 0, 82% 100%, 0 100%)' }}
+              {/* Right stark Delta Column */}
+              <div
+                className="relative flex w-[236px] shrink-0 flex-col items-start justify-center gap-2 border-l-[1.5px] px-4 py-3.5 pr-7"
+                style={{
+                  backgroundColor: spine.footerBg,
+                  borderLeftColor: hovered ? '#181A1F' : 'rgba(24,26,31,0.14)',
+                }}
               >
-                {String(index + 1).padStart(2, '0')}
-              </span>
-              <span
-                className="ml-0.5 inline-block h-[24px] w-[5px] bg-[#F0BE00]/65"
-                style={{ transform: 'skewX(-18deg)' }}
-              />
-            </div>
-
-            {/* LEFT: Showcase square + Dotted Vertical Divider */}
-            <div className="relative z-10 flex items-center gap-3.5 pl-4 pr-3 pt-7 pb-3.5 sm:py-4 sm:pl-6">
-              <OptionVisualShowcase tier={def.tier} iconKind={def.iconKind} roll={roll} />
-              <span className="hidden h-[66px] border-r-[1.5px] border-dashed border-[#181A1F]/22 sm:inline-block" />
-            </div>
-
-            {/* CENTER: Bold Title + Benefit Copy */}
-            <div className="relative z-10 flex min-w-0 flex-1 flex-col justify-center px-4 pb-3 sm:px-2 sm:py-4">
-              <div className="flex flex-wrap items-baseline gap-2">
-                <span
-                  className="text-[18px] font-black tracking-[0.04em] text-[#181A1F] transition-colors group-hover:text-[#BE123C]"
-                >
-                  {def.name}
-                </span>
-                <span className="font-mono-ui text-[9.5px] font-bold tracking-[0.14em] text-[#5B606B]">
-                  // {def.enName}
-                </span>
-              </div>
-              <p className="mt-1.5 text-[13px] font-semibold leading-[1.52] text-[#2B2F38]">
-                {benefitText.split(/(「[^」]+」|"[^"]+")/g).map((chunk, ci) => {
-                  if (!chunk) return null;
-                  if (
-                    (chunk.startsWith('「') && chunk.endsWith('」')) ||
-                    (chunk.startsWith('"') && chunk.endsWith('"'))
-                  ) {
-                    return (
-                      <strong
-                        key={ci}
-                        className="font-black"
-                        style={{
-                          color: def.tier === 'mythic' ? '#BE123C' : '#1D4ED8',
-                          borderBottom:
-                            def.tier === 'mythic'
-                              ? '1.5px solid rgba(190,18,60,0.45)'
-                              : '1.5px dotted rgba(29,78,216,0.45)',
-                        }}
-                      >
-                        {chunk}
-                      </strong>
-                    );
-                  }
-                  return tokenizeDescription(chunk, localizedKeywords, isEn).map((seg, si) =>
-                    seg.keyword ? (
-                      <strong
-                        key={`${ci}_${si}`}
-                        style={{
-                          color: seg.keyword.colorLight,
-                          borderBottom: `1.5px solid ${seg.keyword.colorLight}88`,
-                          fontWeight: 800,
-                        }}
-                      >
-                        {seg.text}
-                      </strong>
-                    ) : (
-                      <span key={`${ci}_${si}`}>{seg.text}</span>
-                    )
-                  );
-                })}
-              </p>
-            </div>
-
-            {/* RIGHT: Tier Ribbon Badge + Explicit Red Tradeoff / Penalty Callout */}
-            <div className="relative z-10 flex shrink-0 flex-col justify-center gap-2 border-t border-[#181A1F]/12 px-4 py-3 sm:w-[218px] sm:border-l sm:border-t-0 sm:px-4 sm:py-3.5">
-              {/* Slanted Tier Ribbon matching prototype's POSITIVE / OVERCLOCK / MYTHIC tags */}
-              <div className="flex items-center gap-1">
-                {def.tier === 'safe' && (
-                  <>
-                    <span
-                      className="inline-flex items-center gap-1.5 bg-[#4D7C0F] px-3 py-1 text-[11px] font-black tracking-[0.08em] text-[#FFFFFF]"
-                      style={{ clipPath: 'polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%)' }}
-                    >
-                      <Sparkles size={12} />
-                      <span>{ui.checkpoint.tierSafe}</span>
-                    </span>
-                    <span className="h-[18px] w-[4px] bg-[#4D7C0F]" style={{ transform: 'skewX(-18deg)' }} />
-                    <span className="h-[18px] w-[3px] bg-[#4D7C0F]/60" style={{ transform: 'skewX(-18deg)' }} />
-                  </>
-                )}
-                {def.tier === 'overclock' && (
-                  <>
-                    <span
-                      className="inline-flex items-center gap-1.5 bg-[#EA580C] px-3 py-1 text-[11px] font-black tracking-[0.08em] text-[#FFFFFF]"
-                      style={{ clipPath: 'polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%)' }}
-                    >
-                      <Zap size={12} />
-                      <span>{ui.checkpoint.tierOverclock}</span>
-                    </span>
-                    <span className="h-[18px] w-[4px] bg-[#EA580C]" style={{ transform: 'skewX(-18deg)' }} />
-                    <span className="h-[18px] w-[3px] bg-[#EA580C]/60" style={{ transform: 'skewX(-18deg)' }} />
-                  </>
-                )}
-                {def.tier === 'mythic' && (
-                  <>
-                    <span
-                      className="inline-flex items-center gap-1.5 px-3 py-1 text-[11px] font-black tracking-[0.08em] text-[#FDE047]"
-                      style={{
-                        background: 'linear-gradient(120deg, #9F1239 0%, #BE123C 75%, #B45309 100%)',
-                        clipPath: 'polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%)',
-                      }}
-                    >
-                      <Crown size={12} />
-                      <span>{ui.checkpoint.tierMythic}</span>
-                    </span>
-                    <span className="h-[18px] w-[4px] bg-[#BE123C]" style={{ transform: 'skewX(-18deg)' }} />
-                    <span className="h-[18px] w-[3px] bg-[#F59E0B]" style={{ transform: 'skewX(-18deg)' }} />
-                  </>
-                )}
-              </div>
-
-              {/* Explicit Tradeoff / Penalty Pill */}
-              {def.tradeoffText ? (
-                <div className="flex flex-col gap-1">
+                <CheckpointDeltaTags
+                  def={def}
+                  previewRelics={previewRelics}
+                  penaltyRelics={penaltyRelics}
+                  isEn={isEn}
+                />
+                {hovered && (
                   <span
-                    className="inline-flex w-fit items-center gap-1 bg-[#B91C1C] px-2 py-0.5 font-mono-ui text-[9.5px] font-black tracking-[0.1em] text-[#FFFFFF]"
-                    style={{ clipPath: 'polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%)' }}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[14px] font-black text-[#181A1F]"
                   >
-                    {def.tier === 'mythic' ? (
-                      <ArrowDown size={11} strokeWidth={2.6} />
-                    ) : (
-                      <AlertTriangle size={11} strokeWidth={2.6} />
-                    )}
-                    <span>
-                      {def.tier === 'mythic'
-                        ? ui.checkpoint.penaltyBadge
-                        : ui.checkpoint.tradeoffBadge}
-                    </span>
+                    ▸
                   </span>
-                  <span className="text-[11.5px] font-bold leading-[1.38] text-[#991B1B]">
-                    {renderHighlightedCopy(def.tradeoffText)}
-                  </span>
-                </div>
-              ) : (
-                <span className="font-mono-ui text-[10px] font-bold tracking-[0.12em] text-[#3F6212]">
-                  ZERO PENALTY // SAFE
-                </span>
-              )}
+                )}
+              </div>
             </div>
-          </div>
-          )}
-        </ArkFrame>
-      </button>
+          </ArkFrame>
+        </button>
+      </div>
 
-      {/* Instant 100% Opaque Vertical Portal Preview: Mythic Card(s) + Plugin(s) + Blessing + Penalty + Keywords */}
+      {/* Desktop Hover Portal Preview */}
       {tipPos &&
         hasTooltip &&
         typeof document !== 'undefined' &&
@@ -757,7 +839,7 @@ function CheckpointChoiceCard({
                 />
                 <div className="flex w-full items-center justify-between border-b border-[#BE123C]/22 pb-1.5">
                   <span className="flex items-center gap-1.5 text-[11px] font-black tracking-[0.08em] text-[#9F1239]">
-                    <Crown size={13} />
+                    <span className="inline-block h-2 w-2 bg-[#BE123C]" />
                     {ui.checkpoint.mythicCardPreviewTitle}
                   </span>
                   <span className="bg-[#9F1239] px-1.5 py-[1px] font-mono-ui text-[8.5px] font-black text-[#FDE047]">
@@ -807,28 +889,28 @@ function CheckpointChoiceCard({
               </div>
             ))}
 
-            {previewBlessing && (
+            {penaltyRelics.map((vr) => (
               <div
-                className="relative overflow-hidden border-[1.6px] border-[#181A1F] bg-[#FFFDF8]"
-                style={{ filter: 'drop-shadow(0 14px 26px rgba(24,26,31,0.26))' }}
+                key={vr.id}
+                className="relative overflow-hidden border-[1.6px] border-[#BE123C] bg-[#FFF5F7]"
+                style={{ filter: 'drop-shadow(0 14px 26px rgba(136,19,55,0.28))' }}
               >
-                <div className="flex items-center justify-between gap-2 bg-[#181A1F] px-3 py-1.5">
-                  <span className="flex items-center gap-1.5 text-[12px] font-bold text-[#FFFDF8]">
-                    <span
-                      className="inline-block h-2.5 w-2.5"
-                      style={{ backgroundColor: previewBlessing.accentColor }}
-                    />
-                    {previewBlessing.name}
-                  </span>
-                  <span className="font-mono-ui text-[8.5px] font-bold text-[#F0BE00]">
-                    {ui.checkpoint.blessingPreviewTitle}
+                <div className="flex items-center justify-between gap-2 bg-[#2A1228] px-3 py-1.5">
+                  <span className="truncate text-[12px] font-bold text-[#FFE4E6]">{vr.name}</span>
+                  <span className="shrink-0 bg-[#BE123C] px-1.5 py-[1px] font-mono-ui text-[8.5px] font-black text-[#FFFDF8]">
+                    {ui.checkpoint.virusPluginPreviewTitle}
                   </span>
                 </div>
-                <p className="m-0 px-3 py-2 text-[11.5px] leading-[1.48] text-[#2B2F38]">
-                  {renderHighlightedCopy(previewBlessing.description)}
-                </p>
+                <div className="flex items-center gap-3 px-3 py-2">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center border border-[#BE123C] bg-[#2A1228]">
+                    <RelicVectorGlyph relicId={vr.id} size={22} />
+                  </div>
+                  <p className="m-0 text-[11.5px] leading-[1.48] text-[#881337]">
+                    {renderHighlightedCopy(vr.description)}
+                  </p>
+                </div>
               </div>
-            )}
+            ))}
 
             {penaltyCards.length > 0 && (
               <div
@@ -911,132 +993,162 @@ function CheckpointChoiceCard({
   );
 }
 
-function CompactOptionVisual({
-  tier,
-  iconKind,
+function MobileCheckpointInspectModal({
   roll,
-  size,
+  onClose,
+  onChoose,
 }: {
-  tier: 'safe' | 'overclock' | 'mythic';
-  iconKind: CheckpointIconKind;
   roll: CheckpointOptionRoll;
-  size: number;
+  onClose: () => void;
+  onChoose: (optionId: string) => void;
 }) {
-  return (
+  const { ui } = useI18n();
+  const {
+    isEn,
+    def,
+    benefitText,
+    previewCards,
+    previewRelics,
+    penaltyRelics,
+    penaltyCards,
+    shownKeywords,
+    renderHighlightedCopy,
+  } = useCheckpointOptionInspection(roll);
+
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <div
-      className="relative flex shrink-0 items-center justify-center overflow-hidden"
-      style={{ width: size, height: size }}
+      className="fixed inset-0 z-[75] flex items-center justify-center bg-[#181A1F]/58 p-3.5 backdrop-blur-xs"
+      onClick={onClose}
     >
       <div
-        className="shrink-0"
-        style={{ transform: `scale(${size / 78})`, transformOrigin: 'center center' }}
+        className="flex max-h-[86dvh] w-full max-w-[360px] flex-col gap-2.5 overflow-y-auto border-2 border-[#181A1F] bg-[#FAF6EC] p-3.5 shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
       >
-        <OptionVisualShowcase tier={tier} iconKind={iconKind} roll={roll} />
-      </div>
-    </div>
-  );
-}
+        <div className="flex items-start justify-between gap-2 border-b-[1.5px] border-[#181A1F]/16 pb-2">
+          <div>
+            <div className="font-mono-ui text-[9px] font-black tracking-[0.14em] text-[#5C6D82]">
+              // {def.enName}
+            </div>
+            <h3 className="m-0 mt-0.5 text-[17px] font-black text-[#181A1F]">{def.name}</h3>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={ui.common.close}
+            className="touch-safe-button flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center border border-[#181A1F]/35 bg-[#FFFDF8] text-[#181A1F]"
+          >
+            <X size={16} strokeWidth={2.5} />
+          </button>
+        </div>
 
-function CompactCheckpointUnresolved({
-  options,
-  pioneer,
-  onChoose,
-  isCompactLandscape,
-}: {
-  options: CheckpointOptionRoll[];
-  pioneer: AncientPioneerDef;
-  onChoose: (optionId: string) => void;
-  isCompactLandscape: boolean;
-}) {
-  const { locale, ui } = useI18n();
-  const hintText =
-    locale === 'en' ? 'Tap a bar to choose' : '轻点横条直接选择';
+        <p className="m-0 border-l-[3px] border-[#F0BE00] bg-[#FFFDF8] px-3 py-2 text-[12px] font-semibold leading-[1.48] text-[#2B2F38]">
+          {benefitText}
+        </p>
 
-  if (isCompactLandscape) {
-    return (
-      <div className="flex w-full flex-col items-center justify-center">
-        {/* Top compact horizontal intro strip over full-bleed pioneer artwork */}
-        <div
-          data-intro-block
-          className="flex w-full shrink-0 items-center gap-3 border-l-[3px] border-[#F0BE00] bg-[#FAF6EC]/90 px-3 py-1.5 shadow-sm backdrop-blur-[2px]"
-        >
-          <div className="w-[236px] shrink-0">
-            <h1 className="m-0 line-clamp-1 font-display text-[18px] font-black leading-tight tracking-[0.04em] text-[#181A1F]">
-              {ui.checkpoint.headerCode}
-            </h1>
-            <div className="mt-0.5 line-clamp-1 text-[10.5px] font-bold leading-tight text-[#4A4F5A]">
-              {pioneer.name}{' '}
-              <span className="font-mono-ui text-[9px] font-medium text-[#5B606B]">
-                // {pioneer.code}
+        {previewCards.length > 0 && (
+          <div className="flex flex-wrap items-center justify-center gap-2 border border-[#BE123C]/40 bg-[#FFFDF8] p-2">
+            {previewCards.map((c) => (
+              <CardView
+                key={c.defId}
+                card={c}
+                scale={previewCards.length > 1 ? 0.56 : 0.72}
+                playable={false}
+                showKeywords={false}
+                nativeTitle={false}
+              />
+            ))}
+          </div>
+        )}
+
+        {previewRelics.map((r) => (
+          <div key={r.id} className="overflow-hidden border-[1.5px] border-[#181A1F] bg-[#FFFDF8]">
+            <div className="flex items-center justify-between gap-2 bg-[#181A1F] px-3 py-1.5">
+              <span className="text-[12px] font-bold text-[#FFFDF8]">{r.name}</span>
+              <span
+                className="px-1.5 py-[1px] font-mono-ui text-[8.5px] font-black"
+                style={{
+                  backgroundColor: RELIC_RARITY_COLOR[r.rarity].bg,
+                  color: RELIC_RARITY_COLOR[r.rarity].text,
+                }}
+              >
+                {ui.relicRarities[r.rarity]}
               </span>
             </div>
+            <div className="flex items-center gap-2.5 px-3 py-2">
+              <RelicVectorGlyph relicId={r.id} size={24} />
+              <p className="m-0 text-[11px] leading-[1.45] text-[#2B2F38]">
+                {renderHighlightedCopy(r.description)}
+              </p>
+            </div>
           </div>
-          <p
-            data-intro-body
-            className="m-0 min-w-0 flex-1 line-clamp-2 border-l border-[#181A1F]/15 pl-3 text-[11.5px] font-medium leading-[1.35] text-[#2B2F38]"
-          >
-            {pioneer.quote}
-          </p>
-        </div>
-
-        {/* Below: 3 vertical-stacked horizontal bars */}
-        <div className="mt-2 flex w-full flex-col items-stretch gap-2">
-          {options.map((opt, idx) => (
-            <CheckpointChoiceCard
-              key={opt.id}
-              roll={opt}
-              index={idx}
-              onChoose={onChoose}
-              compact
-            />
-          ))}
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex w-full flex-col items-center justify-center">
-      {/* Compact readable cream scrim intro over full-bleed pioneer artwork */}
-      <div
-        data-intro-block
-        className="w-full shrink-0 border-l-[3px] border-[#F0BE00] bg-[#FAF6EC]/90 px-3 py-2 shadow-sm backdrop-blur-[2px]"
-      >
-        <div className="flex items-center justify-between gap-2">
-          <h1 className="m-0 shrink-0 font-display text-[20px] font-black leading-[1.2] tracking-[0.04em] text-[#181A1F]">
-            {ui.checkpoint.headerCode}
-          </h1>
-          <span className="truncate font-mono-ui text-[9.5px] font-bold text-[#5B606B]">
-            {pioneer.code}
-          </span>
-        </div>
-        <div className="mt-1 flex items-center justify-between gap-2 text-[11px] font-bold leading-tight">
-          <span className="min-w-0 truncate text-[#181A1F]">{pioneer.name}</span>
-          <span className="flex shrink-0 items-center gap-1 font-mono-ui text-[9px] font-bold text-[#5B606B]">
-            <span className="inline-block h-1.5 w-1.5 shrink-0 bg-[#F0BE00]" />
-            <span>{hintText}</span>
-          </span>
-        </div>
-        <p
-          data-intro-body
-          className="m-0 mt-1.5 line-clamp-3 text-[13px] font-medium leading-[1.42] text-[#2B2F38]"
-        >
-          {pioneer.quote}
-        </p>
-      </div>
-
-      <div className="mt-2.5 flex w-full shrink-0 flex-col items-stretch gap-2">
-        {options.map((opt, idx) => (
-          <CheckpointChoiceCard
-            key={opt.id}
-            roll={opt}
-            index={idx}
-            onChoose={onChoose}
-            compact
-          />
         ))}
+
+        {penaltyRelics.map((vr) => (
+          <div key={vr.id} className="overflow-hidden border-[1.5px] border-[#BE123C] bg-[#FFF5F7]">
+            <div className="flex items-center justify-between gap-2 bg-[#2A1228] px-3 py-1.5">
+              <span className="text-[12px] font-bold text-[#FFE4E6]">{vr.name}</span>
+              <span className="bg-[#BE123C] px-1.5 py-[1px] font-mono-ui text-[8px] font-black text-[#FFFDF8]">
+                {ui.checkpoint.virusPluginPreviewTitle}
+              </span>
+            </div>
+            <div className="flex items-center gap-2.5 px-3 py-2">
+              <RelicVectorGlyph relicId={vr.id} size={22} />
+              <p className="m-0 text-[11px] leading-[1.45] text-[#881337]">
+                {renderHighlightedCopy(vr.description)}
+              </p>
+            </div>
+          </div>
+        ))}
+
+        {penaltyCards.length > 0 && (
+          <div className="flex flex-col items-center gap-1.5 border border-[#B91C1C] bg-[#FFF5F5] p-2">
+            <span className="font-mono-ui text-[9px] font-black text-[#991B1B]">
+              {ui.checkpoint.penaltyCardPreviewTitle}
+            </span>
+            <div className="flex flex-wrap items-center justify-center gap-1.5">
+              {penaltyCards.map((pc) => (
+                <CardView key={pc.defId} defId={pc.defId} scale={0.5} playable={false} showKeywords={false} nativeTitle={false} />
+              ))}
+            </div>
+          </div>
+        )}
+
+        {shownKeywords.slice(0, 3).map((kw) => (
+          <div key={kw.id} className="overflow-hidden border border-[#181A1F] bg-[#FFFDF8]">
+            <div className="flex items-center justify-between bg-[#181A1F] px-2.5 py-1">
+              <span className="text-[11px] font-bold text-[#FFFDF8]">{kw.term}</span>
+              <span className="font-mono-ui text-[8px] text-[#FFFDF8]/65">{kw.en}</span>
+            </div>
+            <p className="m-0 px-2.5 py-1.5 text-[10.5px] leading-[1.4] text-[#2B2F38]">
+              {kw.description}
+            </p>
+          </div>
+        ))}
+
+        <div className="flex items-center gap-2 pt-1">
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onChoose(roll.id);
+            }}
+            className="touch-safe-button h-10 flex-1 cursor-pointer bg-[#181A1F] text-xs font-black tracking-[0.06em] text-[#F0BE00]"
+          >
+            ▸ {isEn ? 'SELECT PROTOCOL' : '装配此方案'}
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="touch-safe-button h-10 shrink-0 cursor-pointer border border-[#181A1F]/40 bg-[#FFFDF8] px-3 text-xs font-bold text-[#181A1F]"
+          >
+            {ui.common.close}
+          </button>
+        </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
@@ -1044,44 +1156,39 @@ function CompactCheckpointResolved({
   resolvedDef,
   resolvedOutcome,
   onLeave,
-  isCompactLandscape,
 }: {
   resolvedDef?: CheckpointOptionDef;
   resolvedOutcome: string;
   onLeave: () => void;
-  isCompactLandscape: boolean;
 }) {
   const { ui } = useI18n();
 
   return (
-    <div className="flex min-h-0 w-full flex-1 items-center justify-center py-1">
+    <div className="flex min-h-0 w-full flex-1 items-center justify-center py-2">
       <ArkFrame
-        chamfer={{ tl: 14, tr: 0, br: 14, bl: 0 }}
+        chamfer={{ tl: 0, tr: 16, br: 0, bl: 16 }}
         fill="#FFFDF8"
         stroke="#181A1F"
-        strokeWidth={1.8}
-        shadow="drop-shadow(0 16px 32px rgba(24,26,31,0.16))"
-        className={`w-full ${isCompactLandscape ? 'max-w-[620px]' : 'max-w-[380px]'}`}
+        strokeWidth={2}
+        className="w-full max-w-[380px]"
       >
-        <div className="flex w-full flex-col gap-2.5 p-3.5">
-          <div className="inline-flex w-fit max-w-full items-center gap-1.5 border border-[#0D9488] bg-[#E8FBF5] px-2.5 py-1 text-[10.5px] font-black leading-tight text-[#0F766E]">
+        <div className="flex w-full flex-col gap-3 p-4">
+          <div className="inline-flex w-fit max-w-full items-center gap-1.5 border-[1.5px] border-[#0D9488] bg-[#EAF7F5] px-2.5 py-1 text-[10.5px] font-black leading-tight text-[#0F766E]">
             <CheckCircle2 size={13} className="shrink-0" />
-            <span className="line-clamp-2">{ui.checkpoint.resolvedNotice}</span>
+            <span>{ui.checkpoint.resolvedNotice}</span>
           </div>
-          <h1 className="m-0 line-clamp-2 text-[18px] font-black leading-tight text-[#181A1F]">
+          <h1 className="m-0 text-[19px] font-black leading-tight text-[#181A1F]">
             {resolvedDef ? resolvedDef.name : ui.checkpoint.topTitle}
           </h1>
           {resolvedDef && (
-            <div className="line-clamp-1 font-mono-ui text-[9.5px] font-bold tracking-[0.14em] text-[#D97706]">
-              CONTRACT SEALED // {resolvedDef.enName}
+            <div className="font-mono-ui text-[9.5px] font-bold tracking-[0.14em] text-[#5C6D82]">
+              PROTOCOL INSTALLED // {resolvedDef.enName}
             </div>
           )}
-          <div className="border-l-[3px] border-[#F0BE00] bg-[#FAF6EC] px-3 py-2 text-[12.5px] font-semibold leading-[1.55] text-[#2B2F38]">
-            <p className={`m-0 ${isCompactLandscape ? 'line-clamp-3' : 'line-clamp-5'}`}>
-              {resolvedOutcome}
-            </p>
+          <div className="border-l-[3.5px] border-[#F0BE00] bg-[#FAF6EC] px-3 py-2.5 text-[12.5px] font-semibold leading-[1.55] text-[#2B2F38]">
+            <p className="m-0">{resolvedOutcome}</p>
           </div>
-          <div data-primary-cta className="w-full flex justify-center">
+          <div data-primary-cta className="flex w-full justify-center pt-1">
             <OrnatePlaqueButton
               variant="primary"
               onClick={onLeave}
@@ -1098,8 +1205,7 @@ function CompactCheckpointResolved({
 }
 
 /**
- * Floor 00 Model Checkpoint (Ancient Pioneer 3-Choice Starting Blessing Screen)
- * Faithfully implements v5_01_checkpoint_ui_proto.png in sunlit warm-ivory Arknights design.
+ * Floor 00 Model Checkpoint (v2 Minimalist Geometric Swiss-Editorial Protocol Screen)
  */
 export function CheckpointScreen({
   run,
@@ -1110,8 +1216,10 @@ export function CheckpointScreen({
   onChoose: (optionId: string) => void;
   onLeave: () => void;
 }) {
-  const { ui, tPioneer, tCheckpointOption, tCardDef, tRelic } = useI18n();
-  const { isCompact, isCompactLandscape } = useViewportSize();
+  const { locale, ui, tPioneer, tCheckpointOption, tCardDef, tRelic } = useI18n();
+  const { isCompact } = useViewportSize();
+  const [inspectRoll, setInspectRoll] = useState<CheckpointOptionRoll | null>(null);
+  const isEn = locale === 'en';
   if (!run.activeCheckpoint) return null;
 
   const cp = run.activeCheckpoint;
@@ -1134,23 +1242,9 @@ export function CheckpointScreen({
     return (
       <div
         data-screen="checkpoint"
-        className="ark-surface relative h-full min-h-0 w-full flex-1 overflow-hidden select-none flex flex-col"
+        className="ark-surface relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden select-none"
       >
-        <img
-          data-screen-bg="true"
-          src={pioneer.backdrop}
-          alt=""
-          draggable={false}
-          className="pointer-events-none absolute inset-0 h-full w-full object-cover"
-        />
-        <div
-          className="pointer-events-none absolute inset-0"
-          style={{
-            background: isCompactLandscape
-              ? 'linear-gradient(to bottom, rgba(245,239,224,0.62) 0%, rgba(245,239,224,0.24) 38%, rgba(245,239,224,0.34) 100%)'
-              : 'linear-gradient(to bottom, rgba(245,239,224,0.74) 0%, rgba(245,239,224,0.44) 25%, rgba(245,239,224,0.16) 52%, rgba(245,239,224,0.32) 100%)',
-          }}
-        />
+        <V2GeometricBackdrop topLeftColor="#64748B" bottomRightColor="#F0BE00" />
 
         <RunTopBar
           run={run}
@@ -1159,41 +1253,109 @@ export function CheckpointScreen({
           accentColor={pioneer.accentColor}
         />
 
-        <main
-          className={`relative z-20 flex min-h-0 w-full flex-1 flex-col justify-center overflow-hidden pb-2 pt-2 ${
-            isCompactLandscape ? 'px-4' : 'px-2.5'
-          }`}
-        >
+        <main className="relative z-20 flex min-h-0 w-full flex-1 flex-col overflow-y-auto overscroll-contain px-3.5 py-3">
           {resolvedOutcome ? (
             <CompactCheckpointResolved
               resolvedDef={resolvedDef}
               resolvedOutcome={resolvedOutcome}
               onLeave={onLeave}
-              isCompactLandscape={isCompactLandscape}
             />
           ) : (
-            <CompactCheckpointUnresolved
-              options={cp.options}
-              pioneer={pioneer}
-              onChoose={onChoose}
-              isCompactLandscape={isCompactLandscape}
-            />
+            <div className="my-auto flex w-full flex-col gap-3">
+              {/* Crisp chamfered Pioneer Banner */}
+              <div
+                data-intro-block
+                className="relative shrink-0 overflow-hidden border-[2px] border-[#181A1F] bg-[#181A1F]"
+                style={{
+                  height: 136,
+                  clipPath:
+                    'polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px))',
+                }}
+              >
+                <div className="flex h-full w-full">
+                  <div className="relative h-full w-[41%] shrink-0 overflow-hidden">
+                    <img
+                      data-screen-bg="true"
+                      src={assetUrl(pioneer.backdrop)}
+                      alt={pioneer.name}
+                      draggable={false}
+                      decoding="async"
+                      className="h-full w-full object-cover object-center"
+                    />
+                  </div>
+                  <div
+                    className="flex min-w-0 flex-1 flex-col justify-center border-l-[3px] bg-[#181A1F] px-3.5 py-2.5 text-[#FFFDF8]"
+                    style={{ borderLeftColor: pioneer.accentColor }}
+                  >
+                    <div className="flex items-center gap-2">
+                      <span className="shrink-0 bg-[#F0BE00] px-1.5 py-[1.5px] font-mono-ui text-[8.5px] font-black tracking-[0.1em] text-[#181A1F]">
+                        {pioneer.code}
+                      </span>
+                    </div>
+                    <h1 className="m-0 mt-1.5 text-[20px] font-black leading-tight tracking-[0.04em]">
+                      {pioneer.name}
+                    </h1>
+                    <p
+                      data-intro-body
+                      className="m-0 mt-1.5 line-clamp-2 text-[10.5px] leading-[1.4] text-[#CBD5E1]"
+                    >
+                      {pioneer.quote}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Section Header */}
+              <div className="flex shrink-0 items-center gap-2">
+                <span
+                  aria-hidden="true"
+                  className="inline-block h-0 w-0 shrink-0"
+                  style={{
+                    borderTop: '5.5px solid transparent',
+                    borderBottom: '5.5px solid transparent',
+                    borderLeft: '8.5px solid #F0BE00',
+                  }}
+                />
+                <span className="font-mono-ui text-[11px] font-black tracking-[0.08em] text-[#181A1F]">
+                  {isEn ? 'SELECT 1 PROTOCOL' : 'SELECT 1 PROTOCOL // 轻点装配'}
+                </span>
+                <span className="h-[1.5px] flex-1 bg-[#181A1F]/22" />
+              </div>
+
+              {/* 3 Spacious 2-Row Touch Option Cards */}
+              <div className="flex w-full shrink-0 flex-col gap-3 pb-1">
+                {cp.options.map((opt, idx) => (
+                  <CheckpointChoiceCard
+                    key={opt.id}
+                    roll={opt}
+                    index={idx}
+                    onChoose={onChoose}
+                    onInspectMobile={setInspectRoll}
+                    compact
+                  />
+                ))}
+              </div>
+            </div>
           )}
         </main>
+
+        {inspectRoll && (
+          <MobileCheckpointInspectModal
+            roll={inspectRoll}
+            onClose={() => setInspectRoll(null)}
+            onChoose={onChoose}
+          />
+        )}
       </div>
     );
   }
 
   return (
-    <div data-screen="checkpoint" className="ark-surface relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden select-none">
-      {/* Subtle sunlit architectural ambiance */}
-      <div
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            'radial-gradient(circle at 22% 32%, rgba(240,190,0,0.12) 0%, transparent 48%), linear-gradient(125deg, #FAF6EC 0%, #F3ECDC 54%, #FAF6EC 100%)',
-        }}
-      />
+    <div
+      data-screen="checkpoint"
+      className="ark-surface relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden select-none"
+    >
+      <V2GeometricBackdrop topLeftColor="#64748B" bottomRightColor="#F0BE00" />
 
       <RunTopBar
         run={run}
@@ -1202,68 +1364,57 @@ export function CheckpointScreen({
         accentColor={pioneer.accentColor}
       />
 
-      <main className="relative z-20 mx-auto flex min-h-0 w-full max-w-[1320px] flex-1 items-center justify-center overflow-y-auto overscroll-contain px-4 py-5 md:px-8">
-        <div className="grid w-full grid-cols-1 items-stretch gap-5 lg:grid-cols-12">
-          {/* LEFT 5 COLS (~41%): Tall Sunlit Chamfered Ancient Pioneer Monolith Showcase */}
-          <div className="ark-enter-left relative min-h-[320px] lg:col-span-5 lg:min-h-[580px]">
+      <main className="relative z-20 min-h-0 w-full flex-1 overflow-hidden px-4 py-3 md:px-8">
+        <FitStage enabled minWidth={1160} maxWidth={1320} className="h-full min-h-0 w-full">
+        <div className="grid w-full grid-cols-12 items-center gap-8 px-2 py-2">
+          {/* LEFT ~36%: Crisp Chamfered Pioneer Dossier Poster */}
+          <div className="ark-enter-left relative col-span-4 h-[620px]">
             <ArkFrame
               chamfer={{ tl: 0, tr: 22, br: 0, bl: 22 }}
-              fill="#EDE7D9"
+              fill="#181A1F"
               stroke="#181A1F"
-              strokeWidth={1.8}
-              shadow="drop-shadow(0 18px 36px rgba(24,26,31,0.16))"
+              strokeWidth={2}
+              shadow="drop-shadow(0 16px 32px rgba(24,26,31,0.16))"
               className="absolute inset-0 h-full w-full"
             >
               <div
-                className="absolute inset-[2px] overflow-hidden bg-[#EDE7D9]"
+                className="flex h-full w-full flex-col overflow-hidden"
                 style={{
                   clipPath:
                     'polygon(0 0, calc(100% - 21px) 0, 100% 21px, 100% 100%, 21px 100%, 0 calc(100% - 21px))',
                 }}
               >
-                <img
-                  src={pioneer.backdrop}
-                  alt={pioneer.name}
-                  draggable={false}
-                  className="absolute inset-0 h-full w-full object-cover object-center"
-                />
-
-                {/* Top-left yellow corner triangle matching prototype */}
-                <span
-                  className="pointer-events-none absolute left-0 top-0 z-10 h-[44px] w-[44px] bg-[#F0BE00]"
-                  style={{ clipPath: 'polygon(0 0, 100% 0, 0 100%)' }}
-                />
-
-                {/* Origin badge ribbon */}
-                <div className="absolute left-6 top-4 z-10 flex items-center shadow-md">
-                  <span
-                    className="flex h-[26px] items-center bg-[#181A1F] px-3.5 font-mono-ui text-[10.5px] font-black tracking-[0.18em] text-[#F0BE00]"
+                <div className="relative min-h-0 flex-1 overflow-hidden bg-[#EDE7D9]">
+                  <img
+                    src={assetUrl(pioneer.backdrop)}
+                    alt={pioneer.name}
+                    draggable={false}
+                    decoding="async"
+                    className="h-full w-full object-cover object-center"
+                  />
+                  <div
+                    className="pointer-events-none absolute left-0 top-0 z-10 flex h-[28px] items-center border-b-2 border-r-2 border-[#F0BE00] bg-[#181A1F] pl-4 pr-5 font-mono-ui text-[10.5px] font-black tracking-[0.14em] text-[#F0BE00]"
                     style={{ clipPath: 'polygon(0 0, 100% 0, calc(100% - 10px) 100%, 0 100%)' }}
                   >
                     {pioneer.code}
-                  </span>
+                  </div>
                 </div>
 
-                {/* Bottom atmospheric scrim with Pioneer Name + Quote */}
+                {/* Solid matte obsidian caption plate */}
                 <div
-                  className="pointer-events-none absolute inset-x-0 bottom-0 h-[52%]"
-                  style={{
-                    background:
-                      'linear-gradient(to top, rgba(20,22,28,0.88) 0%, rgba(20,22,28,0.52) 55%, transparent 100%)',
-                  }}
-                />
-                <div className="absolute inset-x-0 bottom-0 z-10 p-5 text-[#FFFDF8]">
-                  <div className="flex items-center gap-2 font-mono-ui text-[9.5px] font-bold tracking-[0.2em] text-[#F0BE00]">
-                    <span>///</span>
-                    <span>{pioneer.eraTag}</span>
+                  className="shrink-0 bg-[#181A1F] px-5 pb-6 pt-4 text-[#FFFDF8]"
+                  style={{ borderTop: `3px solid ${pioneer.accentColor}` }}
+                >
+                  <div className="font-mono-ui text-[9px] font-extrabold tracking-[0.16em] text-[#F0BE00]">
+                    /// {pioneer.eraTag}
                   </div>
                   <div className="mt-1 flex items-baseline gap-2.5">
-                    <h2 className="text-[26px] font-black tracking-[0.06em]">{pioneer.name}</h2>
-                    <span className="font-mono-ui text-[12px] font-bold tracking-[0.16em] text-[#FFFDF8]/72">
+                    <h2 className="text-[26px] font-black tracking-[0.04em]">{pioneer.name}</h2>
+                    <span className="font-mono-ui text-[11px] font-bold text-[#94A3B8]">
                       {pioneer.enName}
                     </span>
                   </div>
-                  <p className="mt-2 border-l-[2.5px] border-[#F0BE00] pl-3 text-[12.5px] font-medium leading-[1.68] text-[#FFFDF8]/92">
+                  <p className="mt-2.5 border-l-[3px] border-[#F0BE00] pl-3 text-[12px] leading-[1.58] text-[#E2E8F0]">
                     {pioneer.quote}
                   </p>
                 </div>
@@ -1271,44 +1422,45 @@ export function CheckpointScreen({
             </ArkFrame>
           </div>
 
-          {/* RIGHT 7 COLS (~59%): ANCIENT PIONEER // SELECT 1 BLESSING 3-Choice Dossier */}
-          <div className="ark-enter-right ark-delay-1 flex flex-col justify-between gap-4 lg:col-span-7">
-            <div>
-              {/* Prototype Header Strip */}
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b-[2px] border-[#181A1F]/16 pb-3">
-                <div className="flex items-center gap-2.5">
-                  <span className="flex items-center gap-1">
-                    <span className="inline-block h-5 w-[5px] bg-[#F0BE00]" style={{ transform: 'skewX(-22deg)' }} />
-                    <span className="inline-block h-5 w-[5px] bg-[#F0BE00]" style={{ transform: 'skewX(-22deg)' }} />
-                    <span className="inline-block h-5 w-[5px] bg-[#F0BE00]/65" style={{ transform: 'skewX(-22deg)' }} />
-                  </span>
-                  <h1 className="font-display text-[22px] font-black tracking-[0.06em] text-[#181A1F] md:text-[26px]">
-                    {ui.checkpoint.headerCode}
-                  </h1>
-                  <span className="font-mono-ui text-[12px] font-bold tracking-[0.12em] text-[#4A4F5A]">
-                    // {ui.checkpoint.headerPrompt}
-                  </span>
-                </div>
-
-                {/* Right decorative obsidian diagonal micro-stripes */}
-                <div className="hidden items-center gap-1 sm:flex">
-                  {Array.from({ length: 6 }).map((_, i) => (
-                    <span
-                      key={i}
-                      className="h-[10px] w-[4px] bg-[#181A1F]/70"
-                      style={{ transform: 'skewX(-26deg)' }}
-                    />
-                  ))}
-                </div>
+          {/* RIGHT ~64%: Open Hairline Grid + 3 Bold Architectural Option Cards */}
+          <div className="ark-enter-right ark-delay-1 col-span-8 flex flex-col justify-center gap-4">
+            <div className="flex items-center gap-2.5">
+              <span
+                aria-hidden="true"
+                className="inline-block h-0 w-0 shrink-0"
+                style={{
+                  borderTop: '7.5px solid transparent',
+                  borderBottom: '7.5px solid transparent',
+                  borderLeft: '11px solid #F0BE00',
+                }}
+              />
+              <h1 className="font-display text-[17px] font-black tracking-[0.08em] text-[#181A1F]">
+                MODEL CHECKPOINT <span className="text-[#5C6D82]">//</span>{' '}
+                {isEn ? 'SELECT 1 PROTOCOL' : '三选一初始方案'}
+              </h1>
+              <span className="h-[1.5px] flex-1 bg-[#181A1F]/22" />
+              <div className="hidden items-center gap-1 sm:flex">
+                {[0, 1, 2, 3].map((i) => (
+                  <span
+                    key={i}
+                    className="h-[7px] w-[14px]"
+                    style={{
+                      transform: 'skewX(-24deg)',
+                      backgroundColor: i % 2 === 0 ? '#181A1F' : '#F0BE00',
+                    }}
+                  />
+                ))}
               </div>
+            </div>
 
-              {!resolvedOutcome ? (
-                <div className="mt-3 flex flex-col gap-3.5">
-                  <div className="flex items-center gap-2 font-mono-ui text-[10.5px] font-bold tracking-[0.1em] text-[#5B606B]">
-                    <span className="inline-block h-2 w-2 bg-[#F0BE00]" />
-                    <span>{ui.checkpoint.hoverInspectHint}</span>
-                  </div>
+            {!resolvedOutcome ? (
+              <>
+                <div className="-mt-1.5 flex items-center gap-2 font-mono-ui text-[10.5px] font-bold tracking-[0.08em] text-[#5C6D82]">
+                  <span className="inline-block h-[7px] w-[7px] bg-[#F0BE00]" />
+                  <span>{ui.checkpoint.hoverInspectHint}</span>
+                </div>
 
+                <div className="flex flex-col gap-5 py-2 pr-2.5">
                   {cp.options.map((opt, idx) => (
                     <CheckpointChoiceCard
                       key={opt.id}
@@ -1318,80 +1470,67 @@ export function CheckpointScreen({
                     />
                   ))}
                 </div>
-              ) : (
-                <div className="mt-5">
-                  <ArkFrame
-                    chamfer={{ tl: 14, tr: 0, br: 14, bl: 0 }}
-                    fill="#FFFDF8"
-                    stroke="#181A1F"
-                    strokeWidth={1.8}
-                    shadow="drop-shadow(0 16px 32px rgba(24,26,31,0.14))"
-                    className="w-full"
-                  >
-                    <div className="flex flex-col gap-5 p-6 md:p-8">
-                      <div className="inline-flex w-fit items-center gap-2 border border-[#0D9488] bg-[#E8FBF5] px-3.5 py-1.5 text-xs font-black text-[#0F766E]">
-                        <CheckCircle2 size={15} />
-                        <span>{ui.checkpoint.resolvedNotice}</span>
-                      </div>
 
-                      {resolvedDef && (
-                        <div>
-                          <div className="font-mono-ui text-[10.5px] font-bold tracking-[0.18em] text-[#D97706]">
-                            CONTRACT SEALED // {resolvedDef.enName}
-                          </div>
-                          <h3 className="mt-1 text-[26px] font-black tracking-[0.04em] text-[#181A1F]">
-                            {resolvedDef.name}
-                          </h3>
-                        </div>
-                      )}
-
-                      <div className="border-l-[3.5px] border-[#F0BE00] bg-[#FAF6EC] px-4 py-3.5 text-[14.5px] font-semibold leading-[1.76] text-[#2B2F38]">
-                        {resolvedOutcome}
-                      </div>
-
-                      {/* If Mythic card(s) were granted, showcase them gloriously! */}
-                      {resolvedRoll?.cardIds && resolvedRoll.cardIds.length > 0 && (
-                        <div className="flex flex-wrap items-center justify-center gap-5 border-y border-[#181A1F]/12 py-4">
-                          {resolvedRoll.cardIds.map((cid) => (
-                            <CardView key={cid} defId={cid} scale={0.76} playable={false} />
-                          ))}
-                        </div>
-                      )}
-
-                      <div className="flex justify-end pt-2">
-                        <OrnatePlaqueButton
-                          variant="primary"
-                          onClick={onLeave}
-                          className="h-[48px] px-9"
-                          icon={<ArrowRight size={17} />}
-                        >
-                          {ui.checkpoint.departBtn}
-                        </OrnatePlaqueButton>
-                      </div>
-                    </div>
-                  </ArkFrame>
+                <div className="flex items-center justify-between border-t-[1.5px] border-[#181A1F]/14 pt-2 font-mono-ui text-[10px] font-bold tracking-[0.1em] text-[#5C6D82]">
+                  <span>PROTOCOL // UNIFIED PLUGIN ARCHITECTURE (OVERCLOCK + VIRUS)</span>
+                  <span>HOVER TO INSPECT ▸</span>
                 </div>
-              )}
-            </div>
+              </>
+            ) : (
+              <div className="mt-2">
+                <ArkFrame
+                  chamfer={{ tl: 0, tr: 16, br: 0, bl: 16 }}
+                  fill="#FFFDF8"
+                  stroke="#181A1F"
+                  strokeWidth={2}
+                  className="w-full"
+                >
+                  <div className="flex flex-col gap-5 p-7 md:p-8">
+                    <div className="inline-flex w-fit items-center gap-2 border-[1.5px] border-[#0D9488] bg-[#EAF7F5] px-3.5 py-1.5 text-xs font-black text-[#0F766E]">
+                      <CheckCircle2 size={15} />
+                      <span>{ui.checkpoint.resolvedNotice}</span>
+                    </div>
 
-            {/* Bottom-right architectural hazard stripe accent matching v5_01_checkpoint_ui_proto.png */}
-            <div className="flex items-center justify-end gap-3 pt-1">
-              <span className="h-[2px] flex-1 bg-[#181A1F]/14" />
-              <div className="flex items-center gap-1.5">
-                {Array.from({ length: 7 }).map((_, i) => (
-                  <span
-                    key={i}
-                    className="h-[14px] w-[7px]"
-                    style={{
-                      transform: 'skewX(-24deg)',
-                      backgroundColor: i % 2 === 0 ? '#F0BE00' : '#181A1F',
-                    }}
-                  />
-                ))}
+                    {resolvedDef && (
+                      <div>
+                        <div className="font-mono-ui text-[10.5px] font-bold tracking-[0.16em] text-[#5C6D82]">
+                          PROTOCOL INSTALLED // {resolvedDef.enName}
+                        </div>
+                        <h3 className="mt-1 text-[26px] font-black tracking-[0.04em] text-[#181A1F]">
+                          {resolvedDef.name}
+                        </h3>
+                      </div>
+                    )}
+
+                    <div className="border-l-[4px] border-[#F0BE00] bg-[#FAF6EC] px-4 py-3.5 text-[14.5px] font-semibold leading-[1.7] text-[#2B2F38]">
+                      {resolvedOutcome}
+                    </div>
+
+                    {resolvedRoll?.cardIds && resolvedRoll.cardIds.length > 0 && (
+                      <div className="flex flex-wrap items-center justify-center gap-5 border-y border-[#181A1F]/14 py-4">
+                        {resolvedRoll.cardIds.map((cid) => (
+                          <CardView key={cid} defId={cid} scale={0.76} playable={false} />
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="flex justify-end pt-1">
+                      <OrnatePlaqueButton
+                        variant="primary"
+                        onClick={onLeave}
+                        className="h-[48px] px-9"
+                        icon={<ArrowRight size={17} />}
+                      >
+                        {ui.checkpoint.departBtn}
+                      </OrnatePlaqueButton>
+                    </div>
+                  </div>
+                </ArkFrame>
               </div>
-            </div>
+            )}
           </div>
         </div>
+        </FitStage>
       </main>
     </div>
   );

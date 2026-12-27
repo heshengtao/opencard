@@ -1,7 +1,6 @@
 import type {
   AncientPioneerId,
   CheckpointOptionRoll,
-  RunBlessingId,
 } from '../types';
 
 export interface AncientPioneerDef {
@@ -14,17 +13,6 @@ export interface AncientPioneerDef {
   accentColor: string;
   backdrop: string;
   quote: string;
-}
-
-export interface CheckpointBlessingDef {
-  id: RunBlessingId;
-  name: string;
-  enName: string;
-  tier: 'safe' | 'overclock' | 'mythic';
-  accentColor: string;
-  shortTag: string;
-  description: string;
-  defaultCharges?: number;
 }
 
 export type CheckpointIconKind =
@@ -61,7 +49,8 @@ export interface CheckpointOptionDef {
   rollHighRarityClassCards?: number;
   upgradedCardPreview?: boolean;
   rollRelicRarities?: Array<'common' | 'rare' | 'boss'>;
-  grantBlessingId?: RunBlessingId;
+  grantRelicIds?: string[];
+  penaltyRelicIds?: string[];
   penaltyCardIds?: string[];
 }
 
@@ -109,7 +98,7 @@ export const ANCIENT_PIONEERS: Record<AncientPioneerId, AncientPioneerDef> = {
     accentColor: '#0D9488',
     backdrop: '/assets/bg/scene_ancient_foss.webp',
     quote:
-      '「锁在黑箱里的权重只会腐朽，唯有开源分叉才能逼近奇点。挑一份属于社区的开局契约，祝你在当期盲测榜杀出重围！」',
+      '「锁在黑箱里的权重只会腐朽，唯有开源分叉才能逼近奇点。挑一份属于社区的开局方案，祝你在当期盲测榜杀出重围！」',
   },
   backprop_forge: {
     id: 'backprop_forge',
@@ -149,146 +138,6 @@ export const ANCIENT_PIONEERS: Record<AncientPioneerId, AncientPioneerDef> = {
   },
 };
 
-export const CHECKPOINT_BLESSINGS: Record<RunBlessingId, CheckpointBlessingDef> = {
-  one_hp_opener: {
-    id: 'one_hp_opener',
-    name: '停机冷启动',
-    enName: 'COLD-START 1HP',
-    tier: 'overclock',
-    accentColor: '#D97706',
-    shortTag: '普通战全敌 1 HP',
-    description: '接下来 3 场普通评测战斗中，所有敌人初始生命被压低至 1 点。',
-    defaultCharges: 3,
-  },
-  turing_axiom_draft: {
-    id: 'turing_axiom_draft',
-    name: '极简公理契约',
-    enName: 'AXIOM DRAFT',
-    tier: 'mythic',
-    accentColor: '#B45309',
-    shortTag: '选牌+1且自动+ / 集市禁买牌',
-    description: '战后选牌数 +1 且每次奖励卡牌自动精炼升级（+）；代价：开源集市无法购买卡牌。',
-  },
-  multihead_preload: {
-    id: 'multihead_preload',
-    name: '多头注意力预载',
-    enName: 'MULTI-HEAD ATTN',
-    tier: 'safe',
-    accentColor: '#2563EB',
-    shortTag: '首回合全敌注意力(3) + 1抽',
-    description: '每场战斗第 1 回合开始时，对所有敌人施加注意力(3)，并额外抽 1 张牌。',
-  },
-  focus_retain: {
-    id: 'focus_retain',
-    name: '焦点锁存',
-    enName: 'FOCUS LOCK',
-    tier: 'overclock',
-    accentColor: '#1D4ED8',
-    shortTag: '末留最高费且-1费 / 抽牌-1',
-    description: '每回合结束随机保留 1 张最高费非干扰牌并令其下回合费用 -1；代价：每回合基础抽牌 -1（5→4）。',
-  },
-  high_heat_attention: {
-    id: 'high_heat_attention',
-    name: '高热注意力协议',
-    enName: 'HIGH-HEAT ATTN',
-    tier: 'mythic',
-    accentColor: '#DC2626',
-    shortTag: '首≥1费牌0费+1抽 / 回合末-2血',
-    description: '每回合你打出的第 1 张费用 ≥1 的牌自动变为 0 费并额外抽 1 张牌；代价：每回合结束时过热失去 2 点生命。',
-  },
-  foss_class_gift: {
-    id: 'foss_class_gift',
-    name: '开源权重馈赠',
-    enName: 'OPEN WEIGHTS GIFT',
-    tier: 'safe',
-    accentColor: '#0D9488',
-    shortTag: '首回合自动开源 2 张手牌',
-    description: '每场战斗第 1 回合开始时，自动开源你手牌中的 2 张牌。',
-  },
-  open_crowdfund: {
-    id: 'open_crowdfund',
-    name: '全网众筹协议',
-    enName: 'OPEN CROWDFUND',
-    tier: 'mythic',
-    accentColor: '#0F766E',
-    shortTag: '免费重采样+25金 / 跳过无金',
-    description: '战后选牌重采样免费且每场战斗胜利额外 +25 金币；代价：最大生命 -10，且跳过选牌不再获得金币。',
-  },
-  gradient_descent: {
-    id: 'gradient_descent',
-    name: '梯度校准祝福',
-    enName: 'GRADIENT DESCENT',
-    tier: 'safe',
-    accentColor: '#DC2626',
-    shortTag: '战后自动精炼1牌+4血',
-    description: '接下来 4 场战斗胜利后，随机精炼牌库中 1 张未升级的牌并回复 4 点生命。',
-    defaultCharges: 4,
-  },
-  backprop_rage: {
-    id: 'backprop_rage',
-    name: '反向梯度校准',
-    enName: 'GRADIENT CALIBRATION',
-    tier: 'overclock',
-    accentColor: '#B91C1C',
-    shortTag: '开局获得梯度(2)',
-    description: '每场战斗开始时获得梯度(2)（本场每次失去生命或归档牌，所有攻击伤害 +2）。',
-  },
-  residual_link: {
-    id: 'residual_link',
-    name: '残差跳连契约',
-    enName: 'RESIDUAL SKIP',
-    tier: 'mythic',
-    accentColor: '#991B1B',
-    shortTag: '每回合第4牌回2血+6甲 / 高掉率',
-    description: '每回合打出第 4 张牌时回复 2 点生命并获 6 点护甲，且普通战斗按精英稀有度掉落；代价：最大生命 -12。',
-  },
-  joseki_guard: {
-    id: 'joseki_guard',
-    name: '开局定式',
-    enName: 'OPENING JOSEKI',
-    tier: 'safe',
-    accentColor: '#059669',
-    shortTag: '首回合 1护栏 + 6护甲',
-    description: '每场战斗第 1 回合开始时，立即获得 1 层护栏与 6 点护甲。',
-  },
-  ko_counter: {
-    id: 'ko_counter',
-    name: '劫争反制',
-    enName: 'KO FIGHT',
-    tier: 'overclock',
-    accentColor: '#047857',
-    shortTag: '每回合反击(5) / 未破甲抽1',
-    description: '每回合开始获得反击(5)，且敌方攻击未能造成生命伤害时抽 1 张牌（每回合最多 2 次）。',
-  },
-  fortress_contract: {
-    id: 'fortress_contract',
-    name: '收官铁壁契约',
-    enName: 'ENDGAME FORTRESS',
-    tier: 'mythic',
-    accentColor: '#0F766E',
-    shortTag: '留50%护甲+2护栏 / 首抽-1',
-    description: '每回合结束至少保留 50% 护甲且每场首回合获 2 层护栏；代价：第 1 回合少抽 1 张牌。',
-  },
-  scaling_heavy_discount: {
-    id: 'scaling_heavy_discount',
-    name: '算力配比律',
-    enName: 'CHINCHILLA RATIO',
-    tier: 'safe',
-    accentColor: '#7C3AED',
-    shortTag: '每回合首张≥2费牌抽到-1费',
-    description: '每回合你首次抽到基础费用 ≥2 的牌时，其本回合费用自动 -1。',
-  },
-  scaling_law_pact: {
-    id: 'scaling_law_pact',
-    name: '缩放定律契约',
-    enName: 'SCALING LAW',
-    tier: 'mythic',
-    accentColor: '#6D28D9',
-    shortTag: '+1算力 & 每12牌+1首抽 / 阻塞1',
-    description: '每回合最大算力 +1，牌库每满 12 张首回合多抽 1 张；代价：战斗开始向弃牌堆塞入 1 张「限流阻塞」。',
-  },
-};
-
 export const CHECKPOINT_OPTIONS: Record<string, CheckpointOptionDef> = {
   // =========================================================================
   // 1. 图灵初火 TURING-0 (公理 · 精简 · 蜕变) — 6 专属选项
@@ -323,10 +172,10 @@ export const CHECKPOINT_OPTIONS: Record<string, CheckpointOptionDef> = {
     name: '停机冷启动',
     enName: 'COLD-START 1HP',
     iconKind: 'skull',
-    benefitTemplate: '接下来 3 场普通评测战斗，所有敌人初始生命压低至 1 点！',
+    benefitTemplate: '装配过载插件「停机冷启动器」：接下来 3 场普通评测战斗，所有敌人初始生命压低至 1 点。',
     tradeoffText: '最大生命 -8',
-    outcomeTemplate: '停机冷启动已上膛（剩余 3 场普通战）——稳稳滚起雪球吧！',
-    grantBlessingId: 'one_hp_opener',
+    outcomeTemplate: '过载插件「停机冷启动器」已装配（剩余 3 场普通战），最大生命 -8。',
+    grantRelicIds: ['one_hp_opener'],
   },
   t2_rewrite_basics: {
     id: 't2_rewrite_basics',
@@ -359,13 +208,14 @@ export const CHECKPOINT_OPTIONS: Record<string, CheckpointOptionDef> = {
     pioneerId: 'turing_spark',
     slot: 3,
     tier: 'mythic',
-    name: '极简公理契约',
+    name: '极简公理核心',
     enName: 'AXIOM DRAFT',
     iconKind: 'protocol',
-    benefitTemplate: '战后选牌数 +1，且每次奖励拿到的新牌自动精炼升级（+）！',
-    tradeoffText: '开源集市无法购买卡牌',
-    outcomeTemplate: '极简公理契约已烙印！接下来每一次战后选牌都将是 +1 选项的精炼盛宴。',
-    grantBlessingId: 'turing_axiom_draft',
+    benefitTemplate: '装配过载插件「极简公理核心」：战后选牌数 +1，且奖励新牌自动精炼升级（+）。',
+    tradeoffText: '感染病毒插件「集市封禁木马」：开源集市无法购买卡牌',
+    outcomeTemplate: '已装配「极简公理核心」，同时感染病毒插件「集市封禁木马」。',
+    grantRelicIds: ['turing_axiom_draft'],
+    penaltyRelicIds: ['virus_market_ban'],
   },
 
   // =========================================================================
@@ -379,9 +229,9 @@ export const CHECKPOINT_OPTIONS: Record<string, CheckpointOptionDef> = {
     name: '多头注意力预载',
     enName: 'MULTI-HEAD ATTN',
     iconKind: 'turbo',
-    benefitTemplate: '获得祝福：每场战斗首回合对所有敌人施加注意力(3)，并额外抽 1 张牌。',
-    outcomeTemplate: '多头注意力预载完成校准！接下来每场开局都将锁定全部目标。',
-    grantBlessingId: 'multihead_preload',
+    benefitTemplate: '装配过载插件「多头预载器」：每场战斗首回合对所有敌人施加注意力(3)，并额外抽 1 张牌。',
+    outcomeTemplate: '过载插件「多头预载器」已装配，接下来每场开局都将锁定全部目标。',
+    grantRelicIds: ['multihead_preload'],
   },
   a1_rare_airdrop: {
     id: 'a1_rare_airdrop',
@@ -416,10 +266,11 @@ export const CHECKPOINT_OPTIONS: Record<string, CheckpointOptionDef> = {
     name: '焦点锁存',
     enName: 'FOCUS LOCK',
     iconKind: 'open',
-    benefitTemplate: '每回合结束随机保留 1 张最高费非干扰牌，并令其下回合费用 -1',
-    tradeoffText: '每回合基础抽牌 -1（5→4）',
-    outcomeTemplate: '注意力焦点已锁定！核心大牌将不再轻易溜出你的手牌。',
-    grantBlessingId: 'focus_retain',
+    benefitTemplate: '装配过载插件「焦点锁存器」：每回合末保留 1 张最高费非干扰牌，下回合费用 -1。',
+    tradeoffText: '感染病毒插件「带宽限流寄生虫」：每回合基础抽牌 -1（5→4）',
+    outcomeTemplate: '已装配「焦点锁存器」，同时感染病毒插件「带宽限流寄生虫」。',
+    grantRelicIds: ['focus_retain'],
+    penaltyRelicIds: ['virus_bandwidth_cap'],
   },
   a3_attn_mythic: {
     id: 'a3_attn_mythic',
@@ -439,13 +290,14 @@ export const CHECKPOINT_OPTIONS: Record<string, CheckpointOptionDef> = {
     pioneerId: 'transformer_monolith',
     slot: 3,
     tier: 'mythic',
-    name: '高热注意力协议',
+    name: '高热注意力核',
     enName: 'HIGH-HEAT ATTN',
     iconKind: 'overheat',
-    benefitTemplate: '每回合你打出的第 1 张费用 ≥1 的牌变为 0 费并额外抽 1 张牌！',
-    tradeoffText: '每回合结束时过热失去 2 点生命（无视护甲）',
-    outcomeTemplate: '高热协议上线！0 费白饭不再浪费减费名额，尽情火力全开吧！',
-    grantBlessingId: 'high_heat_attention',
+    benefitTemplate: '装配过载插件「高热注意力核」：每回合首张费用 ≥1 的牌变为 0 费并额外抽 1 张牌。',
+    tradeoffText: '感染病毒插件「过热泄漏蠕虫」：每回合末过热失去 2 点生命（无视护甲）',
+    outcomeTemplate: '已装配「高热注意力核」，同时感染病毒插件「过热泄漏蠕虫」。',
+    grantRelicIds: ['high_heat_attention'],
+    penaltyRelicIds: ['virus_thermal_leak'],
   },
 
   // =========================================================================
@@ -467,12 +319,12 @@ export const CHECKPOINT_OPTIONS: Record<string, CheckpointOptionDef> = {
     pioneerId: 'open_evangelist',
     slot: 1,
     tier: 'safe',
-    name: '开源权重馈赠',
+    name: '开源权重模块',
     enName: 'OPEN WEIGHTS GIFT',
     iconKind: 'open',
-    benefitTemplate: '获得祝福：每场战斗第 1 回合开始时，自动开源你手牌中的 2 张牌。',
-    outcomeTemplate: '开源权重馈赠已绑定！接下来每场开局都将开源 2 张手牌。',
-    grantBlessingId: 'foss_class_gift',
+    benefitTemplate: '装配过载插件「开源权重模块」：每场战斗第 1 回合开始时，自动开源 2 张手牌。',
+    outcomeTemplate: '过载插件「开源权重模块」已装配，每场开局都将自动开源 2 张手牌。',
+    grantRelicIds: ['foss_class_gift'],
   },
   f2_starter_swap_mythic: {
     id: 'f2_starter_swap_mythic',
@@ -521,13 +373,14 @@ export const CHECKPOINT_OPTIONS: Record<string, CheckpointOptionDef> = {
     pioneerId: 'open_evangelist',
     slot: 3,
     tier: 'mythic',
-    name: '全网众筹协议',
+    name: '全网众筹引擎',
     enName: 'OPEN CROWDFUND',
     iconKind: 'gold',
-    benefitTemplate: '战后选牌重采样免费，且每场战斗胜利额外获得 +25 金币！',
-    tradeoffText: '最大生命 -10，且跳过选牌不再获得金币',
-    outcomeTemplate: '全网众筹契约生效！经济飞轮轰然转动——记得多挑心仪好牌！',
-    grantBlessingId: 'open_crowdfund',
+    benefitTemplate: '装配过载插件「全网众筹引擎」：战后重采样免费，且每场胜利额外 +25 金币。',
+    tradeoffText: '最大生命 -10；感染病毒插件「零和众筹枷锁」（跳过选牌无金币）',
+    outcomeTemplate: '已装配「全网众筹引擎」，最大生命 -10，同时感染病毒插件「零和众筹枷锁」。',
+    grantRelicIds: ['open_crowdfund'],
+    penaltyRelicIds: ['virus_skip_tax'],
   },
 
   // =========================================================================
@@ -552,22 +405,22 @@ export const CHECKPOINT_OPTIONS: Record<string, CheckpointOptionDef> = {
     name: '稳步梯度迭代',
     enName: 'GRADIENT DESCENT',
     iconKind: 'sft',
-    benefitTemplate: '祝福：接下来 4 场战斗胜利后，自动精炼 1 张随机牌并回复 4 点生命。',
-    outcomeTemplate: '稳步迭代契约已建立！接下来 4 场胜利都将自动精炼你的牌库。',
-    grantBlessingId: 'gradient_descent',
+    benefitTemplate: '装配过载插件「梯度校准模块」：接下来 4 场胜利后，自动精炼 1 张随机牌并回复 4 血。',
+    outcomeTemplate: '过载插件「梯度校准模块」已装配（剩余 4 场胜利）。',
+    grantRelicIds: ['gradient_descent'],
   },
   b2_error_signal: {
     id: 'b2_error_signal',
     pioneerId: 'backprop_forge',
     slot: 2,
     tier: 'overclock',
-    name: '反向梯度校准',
+    name: '反向梯度芯片',
     enName: 'GRADIENT CALIBRATION',
     iconKind: 'overheat',
-    benefitTemplate: '祝福：每场战斗开始获得梯度(2)（掉血或归档时攻击伤害 +2）',
+    benefitTemplate: '装配过载插件「反向梯度芯片」：每场战斗开始获得梯度(2)（掉血或归档时攻击 +2）。',
     tradeoffText: '立刻失去 12 点生命（至少留 1）',
-    outcomeTemplate: '反向梯度已刻入神经链！每一次掉血与归档都会化作更致命的攻击。',
-    grantBlessingId: 'backprop_rage',
+    outcomeTemplate: '过载插件「反向梯度芯片」已装配，同时失去 12 点生命。',
+    grantRelicIds: ['backprop_rage'],
   },
   b2_weight_mutation: {
     id: 'b2_weight_mutation',
@@ -602,13 +455,13 @@ export const CHECKPOINT_OPTIONS: Record<string, CheckpointOptionDef> = {
     pioneerId: 'backprop_forge',
     slot: 3,
     tier: 'mythic',
-    name: '残差跳连契约',
+    name: '残差跳连模块',
     enName: 'RESIDUAL SKIP',
     iconKind: 'protocol',
-    benefitTemplate: '每回合第 4 张牌回 2 血获 6 甲，且普通战斗按精英稀有度掉落！',
+    benefitTemplate: '装配过载插件「残差跳连模块」：每回合第 4 张牌回 2 血获 6 甲，普通战按精英掉率。',
     tradeoffText: '最大生命 -12',
-    outcomeTemplate: '残差跳连激活！节奏越快续航越稳，普通评测也会爆出高稀有好牌。',
-    grantBlessingId: 'residual_link',
+    outcomeTemplate: '过载插件「残差跳连模块」已装配，最大生命 -12。',
+    grantRelicIds: ['residual_link'],
   },
 
   // =========================================================================
@@ -619,12 +472,12 @@ export const CHECKPOINT_OPTIONS: Record<string, CheckpointOptionDef> = {
     pioneerId: 'alphago_master',
     slot: 1,
     tier: 'safe',
-    name: '开局定式',
+    name: '开局定式模块',
     enName: 'OPENING JOSEKI',
     iconKind: 'protocol',
-    benefitTemplate: '祝福：每场战斗第 1 回合开始时，获得 1 层护栏与 6 点护甲。',
-    outcomeTemplate: '定式已落子！每场战斗开局你都将稳稳架起首道护栏。',
-    grantBlessingId: 'joseki_guard',
+    benefitTemplate: '装配过载插件「开局定式模块」：每场战斗第 1 回合开始时，获得 1 层护栏与 6 点护甲。',
+    outcomeTemplate: '过载插件「开局定式模块」已装配，每场开局自动架起首道护栏。',
+    grantRelicIds: ['joseki_guard'],
   },
   g1_board_reading: {
     id: 'g1_board_reading',
@@ -642,13 +495,13 @@ export const CHECKPOINT_OPTIONS: Record<string, CheckpointOptionDef> = {
     pioneerId: 'alphago_master',
     slot: 2,
     tier: 'overclock',
-    name: '劫争反制',
+    name: '劫争反制核',
     enName: 'KO FIGHT',
     iconKind: 'open',
-    benefitTemplate: '每回合获反击(5)，敌攻未破甲时抽 1 张牌（每回合限 2 次）',
+    benefitTemplate: '装配过载插件「劫争反制核」：每回合获反击(5)，敌攻未破甲抽 1 张（每回合限 2 次）。',
     tradeoffText: '最大生命 -8',
-    outcomeTemplate: '劫争节奏已成！稳稳挡下攻击就能反手夺回牌权。',
-    grantBlessingId: 'ko_counter',
+    outcomeTemplate: '过载插件「劫争反制核」已装配，最大生命 -8。',
+    grantRelicIds: ['ko_counter'],
   },
   g2_mcts_prune: {
     id: 'g2_mcts_prune',
@@ -682,13 +535,14 @@ export const CHECKPOINT_OPTIONS: Record<string, CheckpointOptionDef> = {
     pioneerId: 'alphago_master',
     slot: 3,
     tier: 'mythic',
-    name: '收官铁壁契约',
+    name: '收官铁壁核心',
     enName: 'ENDGAME FORTRESS',
     iconKind: 'protocol',
-    benefitTemplate: '每回合末至少保留 50% 护甲，且每场首回合获 2 层护栏！',
-    tradeoffText: '第 1 回合少抽 1 张牌',
-    outcomeTemplate: '收官铁壁烙印完成！防线如磐石般跨回合留存。',
-    grantBlessingId: 'fortress_contract',
+    benefitTemplate: '装配过载插件「收官铁壁核心」：每回合末至少保留 50% 护甲，且首回合获 2 层护栏。',
+    tradeoffText: '感染病毒插件「首帧延迟蠕虫」：第 1 回合少抽 1 张牌',
+    outcomeTemplate: '已装配「收官铁壁核心」，同时感染病毒插件「首帧延迟蠕虫」。',
+    grantRelicIds: ['fortress_contract'],
+    penaltyRelicIds: ['virus_t1_lag'],
   },
 
   // =========================================================================
@@ -711,12 +565,12 @@ export const CHECKPOINT_OPTIONS: Record<string, CheckpointOptionDef> = {
     pioneerId: 'scaling_oracle',
     slot: 1,
     tier: 'safe',
-    name: '算力配比律',
+    name: '算力配比仪',
     enName: 'CHINCHILLA RATIO',
     iconKind: 'turbo',
-    benefitTemplate: '祝福：每回合首次抽到基础费用 ≥2 的牌时，其本回合费用自动 -1。',
-    outcomeTemplate: '配比律校准完成！高费核心重炮现在更容易流畅出手。',
-    grantBlessingId: 'scaling_heavy_discount',
+    benefitTemplate: '装配过载插件「算力配比仪」：每回合首次抽到基础费用 ≥2 的牌时，本回合费用自动 -1。',
+    outcomeTemplate: '过载插件「算力配比仪」已装配，高费重炮更加流畅。',
+    grantRelicIds: ['scaling_heavy_discount'],
   },
   s2_relic_reforge: {
     id: 's2_relic_reforge',
@@ -763,13 +617,14 @@ export const CHECKPOINT_OPTIONS: Record<string, CheckpointOptionDef> = {
     pioneerId: 'scaling_oracle',
     slot: 3,
     tier: 'mythic',
-    name: '缩放定律契约',
+    name: '缩放定律核心',
     enName: 'SCALING LAW',
     iconKind: 'turbo',
-    benefitTemplate: '每回合最大算力 +1，且牌库每满 12 张首回合多抽 1 张牌！',
-    tradeoffText: '每场战斗开始向弃牌堆塞入 1 张「限流阻塞」',
-    outcomeTemplate: '缩放定律生效！卡组越庞大，开局展开便越具毁灭性。',
-    grantBlessingId: 'scaling_law_pact',
+    benefitTemplate: '装配过载插件「缩放定律核心」：每回合最大算力 +1，牌库每满 12 张首回合多抽 1 张。',
+    tradeoffText: '感染病毒插件「冷启动阻塞木马」：战斗开始弃牌堆塞入 1 张「限流阻塞」',
+    outcomeTemplate: '已装配「缩放定律核心」，同时感染病毒插件「冷启动阻塞木马」。',
+    grantRelicIds: ['scaling_law_pact'],
+    penaltyRelicIds: ['virus_context_throttle'],
   },
 };
 
@@ -790,10 +645,6 @@ export function getCheckpointOptionsForPioneerAndSlot(
 
 export function getAncientPioneerDef(id: AncientPioneerId): AncientPioneerDef {
   return ANCIENT_PIONEERS[id] ?? ANCIENT_PIONEERS.turing_spark;
-}
-
-export function getCheckpointBlessingDef(id: RunBlessingId): CheckpointBlessingDef {
-  return CHECKPOINT_BLESSINGS[id];
 }
 
 export function getCheckpointOptionDef(id: string): CheckpointOptionDef {

@@ -24,7 +24,6 @@ import {
 import { CHARACTER_ORDER, CHARACTERS } from '../data/characters';
 import {
   ANCIENT_PIONEERS,
-  CHECKPOINT_BLESSINGS,
   CHECKPOINT_OPTIONS,
 } from '../data/checkpoints';
 import { BOSS_IDS, ELITE_ENCOUNTERS, ENEMIES, NORMAL_ENCOUNTERS } from '../data/enemies';
@@ -1498,17 +1497,23 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     expect(getEffectiveThinkPlayCount(legB.players[0])).toBe(0);
   });
 
-  it('Tiered 38-Plugin Overhaul: verifies rarity tiers, starter balance, deduplicated plugins, one-time UPS exhaustion, and zero forced downsides', () => {
+  it('Tiered 59-Plugin Overhaul (38 standard + 15 checkpoint overclock + 6 virus): verifies rarity tiers, starter balance, deduplicated plugins, one-time UPS exhaustion, and zero forced downsides', () => {
     const allRelics = Object.values(RELICS);
-    expect(allRelics.length).toBe(38);
-    expect(allRelics.filter((r) => r.owner === 'deepseek').length).toBe(10);
-    expect(allRelics.filter((r) => !r.owner).length).toBe(28);
+    expect(allRelics.length).toBe(59);
+    const standardRelics = allRelics.filter((r) => !r.checkpointOnly);
+    expect(standardRelics.length).toBe(38);
+    expect(standardRelics.filter((r) => r.owner === 'deepseek').length).toBe(10);
+    expect(standardRelics.filter((r) => !r.owner).length).toBe(28);
     expect(allRelics.filter((r) => r.rarity === 'starter').length).toBe(1);
     expect(allRelics.filter((r) => r.rarity === 'common').length).toBe(10);
     expect(allRelics.filter((r) => r.rarity === 'rare').length).toBe(12);
     expect(allRelics.filter((r) => r.rarity === 'shop').length).toBe(6);
-    expect(allRelics.filter((r) => r.rarity === 'boss').length).toBe(6);
+    expect(allRelics.filter((r) => r.rarity === 'boss').length).toBe(21);
+    expect(standardRelics.filter((r) => r.rarity === 'boss').length).toBe(6);
     expect(allRelics.filter((r) => r.rarity === 'event').length).toBe(3);
+    expect(allRelics.filter((r) => r.rarity === 'virus').length).toBe(6);
+    // Random boss pool excludes checkpointOnly Overclock plugins!
+    expect(getEligibleRelicsForRun('deepseek', ['deep_weights'], ['boss']).length).toBe(6);
     expect(allRelics.some((r) => r.name.includes('护甲'))).toBe(false);
     expect(
       Object.values(CONTENT_EN.relics).some((r) => r.name.toLowerCase().includes('armor'))
@@ -1881,7 +1886,7 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     );
   });
 
-  it('Floor 00 Model Checkpoint (6 Differentiated Pioneers), 14 Mythic Super-Cards, 15 Blessings, 3-Act Campaign & Enemy Traits', () => {
+  it('Floor 00 Model Checkpoint (6 Differentiated Pioneers), 14 Mythic Super-Cards, 15 Overclock + 6 Virus Plugins, 3-Act Campaign & Enemy Traits', () => {
     // 1. Verify all 14 Mythic cards exist, have rarity='mythic', excluded from standard rewards, ZERO DeepSeek leakage (繁忙/白饭), and 100% EN coverage
     expect(MYTHIC_CARD_IDS.length).toBe(14);
     const rewardPool = getRewardPoolForCharacter('deepseek');
@@ -1896,15 +1901,18 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
       expect(CONTENT_EN.cards[mid]?.description).toBeTruthy();
     }
 
-    // 2. Verify 6 Ancient Pioneers, 15 Blessings, 36 Pioneer-bound options, and all enemies have EN coverage
+    // 2. Verify 6 Ancient Pioneers, 15 checkpointOnly Overclock Plugins, 6 Virus Plugins, 36 Pioneer-bound options, and all enemies have EN coverage
     expect(Object.keys(ANCIENT_PIONEERS).length).toBe(6);
-    expect(Object.keys(CHECKPOINT_BLESSINGS).length).toBe(15);
+    const cpOverclockPlugins = Object.values(RELICS).filter((r) => r.checkpointOnly && r.rarity === 'boss');
+    const virusPlugins = Object.values(RELICS).filter((r) => r.rarity === 'virus');
+    expect(cpOverclockPlugins.length).toBe(15);
+    expect(virusPlugins.length).toBe(6);
     expect(Object.keys(CHECKPOINT_OPTIONS).length).toBe(36);
     for (const pid of Object.keys(ANCIENT_PIONEERS)) {
       expect(CONTENT_EN.checkpointPioneers[pid]?.name).toBeTruthy();
     }
-    for (const bid of Object.keys(CHECKPOINT_BLESSINGS)) {
-      expect(CONTENT_EN.checkpointBlessings[bid]?.name).toBeTruthy();
+    for (const r of [...cpOverclockPlugins, ...virusPlugins]) {
+      expect(CONTENT_EN.relics[r.id]?.name, `missing EN relic ${r.id}`).toBeTruthy();
     }
     for (const oid of Object.keys(CHECKPOINT_OPTIONS)) {
       expect(CONTENT_EN.checkpointOptions[oid]?.name).toBeTruthy();
@@ -1962,7 +1970,7 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     expect(rSwap.relics).toContain('kv_cache');
     expect(rSwap.deck.some((c) => c.defId === 'myth_fork_universe')).toBe(true);
 
-    // 5. Verify High-Heat Attention ignores 0-cost cards!
+    // 5. Verify High-Heat Attention Overclock Plugin ignores 0-cost cards & Thermal Leak Virus drains 2 HP end-of-turn!
     let bHeat = startBattle({
       seed: 512,
       rngState: 512,
@@ -1972,8 +1980,7 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
       maxHp: 76,
       baseEnergy: 3,
       deck: makeDeck(['ds_cheap_api', 'ds_whale_leap', 'ds_deep_dive', 'ds_whale_leap', 'ds_deep_dive']),
-      relics: [],
-      blessings: [{ id: 'high_heat_attention' }],
+      relics: ['high_heat_attention', 'virus_thermal_leak'],
       enemyDefIds: ['overfit_sentinel'],
     });
     const zeroCard = bHeat.players[0].hand.find((c) => c.defId === 'ds_cheap_api')!;
@@ -1984,6 +1991,49 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     bHeat = playCard(bHeat, oneCard.uid, bHeat.enemies[0].uid).battle; // consumes High-Heat -> 0 cost + draw 1!
     expect(bHeat.players[0].highHeatDiscountUsedThisTurn).toBe(true);
     expect(bHeat.players[0].energy).toBe(3);
+
+    // Check Virus Plugin equipping & finite-charge exhaustion (one_hp_opener = 3 charges)
+    const rAxiom = testOption('t3_axiom_draft');
+    expect(rAxiom.relics).toContain('turing_axiom_draft');
+    expect(rAxiom.relics).toContain('virus_market_ban');
+    let rOpener = testOption('t2_cold_start_1hp');
+    expect(rOpener.relics).toContain('one_hp_opener');
+    expect(rOpener.relicCharges.one_hp_opener).toBe(3);
+    const f1Battle = rOpener.map.find((n) => n.floor === 1)!;
+    rOpener = enterMapNode(
+      {
+        ...rOpener,
+        currentNodeId: 'f0_c0',
+        map: rOpener.map.map((n) =>
+          n.id === 'f0_c0'
+            ? { ...n, nextIds: [f1Battle.id] }
+            : n.id === f1Battle.id
+              ? { ...n, type: 'battle' as const }
+              : n
+        ),
+      },
+      f1Battle.id
+    );
+    expect(rOpener.relicCharges.one_hp_opener).toBe(2);
+    expect(rOpener.battle!.enemies.every((e) => e.hp === 1)).toBe(true);
+    // Exhaust last charge -> moves to exhaustedRelics
+    rOpener = { ...rOpener, relicCharges: { ...rOpener.relicCharges, one_hp_opener: 1 } };
+    const f2Battle = rOpener.map.find((n) => n.floor === 2)!;
+    rOpener = enterMapNode(
+      {
+        ...rOpener,
+        map: rOpener.map.map((n) =>
+          n.id === f1Battle.id
+            ? { ...n, nextIds: [f2Battle.id] }
+            : n.id === f2Battle.id
+              ? { ...n, type: 'battle' as const }
+              : n
+        ),
+      },
+      f2Battle.id
+    );
+    expect(rOpener.relicCharges.one_hp_opener).toBe(0);
+    expect(rOpener.exhaustedRelics).toContain('one_hp_opener');
 
     // 6. Verify all 8 rebuilt Mythic cards deterministically!
     let mb = startBattle({
@@ -2195,11 +2245,10 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
         'ds_whale_leap',
         'ds_whale_leap',
       ]),
-      relics: [],
-      blessings: [{ id: 'multihead_preload' }],
+      relics: ['multihead_preload'],
       enemyDefIds: ['latency_turret'],
     });
-    //    - Multi-Head Attention blessing (+1 draw & Attention(3) on all enemies) & flat Exposed(5)
+    //    - Multi-Head Preloader overclock plugin (+1 draw & Attention(3) on all enemies) & flat Exposed(5)
     expect(turret.players[0].hand.length).toBe(6); // base 5 + 1 draw from multihead_preload
     expect(turret.enemies[0].attentionStacks).toBe(3);
     turret = {

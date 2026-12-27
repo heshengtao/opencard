@@ -1,11 +1,15 @@
-import { ArrowLeft, ArrowRight, Construction, Sparkles } from 'lucide-react';
+import { useState } from 'react';
+import { createPortal } from 'react-dom';
+import { ArrowLeft, ArrowRight, Construction, Info, Sparkles } from 'lucide-react';
 import { CHARACTER_ORDER } from '../engine/data/characters';
 import type { CharacterId, PlayableCharacterId } from '../engine/types';
 import { useI18n } from '../i18n';
+import { assetUrl } from '../ui/assetUrl';
 import { useViewportSize } from '../ui/useViewportSize';
 import { ArkFrame, PORTRAIT_CROP } from './ArkShapes';
 import { CardView } from './CardView';
-import { CropMarks } from './EditorialDecor';
+import { CropMarks, V2FloorRings, V2GeometricBackdrop } from './EditorialDecor';
+import { FitStage } from './FitStage';
 import { RelicBadge } from './GameArtUI';
 
 export function CharacterSelectScreen({
@@ -20,7 +24,9 @@ export function CharacterSelectScreen({
   onStartRun: (id: PlayableCharacterId) => void;
 }) {
   const { ui, tCharacter, tRelic } = useI18n();
-  const { isCompact, isCompactLandscape } = useViewportSize();
+  const { height, isCompact, isCompactLandscape } = useViewportSize();
+  const [showRelicInfo, setShowRelicInfo] = useState(false);
+  const isShortDesktop = !isCompact && height < 520;
   const char = tCharacter(selectedId);
   const relic = tRelic(char.startingRelicId);
   const idx = CHARACTER_ORDER.indexOf(selectedId) + 1;
@@ -129,9 +135,10 @@ export function CharacterSelectScreen({
           >
             <div className="relative h-full w-full overflow-hidden">
               <img
-                src={c.sprite}
+                src={assetUrl(c.sprite)}
                 alt={c.name}
                 draggable={false}
+                decoding="async"
                 className={`pointer-events-none h-full w-full object-cover ${
                   c.playable ? '' : 'saturate-[0.72]'
                 }`}
@@ -168,7 +175,12 @@ export function CharacterSelectScreen({
     };
 
     const header = (
-      <header className="relative z-20 flex shrink-0 items-center justify-between border-b border-[#181A1F]/16 bg-[#FAF6EC]/95 px-3 pt-[env(safe-area-inset-top,0px)]">
+      <header className="relative z-20 flex shrink-0 items-center justify-between border-b-[1.5px] border-[#181A1F] bg-[#FAF6EC] px-3 pt-[env(safe-area-inset-top,0px)]">
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute left-0 top-0 h-3 w-3 bg-[#F0BE00]"
+          style={{ clipPath: 'polygon(0 0, 100% 0, 0 100%)' }}
+        />
         <div className={`flex w-full items-center justify-between ${isCompactLandscape ? 'h-[38px]' : 'h-11'}`}>
           <button
             type="button"
@@ -243,6 +255,20 @@ export function CharacterSelectScreen({
         <p className="line-clamp-2 shrink-0 text-xs leading-snug text-[#2B2F38]">
           {char.bio[0] ?? char.bio.join(' ')}
         </p>
+        {char.playable && (
+          <button
+            type="button"
+            data-select-relic-info={relic.id}
+            onClick={() => setShowRelicInfo(true)}
+            className="touch-safe-button mt-0.5 flex w-fit max-w-full cursor-pointer items-center gap-1.5 border border-[#181A1F]/35 bg-[#FAF6EC] px-2 py-1 text-left"
+          >
+            <span className="pointer-events-none shrink-0">
+              <RelicBadge relicId={relic.id} size={20} showTooltip={false} />
+            </span>
+            <span className="truncate text-[10.5px] font-black text-[#181A1F]">{relic.name}</span>
+            <Info size={11} className="shrink-0 text-[#5B606B]" />
+          </button>
+        )}
         {!char.playable && (
           <p className="shrink-0 truncate font-mono-ui text-[9.5px] font-semibold leading-tight text-[#B45309]">
             {ui.select.wipNoticeTitle}
@@ -260,45 +286,21 @@ export function CharacterSelectScreen({
             landscape ? 'h-full w-[54%] shrink-0' : 'w-full flex-1'
           }`}
         >
-          <img
-            src="/assets/decor/tower_blueprint_v3.webp"
-            alt=""
-            draggable={false}
-            className="pointer-events-none absolute bottom-0 right-[-4%] h-[92%] w-auto select-none object-contain opacity-20 mix-blend-multiply"
-          />
-          <svg
-            viewBox="0 0 320 320"
-            className="pointer-events-none absolute left-1/2 top-1/2 h-[96%] w-auto -translate-x-1/2 -translate-y-1/2 opacity-70"
-            fill="none"
-          >
-            <circle cx="160" cy="160" r="134" stroke="#181A1F" strokeWidth="1" strokeOpacity="0.2" />
-            <circle
-              cx="160"
-              cy="160"
-              r="108"
-              stroke={char.playable ? '#F0BE00' : char.accentColor}
-              strokeWidth="2"
-              strokeDasharray="24 12"
-            />
-            <path d="M160 12v296M12 160h296" stroke="#181A1F" strokeWidth="0.7" strokeOpacity="0.14" />
-            <polygon points="24,296 82,196 100,196 42,296" fill={char.accentColor} fillOpacity="0.65" />
-            <polygon points="226,88 292,14 306,14 240,88" fill="#2563EB" fillOpacity="0.72" />
-            <circle cx="262" cy="244" r="4" fill="#F0BE00" />
-          </svg>
           <div
             className={`pointer-events-none absolute select-none whitespace-nowrap font-display font-bold leading-none tracking-[0.03em] ${
               landscape ? 'left-2 top-1 text-[34px]' : 'left-3 top-2 text-[52px]'
             }`}
-            style={{ color: 'rgba(130, 120, 102, 0.2)' }}
+            style={{ color: 'rgba(24, 26, 31, 0.08)' }}
           >
             {char.watermark}
           </div>
           <img
             key={char.id}
-            src={char.sprite}
+            src={assetUrl(char.sprite)}
             alt={char.name}
             draggable={false}
-            className="pointer-events-none absolute max-w-none select-none drop-shadow-[0_16px_28px_rgba(24,26,31,0.22)]"
+            decoding="async"
+            className="pointer-events-none absolute max-w-none select-none"
             style={{
               height: `${Math.round(crop.bustScale * 104)}%`,
               left: landscape ? '47%' : '50%',
@@ -325,13 +327,8 @@ export function CharacterSelectScreen({
         data-screen="select"
         className="ark-surface relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden select-none"
       >
-        <CropMarks showSlashes={false} className="opacity-60" />
-        <img
-          src="/assets/decor/tower_blueprint_v3.webp"
-          alt=""
-          draggable={false}
-          className="pointer-events-none fixed bottom-0 right-0 z-0 h-[60%] w-auto select-none object-contain opacity-15 mix-blend-multiply"
-        />
+        <V2GeometricBackdrop topLeftColor="#64748B" bottomRightColor="#F0BE00" />
+        <CropMarks showSlashes={false} className="opacity-50" />
 
         {header}
 
@@ -381,6 +378,41 @@ export function CharacterSelectScreen({
         </main>
 
         {footer}
+        {showRelicInfo &&
+          typeof document !== 'undefined' &&
+          createPortal(
+            <div
+              data-select-relic-modal="true"
+              className="fixed inset-0 z-[95] flex items-center justify-center bg-[#181A1F]/55 p-4 backdrop-blur-xs"
+              onClick={() => setShowRelicInfo(false)}
+            >
+              <div
+                className="w-full max-w-[330px] border-[2px] border-[#181A1F] bg-[#FFFDF8] p-4 shadow-2xl"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-start gap-3">
+                  <RelicBadge relicId={relic.id} size={46} showTooltip={false} />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[14.5px] font-black text-[#181A1F]">{relic.name}</span>
+                      <span className="bg-[#181A1F] px-1.5 py-[1px] font-mono-ui text-[8.5px] font-bold text-[#F0BE00]">
+                        {ui.select.startingPluginBadge}
+                      </span>
+                    </div>
+                    <p className="mt-1.5 text-[12px] leading-[1.5] text-[#2B2F38]">{relic.description}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowRelicInfo(false)}
+                  className="touch-safe-button mt-4 h-9 w-full cursor-pointer border border-[#181A1F] bg-[#181A1F] text-xs font-black text-[#F0BE00]"
+                >
+                  {ui.common.close}
+                </button>
+              </div>
+            </div>,
+            document.body
+          )}
       </div>
     );
   }
@@ -390,17 +422,16 @@ export function CharacterSelectScreen({
       data-screen="select"
       className="ark-surface relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden"
     >
+      <V2GeometricBackdrop topLeftColor="#64748B" bottomRightColor="#F0BE00" />
       <CropMarks showSlashes={false} />
 
-      <img
-        src="/assets/decor/tower_blueprint_v3.webp"
-        alt=""
-        draggable={false}
-        className="pointer-events-none fixed bottom-0 right-[3%] z-0 h-[86vh] w-auto select-none object-contain mix-blend-multiply opacity-22"
-      />
-
-      {/* Top Arknights bar */}
-      <header className="ark-enter-top relative z-20 flex shrink-0 items-center justify-between gap-2 border-b-[1.5px] border-[#181A1F]/16 bg-[#FAF6EC]/92 px-3 py-2.5 backdrop-blur-xs sm:px-6 sm:py-3.5 md:px-12">
+      {/* Top flat matte v2 bar */}
+      <header className={`ark-enter-top relative z-20 flex shrink-0 items-center justify-between gap-2 border-b-[1.5px] border-[#181A1F] bg-[#FAF6EC] px-6 ${isShortDesktop ? 'py-1.5' : 'py-3'} md:px-12`}>
+        <span
+          aria-hidden="true"
+          className={`pointer-events-none absolute left-0 top-0 bg-[#F0BE00] ${isShortDesktop ? 'h-3 w-3' : 'h-4 w-4'}`}
+          style={{ clipPath: 'polygon(0 0, 100% 0, 0 100%)' }}
+        />
         <button
           type="button"
           onClick={onBack}
@@ -411,7 +442,7 @@ export function CharacterSelectScreen({
             fill="#1D2026"
             stroke="#1D2026"
             strokeWidth={1.2}
-            className="h-[36px] xl:h-[34px]"
+            className={isShortDesktop ? 'h-[30px]' : 'h-[36px] xl:h-[34px]'}
           >
             <span className="flex items-center gap-1.5 whitespace-nowrap px-4 text-xs font-bold tracking-[0.08em] text-[#FFFFFF] sm:px-5">
               <ArrowLeft size={14} strokeWidth={2.5} />
@@ -432,14 +463,16 @@ export function CharacterSelectScreen({
       </header>
 
       {/* Main spread: 14-character selector rail | Full-body splash | Dossier */}
-      <main className="relative z-20 mx-auto grid w-full max-w-[1440px] flex-1 min-h-0 grid-cols-1 items-center gap-3 overflow-y-auto overscroll-contain px-3 py-2 sm:px-5 sm:py-3 md:grid-cols-12 md:gap-4 md:px-10">
+      <main className="relative z-20 min-h-0 w-full flex-1 overflow-hidden px-4 py-2 md:px-8">
+        <FitStage enabled minWidth={1160} maxWidth={1380} className="h-full min-h-0 w-full">
+        <div className="grid w-full grid-cols-12 items-center gap-4 px-2 py-2">
         {/* Left Character Selector Grid */}
-        <aside className="ark-enter-left z-20 md:col-span-3 md:border-r md:border-[#181A1F]/14 md:pr-3.5 lg:col-span-2">
-          <div className="mb-2 hidden items-center justify-between gap-1 whitespace-nowrap font-mono-ui text-[9.5px] font-bold tracking-[0.1em] text-[#5B606B] md:flex">
+        <aside className="ark-enter-left z-20 col-span-2 border-r border-[#181A1F]/14 pr-3.5">
+          <div className="mb-2 flex items-center justify-between gap-1 whitespace-nowrap font-mono-ui text-[9.5px] font-bold tracking-[0.1em] text-[#5B606B]">
             <span>{ui.select.rosterHeader(CHARACTER_ORDER.length)}</span>
             <span className="text-[#2563EB]">{ui.select.rosterPlayableLegend}</span>
           </div>
-          <div className="flex flex-row gap-2 overflow-x-auto pb-2 md:grid md:max-h-[calc(100vh-120px)] md:grid-cols-2 md:gap-2 md:overflow-y-auto md:overflow-x-hidden md:pr-1">
+          <div className="grid max-h-[600px] grid-cols-2 gap-2 overflow-y-auto overflow-x-hidden p-1.5">
             {CHARACTER_ORDER.map((id) => {
               const c = tCharacter(id);
               const crop = PORTRAIT_CROP[id];
@@ -500,49 +533,34 @@ export function CharacterSelectScreen({
           </div>
         </aside>
 
-        {/* Center Full-body Splash */}
-        <section className="relative flex h-[28vh] min-h-[200px] max-h-[300px] items-end justify-center overflow-hidden md:col-span-3 md:h-[calc(100vh-96px)] md:max-h-[680px] lg:col-span-4">
-          <svg
-            viewBox="0 0 420 420"
-            className="pointer-events-none absolute left-1/2 top-1/2 w-[92%] max-w-[400px] -translate-x-1/2 -translate-y-1/2 opacity-55"
-            fill="none"
-          >
-            <circle cx="210" cy="210" r="175" stroke="#181A1F" strokeWidth="1" strokeOpacity="0.22" />
-            <circle
-              cx="210"
-              cy="210"
-              r="132"
-              stroke={char.playable ? '#F0BE00' : '#94A3B8'}
-              strokeWidth="2.4"
-              strokeDasharray="36 16"
-            />
-            <path d="M210 18v384M18 210h384" stroke="#181A1F" strokeWidth="0.7" strokeOpacity="0.18" />
-          </svg>
-
+        {/* Center Full-body Splash on flat v2 concentric rings + triangle */}
+        <section className="relative col-span-4 flex h-[600px] flex-col items-center justify-end overflow-hidden pb-3">
           <div
-            className="pointer-events-none absolute left-1 top-[8%] select-none font-display text-[64px] font-bold leading-none tracking-[0.04em] md:text-[86px]"
-            style={{ color: 'rgba(130, 120, 102, 0.2)' }}
+            className="pointer-events-none absolute left-1 top-[8%] select-none font-display text-[86px] font-bold leading-none tracking-[0.04em]"
+            style={{ color: 'rgba(24, 26, 31, 0.08)' }}
           >
             {char.watermark}
           </div>
 
           <img
             key={char.id}
-            src={char.sprite}
+            src={assetUrl(char.sprite)}
             alt={char.name}
             draggable={false}
-            className="animate-fade-in-up relative z-10 max-h-full w-auto select-none object-contain drop-shadow-[0_20px_32px_rgba(24,26,31,0.2)]"
+            decoding="async"
+            className="animate-fade-in-up relative z-10 max-h-[82%] w-auto select-none object-contain"
           />
+          <V2FloorRings accent={char.playable ? '#F0BE00' : '#64748B'} className="relative z-0 -mt-6 w-[260px] max-w-[92%]" />
         </section>
 
         {/* Right Closed-Outline Architectural Dossier */}
-        <section className="md:col-span-6">
+        <section className="col-span-6">
           <ArkFrame
             chamfer={{ tl: 0, tr: 18, br: 0, bl: 18 }}
-            fill="rgba(255,253,248,0.94)"
+            fill="#FAF6EC"
             stroke="#181A1F"
-            strokeWidth={1.6}
-            shadow="drop-shadow(0 12px 28px rgba(24,26,31,0.08))"
+            strokeWidth={1.8}
+            shadow="drop-shadow(0 6px 14px rgba(24,26,31,0.08))"
           >
             <div className="flex w-full flex-col gap-2.5 p-3.5 sm:p-5 md:p-6">
               <div>
@@ -694,6 +712,8 @@ export function CharacterSelectScreen({
             </div>
           </ArkFrame>
         </section>
+        </div>
+        </FitStage>
       </main>
     </div>
   );

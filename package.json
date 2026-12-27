@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:mobile": "node scripts/verify-mobile.mjs",
+    "build:mobile-assets": "node scripts/build-mobile-assets.mjs",
     "deploy": "npm run build && wrangler deploy"
   },
   "dependencies": {

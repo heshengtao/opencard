@@ -313,6 +313,184 @@ export const RELICS: Record<string, RelicDef> = {
     rarity: 'event',
     motif: 'feather',
   },
+
+  // =========================================================================
+  // 7. 先驱检查点过载插件（15 件 · checkpointOnly，不进入随机 Boss/精英/商店掉落池）
+  // =========================================================================
+  one_hp_opener: {
+    id: 'one_hp_opener',
+    name: '停机冷启动器',
+    description: '接下来 3 场普通评测战斗中，所有敌人初始生命被压低至 1 点。',
+    rarity: 'boss',
+    motif: 'terminal',
+    defaultCharges: 3,
+    checkpointOnly: true,
+  },
+  turing_axiom_draft: {
+    id: 'turing_axiom_draft',
+    name: '极简公理核心',
+    description: '战后选牌数 +1，且每次奖励新牌自动精炼升级（+）。',
+    rarity: 'boss',
+    motif: 'crown',
+    checkpointOnly: true,
+  },
+  multihead_preload: {
+    id: 'multihead_preload',
+    name: '多头预载器',
+    description: '每场战斗第 1 回合开始时，对所有敌人施加注意力(3)，并额外抽 1 张牌。',
+    rarity: 'boss',
+    motif: 'spark',
+    checkpointOnly: true,
+  },
+  focus_retain: {
+    id: 'focus_retain',
+    name: '焦点锁存器',
+    description: '每回合结束随机保留 1 张最高费非干扰牌，并令其下回合费用 -1。',
+    rarity: 'boss',
+    motif: 'knot',
+    checkpointOnly: true,
+  },
+  high_heat_attention: {
+    id: 'high_heat_attention',
+    name: '高热注意力核',
+    description: '每回合你打出的第 1 张费用 ≥1 的牌自动变为 0 费并额外抽 1 张牌。',
+    rarity: 'boss',
+    motif: 'spark',
+    checkpointOnly: true,
+  },
+  foss_class_gift: {
+    id: 'foss_class_gift',
+    name: '开源权重模块',
+    description: '每场战斗第 1 回合开始时，自动开源你手牌中的 2 张牌。',
+    rarity: 'boss',
+    motif: 'book',
+    checkpointOnly: true,
+  },
+  open_crowdfund: {
+    id: 'open_crowdfund',
+    name: '全网众筹引擎',
+    description: '战后选牌重采样免费，且每场战斗胜利额外获得 +25 金币。',
+    rarity: 'boss',
+    motif: 'medal',
+    checkpointOnly: true,
+  },
+  gradient_descent: {
+    id: 'gradient_descent',
+    name: '梯度校准模块',
+    description: '接下来 4 场战斗胜利后，随机精炼牌库中 1 张未升级的牌并回复 4 点生命。',
+    rarity: 'boss',
+    motif: 'spark',
+    defaultCharges: 4,
+    checkpointOnly: true,
+  },
+  backprop_rage: {
+    id: 'backprop_rage',
+    name: '反向梯度芯片',
+    description: '每场战斗开始时获得梯度(2)（本场每次失去生命或归档牌，所有攻击伤害 +2）。',
+    rarity: 'boss',
+    motif: 'circuit',
+    checkpointOnly: true,
+  },
+  residual_link: {
+    id: 'residual_link',
+    name: '残差跳连模块',
+    description: '每回合打出第 4 张牌时回复 2 点生命并获 6 点护甲，且普通战斗按精英稀有度掉落。',
+    rarity: 'boss',
+    motif: 'circuit',
+    checkpointOnly: true,
+  },
+  joseki_guard: {
+    id: 'joseki_guard',
+    name: '开局定式模块',
+    description: '每场战斗第 1 回合开始时，立即获得 1 层护栏与 6 点护甲。',
+    rarity: 'boss',
+    motif: 'shield',
+    checkpointOnly: true,
+  },
+  ko_counter: {
+    id: 'ko_counter',
+    name: '劫争反制核',
+    description: '每回合开始获得反击(5)，且敌方攻击未能造成生命伤害时抽 1 张牌（每回合最多 2 次）。',
+    rarity: 'boss',
+    motif: 'mirror',
+    checkpointOnly: true,
+  },
+  fortress_contract: {
+    id: 'fortress_contract',
+    name: '收官铁壁核心',
+    description: '每回合结束至少保留 50% 护甲，且每场战斗第 1 回合获得 2 层护栏。',
+    rarity: 'boss',
+    motif: 'shield',
+    checkpointOnly: true,
+  },
+  scaling_heavy_discount: {
+    id: 'scaling_heavy_discount',
+    name: '算力配比仪',
+    description: '每回合你首次抽到基础费用 ≥2 的牌时，其本回合费用自动 -1。',
+    rarity: 'boss',
+    motif: 'compass',
+    checkpointOnly: true,
+  },
+  scaling_law_pact: {
+    id: 'scaling_law_pact',
+    name: '缩放定律核心',
+    description: '每回合最大算力 +1，且牌库每满 12 张首回合多抽 1 张牌。',
+    rarity: 'boss',
+    motif: 'terminal',
+    checkpointOnly: true,
+  },
+
+  // =========================================================================
+  // 8. 病毒插件（VIRUS · 6 件 · 常驻负面效果/诅咒统一插件化）
+  // =========================================================================
+  virus_market_ban: {
+    id: 'virus_market_ban',
+    name: '集市封禁木马',
+    description: '常驻病毒：开源集市无法购买提示词牌与礼品卡。',
+    rarity: 'virus',
+    motif: 'virus',
+    checkpointOnly: true,
+  },
+  virus_bandwidth_cap: {
+    id: 'virus_bandwidth_cap',
+    name: '带宽限流寄生虫',
+    description: '常驻病毒：每回合基础抽牌 -1（5→4）。',
+    rarity: 'virus',
+    motif: 'virus',
+    checkpointOnly: true,
+  },
+  virus_thermal_leak: {
+    id: 'virus_thermal_leak',
+    name: '过热泄漏蠕虫',
+    description: '常驻病毒：每回合结束时过热失去 2 点生命（无视护甲）。',
+    rarity: 'virus',
+    motif: 'virus',
+    checkpointOnly: true,
+  },
+  virus_skip_tax: {
+    id: 'virus_skip_tax',
+    name: '零和众筹枷锁',
+    description: '常驻病毒：战后跳过选牌不再获得金币。',
+    rarity: 'virus',
+    motif: 'virus',
+    checkpointOnly: true,
+  },
+  virus_t1_lag: {
+    id: 'virus_t1_lag',
+    name: '首帧延迟蠕虫',
+    description: '常驻病毒：每场战斗第 1 回合少抽 1 张牌。',
+    rarity: 'virus',
+    motif: 'virus',
+    checkpointOnly: true,
+  },
+  virus_context_throttle: {
+    id: 'virus_context_throttle',
+    name: '冷启动阻塞木马',
+    description: '常驻病毒：每场战斗开始向弃牌堆塞入 1 张「限流阻塞」。',
+    rarity: 'virus',
+    motif: 'virus',
+    checkpointOnly: true,
+  },
 };
 
 export const RELIC_RARITY_ORDER: Record<RelicRarity, number> = {
@@ -322,6 +500,7 @@ export const RELIC_RARITY_ORDER: Record<RelicRarity, number> = {
   shop: 3,
   boss: 4,
   event: 5,
+  virus: 6,
 };
 
 export const RELIC_RARITY_COLOR: Record<RelicRarity, { bg: string; text: string; border: string }> = {
@@ -331,6 +510,7 @@ export const RELIC_RARITY_COLOR: Record<RelicRarity, { bg: string; text: string;
   shop: { bg: '#FEF3C7', text: '#B45309', border: '#D97706' },
   boss: { bg: '#FEE2E2', text: '#B91C1C', border: '#E04832' },
   event: { bg: '#F3E8FF', text: '#6D28D9', border: '#7C3AED' },
+  virus: { bg: '#2A1228', text: '#FDA4AF', border: '#BE123C' },
 };
 
 /** Backward-compatible standard drop list (Common + Rare). */
@@ -352,6 +532,7 @@ export function getEligibleRelicsForRun(
   return Object.values(RELICS)
     .filter((r) => {
       if (!allowed.has(r.rarity)) return false;
+      if (r.checkpointOnly) return false;
       if (ownedSet.has(r.id)) return false;
       if (r.owner && r.owner !== characterId) return false;
       if (r.replacesRelicId && !ownedSet.has(r.replacesRelicId)) return false;

@@ -2,11 +2,11 @@ import { getActDef, TOTAL_ACTS } from '../engine/data/acts';
 import { TOTAL_FLOORS } from '../engine/map';
 import type { RunState } from '../engine/types';
 import { useI18n } from '../i18n';
+import { assetUrl } from '../ui/assetUrl';
 import { useViewportSize } from '../ui/useViewportSize';
-import { PORTRAIT_CROP } from './ArkShapes';
-import { CropMarks } from './EditorialDecor';
+import { ArkFrame } from './ArkShapes';
 import { FitStage } from './FitStage';
-import { OrnateModalShell, OrnatePlaqueButton } from './GameArtUI';
+import { RelicBadge } from './GameArtUI';
 
 export function RunEndScreen({
   run,
@@ -21,297 +21,374 @@ export function RunEndScreen({
   const { isCompact, isCompactLandscape } = useViewportSize();
   const victory = run.phase === 'victory';
   const char = tCharacter(run.characterId);
-  const crop = PORTRAIT_CROP[char.id];
   const floorStr = String(run.floor).padStart(2, '0');
   const actNum = run.act ?? 1;
   const actDef = getActDef(actNum);
+  const accent = victory ? '#F0BE00' : '#E04832';
+  const watermarkText = victory ? '01' : `A${actNum}`;
+  const visibleRelics = run.relics.slice(0, isCompact ? 6 : 7);
+  const extraRelics = Math.max(0, run.relics.length - visibleRelics.length);
 
+  const backgroundDecor = (
+    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+      {/* Bold diagonal obsidian triangle + parallel tactical yellow/vermilion sash */}
+      <svg
+        viewBox="0 0 100 100"
+        preserveAspectRatio="none"
+        className="absolute inset-0 h-full w-full"
+      >
+        <polygon points="0,0 32,0 0,56" fill="#181A1F" />
+        <polygon points="32,0 47,0 0,82 0,56" fill={accent} />
+      </svg>
+
+      {/* Massive crisp hollow outline watermark numeral in top-right */}
+      <svg
+        viewBox="0 0 280 200"
+        className="absolute right-4 top-2 h-[140px] w-auto select-none sm:h-[180px] lg:right-8 lg:top-4 lg:h-[220px]"
+        fill="none"
+      >
+        <text
+          x="270"
+          y="165"
+          textAnchor="end"
+          fontSize="185"
+          fontWeight="900"
+          fontFamily="Chakra Petch, sans-serif"
+          letterSpacing="-4"
+          fill="none"
+          stroke="#181A1F"
+          strokeOpacity="0.18"
+          strokeWidth="2.2"
+        >
+          {watermarkText}
+        </text>
+      </svg>
+    </div>
+  );
+
+  const renderCharacterStage = (imgClass: string, ringClass: string) => (
+    <div className="relative flex flex-col items-center justify-end">
+      <img
+        src={assetUrl(victory ? (char.sprites?.victory ?? char.sprite) : (char.sprites?.defeat ?? char.sprite))}
+        alt={char.name}
+        draggable={false}
+        decoding="async"
+        className={`relative z-10 w-auto object-contain ${imgClass}`}
+      />
+      {/* Flat concentric monochrome floor rings + solid centered triangle */}
+      <svg
+        viewBox="0 0 320 96"
+        className={`relative z-0 shrink-0 ${ringClass}`}
+        fill="none"
+      >
+        <ellipse cx="160" cy="48" rx="148" ry="38" stroke="#181A1F" strokeWidth="1.6" />
+        <ellipse cx="160" cy="48" rx="108" ry="26" stroke="#181A1F" strokeWidth="1.4" />
+        <polygon points="160,24 206,68 114,68" fill={accent} />
+      </svg>
+    </div>
+  );
+
+  const renderRankBanner = (compactSize = false) => (
+    <div className="inline-flex max-w-full items-stretch">
+      <div
+        className={`flex min-w-0 items-center gap-1.5 font-mono-ui font-black ${
+          compactSize
+            ? 'px-2.5 py-1 text-[8.5px] tracking-[0.06em]'
+            : 'px-4 py-1.5 text-[13px] tracking-[0.14em]'
+        }`}
+        style={{
+          backgroundColor: accent,
+          color: victory ? '#181A1F' : '#FFFDF8',
+          clipPath: 'polygon(10px 0, 100% 0, calc(100% - 8px) 100%, 0 100%)',
+        }}
+      >
+        <svg viewBox="0 0 12 10" width={compactSize ? 8 : 12} height={compactSize ? 7 : 10} className="shrink-0">
+          <polygon points="6,1 11,9 1,9" fill={victory ? '#181A1F' : '#FFFDF8'} />
+        </svg>
+        <span className="truncate whitespace-nowrap">
+          {victory ? ui.runEnd.victoryBanner : ui.runEnd.defeatBanner}
+        </span>
+      </div>
+      <span
+        aria-hidden="true"
+        className={`-ml-1.5 shrink-0 bg-[#181A1F] ${compactSize ? 'w-3' : 'w-6'}`}
+        style={{ clipPath: 'polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%)' }}
+      />
+    </div>
+  );
+
+  const renderStatGrid = (compactMode = false) => (
+    <div className="grid w-full grid-cols-2 border-y-[1.5px] border-[#181A1F]">
+      <div
+        className={`border-b-[1.5px] border-r-[1.5px] border-[#181A1F] ${
+          compactMode ? 'py-2 pr-2' : 'py-3.5 pr-4'
+        }`}
+      >
+        <div
+          className={`font-display font-black leading-none tracking-[0.02em] text-[#181A1F] ${
+            compactMode ? 'text-[19px]' : 'text-[30px]'
+          }`}
+        >
+          A{actNum}/{TOTAL_ACTS} {run.floor}/{TOTAL_FLOORS}
+        </div>
+        <div className="mt-1 flex items-center gap-1.5 font-mono-ui text-[10px] font-bold tracking-[0.12em] text-[#4A4F5A]">
+          <span>{ui.runEnd.statRounds}</span>
+          <span style={{ color: actDef.accentColor }}>· {actDef.shortLabel}</span>
+        </div>
+      </div>
+
+      <div
+        className={`border-b-[1.5px] border-[#181A1F] ${
+          compactMode ? 'py-2 pl-3' : 'py-3.5 pl-5'
+        }`}
+      >
+        <div
+          className={`font-display font-black leading-none text-[#181A1F] ${
+            compactMode ? 'text-[19px]' : 'text-[30px]'
+          }`}
+        >
+          {run.stats.cardsPlayed}
+        </div>
+        <div className="mt-1 font-mono-ui text-[10px] font-bold tracking-[0.12em] text-[#4A4F5A]">
+          {ui.runEnd.statCardsPlayed}
+        </div>
+      </div>
+
+      <div
+        className={`border-r-[1.5px] border-[#181A1F] ${
+          compactMode ? 'py-2 pr-2' : 'py-3.5 pr-4'
+        }`}
+      >
+        <div
+          className={`font-display font-black leading-none text-[#181A1F] ${
+            compactMode ? 'text-[19px]' : 'text-[30px]'
+          }`}
+        >
+          {run.stats.enemiesDefeated}
+        </div>
+        <div className="mt-1 font-mono-ui text-[10px] font-bold tracking-[0.12em] text-[#4A4F5A]">
+          {ui.runEnd.statEnemies}
+        </div>
+      </div>
+
+      <div className={compactMode ? 'py-2 pl-3' : 'py-3.5 pl-5'}>
+        <div
+          className={`font-display font-black leading-none text-[#181A1F] ${
+            compactMode ? 'text-[19px]' : 'text-[30px]'
+          }`}
+        >
+          {run.stats.damageDealt}
+        </div>
+        <div className="mt-1 font-mono-ui text-[10px] font-bold tracking-[0.12em] text-[#4A4F5A]">
+          {ui.runEnd.statDamage}
+        </div>
+      </div>
+    </div>
+  );
+
+  const renderPluginsRow = (badgeSize: number) => (
+    <div className="w-full">
+      <div className="mb-2 flex items-center gap-3">
+        <span className="font-mono-ui text-[11px] font-black tracking-[0.14em] text-[#181A1F]">
+          {ui.common.plugins.toUpperCase()}
+        </span>
+        <span className="h-[1.5px] flex-1 bg-[#181A1F]/40" />
+        <span className="font-mono-ui text-[10px] font-bold text-[#5B606B]">
+          [{run.relics.length}]
+        </span>
+      </div>
+      {visibleRelics.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {visibleRelics.map((rid) => (
+            <RelicBadge key={rid} relicId={rid} size={badgeSize} />
+          ))}
+          {extraRelics > 0 && (
+            <span
+              className="flex items-center justify-center border-[1.5px] border-[#181A1F] bg-[#5C6D82] font-display text-[12px] font-black text-[#FFFDF8]"
+              style={{ width: `${badgeSize}px`, height: `${badgeSize}px` }}
+            >
+              +{extraRelics}
+            </span>
+          )}
+        </div>
+      ) : (
+        <span className="inline-block border border-[#181A1F]/30 bg-[#FAF6EC] px-2.5 py-1 font-mono-ui text-[10px] font-bold tracking-[0.12em] text-[#5B606B]">
+          NONE
+        </span>
+      )}
+    </div>
+  );
+
+  const renderButtons = (btnHeight: string) => (
+    <div className="flex w-full items-center gap-3 border-t-[1.5px] border-[#181A1F] pt-4">
+      <button
+        type="button"
+        onClick={onRestart}
+        className={`touch-safe-button flex-1 cursor-pointer transition-transform duration-150 hover:-translate-y-0.5 ${btnHeight}`}
+      >
+        <ArkFrame
+          chamfer={{ tl: 8, tr: 4, br: 14, bl: 4 }}
+          fill="#181A1F"
+          stroke="#181A1F"
+          strokeWidth={1.8}
+          className="h-full w-full"
+        >
+          <span className="relative flex h-full w-full items-center justify-center whitespace-nowrap px-4 text-[13px] font-black tracking-[0.1em] text-[#FFFDF8]">
+            {ui.runEnd.restartBtn}
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute bottom-0 right-0 h-3.5 w-3.5"
+              style={{
+                backgroundColor: accent,
+                clipPath: 'polygon(100% 0, 100% 100%, 0 100%)',
+              }}
+            />
+          </span>
+        </ArkFrame>
+      </button>
+
+      <button
+        type="button"
+        onClick={onHome}
+        className={`touch-safe-button flex-1 cursor-pointer transition-transform duration-150 hover:-translate-y-0.5 ${btnHeight}`}
+      >
+        <ArkFrame
+          chamfer={{ tl: 8, tr: 4, br: 14, bl: 4 }}
+          fill="#FAF6EC"
+          stroke="#181A1F"
+          strokeWidth={1.8}
+          className="h-full w-full"
+        >
+          <span className="flex h-full w-full items-center justify-center whitespace-nowrap px-4 text-[13px] font-black tracking-[0.1em] text-[#181A1F]">
+            {ui.common.returnHome}
+          </span>
+        </ArkFrame>
+      </button>
+    </div>
+  );
+
+  // Desktop 1:1 split layout (matching proto_v2_runend_desktop.png)
   if (!isCompact) {
     return (
       <div
         data-screen="run-end"
-        className="ark-surface relative flex h-full min-h-0 w-full flex-1 items-center justify-center p-6"
+        className="relative flex h-full min-h-0 w-full flex-1 items-center justify-center overflow-hidden bg-[#F5EFE0] text-[#181A1F]"
+        style={{
+          backgroundImage:
+            'linear-gradient(to right, rgba(24,26,31,0.04) 1px, transparent 1px), linear-gradient(to bottom, rgba(24,26,31,0.04) 1px, transparent 1px)',
+          backgroundSize: '36px 36px',
+        }}
       >
-        <CropMarks />
+        {backgroundDecor}
 
-        <div className="flex h-full w-full items-center justify-center">
-          <div className="animate-fade-in-up flex max-h-full w-full max-w-2xl flex-col justify-center">
-            <OrnateModalShell className="shrink-0 items-center p-9 text-center md:p-12">
-              <div
-                className="font-mono-ui px-3 py-1 text-[10px] font-bold tracking-[0.24em]"
-                style={{
-                  backgroundColor: victory ? '#F0BE00' : '#E04832',
-                  color: victory ? '#181A1F' : '#FFFDF8',
-                }}
-              >
-                {victory ? ui.runEnd.victoryBanner : ui.runEnd.defeatBanner}
+        <FitStage enabled minWidth={1080} maxWidth={1160} className="z-10 h-full min-h-0 w-full">
+        <div className="animate-fade-in-up grid w-full grid-cols-12 items-center gap-8 px-10 py-6">
+          {/* Left 42%: Full-body character on concentric rings + solid triangle floor graphic */}
+          <div className="col-span-5 flex items-center justify-center">
+            {renderCharacterStage('max-h-[460px]', '-mt-7 w-[300px] max-w-full')}
+          </div>
+
+          {/* Right 58%: Open Swiss editorial report sheet */}
+          <div className="col-span-7 flex flex-col gap-5">
+            <div>
+              <div className="flex items-center gap-3">
+                <span className="font-mono-ui text-[11px] font-bold tracking-[0.18em] text-[#181A1F]">
+                  EVAL ∞ // OPENCARD REPORT
+                </span>
+                <span className="h-[1.5px] flex-1 bg-[#181A1F]" />
               </div>
-              <h2 className="mt-3 text-[36px] font-black tracking-[0.08em] text-[#181A1F] md:text-[40px]">
+
+              <h2 className="mt-3 text-[44px] font-black leading-[1.04] tracking-[0.04em] text-[#181A1F] xl:text-[52px]">
                 {victory ? ui.runEnd.victoryTitle : ui.runEnd.defeatTitle}
               </h2>
-              <div
-                className="mt-3 h-[4px] w-16"
-                style={{ backgroundColor: victory ? '#2563EB' : '#E04832' }}
-              />
 
-              <div className="ark-chamfer-sm mt-6 h-24 w-24 overflow-hidden border-[2px] border-[#181A1F] bg-[#EFE8D5]">
-                <img
-                  src={char.sprite}
-                  alt={char.name}
-                  className="h-full w-full object-cover object-top"
-                />
-              </div>
-              <p className="mt-3 text-sm font-medium text-[#4A4F5A]">
+              <div className="mt-3.5">{renderRankBanner(false)}</div>
+
+              <p className="mt-3 text-[13.5px] font-semibold text-[#4A4F5A]">
                 {victory
                   ? ui.runEnd.victoryBody(char.name)
                   : ui.runEnd.defeatBody(char.name, floorStr)}
               </p>
+            </div>
 
-              <div className="mt-7 grid w-full grid-cols-2 gap-3 border-y border-[#181A1F]/16 py-5 sm:grid-cols-4">
-                <div className="bg-[#F5EFE0] py-3">
-                  <div className="font-mono-ui text-[10px] font-semibold text-[#5B606B]">
-                    {ui.runEnd.statRounds}
-                  </div>
-                  <div className="font-display mt-1 text-lg font-bold text-[#181A1F]">
-                    A{actNum}/{TOTAL_ACTS} · {run.floor}/{TOTAL_FLOORS}
-                  </div>
-                  <div
-                    className="mt-0.5 font-mono-ui text-[9px] font-bold"
-                    style={{ color: actDef.accentColor }}
-                  >
-                    {actDef.shortLabel}
-                  </div>
-                </div>
-                <div className="bg-[#F5EFE0] py-3">
-                  <div className="font-mono-ui text-[10px] font-semibold text-[#5B606B]">
-                    {ui.runEnd.statCardsPlayed}
-                  </div>
-                  <div className="font-display mt-1 text-xl font-bold text-[#181A1F]">
-                    {run.stats.cardsPlayed}
-                  </div>
-                </div>
-                <div className="bg-[#F5EFE0] py-3">
-                  <div className="font-mono-ui text-[10px] font-semibold text-[#5B606B]">
-                    {ui.runEnd.statEnemies}
-                  </div>
-                  <div className="font-display mt-1 text-xl font-bold text-[#181A1F]">
-                    {run.stats.enemiesDefeated}
-                  </div>
-                </div>
-                <div className="bg-[#F5EFE0] py-3">
-                  <div className="font-mono-ui text-[10px] font-semibold text-[#5B606B]">
-                    {ui.runEnd.statDamage}
-                  </div>
-                  <div className="font-display mt-1 text-xl font-bold text-[#181A1F]">
-                    {run.stats.damageDealt}
-                  </div>
-                </div>
-              </div>
-
-              <div className="mt-8 flex flex-wrap justify-center gap-4">
-                <OrnatePlaqueButton
-                  variant={victory ? 'primary' : 'danger'}
-                  onClick={onRestart}
-                  className="px-7 py-3"
-                >
-                  {ui.runEnd.restartBtn}
-                </OrnatePlaqueButton>
-                <OrnatePlaqueButton variant="secondary" onClick={onHome} className="px-7 py-3">
-                  {ui.common.returnHome}
-                </OrnatePlaqueButton>
-              </div>
-            </OrnateModalShell>
+            {renderStatGrid(false)}
+            {renderPluginsRow(46)}
+            {renderButtons('h-[50px]')}
           </div>
         </div>
+        </FitStage>
       </div>
     );
   }
 
-  const secondaryStats = [
-    { label: ui.runEnd.statCardsPlayed, value: run.stats.cardsPlayed },
-    { label: ui.runEnd.statEnemies, value: run.stats.enemiesDefeated },
-    { label: ui.runEnd.statDamage, value: run.stats.damageDealt },
-  ];
-
-  const renderBanner = () => (
-    <div
-      className="max-w-full px-2.5 py-1 font-mono-ui text-[9.5px] font-bold tracking-[0.2em]"
-      style={{
-        backgroundColor: victory ? '#F0BE00' : '#E04832',
-        color: victory ? '#181A1F' : '#FFFDF8',
-      }}
-    >
-      {victory ? ui.runEnd.victoryBanner : ui.runEnd.defeatBanner}
-    </div>
-  );
-
-  const renderHeading = (titleClass: string) => (
-    <>
-      <h2
-        className={`mt-2 font-black tracking-[0.08em] text-[#181A1F] ${titleClass}`}
-      >
-        {victory ? ui.runEnd.victoryTitle : ui.runEnd.defeatTitle}
-      </h2>
-      <div
-        className="mx-auto mt-2 h-[3px] w-14"
-        style={{ backgroundColor: victory ? '#2563EB' : '#E04832' }}
-      />
-    </>
-  );
-
-  const renderStats = (layout: 'four' | 'grid2') => {
-    const four = layout === 'four';
-    return (
-      <div
-        className={`grid w-full items-stretch border-y border-[#181A1F]/16 ${
-          four
-            ? 'mt-3 grid-cols-4 gap-1.5 py-2'
-            : 'grid-cols-2 gap-1.5 py-2'
-        }`}
-      >
-        <div className="flex min-w-0 flex-col items-center justify-center bg-[#F5EFE0] px-0.5 py-1.5 text-center">
-          <div className="max-w-full font-mono-ui text-[9px] font-semibold leading-[1.15] text-[#5B606B]">
-            {ui.runEnd.statRounds}
-          </div>
-          <div
-            className={`mt-0.5 max-w-full font-mono-ui font-bold leading-tight whitespace-nowrap text-[#181A1F] ${
-              four ? 'text-[9px]' : 'text-[11px]'
-            }`}
-          >
-            A{actNum}/{TOTAL_ACTS} · {run.floor}/{TOTAL_FLOORS}
-          </div>
-          <div
-            className="mt-0.5 max-w-full truncate font-mono-ui text-[8px] font-bold leading-tight"
-            style={{ color: actDef.accentColor }}
-          >
-            {actDef.shortLabel}
-          </div>
-        </div>
-        {secondaryStats.map((s) => (
-          <div
-            key={s.label}
-            className="flex min-w-0 flex-col items-center justify-center bg-[#F5EFE0] px-0.5 py-1.5 text-center"
-          >
-            <div className="max-w-full font-mono-ui text-[9px] font-semibold leading-[1.15] text-[#5B606B]">
-              {s.label}
-            </div>
-            <div className="font-display mt-0.5 text-[13px] font-bold leading-tight text-[#181A1F]">
-              {s.value}
-            </div>
-          </div>
-        ))}
-      </div>
-    );
-  };
-
-  const renderButtons = (buttonHeight: string) => (
-    <div className="mt-3 flex w-full flex-nowrap gap-2">
-      <OrnatePlaqueButton
-        variant={victory ? 'primary' : 'danger'}
-        onClick={onRestart}
-        className={`${buttonHeight} flex-1 px-0 py-0`}
-        contentClassName="flex h-full w-full items-center justify-center whitespace-nowrap px-2 text-xs font-black tracking-[0.03em]"
-      >
-        {ui.runEnd.restartBtn}
-      </OrnatePlaqueButton>
-      <OrnatePlaqueButton
-        variant="secondary"
-        onClick={onHome}
-        className={`${buttonHeight} flex-1 px-0 py-0`}
-        contentClassName="flex h-full w-full items-center justify-center whitespace-nowrap px-2 text-xs font-black tracking-[0.03em]"
-      >
-        {ui.common.returnHome}
-      </OrnatePlaqueButton>
-    </div>
-  );
-
+  // Mobile Portrait & Landscape
   return (
     <div
       data-screen="run-end"
-      className="ark-surface relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden select-none"
+      className="relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-[#F5EFE0] text-[#181A1F] select-none"
+      style={{
+        backgroundImage:
+          'linear-gradient(to right, rgba(24,26,31,0.045) 1px, transparent 1px), linear-gradient(to bottom, rgba(24,26,31,0.045) 1px, transparent 1px)',
+        backgroundSize: '32px 32px',
+      }}
     >
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-        <img
-          src="/assets/bg/arena_sky_atrium.webp"
-          alt=""
-          draggable={false}
-          className="absolute inset-0 h-full w-full object-cover opacity-[0.12]"
-        />
-        <div
-          className="absolute inset-0"
-          style={{
-            background:
-              'radial-gradient(circle at 50% 46%, rgba(250,246,236,0.8) 0%, rgba(250,246,236,0.95) 74%)',
-          }}
-        />
-        <div className="absolute -left-14 top-24 h-36 w-36 -rotate-12 border-[8px] border-[#F0BE00]/12" />
-        <div className="absolute -right-12 bottom-24 h-40 w-40 rotate-45 border border-[#181A1F]/10" />
-      </div>
-      <CropMarks />
+      {backgroundDecor}
 
-      <main className="relative z-20 min-h-0 w-full flex-1 overflow-hidden p-3 sm:p-3">
+      <main className="relative z-10 min-h-0 w-full flex-1 overflow-hidden p-3">
         <FitStage
           enabled
-          maxWidth={isCompactLandscape ? 860 : 420}
+          maxWidth={isCompactLandscape ? 820 : 420}
           className="min-h-0 flex-1"
         >
-          <OrnateModalShell className="w-full">
-            {isCompactLandscape ? (
-              <div className="flex w-full flex-col items-center p-3 text-center sm:p-4">
-                <div className="flex w-full flex-nowrap items-center gap-3">
-                  <div className="flex w-[42%] shrink-0 flex-col items-center text-center">
-                    {renderBanner()}
-                    {renderHeading('text-[22px] leading-tight')}
-                    <div className="ark-chamfer-sm mx-auto mt-2.5 h-16 w-16 overflow-hidden border-2 border-[#181A1F] bg-[#EFE8D5]">
-                      <img
-                        src={char.sprite}
-                        alt={char.name}
-                        className="h-full w-full object-cover"
-                        style={{
-                          objectPosition: crop?.chipOrigin,
-                          transform: `scale(${crop?.chipScale ?? 1})`,
-                          transformOrigin: crop?.chipOrigin,
-                        }}
-                      />
-                    </div>
-                    <p className="mt-2 text-xs leading-snug font-medium text-[#4A4F5A]">
-                      {victory
-                        ? ui.runEnd.victoryBody(char.name)
-                        : ui.runEnd.defeatBody(char.name, floorStr)}
-                    </p>
+          {isCompactLandscape ? (
+            <div className="flex w-full items-center gap-4 px-2">
+              <div className="flex w-[34%] shrink-0 items-center justify-center">
+                {renderCharacterStage('max-h-[260px]', '-mt-5 w-[180px]')}
+              </div>
+              <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono-ui text-[9px] font-bold tracking-[0.14em] text-[#181A1F]">
+                      EVAL ∞ // REPORT
+                    </span>
+                    <span className="h-[1px] flex-1 bg-[#181A1F]" />
                   </div>
-                  <div className="flex min-w-0 flex-1 flex-col items-center text-center">
-                    {renderStats('grid2')}
-                    {renderButtons('h-10')}
+                  <h2 className="mt-1 text-[24px] font-black leading-tight tracking-[0.04em] text-[#181A1F]">
+                    {victory ? ui.runEnd.victoryTitle : ui.runEnd.defeatTitle}
+                  </h2>
+                  <div className="mt-1.5">{renderRankBanner(true)}</div>
+                </div>
+                {renderStatGrid(true)}
+                {renderPluginsRow(34)}
+                {renderButtons('h-10')}
+              </div>
+            </div>
+          ) : (
+            <div className="flex w-full flex-col gap-3.5 px-1">
+              <div className="flex items-center gap-3">
+                <div className="flex w-[118px] shrink-0 items-center justify-center">
+                  {renderCharacterStage('max-h-[168px]', '-mt-4 w-[116px]')}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="font-mono-ui text-[9px] font-bold tracking-[0.14em] text-[#181A1F]">
+                    EVAL ∞ // REPORT
                   </div>
+                  <h2 className="mt-1 text-[24px] font-black leading-[1.08] tracking-[0.03em] text-[#181A1F]">
+                    {victory ? ui.runEnd.victoryTitle : ui.runEnd.defeatTitle}
+                  </h2>
+                  <div className="mt-2">{renderRankBanner(true)}</div>
+                  <p className="mt-2 text-[11px] font-semibold leading-snug text-[#4A4F5A]">
+                    {victory
+                      ? ui.runEnd.victoryBody(char.name)
+                      : ui.runEnd.defeatBody(char.name, floorStr)}
+                  </p>
                 </div>
               </div>
-            ) : (
-              <div className="flex w-full flex-col items-center p-3 text-center sm:p-4">
-                {renderBanner()}
-                {renderHeading('text-[26px] leading-tight')}
-                <div className="ark-chamfer-sm mx-auto mt-3 h-16 w-16 overflow-hidden border-2 border-[#181A1F] bg-[#EFE8D5] sm:h-20 sm:w-20">
-                  <img
-                    src={char.sprite}
-                    alt={char.name}
-                    className="h-full w-full object-cover"
-                    style={{
-                      objectPosition: crop?.chipOrigin,
-                      transform: `scale(${crop?.chipScale ?? 1})`,
-                      transformOrigin: crop?.chipOrigin,
-                    }}
-                  />
-                </div>
-                <p className="mt-2 text-xs leading-snug font-medium text-[#4A4F5A]">
-                  {victory
-                    ? ui.runEnd.victoryBody(char.name)
-                    : ui.runEnd.defeatBody(char.name, floorStr)}
-                </p>
-                {renderStats('four')}
-                {renderButtons('h-11')}
-              </div>
-            )}
-          </OrnateModalShell>
+              {renderStatGrid(true)}
+              {renderPluginsRow(36)}
+              {renderButtons('h-11')}
+            </div>
+          )}
         </FitStage>
       </main>
     </div>

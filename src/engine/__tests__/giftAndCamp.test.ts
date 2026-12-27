@@ -94,10 +94,10 @@ describe('Gift cards (kind=gift) — catalog, shop shelf & permanent consumable 
     expect(boughtTwice.gold).toBe(bought.gold);
     expect(boughtTwice.deck.length).toBe(bought.deck.length);
 
-    // Axiom Draft contract locks shop card purchases including gift cards
+    // Market Ban Worm virus plugin locks shop card purchases including gift cards
     const axiom: RunState = {
       ...rich,
-      blessings: [{ id: 'turing_axiom_draft' }],
+      relics: [...rich.relics, 'turing_axiom_draft', 'virus_market_ban'],
     };
     const locked = buyShopGiftCard(axiom, axiom.shop!.giftCards![0].id);
     expect(locked.deck.length).toBe(axiom.deck.length);
@@ -332,6 +332,35 @@ describe('Gift cards (kind=gift) — catalog, shop shelf & permanent consumable 
       expect(
         fs.existsSync(path.resolve(process.cwd(), 'public/assets/camp', campFile)),
         `missing camp art ${campFile}`
+      ).toBe(true);
+    }
+    for (const cpFile of [
+      'cp_prune.webp',
+      'cp_upgrade.webp',
+      'cp_gold.webp',
+      'cp_open.webp',
+      'cp_protocol.webp',
+      'cp_overclock.webp',
+      'cp_overheat.webp',
+      'cp_mythic.webp',
+      'cp_relic.webp',
+    ]) {
+      expect(
+        fs.existsSync(path.resolve(process.cwd(), 'public/assets/checkpoint', cpFile)),
+        `missing checkpoint art ${cpFile}`
+      ).toBe(true);
+    }
+    for (const dsPose of [
+      'deepseek_victory.webp',
+      'deepseek_defeat.webp',
+      'deepseek_battle.webp',
+      'deepseek_shop.webp',
+      'deepseek_camp.webp',
+      'deepseek_portrait.webp',
+    ]) {
+      expect(
+        fs.existsSync(path.resolve(process.cwd(), 'public/assets/characters', dsPose)),
+        `missing DeepSeek pose sprite ${dsPose}`
       ).toBe(true);
     }
 

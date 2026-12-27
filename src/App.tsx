@@ -11,6 +11,8 @@ import { HomeScreen } from './components/HomeScreen';
 import { KnowledgeBaseScreen } from './components/KnowledgeBaseScreen';
 import { MapScreen } from './components/MapScreen';
 import { RewardModal } from './components/RewardModal';
+import { RunChangeToastOverlay } from './components/RunChangeToastOverlay';
+import type { RunChangeBatch, RunChangeEvent } from './components/RunChangeToastOverlay';
 import { RunEndScreen } from './components/RunEndScreen';
 import { SettingsModal } from './components/SettingsModal';
 import { ShopScreen } from './components/ShopScreen';
@@ -125,6 +127,80 @@ function GameApp() {
   const [showDeck, setShowDeck] = useState(false);
   const [showMapSettings, setShowMapSettings] = useState(false);
   const [showHomeSettings, setShowHomeSettings] = useState(false);
+  const prevRunRef = useRef<RunState | null>(null);
+  const toastSeqRef = useRef(1);
+  const toastLeaveTimerRef = useRef<number | null>(null);
+  const toastClearTimerRef = useRef<number | null>(null);
+  const [toastBatch, setToastBatch] = useState<RunChangeBatch | null>(null);
+
+  const clearToastTimers = () => {
+    if (toastLeaveTimerRef.current !== null) {
+      window.clearTimeout(toastLeaveTimerRef.current);
+      toastLeaveTimerRef.current = null;
+    }
+    if (toastClearTimerRef.current !== null) {
+      window.clearTimeout(toastClearTimerRef.current);
+      toastClearTimerRef.current = null;
+    }
+  };
+
+  const dismissToast = () => {
+    clearToastTimers();
+    setToastBatch((curr) => (curr ? { ...curr, leaving: true } : null));
+    toastClearTimerRef.current = window.setTimeout(() => {
+      setToastBatch(null);
+      toastClearTimerRef.current = null;
+    }, 240);
+  };
+
+  useEffect(() => {
+    const prev = prevRunRef.current;
+    prevRunRef.current = run;
+    if (!run || !prev || prev.seed !== run.seed) return;
+
+    const prevDeckUids = new Set(prev.deck.map((c) => c.uid));
+    const nextDeckUids = new Set(run.deck.map((c) => c.uid));
+    const prevRelics = new Set(prev.relics);
+    const nextRelics = new Set(run.relics);
+
+    const items: RunChangeEvent[] = [];
+    for (const c of run.deck) {
+      if (!prevDeckUids.has(c.uid)) {
+        items.push({ id: toastSeqRef.current++, kind: 'card_gain', card: c });
+      }
+    }
+    for (const c of prev.deck) {
+      if (!nextDeckUids.has(c.uid)) {
+        items.push({ id: toastSeqRef.current++, kind: 'card_remove', card: c });
+      }
+    }
+    for (const rid of run.relics) {
+      if (!prevRelics.has(rid)) {
+        items.push({ id: toastSeqRef.current++, kind: 'relic_gain', relicId: rid });
+      }
+    }
+    for (const rid of prev.relics) {
+      if (!nextRelics.has(rid)) {
+        items.push({ id: toastSeqRef.current++, kind: 'relic_remove', relicId: rid });
+      }
+    }
+
+    if (items.length === 0) return;
+    const durationMs = items.length > 1 ? 3200 : 2500;
+    const id = toastSeqRef.current++;
+    clearToastTimers();
+    setToastBatch({ id, items, durationMs, leaving: false });
+    toastLeaveTimerRef.current = window.setTimeout(() => {
+      setToastBatch((curr) => (curr && curr.id === id ? { ...curr, leaving: true } : curr));
+      toastLeaveTimerRef.current = null;
+    }, durationMs);
+    toastClearTimerRef.current = window.setTimeout(() => {
+      setToastBatch((curr) => (curr && curr.id === id ? null : curr));
+      toastClearTimerRef.current = null;
+    }, durationMs + 260);
+  }, [run]);
+
+  useEffect(() => () => clearToastTimers(), []);
 
   // Trigger Arknights diagonal shutter transition whenever major view changes!
   const activeViewKey = phase === 'run' && run ? run.phase : phase;
@@ -245,9 +321,9 @@ function GameApp() {
           gold={run.gold}
           freeReroll={
             run.relics.includes('free_reroll_chip') ||
-            (run.blessings ?? []).some((b) => b.id === 'open_crowdfund')
+            run.relics.includes('open_crowdfund')
           }
-          noSkipGold={(run.blessings ?? []).some((b) => b.id === 'open_crowdfund')}
+          noSkipGold={run.relics.includes('virus_skip_tax')}
           onPickCard={(defId) => updateRun((r) => pickRewardCard(r, defId))}
           onSkipCards={() => updateRun((r) => skipRewardCards(r))}
           onReroll={() => updateRun((r) => rerollRewardCards(r))}
@@ -372,6 +448,9 @@ function GameApp() {
         transitionId={transitionState.id}
         viewKey={transitionState.key}
       />
+      {toastBatch && (
+        <RunChangeToastOverlay batch={toastBatch} onDismiss={dismissToast} />
+      )}
       {showBootIntro && <ArkBootIntro onDone={() => setShowBootIntro(false)} />}
     </>
   );

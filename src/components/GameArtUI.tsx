@@ -20,6 +20,7 @@ import {
   Orbit,
   RefreshCw,
   Shield,
+  Skull,
   Sparkles,
   Swords,
   Terminal,
@@ -27,8 +28,9 @@ import {
   Zap,
 } from 'lucide-react';
 import { RELIC_RARITY_COLOR } from '../engine/data/relics';
-import type { EnemyState, PlayerState, RunBlessingState } from '../engine/types';
+import type { EnemyState, PlayerState } from '../engine/types';
 import { useI18n } from '../i18n';
+import { assetUrl } from '../ui/assetUrl';
 import { isFinePointer } from '../ui/pointerEnv';
 import type { Locale } from '../i18n';
 import { ArkFrame } from './ArkShapes';
@@ -145,9 +147,10 @@ export function RelicVectorGlyph({
   if (PAINTED_RELIC_IDS.has(relicId) && !imgFailed) {
     return (
       <img
-        src={`/assets/relics/${relicId}.webp`}
+        src={assetUrl(`/assets/relics/${relicId}.webp`)}
         alt={def.name}
         draggable={false}
+        decoding="async"
         onError={() => setImgFailed(true)}
         style={{ width: `${Math.round(size * 1.18)}px`, height: `${Math.round(size * 1.18)}px` }}
         className="object-contain drop-shadow-[0_2px_4px_rgba(24,26,31,0.2)]"
@@ -177,6 +180,8 @@ export function RelicVectorGlyph({
         return <Award {...iconProps} />;
       case 'terminal':
         return <Terminal {...iconProps} />;
+      case 'virus':
+        return <Skull {...iconProps} />;
       case 'shield':
         return <Shield {...iconProps} />;
       case 'spark':
@@ -217,13 +222,16 @@ export function RelicVectorGlyph({
 function RelicTooltipPortal({
   relicId,
   tipPos,
+  charges,
 }: {
   relicId: string;
   tipPos: { left: number; top: number };
+  charges?: number;
 }) {
   const { tRelic, ui } = useI18n();
   const def = tRelic(relicId);
   const rarityStyle = RELIC_RARITY_COLOR[def.rarity] ?? RELIC_RARITY_COLOR.common;
+  const isVirus = def.rarity === 'virus';
   return createPortal(
     <div
       className="pointer-events-none fixed z-[150] w-[280px]"
@@ -235,16 +243,24 @@ function RelicTooltipPortal({
     >
       <ArkFrame
         chamfer={{ tl: 8, tr: 8, br: 8, bl: 8 }}
-        fill="#FFFDF8"
-        stroke="#181A1F"
+        fill={isVirus ? '#FFF5F7' : '#FFFDF8'}
+        stroke={isVirus ? '#BE123C' : '#181A1F'}
         strokeWidth={1.6}
       >
         <div className="w-full overflow-hidden">
-          <div className="flex items-center justify-between gap-2 bg-[#181A1F] px-3.5 py-2">
+          <div
+            className="flex items-center justify-between gap-2 px-3.5 py-2"
+            style={{ backgroundColor: isVirus ? '#2A1228' : '#181A1F' }}
+          >
             <span className="truncate text-[13px] font-bold tracking-[0.05em] text-[#FFFDF8]">
               {def.name}
             </span>
             <div className="flex shrink-0 items-center gap-1.5">
+              {charges !== undefined && charges > 0 && (
+                <span className="bg-[#F0BE00] px-1.5 py-[1px] font-mono-ui text-[8.5px] font-black text-[#181A1F]">
+                  {ui.checkpoint.chargesLeft(charges)}
+                </span>
+              )}
               <span
                 className="px-1.5 py-[1px] font-mono-ui text-[9px] font-black tracking-[0.08em]"
                 style={{ backgroundColor: rarityStyle.bg, color: rarityStyle.text }}
@@ -277,12 +293,13 @@ function RelicTooltipPortal({
   );
 }
 
-/** Octagonal chamfered relic tile with closed SVG outline (supports exhausted state for 1x-per-run plugins like UPS). */
+/** Octagonal chamfered relic tile with closed SVG outline (supports exhausted state & remaining charges). */
 export function RelicBadge({
   relicId,
   size = 48,
   showTooltip = true,
   exhausted = false,
+  charges,
   onClick,
   className = '',
 }: {
@@ -290,10 +307,13 @@ export function RelicBadge({
   size?: number;
   showTooltip?: boolean;
   exhausted?: boolean;
+  charges?: number;
   onClick?: () => void;
   className?: string;
 }) {
-  const { locale } = useI18n();
+  const { locale, tRelic } = useI18n();
+  const def = tRelic(relicId);
+  const isVirus = def.rarity === 'virus';
   const ref = useRef<HTMLDivElement | null>(null);
   const [tipPos, setTipPos] = useState<{ left: number; top: number } | null>(null);
 
@@ -316,34 +336,67 @@ export function RelicBadge({
 
   const cut = Math.max(6, Math.round(size * 0.16));
 
-  return (
-    <>
-      <div
-        ref={ref}
-        onMouseEnter={() => { if (isFinePointer()) openTip(); }}
-        onMouseLeave={() => { if (isFinePointer() && Date.now() - lastTouchPointerTs > 700) setTipPos(null); }}
-        {...touchTipHandlers(
+  const interactiveProps =
+    showTooltip || onClick
+      ? touchTipHandlers(
           Boolean(tipPos),
           openTip,
           () => setTipPos(null),
           onClick,
           !onClick
-        )}
+        )
+      : {};
+
+  return (
+    <>
+      <div
+        ref={ref}
+        data-relic-badge={relicId}
+        role={onClick ? 'button' : undefined}
+        tabIndex={onClick ? 0 : undefined}
+        onKeyDown={
+          onClick
+            ? (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onClick();
+                }
+              }
+            : undefined
+        }
+        onMouseEnter={() => { if (showTooltip && isFinePointer()) openTip(); }}
+        onMouseLeave={() => { if (showTooltip && isFinePointer() && Date.now() - lastTouchPointerTs > 700) setTipPos(null); }}
+        {...interactiveProps}
         style={{ width: `${size}px`, height: `${size}px` }}
-        className={`relative shrink-0 transition-transform duration-150 hover:scale-106 ${
-          exhausted ? 'opacity-50 grayscale' : ''
-        } ${onClick ? 'cursor-pointer' : 'cursor-help'} ${className}`}
+        className={`relative shrink-0 transition-transform duration-150 ${
+          showTooltip || onClick ? 'hover:scale-106' : ''
+        } ${exhausted ? 'opacity-50 grayscale' : ''} ${
+          onClick ? 'touch-safe-button cursor-pointer' : showTooltip ? 'cursor-help' : ''
+        } ${className}`}
       >
         <ArkFrame
           chamfer={{ tl: cut, tr: cut, br: cut, bl: cut }}
-          fill={exhausted ? '#E2E0DC' : '#F9F6EE'}
-          stroke={exhausted ? '#991B1B' : 'rgba(24,26,31,0.38)'}
-          strokeWidth={exhausted ? 1.6 : 1.3}
+          fill={exhausted ? '#E2E0DC' : isVirus ? '#2A1228' : '#F9F6EE'}
+          stroke={exhausted ? '#991B1B' : isVirus ? '#BE123C' : 'rgba(24,26,31,0.38)'}
+          strokeWidth={exhausted || isVirus ? 1.6 : 1.3}
           shadow="drop-shadow(0 2px 4px rgba(24,26,31,0.08))"
           className="h-full w-full"
         >
           <RelicVectorGlyph relicId={relicId} size={Math.round(size * 0.56)} />
         </ArkFrame>
+        {isVirus && !exhausted && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute left-0 top-0 h-2.5 w-2.5 bg-[#BE123C]"
+            style={{ clipPath: 'polygon(0 0, 100% 0, 0 100%)' }}
+          />
+        )}
+        {!exhausted && charges !== undefined && charges > 0 && (
+          <span className="pointer-events-none absolute -bottom-1 -right-1 rounded-[2px] border border-[#181A1F] bg-[#F0BE00] px-1 font-mono-ui text-[8px] font-black leading-tight text-[#181A1F]">
+            ×{charges}
+          </span>
+        )}
         {exhausted && (
           <span className="pointer-events-none absolute -bottom-1 -right-1 rounded-[2px] border border-[#181A1F] bg-[#B91C1C] px-1 font-mono-ui text-[7.5px] font-black leading-tight text-[#FFFDF8]">
             {locale === 'en' ? 'USED' : '已耗'}
@@ -352,7 +405,7 @@ export function RelicBadge({
       </div>
 
       {showTooltip && tipPos && typeof document !== 'undefined' && (
-        <RelicTooltipPortal relicId={relicId} tipPos={tipPos} />
+        <RelicTooltipPortal relicId={relicId} tipPos={tipPos} charges={charges} />
       )}
     </>
   );
@@ -1777,98 +1830,6 @@ export function EnemyTraitBadges({
   );
 }
 
-/**
- * Compact Arknights badge for active Model Checkpoint Run Blessings (with instant Portal tooltip & remaining charges).
- */
-export function BlessingBadge({
-  blessing,
-  className = '',
-}: {
-  blessing: RunBlessingState;
-  className?: string;
-}) {
-  const { ui, tBlessing } = useI18n();
-  const def = tBlessing(blessing.id);
-  const ref = useRef<HTMLDivElement | null>(null);
-  const [tipPos, setTipPos] = useState<{ left: number; top: number } | null>(null);
-
-  const openTip = () => {
-    if (!ref.current) return;
-    const rect = ref.current.getBoundingClientRect();
-    const tipW = 276;
-    const left = Math.max(
-      12,
-      Math.min(rect.left + rect.width / 2 - tipW / 2, window.innerWidth - tipW - 12)
-    );
-    const top = Math.min(window.innerHeight - 132, rect.bottom + 8);
-    setTipPos({ left, top });
-  };
-
-  useEffect(() => () => setTipPos(null), []);
-  useTouchTooltipDismiss(Boolean(tipPos), () => setTipPos(null), ref);
-
-  return (
-    <>
-      <div
-        ref={ref}
-        data-blessing-badge={blessing.id}
-        onMouseEnter={() => { if (isFinePointer()) openTip(); }}
-        onMouseLeave={() => { if (isFinePointer() && Date.now() - lastTouchPointerTs > 700) setTipPos(null); }}
-        {...touchTipHandlers(Boolean(tipPos), openTip, () => setTipPos(null))}
-        className={`inline-flex h-[28px] cursor-help items-center gap-1.5 border-[1.4px] border-[#181A1F] bg-[#181A1F] px-2.5 text-[10.5px] font-black tracking-[0.04em] text-[#FFFDF8] shadow-xs transition-transform hover:-translate-y-0.5 ${className}`}
-        style={{
-          clipPath: 'polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%)',
-        }}
-      >
-        <Crown size={12} color={def.accentColor} strokeWidth={2.5} />
-        <span className="whitespace-nowrap">{def.name}</span>
-        {blessing.charges !== undefined && (
-          <span
-            className="px-1 py-[0.5px] font-mono-ui text-[9px] font-black text-[#181A1F]"
-            style={{ backgroundColor: def.accentColor }}
-          >
-            ×{blessing.charges}
-          </span>
-        )}
-      </div>
-
-      {tipPos &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            className="pointer-events-none fixed z-[160] w-[276px]"
-            style={{
-              left: tipPos.left,
-              top: tipPos.top,
-              filter: 'drop-shadow(0 12px 24px rgba(24,26,31,0.26))',
-            }}
-          >
-            <div className="overflow-hidden border-[1.6px] border-[#181A1F] bg-[#FFFDF8]">
-              <div className="flex items-center justify-between gap-2 bg-[#181A1F] px-3.5 py-2">
-                <span className="flex items-center gap-1.5 truncate text-[12.5px] font-bold text-[#FFFDF8]">
-                  <Crown size={13} color={def.accentColor} />
-                  {def.name}
-                </span>
-                <span
-                  className="shrink-0 px-1.5 py-[1px] font-mono-ui text-[8.5px] font-black text-[#181A1F]"
-                  style={{ backgroundColor: def.accentColor }}
-                >
-                  {blessing.charges !== undefined
-                    ? ui.checkpoint.chargesLeft(blessing.charges)
-                    : ui.checkpoint.blessingBadgeTag}
-                </span>
-              </div>
-              <p className="m-0 bg-[#FFFDF8] px-3.5 py-2.5 text-[11.5px] font-medium leading-[1.52] text-[#2B2F38]">
-                {def.description}
-              </p>
-            </div>
-          </div>,
-          document.body
-        )}
-    </>
-  );
-}
-
 function PowerGlyph({ icon, color }: { icon: ActivePowerDisplay['icon']; color: string }) {
   const props = { size: 15, strokeWidth: 2.3, color };
   switch (icon) {
@@ -1989,7 +1950,7 @@ export function ActivePowerBadge({ power }: { power: ActivePowerDisplay }) {
   );
 }
 
-/** 100% Light warm-cream Arknights chamfered architectural modal shell with closed SVG border. */
+/** 100% Light matte v2 architectural modal shell with closed SVG border. */
 export function OrnateModalShell({
   children,
   className = '',
@@ -1999,11 +1960,11 @@ export function OrnateModalShell({
 }) {
   return (
     <ArkFrame
-      chamfer={{ tl: 0, tr: 18, br: 0, bl: 18 }}
-      fill="#FFFDF8"
+      chamfer={{ tl: 0, tr: 16, br: 0, bl: 16 }}
+      fill="#FAF6EC"
       stroke="#181A1F"
       strokeWidth={2}
-      shadow="drop-shadow(0 24px 48px rgba(24,26,31,0.22))"
+      shadow="drop-shadow(0 10px 20px rgba(24,26,31,0.16))"
       className={`w-full ${className}`}
     >
       <div className="relative flex h-full w-full flex-col overflow-hidden text-[#181A1F]">

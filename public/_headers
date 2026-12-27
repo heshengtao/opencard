@@ -3,6 +3,9 @@
 /assets/*
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 
+/assets-m/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
 # Vite emits content-hashed bundles, so they can be cached indefinitely.
 # Keep this block after /assets/* for Pages (file order); Workers applies
 # matching rules alphabetically, which also evaluates /assets/* first.

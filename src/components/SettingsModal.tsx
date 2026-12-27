@@ -3,7 +3,6 @@ import { Check, ChevronsRight, Globe, Home, Play, Settings, X } from 'lucide-rea
 import { TOTAL_FLOORS } from '../engine/map';
 import type { RunState } from '../engine/types';
 import { useI18n } from '../i18n';
-import { useViewportSize } from '../ui/useViewportSize';
 import { ArkFrame, PORTRAIT_CROP } from './ArkShapes';
 import { FitStage } from './FitStage';
 
@@ -21,7 +20,6 @@ export function SettingsModal({
   onRestartRun?: () => void;
 }) {
   const { locale, setLocale, locales, ui, tCharacter } = useI18n();
-  const { isCompactLandscape } = useViewportSize();
   const char = run ? tCharacter(run.characterId) : null;
   const crop = char ? PORTRAIT_CROP[char.id] : null;
 
@@ -275,7 +273,7 @@ export function SettingsModal({
       <div className="pointer-events-none flex h-[calc(100dvh-16px)] max-h-[680px] w-full max-w-[680px] items-center justify-center">
         <FitStage
           enabled
-          maxWidth={isCompactLandscape ? 680 : 460}
+          maxWidth={460}
           className="pointer-events-none h-full w-full"
           contentClassName="pointer-events-none flex justify-center"
         >
@@ -329,21 +327,11 @@ export function SettingsModal({
                   </button>
                 </div>
 
-                {isCompactLandscape ? (
-                  <div className="mt-3 grid grid-cols-[44%_1fr] items-start gap-3">
-                    <div className="flex flex-col gap-2.5">
-                      {languageBlock}
-                      {snapshotBlock}
-                    </div>
-                    {actionRows}
-                  </div>
-                ) : (
-                  <div className="mt-3 flex flex-col gap-3">
-                    {languageBlock}
-                    {snapshotBlock}
-                    {actionRows}
-                  </div>
-                )}
+                <div className="mt-3 flex flex-col gap-3">
+                  {languageBlock}
+                  {snapshotBlock}
+                  {actionRows}
+                </div>
               </div>
             </div>
           </ArkFrame>

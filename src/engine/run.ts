@@ -18,7 +18,6 @@ import {
 import { getCharacterDef } from './data/characters';
 import {
   ANCIENT_PIONEER_ORDER,
-  CHECKPOINT_BLESSINGS,
   formatCheckpointText,
   getCheckpointOptionDef,
   getCheckpointOptionsForPioneerAndSlot,
@@ -74,8 +73,8 @@ export function createInitialRun(
     deck,
     relics: [char.startingRelicId],
     exhaustedRelics: [],
+    relicCharges: {},
     freeShopPurgeAvailable: false,
-    blessings: [],
     act: 1,
     visitedPioneers: [],
     totalFloorsCleared: 0,
@@ -147,13 +146,28 @@ function addCardToRunDeck(run: RunState, defId: string, upgraded = false): RunSt
  * and immediate on-pickup plugin effects (`arch_seal`, `weight_duplicator`).
  */
 function equipRelicOntoRun(run: RunState, relicId: string): RunState {
-  if (run.relics.includes(relicId)) return run;
   const def = getRelicDef(relicId);
+  const prevCharges = { ...(run.relicCharges ?? {}) };
+  let exhaustedRelics = [...(run.exhaustedRelics ?? [])];
+
+  if (run.relics.includes(relicId)) {
+    if (def.defaultCharges !== undefined) {
+      prevCharges[relicId] = (prevCharges[relicId] ?? 0) + def.defaultCharges;
+      exhaustedRelics = exhaustedRelics.filter((id) => id !== relicId);
+      return { ...run, relicCharges: prevCharges, exhaustedRelics };
+    }
+    return run;
+  }
+
   let nextRelics: string[];
   if (def.replacesRelicId && run.relics.includes(def.replacesRelicId)) {
     nextRelics = run.relics.map((id) => (id === def.replacesRelicId ? relicId : id));
   } else {
     nextRelics = [...run.relics, relicId];
+  }
+  if (def.defaultCharges !== undefined) {
+    prevCharges[relicId] = def.defaultCharges;
+    exhaustedRelics = exhaustedRelics.filter((id) => id !== relicId);
   }
 
   let hp = run.hp;
@@ -197,6 +211,8 @@ function equipRelicOntoRun(run: RunState, relicId: string): RunState {
     maxHp,
     deck,
     relics: nextRelics,
+    exhaustedRelics,
+    relicCharges: prevCharges,
     rngState,
     nextUid,
   };
@@ -397,7 +413,7 @@ function generateShop(run: RunState): { shop: ShopState; state: number } {
 }
 
 function computeUpgradedChoiceIds(run: RunState, cardChoices: string[]): string[] {
-  if ((run.blessings ?? []).some((b) => b.id === 'turing_axiom_draft')) {
+  if (run.relics.includes('turing_axiom_draft')) {
     return [...cardChoices];
   }
   if (run.relics.includes('github_sponsor') && cardChoices.length > 0) {
@@ -418,11 +434,11 @@ function buildReward(
   );
   s = goldRoll.state;
   const bountyBonus = run.relics.includes('bounty_crawler') ? 15 : 0;
-  const crowdfundBonus = (run.blessings ?? []).some((b) => b.id === 'open_crowdfund') ? 25 : 0;
+  const crowdfundBonus = run.relics.includes('open_crowdfund') ? 25 : 0;
   const noGold = run.relics.includes('async_context_box');
 
-  const hasAxiomDraft = (run.blessings ?? []).some((b) => b.id === 'turing_axiom_draft');
-  const hasResidualLink = (run.blessings ?? []).some((b) => b.id === 'residual_link');
+  const hasAxiomDraft = run.relics.includes('turing_axiom_draft');
+  const hasResidualLink = run.relics.includes('residual_link');
   const choiceCount = 3 + (hasAxiomDraft ? 1 : 0);
   const rollTier: 'normal' | 'elite' | 'boss' =
     nodeType === 'boss' ? 'boss' : nodeType === 'elite' || hasResidualLink ? 'elite' : 'normal';
@@ -572,7 +588,7 @@ function buildActiveCheckpoint(run: RunState): { checkpoint: ActiveCheckpointSta
       }
     }
 
-    const relicIds: string[] = [];
+    const relicIds: string[] = [...(def.grantRelicIds ?? [])];
     if (def.rollRelicRarities && def.rollRelicRarities.length > 0) {
       for (const rarity of def.rollRelicRarities) {
         const rp = rollWeightedRelic(
@@ -596,7 +612,7 @@ function buildActiveCheckpoint(run: RunState): { checkpoint: ActiveCheckpointSta
       cardIds: cardIds.length > 0 ? cardIds : undefined,
       upgradedCardPreview: def.upgradedCardPreview,
       relicIds: relicIds.length > 0 ? relicIds : undefined,
-      blessingId: def.grantBlessingId,
+      penaltyRelicIds: def.penaltyRelicIds?.length ? [...def.penaltyRelicIds] : undefined,
     });
   }
 
@@ -658,16 +674,18 @@ export function enterMapNode(run: RunState, nodeId: string): RunState {
     }
 
     let applyOneHpOpener = false;
-    const blessings = next.blessings ?? [];
-    if (node.type === 'battle') {
-      const opener = blessings.find((b) => b.id === 'one_hp_opener' && (b.charges ?? 0) > 0);
-      if (opener) {
-        applyOneHpOpener = true;
-        next.blessings = blessings
-          .map((b) =>
-            b.id === 'one_hp_opener' ? { ...b, charges: Math.max(0, (b.charges ?? 1) - 1) } : b
-          )
-          .filter((b) => b.id !== 'one_hp_opener' || (b.charges ?? 0) > 0);
+    const charges = { ...(next.relicCharges ?? {}) };
+    if (
+      node.type === 'battle' &&
+      next.relics.includes('one_hp_opener') &&
+      (charges.one_hp_opener ?? 0) > 0
+    ) {
+      applyOneHpOpener = true;
+      const left = Math.max(0, (charges.one_hp_opener ?? 1) - 1);
+      charges.one_hp_opener = left;
+      next.relicCharges = charges;
+      if (left === 0 && !(next.exhaustedRelics ?? []).includes('one_hp_opener')) {
+        next.exhaustedRelics = [...(next.exhaustedRelics ?? []), 'one_hp_opener'];
       }
     }
 
@@ -684,7 +702,7 @@ export function enterMapNode(run: RunState, nodeId: string): RunState {
       deck: next.deck,
       relics: next.relics,
       exhaustedRelics: next.exhaustedRelics ?? [],
-      blessings: next.blessings,
+      relicCharges: next.relicCharges ?? {},
       applyOneHpOpener,
       enemyDefIds,
     });
@@ -778,11 +796,9 @@ export function finalizeBattleIfEnded(run: RunState): RunState {
     if (updated.relics.includes('github_sponsor') && p.openSourceCount >= 4) {
       updated.hp = Math.min(updated.maxHp, updated.hp + 6);
     }
-    // Gradient Descent (`梯度校准祝福`): auto-refine 1 random card & heal +4 HP (4 wins)
-    const grad = (updated.blessings ?? []).find(
-      (b) => b.id === 'gradient_descent' && (b.charges ?? 0) > 0
-    );
-    if (grad) {
+    // Gradient Descent (`梯度校准模块`): auto-refine 1 random card & heal +4 HP (4 wins)
+    const gradCharges = updated.relicCharges?.gradient_descent ?? 0;
+    if (updated.relics.includes('gradient_descent') && gradCharges > 0) {
       updated.hp = Math.min(updated.maxHp, updated.hp + 4);
       const upgradable = updated.deck.filter((c) => !c.upgraded && getCardDef(c.defId).upgrade);
       if (upgradable.length > 0) {
@@ -792,11 +808,11 @@ export function finalizeBattleIfEnded(run: RunState): RunState {
           c.uid === upPick.item.uid ? { ...c, upgraded: true } : c
         );
       }
-      updated.blessings = updated.blessings
-        .map((b) =>
-          b.id === 'gradient_descent' ? { ...b, charges: Math.max(0, (b.charges ?? 1) - 1) } : b
-        )
-        .filter((b) => b.id !== 'gradient_descent' || (b.charges ?? 0) > 0);
+      const left = Math.max(0, gradCharges - 1);
+      updated.relicCharges = { ...(updated.relicCharges ?? {}), gradient_descent: left };
+      if (left === 0 && !updated.exhaustedRelics.includes('gradient_descent')) {
+        updated.exhaustedRelics = [...updated.exhaustedRelics, 'gradient_descent'];
+      }
     }
     updated.gold = Math.max(0, updated.gold + b.bonusGoldEarned);
     updated.stats = {
@@ -945,7 +961,7 @@ export function pickRewardCard(run: RunState, defId: string): RunState {
 
 export function skipRewardCards(run: RunState): RunState {
   if (!run.reward || run.reward.cardClaimed) return run;
-  const bonus = (run.blessings ?? []).some((b) => b.id === 'open_crowdfund') ? 0 : 25;
+  const bonus = run.relics.includes('virus_skip_tax') ? 0 : 25;
   return {
     ...run,
     gold: run.gold + bonus + (run.reward.goldClaimed ? 0 : run.reward.gold),
@@ -999,15 +1015,15 @@ export function advanceToNextAct(run: RunState): RunState {
 export function rerollRewardCards(run: RunState): RunState {
   const freeReroll =
     run.relics.includes('free_reroll_chip') ||
-    (run.blessings ?? []).some((b) => b.id === 'open_crowdfund');
+    run.relics.includes('open_crowdfund');
   const rerollCost = freeReroll ? 0 : 20;
   const remaining =
     run.reward?.rerollsRemaining ?? (run.reward?.rerollUsed ? 0 : 1);
   if (!run.reward || run.reward.cardClaimed || remaining <= 0 || run.gold < rerollCost) {
     return run;
   }
-  const hasAxiomDraft = (run.blessings ?? []).some((b) => b.id === 'turing_axiom_draft');
-  const hasResidualLink = (run.blessings ?? []).some((b) => b.id === 'residual_link');
+  const hasAxiomDraft = run.relics.includes('turing_axiom_draft');
+  const hasResidualLink = run.relics.includes('residual_link');
   const choiceCount = 3 + (hasAxiomDraft ? 1 : 0);
   const rollTier = run.reward.isBossReward ? 'boss' : hasResidualLink ? 'elite' : 'normal';
   const rolled = rollCardChoices(run.characterId, run.rngState, choiceCount, rollTier);
@@ -1120,7 +1136,7 @@ export function campDraftCard(run: RunState, defId: string): RunState {
 
 export function buyShopCard(run: RunState, itemId: string): RunState {
   if (!run.shop) return run;
-  if ((run.blessings ?? []).some((b) => b.id === 'turing_axiom_draft')) return run;
+  if (run.relics.includes('virus_market_ban')) return run;
   const item = run.shop.cards.find((c) => c.id === itemId && !c.sold);
   if (!item || run.gold < item.price) return run;
   const next = addCardToRunDeck(
@@ -1166,7 +1182,7 @@ export function buyShopRelic(run: RunState, itemId: string): RunState {
 
 export function buyShopGiftCard(run: RunState, itemId: string): RunState {
   if (!run.shop) return run;
-  if ((run.blessings ?? []).some((b) => b.id === 'turing_axiom_draft')) return run;
+  if (run.relics.includes('virus_market_ban')) return run;
   const item = (run.shop.giftCards ?? []).find((g) => g.id === itemId && !g.sold);
   if (!item || run.gold < item.price) return run;
   return addCardToRunDeck(
@@ -1292,7 +1308,8 @@ export function chooseCheckpointOption(run: RunState, optionId: string): RunStat
     ...run,
     deck: run.deck.map((c) => ({ ...c })),
     relics: [...run.relics],
-    blessings: (run.blessings ?? []).map((b) => ({ ...b })),
+    exhaustedRelics: [...(run.exhaustedRelics ?? [])],
+    relicCharges: { ...(run.relicCharges ?? {}) },
   };
 
   const upgradeRandom = (count: number) => {
@@ -1303,24 +1320,19 @@ export function chooseCheckpointOption(run: RunState, optionId: string): RunStat
     next.deck = next.deck.map((c) => (pickedUids.has(c.uid) ? { ...c, upgraded: true } : c));
   };
 
-  const addBlessing = (id: NonNullable<CheckpointOptionRoll['blessingId']>) => {
-    const bDef = CHECKPOINT_BLESSINGS[id];
-    const existing = next.blessings.find((b) => b.id === id);
-    if (existing) {
-      if (bDef.defaultCharges) {
-        existing.charges = (existing.charges ?? 0) + bDef.defaultCharges;
-      }
-    } else {
-      next.blessings.push({
-        id,
-        charges: bDef.defaultCharges,
-      });
-    }
-  };
-
   const reduceMaxHp = (delta: number) => {
     next.maxHp = Math.max(20, next.maxHp - delta);
     next.hp = Math.min(next.hp, next.maxHp);
+  };
+
+  // Equip any granted Overclock plugins & attached Virus plugins declared by the option
+  const grantOptionPlugins = () => {
+    for (const rid of def.grantRelicIds ?? []) {
+      next = equipRelicOntoRun(next, rid);
+    }
+    for (const vid of def.penaltyRelicIds ?? []) {
+      next = equipRelicOntoRun(next, vid);
+    }
   };
 
   switch (roll.id) {
@@ -1340,7 +1352,7 @@ export function chooseCheckpointOption(run: RunState, optionId: string): RunStat
       break;
     }
     case 't2_cold_start_1hp': {
-      addBlessing('one_hp_opener');
+      grantOptionPlugins();
       reduceMaxHp(8);
       break;
     }
@@ -1374,13 +1386,13 @@ export function chooseCheckpointOption(run: RunState, optionId: string): RunStat
       break;
     }
     case 't3_axiom_draft': {
-      addBlessing('turing_axiom_draft');
+      grantOptionPlugins();
       break;
     }
 
     // ===== 2. 注意力始祖 ATTN-17 =====
     case 'a1_multihead_preload': {
-      addBlessing('multihead_preload');
+      grantOptionPlugins();
       break;
     }
     case 'a1_rare_airdrop': {
@@ -1397,7 +1409,7 @@ export function chooseCheckpointOption(run: RunState, optionId: string): RunStat
       break;
     }
     case 'a2_focus_retain': {
-      addBlessing('focus_retain');
+      grantOptionPlugins();
       break;
     }
     case 'a3_attn_mythic': {
@@ -1409,7 +1421,7 @@ export function chooseCheckpointOption(run: RunState, optionId: string): RunStat
       break;
     }
     case 'a3_high_heat': {
-      addBlessing('high_heat_attention');
+      grantOptionPlugins();
       break;
     }
 
@@ -1420,7 +1432,7 @@ export function chooseCheckpointOption(run: RunState, optionId: string): RunStat
       break;
     }
     case 'f1_class_gift': {
-      addBlessing('foss_class_gift');
+      grantOptionPlugins();
       break;
     }
     case 'f2_starter_swap_mythic': {
@@ -1452,7 +1464,7 @@ export function chooseCheckpointOption(run: RunState, optionId: string): RunStat
       break;
     }
     case 'f3_crowdfund': {
-      addBlessing('open_crowdfund');
+      grantOptionPlugins();
       reduceMaxHp(10);
       break;
     }
@@ -1464,11 +1476,11 @@ export function chooseCheckpointOption(run: RunState, optionId: string): RunStat
       break;
     }
     case 'b1_gradient_step': {
-      addBlessing('gradient_descent');
+      grantOptionPlugins();
       break;
     }
     case 'b2_error_signal': {
-      addBlessing('backprop_rage');
+      grantOptionPlugins();
       next.hp = Math.max(1, next.hp - 12);
       break;
     }
@@ -1489,14 +1501,14 @@ export function chooseCheckpointOption(run: RunState, optionId: string): RunStat
       break;
     }
     case 'b3_overfit_gamble': {
-      addBlessing('residual_link');
+      grantOptionPlugins();
       reduceMaxHp(12);
       break;
     }
 
     // ===== 5. 博弈棋圣 ALPHAGO-16 =====
     case 'g1_opening_joseki': {
-      addBlessing('joseki_guard');
+      grantOptionPlugins();
       break;
     }
     case 'g1_board_reading': {
@@ -1516,7 +1528,7 @@ export function chooseCheckpointOption(run: RunState, optionId: string): RunStat
       break;
     }
     case 'g2_ko_fight': {
-      addBlessing('ko_counter');
+      grantOptionPlugins();
       reduceMaxHp(8);
       break;
     }
@@ -1541,7 +1553,7 @@ export function chooseCheckpointOption(run: RunState, optionId: string): RunStat
       break;
     }
     case 'g3_endgame_fortress': {
-      addBlessing('fortress_contract');
+      grantOptionPlugins();
       break;
     }
 
@@ -1554,7 +1566,7 @@ export function chooseCheckpointOption(run: RunState, optionId: string): RunStat
       break;
     }
     case 's1_chinchilla_ratio': {
-      addBlessing('scaling_heavy_discount');
+      grantOptionPlugins();
       break;
     }
     case 's2_relic_reforge': {
@@ -1584,7 +1596,7 @@ export function chooseCheckpointOption(run: RunState, optionId: string): RunStat
       break;
     }
     case 's3_scaling_law_pact': {
-      addBlessing('scaling_law_pact');
+      grantOptionPlugins();
       break;
     }
   }
@@ -1635,11 +1647,34 @@ export function loadRun(): RunState | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as RunState;
     if (parsed && parsed.version === 4 && Array.isArray(parsed.map) && Array.isArray(parsed.deck)) {
+      const legacyVirusMap: Record<string, string> = {
+        turing_axiom_draft: 'virus_market_ban',
+        focus_retain: 'virus_bandwidth_cap',
+        high_heat_attention: 'virus_thermal_leak',
+        open_crowdfund: 'virus_skip_tax',
+        fortress_contract: 'virus_t1_lag',
+        scaling_law_pact: 'virus_context_throttle',
+      };
+      const relics = Array.isArray(parsed.relics) ? [...parsed.relics] : [];
+      const relicCharges: Record<string, number> =
+        parsed.relicCharges && typeof parsed.relicCharges === 'object' ? { ...parsed.relicCharges } : {};
+      // Migrate legacy saved persistent effects into unified Overclock + Virus plugins
+      const legacyList = (parsed as { blessings?: Array<{ id?: string; charges?: number }> }).blessings;
+      if (Array.isArray(legacyList)) {
+        for (const item of legacyList) {
+          if (!item?.id) continue;
+          if (!relics.includes(item.id)) relics.push(item.id);
+          if (item.charges !== undefined) relicCharges[item.id] = item.charges;
+          const virusId = legacyVirusMap[item.id];
+          if (virusId && !relics.includes(virusId)) relics.push(virusId);
+        }
+      }
       return {
         ...parsed,
+        relics,
+        relicCharges,
         exhaustedRelics: Array.isArray(parsed.exhaustedRelics) ? parsed.exhaustedRelics : [],
         freeShopPurgeAvailable: Boolean(parsed.freeShopPurgeAvailable),
-        blessings: Array.isArray(parsed.blessings) ? parsed.blessings : [],
         act: parsed.act === 2 || parsed.act === 3 ? parsed.act : 1,
         visitedPioneers: Array.isArray(parsed.visitedPioneers) ? parsed.visitedPioneers : [],
         totalFloorsCleared: parsed.totalFloorsCleared ?? parsed.floor ?? 0,

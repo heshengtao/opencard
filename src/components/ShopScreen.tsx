@@ -6,11 +6,12 @@ import { extractReferencedCards } from '../engine/data/cards';
 import { tokenizeDescription, type KeywordDef } from '../engine/data/keywords';
 import type { ResolvedCard, RunState } from '../engine/types';
 import { useI18n } from '../i18n';
+import { assetUrl } from '../ui/assetUrl';
 import { useViewportSize } from '../ui/useViewportSize';
 import { ArkFrame } from './ArkShapes';
 import { CardView } from './CardView';
 import { DeckModal } from './DeckModal';
-import { ShardIcon } from './EditorialDecor';
+import { ShardIcon, V2FloorRings, V2GeometricBackdrop } from './EditorialDecor';
 import { FitStage } from './FitStage';
 import { RelicBadge } from './GameArtUI';
 import { RunTopBar } from './RunTopBar';
@@ -97,7 +98,7 @@ export function ShopScreen({
   if (!run.shop) return null;
   const shop = run.shop;
   const isEn = locale === 'en';
-  const cardsLockedByAxiom = (run.blessings ?? []).some((b) => b.id === 'turing_axiom_draft');
+  const cardsLockedByAxiom = run.relics.includes('virus_market_ban');
   const displayPurgePrice = run.freeShopPurgeAvailable ? 0 : shop.purgePrice;
   const giftItems = shop.giftCards ?? [];
   const purgeDisabled =
@@ -280,7 +281,7 @@ export function ShopScreen({
 
   const axiomWarning = cardsLockedByAxiom ? (
     <div className="mb-1 border border-[#B45309] bg-[#FEF3C7] px-2 py-0.5 text-center text-[10px] font-bold text-[#92400E]">
-      {isEn ? 'Card purchases locked (Axiom Draft).' : '公理契约：卡牌采购已锁定'}
+      {isEn ? 'Card purchases locked (Market Ban Worm).' : '病毒插件「集市封禁木马」：卡牌采购已锁定'}
     </div>
   ) : null;
 
@@ -344,6 +345,7 @@ export function ShopScreen({
     </ArkFrame>
   );
 
+  const isShortDesktop = !isCompact && (width < 1024 || height < 520);
   const leaveBtn = (
     <button
       type="button"
@@ -357,36 +359,22 @@ export function ShopScreen({
         stroke="#181A1F"
         strokeWidth={1.5}
         cornerAccent="yellow-br"
-        className={isCompact ? 'h-[32px]' : 'h-[36px]'}
+        className={isCompact ? 'h-[32px]' : isShortDesktop ? 'h-[28px]' : 'h-[36px]'}
       >
         <span
           className={`flex items-center gap-1.5 whitespace-nowrap font-black text-[#F0BE00] ${
-            isCompact ? 'px-2.5 text-[11px]' : 'px-4 text-[12.5px] tracking-[0.06em]'
+            isCompact || isShortDesktop ? 'px-2.5 text-[11px]' : 'px-4 text-[12.5px] tracking-[0.06em]'
           }`}
         >
           <span>{ui.shop.leaveBtn}</span>
-          <ArrowRight size={isCompact ? 12 : 14} />
+          <ArrowRight size={isCompact || isShortDesktop ? 12 : 14} />
         </span>
       </ArkFrame>
     </button>
   );
 
   const background = (
-    <>
-      <img
-        src="/assets/bg/room_hub_corridor.webp"
-        alt=""
-        draggable={false}
-        className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-45"
-      />
-      <div
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            'linear-gradient(to bottom, rgba(245,239,224,0.82) 0%, rgba(250,246,236,0.72) 50%, rgba(245,239,224,0.92) 100%)',
-        }}
-      />
-    </>
+    <V2GeometricBackdrop topLeftColor="#5C6D82" bottomRightColor="#F0BE00" />
   );
 
   // ---------- inspect modal (mobile) ----------
@@ -611,10 +599,10 @@ export function ShopScreen({
   }
 
   // ---------- desktop: single non-scrolling page ----------
-  const showPortrait = width >= 1100;
-  const stageW = Math.min(Math.max(960, width - 48), 1280);
-  const portraitW = width >= 1320 ? 360 : 300;
-  const rightW = showPortrait ? stageW - portraitW - 20 : stageW;
+  const showPortrait = true;
+  const stageW = Math.min(Math.max(1160, width - 48), 1280);
+  const portraitW = stageW >= 1240 ? 340 : 300;
+  const rightW = stageW - portraitW - 20;
   const desktopCardGap = 16;
   const maxRow1Scale =
     (rightW - 40 - Math.max(0, shop.cards.length - 1) * desktopCardGap) /
@@ -630,34 +618,27 @@ export function ShopScreen({
     >
       {background}
       <RunTopBar run={run} title={ui.shop.topTitle} enTitle="PLUGIN MARKET" accentColor="#D97706" rightSlot={leaveBtn} />
-      <main className="relative z-20 min-h-0 w-full flex-1 overflow-hidden px-6 py-3">
-        <FitStage enabled maxWidth={1280} className="h-full min-h-0">
-          <div className="flex w-full items-end gap-5">
+      <main className="relative z-20 min-h-0 w-full flex-1 overflow-hidden px-4 py-2 md:px-6 md:py-3">
+        <FitStage enabled minWidth={1160} maxWidth={1280} className="h-full min-h-0">
+          <div className="flex w-full items-end gap-5 px-1 py-2">
             {showPortrait && (
               <div
-                className="relative flex h-[640px] shrink-0 items-end justify-center"
+                className="relative flex h-[640px] shrink-0 flex-col items-center justify-end pb-4"
                 style={{ width: portraitW }}
               >
-                <svg
-                  viewBox="0 0 320 100"
-                  className="pointer-events-none absolute -bottom-2 w-[100%] opacity-90"
-                  fill="none"
-                >
-                  <ellipse cx="160" cy="52" rx="146" ry="36" stroke="#2B303A" strokeWidth="3.2" strokeOpacity="0.45" />
-                  <ellipse cx="160" cy="52" rx="116" ry="28" stroke="#F0BE00" strokeWidth="6" strokeDasharray="48 22 30 18" />
-                  <ellipse cx="160" cy="52" rx="76" ry="18" stroke="#181A1F" strokeWidth="1.5" strokeDasharray="6 6" strokeOpacity="0.35" />
-                </svg>
                 <img
-                  src={tCharacter(run.characterId).sprite}
+                  src={assetUrl(tCharacter(run.characterId).sprites?.shop ?? tCharacter(run.characterId).sprite)}
                   alt={tCharacter(run.characterId).name}
                   draggable={false}
-                  className="animate-float relative z-10 h-full w-auto max-w-none object-contain object-bottom drop-shadow-[0_18px_24px_rgba(24,26,31,0.2)]"
+                  decoding="async"
+                  className="animate-float relative z-10 max-h-[90%] w-auto max-w-none object-contain object-bottom"
                 />
+                <V2FloorRings accent="#F0BE00" className="relative z-0 -mt-7 w-full" />
               </div>
             )}
             <div className="flex min-w-0 flex-1 flex-col gap-4">
               {panel(
-                <div className="flex w-full flex-col items-center justify-center px-5 py-4">
+                <div className="flex w-full flex-col items-center justify-center px-5 pb-4 pt-5">
                   {axiomWarning}
                   <div className="flex items-start justify-center" style={{ gap: desktopCardGap }}>
                     {shop.cards.map((item) => cardTile(item, desktopCardScale, false))}
@@ -667,7 +648,7 @@ export function ShopScreen({
               <div className="flex w-full items-stretch gap-4">
                 {giftItems.length > 0 &&
                   panel(
-                    <div className="flex h-full w-full items-center justify-center gap-4 px-5 py-4">
+                    <div className="flex h-full w-full items-center justify-center gap-4 px-5 pb-4 pt-5">
                       {giftItems.map((g) => giftTile(g, desktopCardScale, false))}
                     </div>,
                     { stroke: '#0F766E', className: 'shrink-0' }

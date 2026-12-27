@@ -6,6 +6,7 @@ import { CUSTOM_CARD_ART_IDS } from '../engine/data/customCardArt';
 import { extractCardKeywords, tokenizeDescription } from '../engine/data/keywords';
 import type { ArtMotif, CardInstance, CardKind, CardRarity, ResolvedCard } from '../engine/types';
 import { useI18n } from '../i18n';
+import { assetUrl } from '../ui/assetUrl';
 import { isFinePointer } from '../ui/pointerEnv';
 
 export const CARD_BASE_W = 240;
@@ -575,10 +576,11 @@ export function CardView({
   useEffect(() => {
     setCustomArtFailed(false);
   }, [resolved.defId]);
-  const artSrc =
+  const artSrc = assetUrl(
     CUSTOM_CARD_ART_IDS.has(resolved.defId) && !customArtFailed
       ? `/assets/cards/art/${resolved.defId}.webp`
-      : `/assets/cards/${artFile}.webp`;
+      : `/assets/cards/${artFile}.webp`
+  );
 
   const displayCost = effectiveCost !== undefined ? effectiveCost : resolved.cost;
   const isDiscounted = displayCost < resolved.baseCost;

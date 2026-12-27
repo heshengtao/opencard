@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { Archive, BookOpen, ChevronsRight, Layers, Map as MapIcon, RotateCcw, Settings } from 'lucide-react';
 import { computeArrowGeometry, computeArrowHeadPoints, computeHandFanLayout } from '../ui/mobileLayout';
+import { assetUrl } from '../ui/assetUrl';
 import { isFinePointer } from '../ui/pointerEnv';
 import { useBattleCardInteraction } from './useBattleCardInteraction';
 import {
@@ -17,14 +18,13 @@ import { resolveCard } from '../engine/data/cards';
 import type { BattleState, CardInstance, EnemyState, RunState } from '../engine/types';
 import { useI18n } from '../i18n';
 import { ArkFrame, PORTRAIT_CROP } from './ArkShapes';
-import { CardView } from './CardView';
+import { CARD_BASE_H, CARD_BASE_W, CardView } from './CardView';
 import { ScaledBox } from './ScaledBox';
 import { DeckModal } from './DeckModal';
 import { ShardIcon } from './EditorialDecor';
 import {
   ActivePowerBadge,
   AllyStatusChip,
-  BlessingBadge,
   EnemyIntentBadge,
   EnemyTraitBadges,
   EnergyDisplay,
@@ -130,12 +130,17 @@ export function BattleScreen({
   const [showMapPreview, setShowMapPreview] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showRelics, setShowRelics] = useState(false);
+  const [focusedRelicId, setFocusedRelicId] = useState<string | null>(null);
   const [endingTurn, setEndingTurn] = useState(false);
   const [archivePickedUids, setArchivePickedUids] = useState<string[]>([]);
   const [viewportW, setViewportW] = useState(() => (typeof window === 'undefined' ? 1440 : window.innerWidth));
   const [viewportH, setViewportH] = useState(() => (typeof window === 'undefined' ? 900 : window.innerHeight));
-  const isCompact = viewportW < 1024;
-  const compactLandscape = isCompact && viewportW > viewportH;
+  const isCompact = viewportW < 1024 && viewportH >= viewportW;
+  const compactLandscape = false;
+  const isShortDesktop = !isCompact && (viewportW < 1200 || viewportH < 680);
+  const desktopUiScale = !isCompact ? Math.min(1, viewportW / 1280, viewportH / 720) : 1;
+  const dockScale = !isCompact && desktopUiScale < 0.99 ? Math.max(0.56, desktopUiScale) : 1;
+  const desktopHandBottomPx = Math.round(20 * desktopUiScale);
 
   useEffect(() => {
     setArchivePickedUids([]);
@@ -170,6 +175,7 @@ export function BattleScreen({
   const discardPileRef = useRef<HTMLButtonElement | null>(null);
   const heroStageRef = useRef<HTMLDivElement | null>(null);
   const handZoneRef = useRef<HTMLDivElement | null>(null);
+  const fanVisualTopRef = useRef<number>(0);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -469,6 +475,12 @@ export function BattleScreen({
     onBeforePlay: (inst, ox, oy) => spawnFlyingCard(inst, ox, oy),
     onPlayCard: (uid, target) => onPlayCard(uid, target),
     getHandBandRect: () => handZoneRef.current?.getBoundingClientRect() ?? null,
+    getHandVisualTop: () => {
+      const r = handZoneRef.current?.getBoundingClientRect();
+      if (!r) return null;
+      const vt = fanVisualTopRef.current;
+      return vt > 0 ? r.bottom - vt : r.top;
+    },
   });
 
   useEffect(() => {
@@ -793,32 +805,28 @@ export function BattleScreen({
       ? 'compact-landscape'
       : 'compact-portrait';
   const handCount = player.hand.length;
-  const leftReserve = viewportW >= 1280 ? 220 : viewportW >= 1024 ? 180 : 136;
-  const rightReserve = viewportW >= 1280 ? 345 : viewportW >= 1024 ? 320 : 280;
+  const leftReserve = !isCompact && dockScale < 1
+    ? Math.round(120 * dockScale + 20)
+    : viewportW >= 1280 ? 220 : viewportW >= 1024 ? 180 : 136;
+  const rightReserve = !isCompact && dockScale < 1
+    ? Math.round(328 * dockScale + 20)
+    : viewportW >= 1280 ? 345 : viewportW >= 1024 ? 320 : 280;
   const handBoxCssHeight = isCompact
-    ? compactLandscape
-      ? Math.round(Math.max(94, Math.min(130, viewportH * 0.32)))
-      : Math.round(Math.max(150, Math.min(236, viewportH * (viewportH < 700 ? 0.29 : 0.28))))
-    : Math.round(Math.max(220, Math.min(306, viewportH * 0.34)));
-  const handLeftPx = isCompact
-    ? compactLandscape
-      ? Math.max(248, Math.round(viewportW * 0.29))
-      : 10
-    : leftReserve;
-  const handRightPx = isCompact
-    ? compactLandscape
-      ? Math.max(214, Math.round(viewportW * 0.25))
-      : 10
-    : rightReserve;
+    ? Math.round(Math.max(150, Math.min(236, viewportH * (viewportH < 700 ? 0.29 : 0.28))))
+    : Math.round(Math.max(108, Math.min(306, viewportH * 0.34)));
+  const handLeftPx = isCompact ? 10 : leftReserve;
+  const handRightPx = isCompact ? 10 : rightReserve;
   const fanAvailableW = Math.max(120, viewportW - handLeftPx - handRightPx);
   const desktopPreferredScale =
-    viewportW >= 1360
-      ? handCount >= 7
-        ? 0.6
-        : 0.67
-      : viewportW >= 1080
-        ? 0.58
-        : 0.48;
+    !isCompact && desktopUiScale < 0.99
+      ? Math.min(0.62, Math.max(0.32, desktopUiScale * 0.65))
+      : viewportW >= 1360
+        ? handCount >= 7
+          ? 0.6
+          : 0.67
+        : viewportW >= 1080
+          ? 0.58
+          : 0.48;
   const fanLayout = computeHandFanLayout({
     count: handCount,
     availableWidth: fanAvailableW,
@@ -826,6 +834,7 @@ export function BattleScreen({
     mode: layoutMode,
     preferredScale: !isCompact ? desktopPreferredScale : undefined,
   });
+  fanVisualTopRef.current = fanLayout.visualTopFromBottom;
 
   const activeCard = activeGesture
     ? player.hand.find((c) => c.uid === activeGesture.cardUid) ?? null
@@ -849,9 +858,28 @@ export function BattleScreen({
   const hudStripWidthPx = compactLandscape ? 236 : Math.max(220, viewportW - 16);
   const hudStripLeftPx = 8;
   const fanBottomOffsetPx = compactLandscape ? 6 : 58;
+  // Lock portrait HUD & enemy bottom to a stable ceiling derived from typical 3/5-card hands
+  // so emptying the hand on End Turn NEVER shifts the avatar or enemies downward.
+  const stablePortraitTop3 = computeHandFanLayout({
+    count: 3,
+    availableWidth: fanAvailableW,
+    availableHeight: handBoxCssHeight,
+    mode: 'compact-portrait',
+  }).visualTopFromBottom;
+  const stablePortraitTop5 = computeHandFanLayout({
+    count: 5,
+    availableWidth: fanAvailableW,
+    availableHeight: handBoxCssHeight,
+    mode: 'compact-portrait',
+  }).visualTopFromBottom;
+  const portraitFanAnchorPx = Math.max(
+    Math.round(stablePortraitTop3),
+    Math.round(stablePortraitTop5),
+    Math.round(fanLayout.visualTopFromBottom)
+  );
   const hudBottomOffsetPx = compactLandscape
     ? 60
-    : fanBottomOffsetPx + Math.round(fanLayout.visualTopFromBottom) + 8;
+    : fanBottomOffsetPx + portraitFanAnchorPx + 8;
   const portraitEnemyClearancePx = viewportH < 700 ? 16 : 28;
   const visibleEnemies = battle.enemies.filter((e) => e.alive || dyingUntil[e.uid] !== undefined);
 
@@ -870,7 +898,7 @@ export function BattleScreen({
     : activePowers.slice(0, 2).map((pw) => ({ kind: 'p' as const, pw }));
 
   // Single real hand-card lift/drag (no clones, no ghost slots): press and drag share identical scale & continuous offset.
-  const COMPACT_PRESS_SCALE = 1.26;
+  const COMPACT_PRESS_SCALE = 1.34;
   const DESKTOP_PRESS_SCALE = 1.18;
   const AIM_LIFT = isCompact ? 16 : 24;
   const AIM_SCALE = isCompact ? 1.14 : 1.15;
@@ -996,8 +1024,9 @@ export function BattleScreen({
         }
       }}
       onContextMenu={(e) => {
-        if (gesture) {
-          e.preventDefault();
+        e.preventDefault();
+        // Do NOT cancel touch long-press inspect when mobile OS fires contextmenu after ~500ms.
+        if (gesture && gesture.pointerType !== 'touch') {
           clearInteraction();
         }
       }}
@@ -1008,9 +1037,10 @@ export function BattleScreen({
     >
       {/* Full-bleed battle art; hand floats directly on top of it. */}
       <img
-        src={battle.stageBg || '/assets/bg/arena_sky_atrium.webp'}
+        src={assetUrl(battle.stageBg || '/assets/bg/arena_sky_atrium.webp')}
         alt=""
         draggable={false}
+        decoding="async"
         className="pointer-events-none absolute inset-0 h-full w-full object-cover"
       />
       <div
@@ -1026,17 +1056,29 @@ export function BattleScreen({
       {!isCompact ? (
         <header
           data-battle-topbar="true"
-          className="ark-enter-top relative z-30 flex h-[56px] shrink-0 items-center justify-between border-b-[1.5px] border-[#181A1F]/18 bg-[#FAF6EC]/92 pl-0 pr-7 backdrop-blur-sm"
+          className={`ark-enter-top relative z-30 flex shrink-0 items-center justify-between border-b-[1.5px] border-[#181A1F] bg-[#FAF6EC]/96 pl-0 ${
+            isShortDesktop ? 'h-[40px] pr-3' : 'h-[56px] pr-7'
+          }`}
         >
-          <div className="flex min-w-0 items-center gap-3.5">
-            <div className="relative flex h-[56px] shrink-0 items-center pl-7 pr-2">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div
+              className={`relative flex shrink-0 items-center pr-2 ${
+                isShortDesktop ? 'h-[40px] pl-5' : 'h-[56px] pl-7'
+              }`}
+            >
               <span
-                className="pointer-events-none absolute left-0 top-0 h-[34px] w-[34px] bg-[#F0BE00]"
+                className={`pointer-events-none absolute left-0 top-0 bg-[#F0BE00] ${
+                  isShortDesktop ? 'h-[24px] w-[24px]' : 'h-[34px] w-[34px]'
+                }`}
                 style={{ clipPath: 'polygon(0 0, 100% 0, 0 100%)' }}
               />
-              <span className="flex items-center gap-2 whitespace-nowrap font-display text-[17px] font-bold tracking-[0.04em] text-[#181A1F] xl:text-[19px]">
+              <span
+                className={`flex items-center gap-2 whitespace-nowrap font-display font-bold tracking-[0.04em] text-[#181A1F] ${
+                  isShortDesktop ? 'text-[13px]' : 'text-[17px] xl:text-[19px]'
+                }`}
+              >
                 <span
-                  className="px-1.5 py-[1px] font-mono-ui text-[9.5px] font-black tracking-[0.12em] text-[#FFFFFF]"
+                  className="px-1.5 py-[1px] font-mono-ui text-[9px] font-black tracking-[0.1em] text-[#FFFFFF]"
                   style={{ backgroundColor: getActDef(run.act ?? 1).accentColor }}
                 >
                   {getActDef(run.act ?? 1).shortLabel}/{TOTAL_ACTS}
@@ -1050,58 +1092,58 @@ export function BattleScreen({
                       : ui.battle.normalTitle}
                 </span>
                 {battle.nodeType === 'boss' && (
-                  <span className="bg-[#E04832] px-2 py-0.5 font-mono-ui text-[10px] font-black tracking-[0.14em] text-[#FFFFFF]">BOSS</span>
+                  <span className="bg-[#E04832] px-2 py-0.5 font-mono-ui text-[9.5px] font-black tracking-[0.14em] text-[#FFFFFF]">BOSS</span>
                 )}
                 {battle.nodeType === 'elite' && (
-                  <span className="bg-[#D97706] px-2 py-0.5 font-mono-ui text-[10px] font-black tracking-[0.14em] text-[#FFFFFF]">ELITE</span>
+                  <span className="bg-[#D97706] px-2 py-0.5 font-mono-ui text-[9.5px] font-black tracking-[0.14em] text-[#FFFFFF]">ELITE</span>
                 )}
                 <span className="text-[#181A1F]/35">·</span>
                 <span className="text-[#E04832]">{ui.common.turn} {battle.turn}</span>
               </span>
             </div>
 
-            <div className="flex min-w-0 items-center gap-1.5 overflow-x-auto no-scrollbar">
+            <div className="flex min-w-0 items-center gap-1 overflow-x-auto no-scrollbar">
               {player.relics.map((rid) => (
                 <RelicBadge
                   key={rid}
                   relicId={rid}
-                  size={36}
+                  size={isShortDesktop ? 26 : 36}
                   exhausted={(player.exhaustedRelics ?? []).includes(rid)}
+                  charges={player.relicCharges?.[rid]}
                   onClick={() => setShowRelics(true)}
                 />
-              ))}
-              {(player.blessings ?? []).map((b) => (
-                <BlessingBadge key={b.id} blessing={b} />
               ))}
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-3">
-            <div className="flex items-center gap-2" title={ui.common.gold}>
-              <ShardIcon size={22} />
-              <span className="font-display text-[22px] font-bold text-[#181A1F]">{gold + battle.bonusGoldEarned}</span>
+          <div className={`flex shrink-0 items-center ${isShortDesktop ? 'gap-2' : 'gap-3'}`}>
+            <div className="flex items-center gap-1.5" title={ui.common.gold}>
+              <ShardIcon size={isShortDesktop ? 16 : 22} />
+              <span className={`font-display font-bold text-[#181A1F] ${isShortDesktop ? 'text-[15px]' : 'text-[22px]'}`}>
+                {gold + battle.bonusGoldEarned}
+              </span>
             </div>
-            <span className="h-6 w-[1.5px] bg-[#181A1F]/18" />
+            <span className={`w-[1.5px] bg-[#181A1F]/28 ${isShortDesktop ? 'h-4' : 'h-6'}`} />
             <button type="button" onClick={(e) => { e.stopPropagation(); setShowMapPreview(true); }} className="cursor-pointer transition-transform hover:-translate-y-0.5">
-              <ArkFrame chamfer={{ tl: 7, tr: 7, br: 7, bl: 7 }} fill="#FFFDF8" stroke="rgba(24,26,31,0.42)" strokeWidth={1.3} className="h-[38px]">
-                <span className="flex items-center gap-2 whitespace-nowrap px-4 text-[13px] font-black tracking-[0.06em] text-[#181A1F]">
-                  <MapIcon size={16} strokeWidth={2.2} />
+              <ArkFrame chamfer={{ tl: 6, tr: 6, br: 6, bl: 6 }} fill="#FFFDF8" stroke="#181A1F" strokeWidth={1.5} className={isShortDesktop ? 'h-[28px]' : 'h-[36px]'}>
+                <span className={`flex items-center gap-1.5 whitespace-nowrap font-black tracking-[0.06em] text-[#181A1F] ${isShortDesktop ? 'px-2.5 text-[11px]' : 'px-4 text-[13px]'}`}>
+                  <MapIcon size={isShortDesktop ? 13 : 16} strokeWidth={2.2} />
                   <span>{ui.common.route}</span>
                 </span>
               </ArkFrame>
             </button>
             <button type="button" onClick={(e) => { e.stopPropagation(); setPileView('deck'); }} className="cursor-pointer transition-transform hover:-translate-y-0.5">
-              <ArkFrame chamfer={{ tl: 7, tr: 7, br: 7, bl: 7 }} fill="#FFFDF8" stroke="rgba(24,26,31,0.42)" strokeWidth={1.3} className="h-[38px]">
-                <span className="flex items-center gap-2 whitespace-nowrap px-4 text-[13px] font-black tracking-[0.06em] text-[#181A1F]">
-                  <BookOpen size={16} strokeWidth={2.2} />
+              <ArkFrame chamfer={{ tl: 6, tr: 6, br: 6, bl: 6 }} fill="#FFFDF8" stroke="#181A1F" strokeWidth={1.5} className={isShortDesktop ? 'h-[28px]' : 'h-[36px]'}>
+                <span className={`flex items-center gap-1.5 whitespace-nowrap font-black tracking-[0.06em] text-[#181A1F] ${isShortDesktop ? 'px-2.5 text-[11px]' : 'px-4 text-[13px]'}`}>
+                  <BookOpen size={isShortDesktop ? 13 : 16} strokeWidth={2.2} />
                   <span>{ui.common.deck}</span>
-                  <span className="font-display text-[15px] font-bold text-[#E04832]">{fullDeck.length}</span>
+                  <span className={`font-display font-bold text-[#E04832] ${isShortDesktop ? 'text-[12px]' : 'text-[15px]'}`}>{fullDeck.length}</span>
                 </span>
               </ArkFrame>
             </button>
-            <span className="h-6 w-[1.5px] bg-[#181A1F]/18" />
-            <button type="button" onClick={(e) => { e.stopPropagation(); setShowSettings(true); }} title={ui.common.settings} aria-label={ui.common.settings} className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center text-[#181A1F] transition-transform duration-200 hover:rotate-45">
-              <Settings size={22} strokeWidth={2.4} />
+            <span className={`w-[1.5px] bg-[#181A1F]/28 ${isShortDesktop ? 'h-4' : 'h-6'}`} />
+            <button type="button" onClick={(e) => { e.stopPropagation(); setShowSettings(true); }} title={ui.common.settings} aria-label={ui.common.settings} className={`flex shrink-0 cursor-pointer items-center justify-center border-[1.5px] border-[#181A1F] bg-[#FFFDF8] text-[#181A1F] transition-colors hover:bg-[#181A1F] hover:text-[#F0BE00] ${isShortDesktop ? 'h-7 w-7' : 'h-8 w-8'}`}>
+              <Settings size={isShortDesktop ? 14 : 17} strokeWidth={2.4} />
             </button>
           </div>
         </header>
@@ -1180,20 +1222,21 @@ export function BattleScreen({
           data-battle-status-strip="true"
           data-battle-hud="true"
           style={{ top: statusStripTopCss }}
-          className="pointer-events-none absolute left-2 right-2 z-20 flex h-[26px] items-center"
+          className="pointer-events-none absolute left-2 right-2 z-[35] flex h-[34px] items-center"
         >
-          <div className="pointer-events-auto flex max-w-full items-center gap-1 overflow-x-auto py-0.5 no-scrollbar">
-            {player.relics.slice(0, 8).map((rid) => (
+          <div className="pointer-events-auto flex max-w-full items-center gap-1.5 overflow-x-auto py-0.5 no-scrollbar">
+            {player.relics.slice(0, 10).map((rid) => (
               <RelicBadge
                 key={rid}
                 relicId={rid}
-                size={24}
+                size={28}
                 exhausted={(player.exhaustedRelics ?? []).includes(rid)}
-                onClick={() => setShowRelics(true)}
+                charges={player.relicCharges?.[rid]}
+                onClick={() => {
+                  setFocusedRelicId(rid);
+                  setShowRelics(true);
+                }}
               />
-            ))}
-            {(player.blessings ?? []).slice(0, 4).map((b) => (
-              <BlessingBadge key={b.id} blessing={b} className="h-5 px-1.5 text-[8px]" />
             ))}
             {mechanicBadges.slice(0, 4).map((b) => (
               <AllyStatusChip
@@ -1217,9 +1260,28 @@ export function BattleScreen({
       {!isCompact && (
         <div
           ref={heroStageRef}
-          className={`ark-enter-left pointer-events-none absolute bottom-[5.5%] left-[2.5%] z-20 flex w-[32vw] max-w-[390px] flex-col items-center`}
+          style={
+            desktopUiScale < 0.99
+              ? {
+                  bottom: `${Math.round(Math.max(40, handBoxCssHeight * 0.42 + desktopHandBottomPx))}px`,
+                  left: '2%',
+                  width: `${Math.round(Math.min(390, Math.max(185, 360 * desktopUiScale)))}px`,
+                }
+              : undefined
+          }
+          className={`ark-enter-left pointer-events-none absolute z-20 flex flex-col items-center ${
+            desktopUiScale < 0.99 ? '' : 'bottom-[5.5%] left-[2.5%] w-[32vw] max-w-[390px]'
+          }`}
         >
-          <div data-battle-hud="true" className="pointer-events-auto relative z-30 mb-2 flex flex-col items-center gap-1.5">
+          <div
+            data-battle-hud="true"
+            className="pointer-events-auto relative z-30 mb-2 flex flex-col items-center gap-1.5"
+            style={
+              desktopUiScale < 0.99
+                ? { transform: `scale(${Math.max(0.62, desktopUiScale).toFixed(3)})`, transformOrigin: '50% 100%', marginBottom: 4 }
+                : undefined
+            }
+          >
             <div className="flex max-w-[375px] flex-wrap items-center justify-center gap-1.5">
               <span className="border-l-[4px] border-[#F0BE00] bg-[#FFFDF8]/92 px-2.5 py-0.5 text-[12px] font-black tracking-[0.06em] text-[#181A1F] shadow-xs">
                 {char.name}
@@ -1247,7 +1309,12 @@ export function BattleScreen({
             )}
           </div>
 
-          <div className={`relative flex h-[53vh] max-h-[455px] w-full items-end justify-center ${playerHit ? 'animate-player-hit' : playerLunge ? 'animate-player-lunge' : ''}`}>
+          <div
+            style={desktopUiScale < 0.99 ? { height: `${Math.round(Math.min(455, viewportH * 0.44))}px` } : undefined}
+            className={`relative flex w-full items-end justify-center ${
+              desktopUiScale < 0.99 ? '' : 'h-[53vh] max-h-[455px]'
+            } ${playerHit ? 'animate-player-hit' : playerLunge ? 'animate-player-lunge' : ''}`}
+          >
             <svg viewBox="0 0 380 124" className="pointer-events-none absolute -bottom-5 w-[100%] opacity-95" fill="none">
               <ellipse cx="190" cy="64" rx="174" ry="48" stroke="#2B303A" strokeWidth="4" strokeOpacity="0.58" />
               <ellipse cx="190" cy="64" rx="142" ry="37" fill="#323844" fillOpacity="0.18" />
@@ -1255,10 +1322,11 @@ export function BattleScreen({
               <ellipse cx="190" cy="64" rx="106" ry="26" stroke="#181A1F" strokeWidth="2" strokeOpacity="0.45" strokeDasharray="8 6" />
             </svg>
             <img
-              src={char.sprite}
+              src={assetUrl(char.sprites?.battle ?? char.sprite)}
               alt={char.name}
               data-player-sprite="true"
               draggable={false}
+              decoding="async"
               className="animate-float relative z-10 w-auto max-w-full object-contain object-bottom drop-shadow-[0_18px_24px_rgba(24,26,31,0.22)]"
               style={{ height: '100%' }}
             />
@@ -1288,18 +1356,25 @@ export function BattleScreen({
           ? {
               left: '4%',
               right: '4%',
-              top: `calc(${compactLandscape ? 64 : 74}px + env(safe-area-inset-top, 0px))`,
-              bottom: compactLandscape
-                ? `calc(${Math.max(Math.round(hudBottomOffsetPx + hudStripHeightPx + 6), Math.round(fanBottomOffsetPx + handBoxCssHeight + 6))}px + env(safe-area-inset-bottom, 0px))`
-                : `calc(${Math.round(hudBottomOffsetPx + hudStripHeightPx + portraitEnemyClearancePx)}px + env(safe-area-inset-bottom, 0px))`,
-              gap: compactLandscape ? '6px' : '4px',
+              top: `calc(74px + env(safe-area-inset-top, 0px))`,
+              bottom: `calc(${Math.round(hudBottomOffsetPx + hudStripHeightPx + portraitEnemyClearancePx)}px + env(safe-area-inset-bottom, 0px))`,
+              gap: '4px',
             }
-          : undefined
+          : desktopUiScale < 0.99
+            ? {
+                right: '4%',
+                top: isShortDesktop ? '48px' : '12%',
+                width: '54vw',
+                gap: `${Math.round(28 * desktopUiScale)}px`,
+              }
+            : undefined
       }
         className={
           isCompact
             ? 'ark-enter-right absolute z-20 flex flex-wrap items-end justify-center content-end'
-            : 'ark-enter-right absolute right-[4%] top-[12%] z-20 flex w-[54vw] max-w-[740px] flex-wrap items-end justify-center gap-8 md:right-[6%] md:top-[13%] md:justify-around'
+            : desktopUiScale < 0.99
+              ? 'ark-enter-right absolute z-20 flex flex-wrap items-end justify-around'
+              : 'ark-enter-right absolute right-[4%] top-[12%] z-20 flex w-[54vw] max-w-[740px] flex-wrap items-end justify-center gap-8 md:right-[6%] md:top-[13%] md:justify-around'
         }
       >
         {visibleEnemies.map((enemy) => {
@@ -1388,7 +1463,14 @@ export function BattleScreen({
               {enemy.alive && <EnemyIntentBadge enemy={enemy} player={player} intentDmg={intentDmg} compact={isCompact} />}
 
               {!isCompact && (
-                <div className={`mb-2 flex flex-col items-center ${isDying ? 'animate-death-hud-fade' : ''}`}>
+                <div
+                  style={
+                    desktopUiScale < 0.99
+                      ? { transform: `scale(${Math.max(0.64, desktopUiScale).toFixed(3)})`, transformOrigin: '50% 100%', marginBottom: 2 }
+                      : undefined
+                  }
+                  className={`mb-2 flex flex-col items-center ${isDying ? 'animate-death-hud-fade' : ''}`}
+                >
                   <OrnateHpBar
                     hp={isDying ? 0 : enemy.hp}
                     maxHp={enemy.maxHp}
@@ -1460,13 +1542,20 @@ export function BattleScreen({
                 )}
 
                 <img
-                  src={enemy.sprite ?? '/assets/enemies/origami_sentinel_v3.webp'}
+                  src={assetUrl(enemy.sprite ?? '/assets/enemies/origami_sentinel_v3.webp')}
                   alt={enemyDisplayName}
                   draggable={false}
+                  decoding="async"
                   className={`relative z-10 w-auto max-w-full object-contain drop-shadow-[0_18px_28px_rgba(24,26,31,0.22)] ${!isHit && !isDying && !isActing ? 'animate-float' : ''} ${
-                    isCompact ? '' : isBoss ? 'max-h-[250px] xl:max-h-[290px]' : 'max-h-[180px] xl:max-h-[225px]'
+                    isCompact || isShortDesktop ? '' : isBoss ? 'max-h-[250px] xl:max-h-[290px]' : 'max-h-[180px] xl:max-h-[225px]'
                   }`}
-                  style={isCompact ? { maxHeight: `${compactSpriteH}px` } : undefined}
+                  style={
+                    isCompact
+                      ? { maxHeight: `${compactSpriteH}px` }
+                      : isShortDesktop
+                        ? { maxHeight: `${Math.round((isBoss ? 220 : 170) * Math.max(0.56, desktopUiScale))}px` }
+                        : undefined
+                  }
                 />
 
                 {isDying && (
@@ -1530,11 +1619,31 @@ export function BattleScreen({
       {/* ===== FLOATING DOCKS (exact desktop ArkFrame + yellow-wing components on all sizes) ===== */}
       {!isCompact ? (
         <>
-          <div data-battle-hud="true" className="ark-enter-up absolute bottom-5 left-6 z-40 flex items-end">
-            {drawDockButtonJsx}
+          <div
+            data-battle-hud="true"
+            style={{ bottom: desktopHandBottomPx, left: Math.round(24 * desktopUiScale) }}
+            className="ark-enter-up absolute z-40 flex items-end"
+          >
+            {dockScale < 1 ? (
+              <ScaledBox width={120} height={76} scale={dockScale}>
+                {drawDockButtonJsx}
+              </ScaledBox>
+            ) : (
+              drawDockButtonJsx
+            )}
           </div>
-          <div data-battle-hud="true" className="ark-enter-up absolute bottom-5 right-6 z-40 flex items-end gap-2">
-            {rightDockButtonsJsx}
+          <div
+            data-battle-hud="true"
+            style={{ bottom: desktopHandBottomPx, right: Math.round(24 * desktopUiScale) }}
+            className="ark-enter-up absolute z-40 flex items-end gap-2"
+          >
+            {dockScale < 1 ? (
+              <ScaledBox width={328} height={76} scale={dockScale}>
+                <div className="flex h-[76px] w-[328px] items-end gap-2">{rightDockButtonsJsx}</div>
+              </ScaledBox>
+            ) : (
+              rightDockButtonsJsx
+            )}
           </div>
         </>
       ) : (
@@ -1600,15 +1709,24 @@ export function BattleScreen({
                     }}
                   >
                     <img
-                      src={char.sprite}
+                      src={assetUrl(char.sprites?.portrait ?? char.sprite)}
                       alt={char.name}
                       draggable={false}
-                      className="pointer-events-none h-full w-full object-cover"
-                      style={{
-                        objectPosition: avatarCrop.chipOrigin,
-                        transform: `scale(${avatarCrop.chipScale})`,
-                        transformOrigin: avatarCrop.chipOrigin,
-                      }}
+                      decoding="async"
+                      className={
+                        char.sprites?.portrait
+                          ? 'pointer-events-none h-full w-full object-cover object-top'
+                          : 'pointer-events-none h-full w-full object-cover'
+                      }
+                      style={
+                        char.sprites?.portrait
+                          ? undefined
+                          : {
+                              objectPosition: avatarCrop.chipOrigin,
+                              transform: `scale(${avatarCrop.chipScale})`,
+                              transformOrigin: avatarCrop.chipOrigin,
+                            }
+                      }
                     />
                   </div>
                 </ArkFrame>
@@ -1705,17 +1823,16 @@ export function BattleScreen({
             ? {
                 left: handLeftPx,
                 right: handRightPx,
-                bottom: compactLandscape
-                  ? 'calc(6px + env(safe-area-inset-bottom, 0px))'
-                  : `calc(${fanBottomOffsetPx}px + env(safe-area-inset-bottom, 0px))`,
+                bottom: `calc(${fanBottomOffsetPx}px + env(safe-area-inset-bottom, 0px))`,
                 height: handBoxCssHeight,
-                zIndex: gesture && (gesturePhase === 'pressing' || gesturePhase === 'dragging') ? 46 : 30,
+                zIndex: gesture && (gesturePhase === 'pressing' || gesturePhase === 'dragging') ? 60 : 30,
               }
             : {
                 left: leftReserve,
                 right: rightReserve,
-                bottom: 20,
+                bottom: desktopHandBottomPx,
                 height: handBoxCssHeight,
+                zIndex: gesture && (gesturePhase === 'pressing' || gesturePhase === 'dragging') ? 60 : 30,
               }
         }
       >
@@ -1726,6 +1843,12 @@ export function BattleScreen({
           const selected = gesture?.cardUid === inst.uid && (gesturePhase === 'aiming' || gesturePhase === 'pressing' || gesturePhase === 'dragging');
           const isHovered = hoveredIdx === idx && !gesture && !endingTurn;
           const isDraggingSource = gesture?.cardUid === inst.uid && gesturePhase === 'dragging';
+          const isTouchPressZoom = Boolean(
+            gesture &&
+              gesture.cardUid === inst.uid &&
+              gesturePhase === 'pressing' &&
+              (isCompact || gesture.pointerType === 'touch')
+          );
           const isActiveTouchCard = Boolean(isCompact && gesture && gesture.cardUid === inst.uid && (gesturePhase === 'pressing' || gesturePhase === 'dragging'));
           const pos = fanLayout.cards[idx];
           if (!pos) return null;
@@ -1738,8 +1861,28 @@ export function BattleScreen({
           let cardOpacity = 1;
 
           const isAimingCard = Boolean(gesture && gesture.cardUid === inst.uid && gesturePhase === 'aiming');
-          if (isCompact) {
-            // Mobile: the actual card lifts and grows upward from its bottom edge; release springs back to rest pose.
+          if (isTouchPressZoom) {
+            // Single-step real physical hand-card zoom immediately on press (no 2-stage jump, no overlay/portal/clone).
+            const targetVisualScale = isCompact
+              ? Math.min(0.96, (viewportW - 28) / CARD_BASE_W, (viewportH * 0.52) / CARD_BASE_H)
+              : Math.min(0.92, (viewportW - 28) / CARD_BASE_W, (viewportH - 64) / CARD_BASE_H);
+            const inspectRelScale = fanLayout.scale > 0
+              ? Math.max(1.45, targetVisualScale / fanLayout.scale)
+              : 1.75;
+            const visW = fanLayout.cardWidth * inspectRelScale;
+            const visH = fanLayout.cardHeight * inspectRelScale;
+            const restCenterX = (isCompact ? handLeftPx : leftReserve) + fanAvailableW / 2 + pos.x;
+            const clampedCenterX = Math.max(12 + visW / 2, Math.min(viewportW - 12 - visW / 2, restCenterX));
+            const inspectDx = clampedCenterX - restCenterX;
+            const handBottomY = viewportH - (isCompact ? fanBottomOffsetPx : desktopHandBottomPx);
+            const restBottomY = handBottomY - pos.bottom;
+            const topMargin = isShortDesktop ? 44 : 52;
+            const inspectTy = Math.max(topMargin + visH - restBottomY, isCompact ? -48 : -20);
+            cardTransform = `translateX(-50%) translate3d(${inspectDx.toFixed(1)}px, ${inspectTy.toFixed(1)}px, 0) rotate(0deg) scale(${inspectRelScale.toFixed(3)})`;
+            cardTransition = 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)';
+            cardZ = 100;
+            cardOpacity = 1;
+          } else if (isCompact) {
             if (isActiveTouchCard && gesture) {
               const m = compactCardMotion(gesture, resolved.target === 'enemy');
               cardTransform = `translateX(-50%) translate3d(${m.dx.toFixed(1)}px, ${m.ty.toFixed(1)}px, 0) rotate(0deg) scale(${COMPACT_PRESS_SCALE})`;
@@ -2104,7 +2247,12 @@ export function BattleScreen({
         <RelicsModal
           relicIds={player.relics}
           exhaustedRelics={player.exhaustedRelics}
-          onClose={() => setShowRelics(false)}
+          relicCharges={player.relicCharges}
+          highlightRelicId={focusedRelicId}
+          onClose={() => {
+            setShowRelics(false);
+            setFocusedRelicId(null);
+          }}
         />
       )}
 

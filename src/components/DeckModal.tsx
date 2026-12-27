@@ -131,7 +131,7 @@ export function DeckModal({
               <div
                 ref={gridRef}
                 data-scroll-region="deck-modal"
-                className="game-scroll mt-2 min-h-0 flex-1 px-1 py-1"
+                className="game-scroll mt-2 min-h-0 flex-1 px-3 py-3"
               >
                 {displayList.length === 0 ? (
                   <div className="py-16 text-center text-sm font-medium text-[#5B606B]">

@@ -1,6 +1,116 @@
 import type { ReactNode } from 'react';
 import type { MapNodeType, RelicDef } from '../engine/types';
 
+/** Minimalist v2 corner right triangles & hairline crosshair registration ticks. */
+export function V2GeometricBackdrop({
+  topLeftColor = '#64748B',
+  bottomRightColor = '#F0BE00',
+  topLeftSubColor,
+  showCrosshairs = true,
+  className = '',
+}: {
+  topLeftColor?: string;
+  bottomRightColor?: string;
+  topLeftSubColor?: string;
+  showCrosshairs?: boolean;
+  className?: string;
+}) {
+  return (
+    <div
+      aria-hidden="true"
+      className={`pointer-events-none fixed inset-0 z-0 overflow-hidden ${className}`}
+    >
+      <div
+        className="absolute left-0 top-0 h-[92px] w-[92px] opacity-85 lg:h-[144px] lg:w-[144px]"
+        style={{
+          backgroundColor: topLeftColor,
+          clipPath: 'polygon(0 0, 100% 0, 0 100%)',
+        }}
+      />
+      {topLeftSubColor && (
+        <div
+          className="absolute left-0 top-[92px] h-[28px] w-[108px] opacity-85 lg:top-[144px] lg:h-[36px] lg:w-[140px]"
+          style={{
+            backgroundColor: topLeftSubColor,
+            clipPath: 'polygon(0 0, 56% 0, 0 100%)',
+          }}
+        />
+      )}
+      <div
+        className="absolute bottom-0 right-0 h-[104px] w-[104px] opacity-95 lg:h-[168px] lg:w-[168px]"
+        style={{
+          backgroundColor: bottomRightColor,
+          clipPath: 'polygon(100% 0, 100% 100%, 0 100%)',
+        }}
+      />
+      {showCrosshairs &&
+        [
+          'left-4 top-[68px] lg:left-7 lg:top-[76px]',
+          'right-4 top-[68px] lg:right-7 lg:top-[76px]',
+          'left-4 bottom-5 lg:left-7 lg:bottom-7',
+          'right-4 bottom-5 lg:right-7 lg:bottom-7',
+        ].map((pos, idx) => (
+          <svg
+            key={idx}
+            viewBox="0 0 14 14"
+            width={12}
+            height={12}
+            className={`absolute ${pos}`}
+            stroke="#181A1F"
+            strokeOpacity="0.34"
+            strokeWidth="1.2"
+          >
+            <path d="M7 0v14M0 7h14" />
+          </svg>
+        ))}
+    </div>
+  );
+}
+
+/** Flat concentric monochrome floor rings with centered solid triangle matching v2 RunEndScreen. */
+export function V2FloorRings({
+  accent = '#F0BE00',
+  className = '',
+}: {
+  accent?: string;
+  className?: string;
+}) {
+  return (
+    <svg viewBox="0 0 320 96" className={`pointer-events-none shrink-0 ${className}`} fill="none">
+      <ellipse cx="160" cy="48" rx="148" ry="38" stroke="#181A1F" strokeWidth="1.6" />
+      <ellipse cx="160" cy="48" rx="108" ry="26" stroke="#181A1F" strokeWidth="1.4" />
+      <polygon points="160,24 206,68 114,68" fill={accent} />
+    </svg>
+  );
+}
+
+/** Crisp inline monochrome stepped-tower contour wireframe replacing raster blueprint textures. */
+export function V2TowerWireframe({ className = '' }: { className?: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 360 720"
+      className={`pointer-events-none select-none ${className}`}
+      fill="none"
+    >
+      <g stroke="#181A1F" strokeOpacity="0.18" strokeWidth="1.1">
+        <path d="M120 720 L120 560 L155 530 L155 370 L185 340 L185 210 L215 180 L215 90 L230 50 L245 90 L245 180 L275 210 L275 340 L305 370 L305 530 L340 560 L340 720" />
+        <path d="M170 720 L170 430 L215 390 L215 210" />
+        <path d="M290 720 L290 430 L245 390 L245 210" />
+        <path d="M230 50 L230 720" />
+        <path d="M120 560 L340 560" />
+        <path d="M155 370 L305 370" />
+        <path d="M185 210 L275 210" />
+        <path d="M155 530 L230 470 L305 530" />
+        <path d="M185 340 L230 290 L275 340" />
+        <line x1="60" y1="620" x2="120" y2="560" />
+        <line x1="40" y1="720" x2="120" y2="620" />
+        <path d="M20 720 L355 720" />
+      </g>
+    </svg>
+  );
+}
+
 export function CropMarks({
   showSlashes = true,
   className = '',
@@ -243,6 +353,12 @@ export function RelicIcon({ motif, size = 18 }: { motif: RelicDef['motif']; size
       <>
         <rect x="3" y="5" width="18" height="14" rx="2" />
         <path d="M7 10l3 2.5L7 15M12 15h5" />
+      </>
+    ),
+    virus: (
+      <>
+        <circle cx="12" cy="11" r="6" />
+        <path d="M9.5 10.5h.01M14.5 10.5h.01M10 17v2.5M14 17v2.5M12 2v3M4.5 6.5l2 2M19.5 6.5l-2 2M3 13h3M18 13h3" />
       </>
     ),
   };

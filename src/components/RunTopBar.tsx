@@ -3,16 +3,17 @@ import { BookOpen, Map as MapIcon, Package } from 'lucide-react';
 import { getActDef, TOTAL_ACTS } from '../engine/data/acts';
 import type { RunState } from '../engine/types';
 import { useI18n } from '../i18n';
+import { useViewportSize } from '../ui/useViewportSize';
 import { ArkFrame } from './ArkShapes';
 import { DeckModal } from './DeckModal';
 import { ShardIcon } from './EditorialDecor';
-import { BlessingBadge, RelicBadge } from './GameArtUI';
+import { RelicBadge } from './GameArtUI';
 import { MapScreen } from './MapScreen';
 import { RelicsModal } from './RelicsModal';
 
 /**
  * Unified run HUD: one compact single-row icon bar on compact screens (48px + safe area),
- * full frosted tactical bar on desktop. Blessings get their own slim non-wrapping strip.
+ * full matte v2 tactical bar on desktop.
  */
 export function RunTopBar({
   run,
@@ -28,19 +29,26 @@ export function RunTopBar({
   rightSlot?: React.ReactNode;
 }) {
   const { ui } = useI18n();
+  const { width, height, isCompact } = useViewportSize();
+  const isShortDesktop = !isCompact && (width < 1024 || height < 520);
   const actDef = getActDef(run.act ?? 1);
   const [showDeck, setShowDeck] = useState(false);
   const [showMap, setShowMap] = useState(false);
   const [showRelics, setShowRelics] = useState(false);
-  const blessings = run.blessings ?? [];
 
   return (
     <>
-      {/* Compact icon HUD: never wraps, fixed height, safe-area aware */}
+      {/* Compact icon HUD: portrait only */}
+      {isCompact ? (
       <header
         style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
-        className="mobile-run-topbar relative z-30 flex h-[calc(48px+env(safe-area-inset-top,0px))] shrink-0 flex-nowrap items-center justify-between gap-1.5 overflow-hidden border-b border-[#181A1F]/16 bg-[#FAF6EC]/90 px-2 backdrop-blur-md lg:hidden"
+        className="mobile-run-topbar relative z-30 flex h-[calc(48px+env(safe-area-inset-top,0px))] shrink-0 flex-nowrap items-center justify-between gap-1.5 overflow-hidden border-b-[1.5px] border-[#181A1F] bg-[#FAF6EC] px-2"
       >
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute left-0 top-0 h-3 w-3 bg-[#F0BE00]"
+          style={{ clipPath: 'polygon(0 0, 100% 0, 0 100%)' }}
+        />
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
           <span
             className="shrink-0 px-1 py-[2px] font-mono-ui text-[8px] font-black tracking-[0.04em] text-[#FFFFFF]"
@@ -55,15 +63,24 @@ export function RunTopBar({
 
         <div className="flex shrink-0 items-center gap-1">
           <span
-            className="flex h-8 items-center gap-1 px-1 font-display text-[11px] font-bold text-[#181A1F]"
+            className="flex h-7 items-center gap-1 border border-[#181A1F]/28 bg-[#FFFDF8] px-1.5 font-display text-[11px] font-bold text-[#181A1F]"
             title={ui.common.hp}
           >
-            <span className="h-2 w-2 rounded-full bg-[#E04832]" />
+            <span
+              className="inline-block h-2 w-2 shrink-0 bg-[#E04832]"
+              style={{ clipPath: 'polygon(0 0, 100% 50%, 0 100%)' }}
+            />
             {run.hp}
             <span className="text-[9px] font-medium text-[#5B606B]">/{run.maxHp}</span>
           </span>
-          <span className="flex h-8 items-center gap-0.5 px-1 font-display text-[12px] font-bold text-[#181A1F]" title={ui.common.gold}>
-            <ShardIcon size={14} />
+          <span
+            className="flex h-7 items-center gap-1 border border-[#181A1F]/28 bg-[#FFFDF8] px-1.5 font-display text-[11px] font-bold text-[#181A1F]"
+            title={ui.common.gold}
+          >
+            <span
+              className="inline-block h-2 w-2 shrink-0 bg-[#F0BE00]"
+              style={{ clipPath: 'polygon(0 0, 100% 50%, 0 100%)' }}
+            />
             {run.gold}
           </span>
           <button
@@ -73,9 +90,9 @@ export function RunTopBar({
             title={`${ui.common.plugins} (${run.relics.length})`}
             className="touch-safe-button flex cursor-pointer items-center justify-center"
           >
-            <ArkFrame chamfer={{ tl: 7, tr: 7, br: 7, bl: 7 }} fill="#FFFDF8" stroke="rgba(24,26,31,0.42)" strokeWidth={1.3} className="h-[32px]">
+            <ArkFrame chamfer={{ tl: 6, tr: 6, br: 6, bl: 6 }} fill="#FFFDF8" stroke="#181A1F" strokeWidth={1.4} className="h-[30px]">
               <span className="flex items-center gap-1 px-2 text-[#181A1F]">
-                <Package size={13} strokeWidth={2.2} />
+                <Package size={13} strokeWidth={2.3} />
                 <span className="font-display text-[11px] font-black text-[#B45309]">{run.relics.length}</span>
               </span>
             </ArkFrame>
@@ -87,8 +104,8 @@ export function RunTopBar({
             title={ui.common.route}
             className="touch-safe-button flex cursor-pointer items-center justify-center"
           >
-            <ArkFrame chamfer={{ tl: 7, tr: 7, br: 7, bl: 7 }} fill="#FFFDF8" stroke="rgba(24,26,31,0.42)" strokeWidth={1.3} className="h-[32px] w-[34px]">
-              <MapIcon size={14} strokeWidth={2.2} className="text-[#181A1F]" />
+            <ArkFrame chamfer={{ tl: 6, tr: 6, br: 6, bl: 6 }} fill="#FFFDF8" stroke="#181A1F" strokeWidth={1.4} className="h-[30px] w-[32px]">
+              <MapIcon size={14} strokeWidth={2.3} className="text-[#181A1F]" />
             </ArkFrame>
           </button>
           <button
@@ -98,9 +115,9 @@ export function RunTopBar({
             title={ui.common.deck}
             className="touch-safe-button flex cursor-pointer items-center justify-center"
           >
-            <ArkFrame chamfer={{ tl: 7, tr: 7, br: 7, bl: 7 }} fill="#FFFDF8" stroke="rgba(24,26,31,0.42)" strokeWidth={1.3} className="h-[32px]">
+            <ArkFrame chamfer={{ tl: 6, tr: 6, br: 6, bl: 6 }} fill="#FFFDF8" stroke="#181A1F" strokeWidth={1.4} className="h-[30px]">
               <span className="flex items-center gap-1 px-2 text-[#181A1F]">
-                <BookOpen size={13} strokeWidth={2.2} />
+                <BookOpen size={13} strokeWidth={2.3} />
                 <span className="font-display text-[11px] font-black text-[#E04832]">{run.deck.length}</span>
               </span>
             </ArkFrame>
@@ -108,87 +125,101 @@ export function RunTopBar({
           {rightSlot}
         </div>
       </header>
-
-      {blessings.length > 0 && (
-        <div className="mobile-blessing-strip relative z-30 flex h-7 shrink-0 items-center gap-1 overflow-x-auto border-b border-[#181A1F]/12 bg-[#FAF6EC]/88 px-2 no-scrollbar lg:hidden">
-          {blessings.map((b) => (
-            <BlessingBadge key={b.id} blessing={b} className="h-5 px-2 text-[9px]" />
-          ))}
-        </div>
-      )}
-
-      {/* Desktop header */}
-      <header className="ark-enter-top relative z-30 hidden h-[56px] w-full shrink-0 items-center justify-between border-b-[1.5px] border-[#181A1F]/18 bg-[#FAF6EC]/94 pl-0 pr-5 backdrop-blur-sm lg:flex lg:pr-7">
-        <div className="flex min-w-0 flex-1 items-center gap-3.5">
-          <div className="flex h-[56px] shrink-0 items-center pl-7 pr-2">
-            <span className="relative flex items-center whitespace-nowrap font-display text-[17px] font-bold tracking-[0.04em] text-[#181A1F] lg:text-[19px]">
+      ) : (
+      <header
+        className={`ark-enter-top relative z-30 flex w-full shrink-0 items-center justify-between border-b-[1.5px] border-[#181A1F] bg-[#FAF6EC] ${
+          isShortDesktop ? 'h-[42px] pr-3' : 'h-[56px] pr-6'
+        }`}
+      >
+        <div className={`flex min-w-0 flex-1 items-center ${isShortDesktop ? 'gap-2.5' : 'gap-3.5'}`}>
+          <div className={`flex shrink-0 items-center ${isShortDesktop ? 'h-[42px]' : 'h-[56px]'}`}>
+            <div
+              className={`flex h-full items-center gap-2 bg-[#181A1F] ${isShortDesktop ? 'pl-3 pr-5' : 'pl-5 pr-7'}`}
+              style={{ clipPath: 'polygon(0 0, 100% 0, calc(100% - 16px) 100%, 0 100%)' }}
+            >
               <span
-                className="mr-2 inline-block px-1.5 py-[1px] align-middle font-mono-ui text-[9.5px] font-black tracking-[0.12em] text-[#FFFFFF]"
+                className="px-1.5 py-[1px] font-mono-ui text-[9px] font-black tracking-[0.08em] text-[#FFFFFF]"
                 style={{ backgroundColor: actDef.accentColor }}
               >
                 {actDef.shortLabel}/{TOTAL_ACTS}
               </span>
-              {String(Math.max(0, run.floor)).padStart(2, '0')}{' '}
-              <span className="text-[#5B606B]">//</span> {title}
-              <span className="mx-2 text-[#181A1F]/35">·</span>
-              <span style={{ color: accentColor }}>{enTitle}</span>
+              <span className={`font-display font-black tracking-[0.06em] text-[#F0BE00] ${isShortDesktop ? 'text-[13.5px]' : 'text-[16px]'}`}>
+                {String(Math.max(0, run.floor)).padStart(2, '0')}
+              </span>
+            </div>
+            <span
+              aria-hidden="true"
+              className={`-ml-2.5 h-full bg-[#F0BE00] ${isShortDesktop ? 'w-3' : 'w-3.5'}`}
+              style={{ clipPath: 'polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%)' }}
+            />
+            <span className={`ml-2.5 flex items-center whitespace-nowrap font-display font-black tracking-[0.04em] text-[#181A1F] ${isShortDesktop ? 'text-[14px]' : 'text-[17px] lg:text-[18px]'}`}>
+              <span>{title}</span>
+              {width >= 900 && (
+                <>
+                  <span className="mx-2 text-[#5B606B]">//</span>
+                  <span className="font-mono-ui text-[13px] font-bold tracking-[0.12em]" style={{ color: accentColor }}>
+                    {enTitle}
+                  </span>
+                </>
+              )}
             </span>
           </div>
 
-          <span className="hidden h-6 w-[1.5px] shrink-0 bg-[#181A1F]/18 xl:inline-block" />
+          <span className="hidden h-5 w-[1.5px] shrink-0 bg-[#181A1F]/28 xl:inline-block" />
 
-          <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto no-scrollbar">
-            {run.relics.slice(0, 10).map((rid) => (
+          <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto no-scrollbar">
+            {run.relics.slice(0, 12).map((rid) => (
               <RelicBadge
                 key={rid}
                 relicId={rid}
-                size={34}
+                size={isShortDesktop ? 26 : 34}
                 exhausted={(run.exhaustedRelics ?? []).includes(rid)}
+                charges={run.relicCharges?.[rid]}
                 onClick={() => setShowRelics(true)}
               />
             ))}
-            {run.relics.length > 10 && (
+            {run.relics.length > 12 && (
               <button
                 onClick={() => setShowRelics(true)}
-                className="shrink-0 cursor-pointer border border-[#181A1F]/30 bg-[#FFFDF8] px-2 py-1 font-mono-ui text-[10px] font-bold text-[#181A1F]"
+                className="shrink-0 cursor-pointer border-[1.5px] border-[#181A1F] bg-[#FFFDF8] px-2 py-1 font-mono-ui text-[10px] font-bold text-[#181A1F]"
               >
-                +{run.relics.length - 10}
+                +{run.relics.length - 12}
               </button>
             )}
-            {blessings.map((b) => (
-              <BlessingBadge key={b.id} blessing={b} />
-            ))}
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-3">
-          <div className="hidden items-center gap-1.5 border border-[#181A1F]/22 bg-[#FFFDF8] px-2.5 py-1 font-display text-[13px] font-bold text-[#181A1F] sm:flex">
-            <span className="inline-block h-2 w-2 bg-[#E04832]" />
+        <div className={`flex shrink-0 items-center ${isShortDesktop ? 'gap-1.5' : 'gap-2.5'}`}>
+          <div className={`flex items-center gap-1.5 border-[1.5px] border-[#181A1F] bg-[#FFFDF8] font-display font-bold text-[#181A1F] ${isShortDesktop ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-[12.5px]'}`}>
+            <span
+              className="inline-block h-2.5 w-2.5 bg-[#E04832]"
+              style={{ clipPath: 'polygon(0 0, 100% 50%, 0 100%)' }}
+            />
             <span>
               HP {run.hp}/{run.maxHp}
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5" title={ui.common.gold}>
-            <ShardIcon size={20} />
-            <span className="font-display text-[20px] font-bold text-[#181A1F]">{run.gold}</span>
+          <div className={`flex items-center gap-1 border-[1.5px] border-[#181A1F] bg-[#FFFDF8] ${isShortDesktop ? 'px-2 py-0.5' : 'px-2.5 py-1'}`} title={ui.common.gold}>
+            <ShardIcon size={isShortDesktop ? 13 : 16} />
+            <span className={`font-display font-black leading-none text-[#181A1F] ${isShortDesktop ? 'text-[12px]' : 'text-[15px]'}`}>{run.gold}</span>
           </div>
 
-          <span className="h-6 w-[1.5px] bg-[#181A1F]/18" />
+          <span className={`w-[1.5px] bg-[#181A1F]/28 ${isShortDesktop ? 'h-4' : 'h-5'}`} />
 
           <button
             onClick={() => setShowMap(true)}
             className="cursor-pointer transition-transform hover:-translate-y-0.5"
           >
             <ArkFrame
-              chamfer={{ tl: 7, tr: 7, br: 7, bl: 7 }}
+              chamfer={{ tl: 6, tr: 6, br: 6, bl: 6 }}
               fill="#FFFDF8"
-              stroke="rgba(24,26,31,0.42)"
-              strokeWidth={1.3}
-              className="h-[36px]"
+              stroke="#181A1F"
+              strokeWidth={1.5}
+              className={isShortDesktop ? 'h-[28px]' : 'h-[34px]'}
             >
-              <span className="flex items-center gap-1.5 whitespace-nowrap px-3.5 text-[12.5px] font-black tracking-[0.06em] text-[#181A1F]">
-                <MapIcon size={15} strokeWidth={2.2} />
+              <span className={`flex items-center gap-1.5 whitespace-nowrap font-black tracking-[0.06em] text-[#181A1F] ${isShortDesktop ? 'px-2.5 text-[11px]' : 'px-3.5 text-[12px]'}`}>
+                <MapIcon size={isShortDesktop ? 12 : 14} strokeWidth={2.3} />
                 <span>{ui.common.route}</span>
               </span>
             </ArkFrame>
@@ -199,16 +230,16 @@ export function RunTopBar({
             className="cursor-pointer transition-transform hover:-translate-y-0.5"
           >
             <ArkFrame
-              chamfer={{ tl: 7, tr: 7, br: 7, bl: 7 }}
+              chamfer={{ tl: 6, tr: 6, br: 6, bl: 6 }}
               fill="#FFFDF8"
-              stroke="rgba(24,26,31,0.42)"
-              strokeWidth={1.3}
-              className="h-[36px]"
+              stroke="#181A1F"
+              strokeWidth={1.5}
+              className={isShortDesktop ? 'h-[28px]' : 'h-[34px]'}
             >
-              <span className="flex items-center gap-1.5 whitespace-nowrap px-3.5 text-[12.5px] font-black tracking-[0.06em] text-[#181A1F]">
-                <BookOpen size={15} strokeWidth={2.2} />
+              <span className={`flex items-center gap-1.5 whitespace-nowrap font-black tracking-[0.06em] text-[#181A1F] ${isShortDesktop ? 'px-2.5 text-[11px]' : 'px-3.5 text-[12px]'}`}>
+                <BookOpen size={isShortDesktop ? 12 : 14} strokeWidth={2.3} />
                 <span>{ui.common.deck}</span>
-                <span className="font-display text-[15px] font-bold text-[#E04832]">
+                <span className={`font-display font-bold text-[#E04832] ${isShortDesktop ? 'text-[12px]' : 'text-[14px]'}`}>
                   {run.deck.length}
                 </span>
               </span>
@@ -218,6 +249,7 @@ export function RunTopBar({
           {rightSlot}
         </div>
       </header>
+      )}
 
       {/* Map preview sits at z-60 below collection modals (z-70) and locks to internal map scrolling. */}
       {showMap && (
@@ -239,6 +271,7 @@ export function RunTopBar({
         <RelicsModal
           relicIds={run.relics}
           exhaustedRelics={run.exhaustedRelics}
+          relicCharges={run.relicCharges}
           onClose={() => setShowRelics(false)}
         />
       )}

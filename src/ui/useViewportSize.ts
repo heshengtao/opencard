@@ -19,10 +19,12 @@ export function useViewportSize() {
     };
   }, []);
 
+  const isLandscape = size.width > size.height;
+  const isCompact = size.width < 1024 && !isLandscape;
   return {
     ...size,
-    isCompact: size.width < 1024,
-    isLandscape: size.width > size.height,
-    isCompactLandscape: size.width < 1024 && size.width > size.height,
+    isCompact,
+    isLandscape,
+    isCompactLandscape: false,
   };
 }

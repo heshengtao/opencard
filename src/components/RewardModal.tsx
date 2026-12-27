@@ -1,13 +1,91 @@
-import { RefreshCw, Sparkles } from 'lucide-react';
+import { useState } from 'react';
+import { createPortal } from 'react-dom';
+import { ArrowRight, Info, RefreshCw, Sparkles, X } from 'lucide-react';
 import { getActDef, TOTAL_ACTS } from '../engine/data/acts';
+import { resolveCard } from '../engine/data/cards';
+import { extractCardKeywords } from '../engine/data/keywords';
 import { RELIC_RARITY_COLOR } from '../engine/data/relics';
 import type { RewardState } from '../engine/types';
 import { useI18n } from '../i18n';
 import { useViewportSize } from '../ui/useViewportSize';
-import { CardView } from './CardView';
-import { CropMarks, ShardIcon } from './EditorialDecor';
+import { ArkFrame } from './ArkShapes';
+import { CARD_BASE_H, CARD_BASE_W, CardView } from './CardView';
+import { ShardIcon } from './EditorialDecor';
 import { FitStage } from './FitStage';
-import { OrnateModalShell, OrnatePlaqueButton, RelicBadge } from './GameArtUI';
+import { RelicBadge } from './GameArtUI';
+
+function FocusCornerTriangles({ active, size = 14 }: { active: boolean; size?: number }) {
+  if (!active) return null;
+  const s = `${size}px`;
+  return (
+    <span aria-hidden="true" className="pointer-events-none absolute -inset-2 z-20">
+      <span
+        className="absolute left-0 top-0 bg-[#F0BE00]"
+        style={{ width: s, height: s, clipPath: 'polygon(0 0, 100% 0, 0 100%)' }}
+      />
+      <span
+        className="absolute right-0 top-0 bg-[#F0BE00]"
+        style={{ width: s, height: s, clipPath: 'polygon(0 0, 100% 0, 100% 100%)' }}
+      />
+      <span
+        className="absolute bottom-0 left-0 bg-[#F0BE00]"
+        style={{ width: s, height: s, clipPath: 'polygon(0 0, 100% 100%, 0 100%)' }}
+      />
+      <span
+        className="absolute bottom-0 right-0 bg-[#F0BE00]"
+        style={{ width: s, height: s, clipPath: 'polygon(100% 0, 100% 100%, 0 100%)' }}
+      />
+    </span>
+  );
+}
+
+function FlatRewardButton({
+  fill,
+  textColor,
+  onClick,
+  disabled = false,
+  icon,
+  children,
+  className = '',
+  contentClassName,
+}: {
+  fill: string;
+  textColor: string;
+  onClick?: () => void;
+  disabled?: boolean;
+  icon?: React.ReactNode;
+  children: React.ReactNode;
+  className?: string;
+  contentClassName?: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className={`touch-safe-button inline-flex min-w-0 cursor-pointer items-center justify-center transition-transform duration-150 hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-65 disabled:hover:translate-y-0 ${className}`}
+    >
+      <ArkFrame
+        chamfer={{ tl: 8, tr: 8, br: 8, bl: 8 }}
+        fill={disabled ? '#D6D3C9' : fill}
+        stroke={disabled ? '#8B8E94' : '#181A1F'}
+        strokeWidth={1.8}
+        className="h-full w-full"
+      >
+        <span
+          className={
+            contentClassName ??
+            'flex h-full w-full items-center justify-center gap-2 whitespace-nowrap px-5 text-[12.5px] font-black tracking-[0.06em]'
+          }
+          style={{ color: disabled ? '#6B7280' : textColor }}
+        >
+          {icon}
+          <span>{children}</span>
+        </span>
+      </ArkFrame>
+    </button>
+  );
+}
 
 export function RewardModal({
   reward,
@@ -32,8 +110,12 @@ export function RewardModal({
   onPickBossRelic?: (relicId: string) => void;
   onContinue: () => void;
 }) {
-  const { locale, ui, tRelic } = useI18n();
-  const { isCompact, isCompactLandscape, height } = useViewportSize();
+  const { locale, ui, tRelic, tCard, tKeywords } = useI18n();
+  const { isCompact, width, height } = useViewportSize();
+  const isShortDesktop = !isCompact && (width < 1024 || height < 520);
+  const [hoveredCardId, setHoveredCardId] = useState<string | null>(null);
+  const [inspectCardId, setInspectCardId] = useState<string | null>(null);
+  const [inspectRelicId, setInspectRelicId] = useState<string | null>(null);
   const isEn = locale === 'en';
   const relic = reward.relicId ? tRelic(reward.relicId) : null;
   const relicPal = relic ? RELIC_RARITY_COLOR[relic.rarity] : null;
@@ -49,9 +131,6 @@ export function RewardModal({
       ? `Act ${Math.max(1, nextAct - 1)} Boss Spoils`
       : `第 ${Math.max(1, nextAct - 1)} 章首领战利品`
     : ui.reward.title;
-  const compactSubTitle = isBoss
-    ? 'BOSS SPOILS // SELECT OVERCLOCK & ADVANCE'
-    : 'CHOOSE ONE PROMPT // REWARD';
   const bossBadgeText = isEn
     ? `ACT ${Math.max(1, nextAct - 1)} / ${TOTAL_ACTS} CLEARED`
     : `第 ${Math.max(1, nextAct - 1)} / ${TOTAL_ACTS} 章首领已击败`;
@@ -72,101 +151,298 @@ export function RewardModal({
       ? `Skip cards & enter Act ${nextAct} (+${healPreview} HP) →`
       : `直接进入${nextActDef.name}（回复 +${healPreview} HP）→`
     : ui.reward.returnDirect;
+  const skipLabel = noSkipGold
+    ? isEn
+      ? 'Skip (+0 Gold)'
+      : '跳过 (+0 金币)'
+    : ui.reward.skipBtn;
+  const rerollLabel = freeReroll
+    ? `${ui.reward.rerollFreeBtn}${rerollsLeft > 1 ? ` (${rerollsLeft})` : ''}`
+    : ui.reward.rerollBtn;
 
-  const renderLootItems = (itemHeight: string) => (
-    <>
+  const isCardFocused = (defId: string, idx: number) =>
+    hoveredCardId !== null
+      ? hoveredCardId === defId
+      : idx === Math.floor(reward.cardChoices.length / 2);
+
+  // Flat geometric corner planes + crosshair registration ticks (1:1 matching proto_v2_reward_desktop.png)
+  const backgroundDecor = (
+    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+      {/* Top-left slate right triangle */}
       <div
-        className={`ark-chamfer-sm flex ${itemHeight} shrink-0 items-center gap-1.5 border border-[#181A1F]/22 bg-[#F5EFE0] px-2.5 text-[11px] font-bold whitespace-nowrap text-[#181A1F]`}
-      >
-        <ShardIcon size={14} />
-        <span>{ui.reward.goldLoot(reward.gold)}</span>
-        {reward.goldClaimed && (
-          <span className="text-[9px] font-medium text-[#5B606B]">{ui.reward.claimedTag}</span>
-        )}
-      </div>
-      {relic && relicPal && !isBoss && (
-        <button
-          type="button"
-          onClick={onClaimRelic}
-          disabled={reward.relicClaimed}
-          style={{ borderColor: relicPal.border }}
-          className={`ark-chamfer-sm flex ${itemHeight} min-w-0 flex-1 cursor-pointer items-center gap-1.5 overflow-hidden border-[1.5px] bg-[#FFFDF8] px-2 text-left transition-colors hover:bg-[#FEF9C3] disabled:cursor-default disabled:opacity-65`}
+        className="absolute left-0 top-0 h-[110px] w-[110px] bg-[#64748B]/78 lg:h-[180px] lg:w-[180px]"
+        style={{ clipPath: 'polygon(0 0, 100% 0, 0 100%)' }}
+      />
+      {/* Bottom-right tactical yellow right triangle */}
+      <div
+        className="absolute bottom-0 right-0 h-[120px] w-[120px] bg-[#F0BE00] lg:h-[210px] lg:w-[210px]"
+        style={{ clipPath: 'polygon(100% 0, 100% 100%, 0 100%)' }}
+      />
+      {/* Corner crosshair registration ticks */}
+      {[
+        'left-4 top-[72px] lg:left-7 lg:top-[82px]',
+        'right-4 top-[72px] lg:right-7 lg:top-[82px]',
+        'left-4 bottom-5 lg:left-7 lg:bottom-8',
+        'right-4 bottom-5 lg:right-7 lg:bottom-8',
+      ].map((pos, idx) => (
+        <svg
+          key={idx}
+          viewBox="0 0 16 16"
+          width={14}
+          height={14}
+          className={`absolute ${pos}`}
+          stroke="#181A1F"
+          strokeOpacity="0.45"
+          strokeWidth="1.2"
         >
-          <span className="pointer-events-none shrink-0">
-            <RelicBadge relicId={relic.id} size={28} showTooltip={false} />
-          </span>
-          <span className="flex min-w-0 flex-1 items-center gap-1 whitespace-nowrap">
-            <span className="min-w-0 shrink truncate text-[11px] font-bold text-[#181A1F]">
-              {relic.name}
-            </span>
-            <span className="shrink-0 text-[10px] font-semibold text-[#5B606B]">
-              {reward.relicClaimed ? ui.reward.claimedTag : ui.reward.clickToClaim}
-            </span>
-          </span>
-        </button>
-      )}
-    </>
-  );
-
-  const renderRewardGrid = (extraClass = '') => (
-    <div
-      data-reward-card-row
-      className={`grid items-stretch ${extraClass}`}
-      style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(' + reward.cardChoices.length + ', minmax(0, 1fr))',
-        gap: '6px',
-        gridAutoRows: '1fr',
-      }}
-    >
-      {reward.cardChoices.map((defId) => (
-        <div key={defId} data-reward-card className="flex min-w-0 w-full">
-          <CardView
-            instance={{
-              uid: 'rew_' + defId,
-              defId,
-              upgraded: Boolean(reward.upgradedChoiceIds?.includes(defId)),
-            }}
-            compact
-            nativeTitle={false}
-            playable
-            className="h-full [&>div]:h-full [&>div>div]:h-full"
-            onClick={() => onPickCard(defId)}
-          />
-        </div>
+          <path d="M8 0v16M0 8h16" />
+        </svg>
       ))}
     </div>
   );
 
-  const renderSkipRerollRow = () => (
-    <div className="flex flex-nowrap gap-2">
-      <OrnatePlaqueButton
-        variant="secondary"
-        icon={<ShardIcon size={14} />}
-        onClick={onSkipCards}
-        className="h-10 flex-1 px-0 py-0"
-        contentClassName="flex h-full w-full items-center justify-center gap-1 whitespace-nowrap px-2 text-[11px] font-black tracking-[0.03em]"
+  const renderLootChips = (chipHeight: string, compactMode = false) => (
+    <>
+      <ArkFrame
+        chamfer={{ tl: 7, tr: 7, br: 7, bl: 7 }}
+        fill={reward.goldClaimed ? '#E5DFD0' : '#F0BE00'}
+        stroke="#181A1F"
+        strokeWidth={1.8}
+        className={`${chipHeight} shrink-0`}
       >
-        {noSkipGold
-          ? locale === 'en'
-            ? 'Skip (+0 Gold)'
-            : '跳过 (+0 金币)'
-          : ui.reward.skipBtn}
-      </OrnatePlaqueButton>
-      <OrnatePlaqueButton
-        variant="secondary"
-        icon={<RefreshCw size={13} />}
-        onClick={onReroll}
-        disabled={rerollsLeft <= 0 || (!freeReroll && gold < 20)}
-        className="h-10 flex-1 px-0 py-0"
-        contentClassName="flex h-full w-full items-center justify-center gap-1 whitespace-nowrap px-2 text-[11px] font-black tracking-[0.03em]"
-      >
-        {freeReroll
-          ? `${ui.reward.rerollFreeBtn}${rerollsLeft > 1 ? ` (${rerollsLeft})` : ''}`
-          : ui.reward.rerollBtn}
-      </OrnatePlaqueButton>
-    </div>
+        <span
+          className={`flex h-full items-center gap-1.5 whitespace-nowrap font-display font-black text-[#181A1F] ${
+            compactMode ? 'px-2.5 text-[11px]' : 'px-4 text-[13px]'
+          }`}
+        >
+          <ShardIcon size={compactMode ? 13 : 15} />
+          <span>{ui.reward.goldLoot(reward.gold)}</span>
+          {reward.goldClaimed && (
+            <span className="font-sans text-[9.5px] font-bold text-[#4A4F5A]">
+              {ui.reward.claimedTag}
+            </span>
+          )}
+        </span>
+      </ArkFrame>
+
+      {relic && relicPal && !isBoss && (
+        <div className={`flex items-stretch gap-1 ${compactMode ? 'min-w-0 flex-1' : ''}`}>
+          <button
+            type="button"
+            onClick={onClaimRelic}
+            disabled={reward.relicClaimed}
+            className={`touch-safe-button cursor-pointer transition-transform hover:-translate-y-0.5 disabled:cursor-default disabled:opacity-70 disabled:hover:translate-y-0 ${
+              compactMode ? 'min-w-0 flex-1' : ''
+            }`}
+          >
+            <ArkFrame
+              chamfer={{ tl: 7, tr: 7, br: 7, bl: 7 }}
+              fill={reward.relicClaimed ? '#E5DFD0' : '#5C6D82'}
+              stroke="#181A1F"
+              strokeWidth={1.8}
+              className={`${chipHeight} w-full`}
+            >
+              <span
+                className={`flex h-full items-center gap-2 whitespace-nowrap font-bold ${
+                  reward.relicClaimed ? 'text-[#4A4F5A]' : 'text-[#FFFDF8]'
+                } ${compactMode ? 'min-w-0 px-2 text-[11px]' : 'px-3.5 text-[12.5px]'}`}
+              >
+                <span className="pointer-events-none shrink-0">
+                  <RelicBadge relicId={relic.id} size={compactMode ? 24 : 28} showTooltip={false} />
+                </span>
+                <span className="min-w-0 truncate font-black">{relic.name}</span>
+                <span
+                  className={`shrink-0 font-mono-ui text-[9px] font-bold ${
+                    reward.relicClaimed ? 'text-[#5B606B]' : 'text-[#FDE047]'
+                  }`}
+                >
+                  {reward.relicClaimed ? ui.reward.claimedTag : ui.reward.clickToClaim}
+                </span>
+              </span>
+            </ArkFrame>
+          </button>
+          {compactMode && (
+            <button
+              type="button"
+              data-reward-relic-info={relic.id}
+              onClick={() => setInspectRelicId(relic.id)}
+              aria-label={isEn ? 'Plugin details' : '查看插件详情'}
+              className="touch-safe-button flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center border-[1.6px] border-[#181A1F] bg-[#FFFDF8] text-[#181A1F]"
+            >
+              <Info size={15} strokeWidth={2.4} />
+            </button>
+          )}
+        </div>
+      )}
+    </>
   );
+
+  const renderRewardGrid = (extraClass = '') => {
+    const n = Math.max(1, reward.cardChoices.length);
+    const gap = 6;
+    const availW = Math.min(520, width - 20) - 16;
+    const maxScaleByWidth = (availW - (n - 1) * gap) / (n * CARD_BASE_W);
+    const maxScaleByHeight = 0.48;
+    const cardScale = Math.max(0.28, Math.min(0.48, maxScaleByWidth, maxScaleByHeight));
+    const pickLabel = isEn ? 'PICK' : '选择';
+    const hintText = isEn
+      ? 'Tap card to zoom · Tap button below to pick'
+      : '轻点卡牌放大查看 · 点下方选择按钮拿取';
+
+    return (
+      <div className={`flex flex-col items-center gap-1.5 ${extraClass}`}>
+        <div
+          data-reward-card-row
+          className="flex w-full items-stretch justify-center px-1 pb-1 pt-2"
+          style={{ gap: `${gap}px` }}
+        >
+          {reward.cardChoices.map((defId, idx) => {
+            const focused = isCardFocused(defId, idx);
+            const upgraded = Boolean(reward.upgradedChoiceIds?.includes(defId));
+            return (
+              <div
+                key={defId}
+                data-reward-card
+                className={`relative flex min-w-0 flex-col items-center gap-2 transition-transform duration-150 ${
+                  focused ? '-translate-y-0.5' : ''
+                }`}
+              >
+                <div className="relative">
+                  <FocusCornerTriangles active={focused} size={9} />
+                  <CardView
+                    instance={{ uid: 'rew_' + defId, defId, upgraded }}
+                    scale={cardScale}
+                    nativeTitle={false}
+                    playable
+                    showKeywords={false}
+                    onClick={() => setInspectCardId(defId)}
+                  />
+                </div>
+                <button
+                  type="button"
+                  data-reward-pick={defId}
+                  onClick={() => onPickCard(defId)}
+                  style={{ width: `${Math.round(CARD_BASE_W * cardScale)}px` }}
+                  className="touch-safe-button cursor-pointer transition-transform active:scale-[0.97]"
+                >
+                  <ArkFrame
+                    chamfer={{ tl: 6, tr: 6, br: 6, bl: 6 }}
+                    fill="#181A1F"
+                    stroke="#181A1F"
+                    strokeWidth={1.6}
+                    cornerAccent="yellow-br"
+                    className="h-8 w-full"
+                  >
+                    <span className="flex h-full w-full items-center justify-center font-mono-ui text-[11px] font-black tracking-[0.08em] text-[#F0BE00]">
+                      ▸ {pickLabel}
+                    </span>
+                  </ArkFrame>
+                </button>
+              </div>
+            );
+          })}
+        </div>
+        <div className="font-mono-ui text-[9px] font-bold tracking-[0.06em] text-[#5C6D82]">
+          {hintText}
+        </div>
+      </div>
+    );
+  };
+
+  const inspectModal =
+    inspectCardId &&
+    typeof document !== 'undefined' &&
+    (() => {
+      const upgraded = Boolean(reward.upgradedChoiceIds?.includes(inspectCardId));
+      const rawCard = resolveCard({
+        uid: `rew_insp_${inspectCardId}`,
+        defId: inspectCardId,
+        upgraded,
+      });
+      const resolved = tCard(rawCard);
+      const keywords = extractCardKeywords(resolved, tKeywords(), isEn).slice(0, 3);
+      const modalScale = Math.min(0.94, (height * 0.54) / CARD_BASE_H, (width - 48) / CARD_BASE_W);
+      return createPortal(
+        <div
+          data-reward-inspect-modal="true"
+          className="fixed inset-0 z-[70] flex items-center justify-center overflow-hidden bg-[#181A1F]/55 p-4 backdrop-blur-xs"
+          onClick={() => setInspectCardId(null)}
+        >
+          <div
+            className="flex max-h-full w-full max-w-[340px] flex-col items-center overflow-y-auto border-2 border-[#181A1F] bg-[#FAF6EC] p-3 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-1.5 flex w-full items-center justify-between">
+              <span className="flex items-center gap-1.5 font-mono-ui text-[10px] font-black tracking-[0.12em] text-[#181A1F]">
+                <span className="inline-block h-2 w-2 bg-[#F0BE00]" />
+                {isEn ? 'CARD PREVIEW' : '卡牌详情预览'}
+              </span>
+              <button
+                type="button"
+                onClick={() => setInspectCardId(null)}
+                aria-label={ui.common.close}
+                className="touch-safe-button flex h-8 w-8 cursor-pointer items-center justify-center border border-[#181A1F]/35 bg-[#FFFDF8] text-[#181A1F]"
+              >
+                <X size={16} strokeWidth={2.5} />
+              </button>
+            </div>
+            <CardView
+              instance={{ uid: `rew_insp_${inspectCardId}`, defId: inspectCardId, upgraded }}
+              scale={modalScale}
+              playable
+              disabled={false}
+              showKeywords={false}
+              nativeTitle={false}
+            />
+            {keywords.length > 0 && (
+              <div className="mt-2.5 flex w-full flex-col gap-1.5">
+                {keywords.map((kw) => (
+                  <div
+                    key={kw.id}
+                    className="overflow-hidden border border-[#181A1F] bg-[#FFFDF8]"
+                  >
+                    <div className="flex items-center justify-between bg-[#181A1F] px-2.5 py-1">
+                      <span className="flex items-center gap-1.5 text-[11px] font-black text-[#FFFDF8]">
+                        <span className="inline-block h-1.5 w-1.5 bg-[#F0BE00]" />
+                        {kw.term}
+                      </span>
+                      <span className="font-mono-ui text-[8px] font-bold text-[#FFFDF8]/65">
+                        {kw.en}
+                      </span>
+                    </div>
+                    <p className="m-0 px-2.5 py-1.5 text-[10.5px] leading-[1.4] text-[#2B2F38]">
+                      {kw.description}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className="mt-3 flex w-full items-center gap-2">
+              <button
+                type="button"
+                data-reward-inspect-pick={inspectCardId}
+                onClick={() => {
+                  const id = inspectCardId;
+                  setInspectCardId(null);
+                  onPickCard(id);
+                }}
+                className="touch-safe-button flex h-10 min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 bg-[#181A1F] px-3 text-xs font-black tracking-[0.06em] text-[#F0BE00]"
+              >
+                <span>▸ {isEn ? 'SELECT CARD' : '选择此卡'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setInspectCardId(null)}
+                className="touch-safe-button h-10 shrink-0 cursor-pointer border border-[#181A1F]/40 bg-[#FFFDF8] px-3 text-xs font-bold text-[#181A1F]"
+              >
+                {ui.common.close}
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      );
+    })();
 
   const renderDoneHint = (inline = false) => (
     <div
@@ -176,7 +452,7 @@ export function RewardModal({
     >
       <Sparkles size={14} className="shrink-0 text-[#D8A300]" />
       <p
-        className={`m-0 font-semibold text-[#2B2F38] ${
+        className={`m-0 font-semibold text-[#181A1F] ${
           inline
             ? 'truncate text-[10.5px] leading-tight'
             : 'line-clamp-2 text-center text-[11.5px] leading-snug'
@@ -187,536 +463,274 @@ export function RewardModal({
     </div>
   );
 
+  // ==================== DESKTOP (1:1 matching proto_v2_reward_desktop.png) ====================
   if (!isCompact) {
     return (
       <div
         data-screen="reward"
-        className="ark-surface relative flex h-full min-h-0 w-full flex-1 items-center justify-center p-6"
-      >
-        <CropMarks />
-
-        <div className="flex h-full w-full items-center justify-center">
-          <div className="animate-fade-in-up flex max-h-full w-full max-w-5xl flex-col justify-center">
-            <OrnateModalShell className="shrink-0 items-center p-8 md:p-10">
-              {isBoss && (
-                <div
-                  className="mb-2 px-3 py-0.5 font-mono-ui text-[10px] font-black tracking-[0.2em] text-[#FFFFFF]"
-                  style={{ backgroundColor: getActDef(Math.max(1, nextAct - 1)).accentColor }}
-                >
-                  {isEn
-                    ? `ACT ${Math.max(1, nextAct - 1)} / ${TOTAL_ACTS} CLEARED`
-                    : `第 ${Math.max(1, nextAct - 1)} / ${TOTAL_ACTS} 章首领已击败`}
-                </div>
-              )}
-              <div className="flex w-full items-center justify-center gap-4 pt-1">
-                <span className="h-[2px] flex-1 bg-[#181A1F]/16" />
-                <h2 className="text-[28px] font-black tracking-[0.08em] text-[#181A1F] md:text-[34px]">
-                  {isBoss
-                    ? isEn
-                      ? `Act ${Math.max(1, nextAct - 1)} Boss Spoils`
-                      : `第 ${Math.max(1, nextAct - 1)} 章首领战利品`
-                    : ui.reward.title}
-                </h2>
-                <span className="h-[2px] flex-1 bg-[#181A1F]/16" />
-              </div>
-              <p className="mt-1 text-center font-mono-ui text-[10px] font-semibold tracking-[0.26em] text-[#D8A300]">
-                {isBoss ? 'BOSS SPOILS // SELECT OVERCLOCK & ADVANCE' : 'CHOOSE ONE PROMPT // REWARD'}
-              </p>
-
-              {/* Boss 3-Choice Voluntary Overclock Plugin Selector */}
-              {isBoss && bossChoices.length > 0 && (
-                <div className="mt-5 w-full">
-                  <div className="mb-2.5 flex items-center justify-center gap-2 font-mono-ui text-[10.5px] font-black tracking-[0.14em] text-[#B91C1C]">
-                    <span>
-                      {reward.relicClaimed
-                        ? isEn
-                          ? 'OVERCLOCK PLUGIN CLAIMED'
-                          : '已装配过载插件'
-                        : isEn
-                          ? 'OPTIONAL: PICK 1 OVERCLOCK PLUGIN'
-                          : '自愿三选一 · 过载插件（可跳过）'}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-                    {bossChoices.map((rid) => {
-                      const br = tRelic(rid);
-                      const bp = RELIC_RARITY_COLOR[br.rarity];
-                      const picked = reward.relicClaimed && reward.relicId === rid;
-                      return (
-                        <button
-                          key={rid}
-                          type="button"
-                          disabled={reward.relicClaimed}
-                          onClick={() => onPickBossRelic?.(rid)}
-                          className={`ark-chamfer-sm flex cursor-pointer items-start gap-3 border-[1.6px] p-3 text-left transition-all ${
-                            picked
-                              ? 'border-[#181A1F] bg-[#FEF9C3] shadow-md'
-                              : reward.relicClaimed
-                                ? 'border-[#181A1F]/16 bg-[#F5EFE0]/60 opacity-45 cursor-default'
-                                : 'border-[#E04832]/55 bg-[#FFFDF8] hover:-translate-y-0.5 hover:border-[#E04832] hover:bg-[#FEF2F2]'
-                          }`}
-                        >
-                          <RelicBadge relicId={br.id} size={42} showTooltip={false} />
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="text-[13px] font-black text-[#181A1F]">{br.name}</span>
-                              <span
-                                className="border px-1.5 py-[0.5px] font-mono-ui text-[8.5px] font-black"
-                                style={{ backgroundColor: bp.bg, color: bp.text, borderColor: bp.border }}
-                              >
-                                {picked
-                                  ? isEn
-                                    ? 'PICKED'
-                                    : '已选'
-                                  : ui.relicRarities[br.rarity]}
-                              </span>
-                            </div>
-                            <p className="mt-1 text-[11px] leading-snug text-[#4A4F5A]">
-                              {br.description}
-                            </p>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {/* Gold & Relic row */}
-              <div className="mt-5 flex flex-wrap items-center justify-center gap-4">
-                <div className="ark-chamfer-sm flex items-center gap-2 border border-[#181A1F]/22 bg-[#F5EFE0] px-4 py-2 text-sm font-bold text-[#181A1F]">
-                  <ShardIcon size={18} />
-                  <span>{ui.reward.goldLoot(reward.gold)}</span>
-                  {reward.goldClaimed && (
-                    <span className="text-xs font-medium text-[#5B606B]">{ui.reward.claimedTag}</span>
-                  )}
-                </div>
-                {relic && relicPal && !isBoss && (
-                  <button
-                    onClick={onClaimRelic}
-                    disabled={reward.relicClaimed}
-                    className={`ark-chamfer-sm flex cursor-pointer items-center gap-2.5 border-[1.5px] bg-[#FFFDF8] px-4 py-1.5 text-sm font-bold text-[#181A1F] transition-all hover:bg-[#FEF9C3] disabled:cursor-default disabled:opacity-65 ${
-                      relic.rarity === 'boss'
-                        ? 'border-[#E04832] hover:border-[#E04832]'
-                        : 'border-[#181A1F]/35 hover:border-[#F0BE00]'
-                    }`}
-                  >
-                    <RelicBadge relicId={relic.id} size={38} />
-                    <div className="flex flex-col items-start">
-                      <div className="flex items-center gap-1.5">
-                        <span>
-                          {relic.name}
-                          {reward.relicClaimed ? ui.reward.claimedTag : ui.reward.clickToClaim}
-                        </span>
-                        <span
-                          className="border px-1.5 py-[0.5px] font-mono-ui text-[9px] font-black"
-                          style={{
-                            backgroundColor: relicPal.bg,
-                            color: relicPal.text,
-                            borderColor: relicPal.border,
-                          }}
-                        >
-                          {relic.rarity === 'boss' ? ui.reward.bossRelicWarning : ui.relicRarities[relic.rarity]}
-                        </span>
-                      </div>
-                    </div>
-                  </button>
-                )}
-              </div>
-
-              {!reward.cardClaimed ? (
-                <>
-                  <div className="mt-8 flex flex-wrap items-center justify-center gap-7">
-                    {reward.cardChoices.map((defId) => (
-                      <div
-                        key={defId}
-                        className="group relative transition-transform duration-150 hover:-translate-y-2"
-                      >
-                        <span className="pointer-events-none absolute -inset-2 opacity-0 transition-opacity duration-150 group-hover:opacity-100">
-                          <span className="absolute left-0 top-0 h-4 w-4 border-l-[3px] border-t-[3px] border-[#F0BE00]" />
-                          <span className="absolute right-0 top-0 h-4 w-4 border-r-[3px] border-t-[3px] border-[#F0BE00]" />
-                          <span className="absolute bottom-0 left-0 h-4 w-4 border-b-[3px] border-l-[3px] border-[#F0BE00]" />
-                          <span className="absolute bottom-0 right-0 h-4 w-4 border-b-[3px] border-r-[3px] border-[#F0BE00]" />
-                        </span>
-                        <CardView
-                          instance={{
-                            uid: `rew_${defId}`,
-                            defId,
-                            upgraded: Boolean(reward.upgradedChoiceIds?.includes(defId)),
-                          }}
-                          size="lg"
-                          playable
-                          onClick={() => onPickCard(defId)}
-                        />
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="mt-9 flex flex-wrap items-center justify-center gap-4">
-                    <OrnatePlaqueButton
-                      variant="secondary"
-                      icon={<ShardIcon size={15} />}
-                      onClick={onSkipCards}
-                      className="h-11 min-w-[172px]"
-                      contentClassName="flex h-full w-full items-center justify-center gap-2 whitespace-nowrap px-6 text-[12.5px] font-black tracking-[0.06em]"
-                    >
-                      {noSkipGold
-                        ? locale === 'en'
-                          ? 'Skip (+0 Gold)'
-                          : '跳过 (+0 金币)'
-                        : ui.reward.skipBtn}
-                    </OrnatePlaqueButton>
-                    <OrnatePlaqueButton
-                      variant="secondary"
-                      icon={<RefreshCw size={14} />}
-                      onClick={onReroll}
-                      disabled={rerollsLeft <= 0 || (!freeReroll && gold < 20)}
-                      className="h-11 min-w-[172px]"
-                      contentClassName="flex h-full w-full items-center justify-center gap-2 whitespace-nowrap px-6 text-[12.5px] font-black tracking-[0.06em]"
-                    >
-                      {freeReroll
-                        ? `${ui.reward.rerollFreeBtn}${rerollsLeft > 1 ? ` (${rerollsLeft})` : ''}`
-                        : ui.reward.rerollBtn}
-                    </OrnatePlaqueButton>
-                  </div>
-                </>
-              ) : (
-                <div className="my-10 flex flex-col items-center gap-5 text-center">
-                  <div className="ark-chamfer-sm flex h-12 w-12 items-center justify-center bg-[#181A1F] text-[#F0BE00]">
-                    <Sparkles size={22} />
-                  </div>
-                  <p className="text-base font-medium tracking-wider text-[#2B2F38]">
-                    {ui.reward.doneText}
-                  </p>
-                  <OrnatePlaqueButton
-                    variant="primary"
-                    onClick={onContinue}
-                    className="h-11 min-w-[200px]"
-                    contentClassName="flex h-full w-full items-center justify-center gap-2 whitespace-nowrap px-8 text-[13px] font-black tracking-[0.06em]"
-                  >
-                    {isBoss
-                      ? isEn
-                        ? `Advance to Act ${nextAct} (+${healPreview} HP) →`
-                        : `进入${nextActDef.name}（回复 +${healPreview} HP）→`
-                      : `${ui.common.returnToRoute} →`}
-                  </OrnatePlaqueButton>
-                </div>
-              )}
-
-              {!reward.cardClaimed && (
-                <button
-                  type="button"
-                  onClick={onContinue}
-                  className="touch-safe-button ark-chamfer-sm mt-5 inline-flex h-9 w-fit self-center cursor-pointer items-center justify-center border border-[#181A1F]/30 bg-[#FFFDF8] px-6 font-mono-ui text-[11px] font-bold tracking-[0.12em] text-[#181A1F] shadow-2xs transition-colors hover:border-[#181A1F] hover:bg-[#181A1F] hover:text-[#F0BE00]"
-                >
-                  {isBoss
-                    ? isEn
-                      ? `Skip cards & enter Act ${nextAct} (+${healPreview} HP) →`
-                      : `直接进入${nextActDef.name}（回复 +${healPreview} HP）→`
-                    : ui.reward.returnDirect}
-                </button>
-              )}
-            </OrnateModalShell>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  const backgroundDecor = (
-    <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-      <img
-        src="/assets/bg/arena_sky_atrium.webp"
-        alt=""
-        draggable={false}
-        className="absolute inset-0 h-full w-full object-cover opacity-[0.13]"
-      />
-      <div
-        className="absolute inset-0"
+        className="relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-[#F5EFE0] text-[#181A1F]"
         style={{
-          background:
-            'radial-gradient(circle at 50% 45%, rgba(250,246,236,0.78) 0%, rgba(250,246,236,0.94) 72%)',
+          backgroundImage:
+            'linear-gradient(to right, rgba(24,26,31,0.045) 1px, transparent 1px), linear-gradient(to bottom, rgba(24,26,31,0.045) 1px, transparent 1px)',
+          backgroundSize: '36px 36px',
         }}
-      />
-      <div className="absolute -right-12 top-24 h-44 w-44 rotate-45 border-[8px] border-[#F0BE00]/12" />
-      <div className="absolute -left-16 bottom-32 h-36 w-36 rotate-12 border border-[#181A1F]/10" />
-      <div className="absolute left-0 top-1/3 h-[2px] w-20 bg-[#F0BE00]/40" />
-      <div className="absolute right-0 bottom-1/3 h-[2px] w-20 bg-[#E04832]/25" />
-    </div>
-  );
-
-  if (isCompactLandscape) {
-    const landscapeHeight = Math.max(380, height - 10);
-    const hasBossPanel = isBoss && bossChoices.length > 0;
-
-    return (
-      <div
-        data-screen="reward"
-        className="ark-surface relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden select-none"
       >
         {backgroundDecor}
-        <CropMarks showSlashes={false} />
 
-        <main className="relative z-20 min-h-0 w-full flex-1 overflow-hidden p-2 sm:p-3">
-          <FitStage enabled maxWidth={920} className="min-h-0 flex-1">
-            <div
-              className="flex w-full flex-col"
-              style={{ height: `${landscapeHeight}px` }}
-            >
-              <div className="flex h-10 w-full shrink-0 flex-nowrap items-center justify-between gap-3 pl-4">
-                <div className="min-w-0 shrink-0">
-                  <div className="flex items-center gap-2">
-                    {isBoss && (
-                      <span
-                        className="shrink-0 px-1.5 py-[1px] font-mono-ui text-[8px] font-black leading-[13px] tracking-wider text-white"
-                        style={{ backgroundColor: getActDef(Math.max(1, nextAct - 1)).accentColor }}
-                      >
-                        {bossBadgeText}
-                      </span>
-                    )}
-                    <h2 className="truncate text-[20px] font-black leading-tight tracking-[0.05em] text-[#181A1F]">
-                      {compactTitle}
-                    </h2>
-                  </div>
-                  <p className="mt-0.5 truncate font-mono-ui text-[9px] font-semibold leading-tight tracking-wider text-[#D8A300]">
-                    {compactSubTitle}
-                  </p>
+        {/* Top open header bar with solid yellow triangle + flat loot chips */}
+        <header className={`relative z-10 flex w-full shrink-0 items-center justify-between border-b-[1.5px] border-[#181A1F] bg-[#FAF6EC]/95 ${isShortDesktop ? 'h-[44px] px-4' : 'h-[64px] px-8'}`}>
+          <div className="flex items-center gap-2.5">
+            <svg viewBox="0 0 18 22" width={isShortDesktop ? 12 : 16} height={isShortDesktop ? 15 : 20} className="shrink-0">
+              <polygon points="1,1 17,11 1,21" fill="#F0BE00" />
+            </svg>
+            <h2 className={`font-black tracking-[0.06em] text-[#181A1F] ${isShortDesktop ? 'text-[17px]' : 'text-[24px]'}`}>
+              {compactTitle}
+            </h2>
+            {width >= 900 && (
+              <span className="font-mono-ui text-[13px] font-bold tracking-[0.16em] text-[#5B606B]">
+                // {isBoss ? 'BOSS SPOILS' : 'REWARD'}
+              </span>
+            )}
+            {isBoss && (
+              <span
+                className="ml-1 px-2 py-0.5 font-mono-ui text-[10px] font-black tracking-[0.14em] text-[#FFFDF8]"
+                style={{ backgroundColor: getActDef(Math.max(1, nextAct - 1)).accentColor }}
+              >
+                {bossBadgeText}
+              </span>
+            )}
+          </div>
+
+          <div data-reward-loot-row className="flex items-center gap-2">
+            {renderLootChips(isShortDesktop ? 'h-[30px]' : 'h-[40px]', false)}
+          </div>
+        </header>
+
+        {/* Open Center Stage */}
+        <main className="relative z-10 min-h-0 w-full flex-1 overflow-hidden px-4 py-2 md:px-10 md:py-4">
+          <FitStage enabled minWidth={1020} maxWidth={1040} className="h-full min-h-0 w-full">
+          <div className="animate-fade-in-up flex w-full flex-col items-center gap-6 px-2 py-2">
+            {/* Boss 3-Choice Overclock Plugin Selector */}
+            {isBoss && bossChoices.length > 0 && (
+              <div className="w-full">
+                <div className="mb-2.5 flex items-center justify-center gap-2 font-mono-ui text-[11px] font-black tracking-[0.14em] text-[#B91C1C]">
+                  <span>{bossLabelText}</span>
                 </div>
-                <div className="ml-auto flex min-w-0 max-w-[520px] flex-1 flex-nowrap items-center justify-end gap-2">
-                  {renderLootItems('h-9')}
+                <div className="grid grid-cols-3 gap-3">
+                  {bossChoices.map((rid) => {
+                    const br = tRelic(rid);
+                    const bp = RELIC_RARITY_COLOR[br.rarity];
+                    const picked = reward.relicClaimed && reward.relicId === rid;
+                    return (
+                      <button
+                        key={rid}
+                        type="button"
+                        data-boss-relic-option={rid}
+                        disabled={reward.relicClaimed}
+                        onClick={() => onPickBossRelic?.(rid)}
+                        className={`relative flex cursor-pointer items-start gap-3 border-[1.8px] p-3 text-left transition-colors ${
+                          picked
+                            ? 'border-[#181A1F] bg-[#F0BE00]/30'
+                            : reward.relicClaimed
+                              ? 'cursor-default border-[#181A1F]/25 bg-[#E5DFD0]/60 opacity-50'
+                              : 'border-[#181A1F] bg-[#FFFDF8] hover:-translate-y-0.5 hover:bg-[#FEF9C3]'
+                        }`}
+                      >
+                        <span className="absolute inset-x-0 top-0 h-[3px] bg-[#E04832]" />
+                        <RelicBadge relicId={br.id} size={40} showTooltip={false} />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-[13px] font-black text-[#181A1F]">{br.name}</span>
+                            <span
+                              className="border px-1.5 py-[0.5px] font-mono-ui text-[8.5px] font-black"
+                              style={{ backgroundColor: bp.bg, color: bp.text, borderColor: bp.border }}
+                            >
+                              {picked ? (isEn ? 'PICKED' : '已选') : ui.relicRarities[br.rarity]}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-[11px] leading-snug text-[#4A4F5A]">
+                            {br.description}
+                          </p>
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
+            )}
 
-              {hasBossPanel ? (
-                <div className="mt-1.5 flex min-h-0 w-full flex-1 flex-nowrap items-stretch gap-2">
-                  <div className="flex w-[42%] shrink-0 flex-col justify-center">
-                    {!reward.relicClaimed ? (
-                      <>
-                        <div className="mb-1 flex h-4 shrink-0 items-center font-mono-ui text-[9.5px] font-black leading-4 tracking-[0.1em] text-[#B91C1C]">
-                          <span className="truncate">{bossLabelText}</span>
-                        </div>
-                        <div className="flex min-h-0 flex-1 flex-col gap-1.5">
-                          {bossChoices.map((rid) => {
-                            const br = tRelic(rid);
-                            const bp = RELIC_RARITY_COLOR[br.rarity];
-                            const picked = reward.relicClaimed && reward.relicId === rid;
-                            return (
-                              <button
-                                key={rid}
-                                type="button"
-                                disabled={reward.relicClaimed}
-                                onClick={() => onPickBossRelic?.(rid)}
-                                className={`ark-chamfer-sm flex min-h-0 flex-1 items-center gap-2 overflow-hidden border-[1.5px] px-2 py-1 text-left transition-all ${
-                                  picked
-                                    ? 'border-[#181A1F] bg-[#FEF9C3]'
-                                    : reward.relicClaimed
-                                      ? 'cursor-default border-[#181A1F]/16 bg-[#F5EFE0]/60 opacity-45'
-                                      : 'cursor-pointer border-[#E04832]/55 bg-[#FFFDF8] active:bg-[#FEF2F2]'
-                                }`}
-                              >
-                                <span className="pointer-events-none shrink-0">
-                                  <RelicBadge relicId={br.id} size={30} showTooltip={false} />
-                                </span>
-                                <span className="flex min-w-0 flex-1 flex-col justify-center">
-                                  <span className="flex min-w-0 items-center justify-between gap-1.5">
-                                    <span className="min-w-0 truncate text-[11px] font-black leading-tight text-[#181A1F]">
-                                      {br.name}
-                                    </span>
-                                    <span
-                                      className="inline-block shrink-0 border px-1 font-mono-ui text-[7.5px] font-black leading-tight tracking-tight"
-                                      style={{ backgroundColor: bp.bg, color: bp.text, borderColor: bp.border }}
-                                    >
-                                      {picked
-                                        ? isEn
-                                          ? 'PICKED'
-                                          : '已选'
-                                        : ui.relicRarities[br.rarity]}
-                                    </span>
-                                  </span>
-                                  <span className="mt-0.5 line-clamp-2 text-[9px] leading-tight text-[#4A4F5A]">
-                                    {br.description}
-                                  </span>
-                                </span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </>
-                    ) : (
-                      <div className="flex h-7 w-full shrink-0 items-center gap-1.5 overflow-hidden border border-[#E04832]/35 bg-[#FEF2F2]/80 px-2 text-[10px]">
-                        <span className="shrink-0 font-black text-[#B91C1C]">
-                          {bossLabelText}
-                        </span>
-                        <span className="text-[#181A1F]/35">·</span>
-                        <span className="min-w-0 truncate font-bold text-[#181A1F]">
-                          {reward.relicId ? tRelic(reward.relicId).name : ''}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex min-w-0 flex-1 items-center justify-center">
-                    {!reward.cardClaimed ? (
-                      renderRewardGrid('w-full')
-                    ) : (
-                      <div className="ark-chamfer-sm flex h-14 w-14 items-center justify-center bg-[#181A1F] text-[#F0BE00]">
-                        <Sparkles size={24} />
-                      </div>
-                    )}
-                  </div>
-                </div>
-              ) : (
-                <div className="mt-1.5 flex min-h-0 w-full flex-1 items-center justify-center">
-                  {!reward.cardClaimed ? (
-                    renderRewardGrid('mx-auto w-full max-w-[660px]')
-                  ) : (
-                    <div className="ark-chamfer-sm flex h-14 w-14 items-center justify-center bg-[#181A1F] text-[#F0BE00]">
-                      <Sparkles size={24} />
+            {/* 3 Hero Cards with yellow corner triangles around focused/center card */}
+            {!reward.cardClaimed ? (
+              <div
+                className="flex flex-wrap items-center justify-center gap-10 px-4 pb-3 pt-5"
+                onMouseLeave={() => setHoveredCardId(null)}
+              >
+                {reward.cardChoices.map((defId, idx) => {
+                  const focused = isCardFocused(defId, idx);
+                  return (
+                    <div
+                      key={defId}
+                      onMouseEnter={() => setHoveredCardId(defId)}
+                      className={`relative transition-transform duration-150 ${
+                        focused ? '-translate-y-3' : 'hover:-translate-y-2'
+                      }`}
+                    >
+                      <FocusCornerTriangles active={focused} size={15} />
+                      <CardView
+                        instance={{
+                          uid: `rew_${defId}`,
+                          defId,
+                          upgraded: Boolean(reward.upgradedChoiceIds?.includes(defId)),
+                        }}
+                        size="lg"
+                        playable
+                        onClick={() => onPickCard(defId)}
+                      />
                     </div>
-                  )}
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="my-8 flex flex-col items-center gap-4 text-center">
+                <div
+                  className="flex h-16 w-16 items-center justify-center border-[2px] border-[#181A1F] bg-[#181A1F] text-[#F0BE00]"
+                  style={{ transform: 'rotate(45deg)' }}
+                >
+                  <Sparkles size={26} style={{ transform: 'rotate(-45deg)' }} />
+                </div>
+                <p className="mt-2 text-base font-bold tracking-[0.06em] text-[#181A1F]">
+                  {ui.reward.doneText}
+                </p>
+              </div>
+            )}
+
+            {/* Bottom 3 flat chamfered buttons: Yellow Skip | Slate Resample | Teal Return */}
+            <div data-reward-actions className="flex flex-wrap items-center justify-center gap-5 pt-2">
+              {!reward.cardClaimed ? (
+                <>
+                  <FlatRewardButton
+                    fill="#F0BE00"
+                    textColor="#181A1F"
+                    icon={<ShardIcon size={15} />}
+                    onClick={onSkipCards}
+                    className="h-[46px] min-w-[196px]"
+                  >
+                    {skipLabel}
+                  </FlatRewardButton>
+                  <FlatRewardButton
+                    fill="#5C6D82"
+                    textColor="#FFFDF8"
+                    icon={<RefreshCw size={14} />}
+                    onClick={onReroll}
+                    disabled={rerollsLeft <= 0 || (!freeReroll && gold < 20)}
+                    className="h-[46px] min-w-[196px]"
+                  >
+                    {rerollLabel}
+                  </FlatRewardButton>
+                  <FlatRewardButton
+                    fill="#0D9488"
+                    textColor="#FFFDF8"
+                    onClick={onContinue}
+                    className="h-[46px] min-w-[206px]"
+                  >
+                    {directReturnLabel}
+                  </FlatRewardButton>
+                </>
+              ) : (
+                <div data-primary-cta>
+                  <FlatRewardButton
+                    fill="#0D9488"
+                    textColor="#FFFDF8"
+                    icon={<ArrowRight size={16} />}
+                    onClick={onContinue}
+                    className="h-[48px] min-w-[240px]"
+                  >
+                    {continueLabel}
+                  </FlatRewardButton>
                 </div>
               )}
-
-              <div className="mt-1.5 w-full shrink-0">
-                {!reward.cardClaimed ? (
-                  <div className="flex h-10 flex-nowrap items-center gap-2">
-                    <div className="flex h-10 min-w-0 flex-1">
-                      <OrnatePlaqueButton
-                        variant="secondary"
-                        icon={<ShardIcon size={13} />}
-                        onClick={onSkipCards}
-                        className="h-10 flex-1 px-0 py-0"
-                        contentClassName="flex h-full w-full items-center justify-center gap-1 whitespace-nowrap px-2 text-[11px] font-black tracking-[0.03em]"
-                      >
-                        {noSkipGold
-                          ? locale === 'en'
-                            ? 'Skip (+0 Gold)'
-                            : '跳过 (+0 金币)'
-                          : ui.reward.skipBtn}
-                      </OrnatePlaqueButton>
-                    </div>
-                    <div className="flex h-10 min-w-0 flex-1">
-                      <OrnatePlaqueButton
-                        variant="secondary"
-                        icon={<RefreshCw size={13} />}
-                        onClick={onReroll}
-                        disabled={rerollsLeft <= 0 || (!freeReroll && gold < 20)}
-                        className="h-10 flex-1 px-0 py-0"
-                        contentClassName="flex h-full w-full items-center justify-center gap-1 whitespace-nowrap px-2 text-[11px] font-black tracking-[0.03em]"
-                      >
-                        {freeReroll
-                          ? `${ui.reward.rerollFreeBtn}${rerollsLeft > 1 ? ` (${rerollsLeft})` : ''}`
-                          : ui.reward.rerollBtn}
-                      </OrnatePlaqueButton>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={onContinue}
-                      className="touch-safe-button ark-chamfer-sm h-10 min-w-0 flex-1 cursor-pointer truncate border border-[#181A1F]/30 bg-[#FFFDF8] px-3 font-mono-ui text-[11px] font-bold text-[#181A1F] transition-colors hover:border-[#181A1F] hover:bg-[#181A1F] hover:text-[#F0BE00]"
-                    >
-                      {directReturnLabel}
-                    </button>
-                  </div>
-                ) : (
-                  <div className="flex h-11 flex-nowrap items-center gap-2">
-                    {renderDoneHint(true)}
-                    <div data-primary-cta className="flex min-w-0 max-w-[60%] shrink-0 justify-center">
-                      <OrnatePlaqueButton
-                        variant="primary"
-                        onClick={onContinue}
-                        className="min-h-[44px] h-11 px-0 py-0"
-                        contentClassName="flex h-full w-full items-center justify-center whitespace-normal px-3 text-center text-xs font-black leading-tight"
-                      >
-                        {continueLabel}
-                      </OrnatePlaqueButton>
-                    </div>
-                  </div>
-                )}
-              </div>
             </div>
+          </div>
           </FitStage>
         </main>
       </div>
     );
   }
 
+  // ==================== COMPACT PORTRAIT ====================
   return (
     <div
       data-screen="reward"
-      className="ark-surface relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden select-none"
+      className="relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-[#F5EFE0] text-[#181A1F] select-none"
+      style={{
+        backgroundImage:
+          'linear-gradient(to right, rgba(24,26,31,0.045) 1px, transparent 1px), linear-gradient(to bottom, rgba(24,26,31,0.045) 1px, transparent 1px)',
+        backgroundSize: '32px 32px',
+      }}
     >
       {backgroundDecor}
-      <CropMarks showSlashes={false} />
 
-      <main className="relative z-20 min-h-0 w-full flex-1 overflow-hidden p-2 sm:p-3">
+      <main className="relative z-10 min-h-0 w-full flex-1 overflow-hidden p-2.5">
         <FitStage enabled maxWidth={520} className="min-h-0 flex-1">
-          <div className="flex w-full flex-col gap-2.5">
-            <header className="shrink-0 text-center">
+          <div className="flex w-full flex-col gap-3">
+            <header className="shrink-0 border-b-[1.5px] border-[#181A1F] pb-2 text-center">
               {isBoss && (
                 <div
-                  className="mx-auto mb-1 inline-block px-2 py-[1px] font-mono-ui text-[9px] font-black leading-[14px] tracking-[0.16em] text-[#FFFFFF]"
+                  className="mx-auto mb-1 inline-block px-2 py-[1px] font-mono-ui text-[9px] font-black tracking-[0.16em] text-[#FFFFFF]"
                   style={{ backgroundColor: getActDef(Math.max(1, nextAct - 1)).accentColor }}
                 >
                   {bossBadgeText}
                 </div>
               )}
-              <h2 className="text-[22px] font-black leading-tight tracking-[0.06em] text-[#181A1F]">
-                {compactTitle}
-              </h2>
-              <p className="mt-0.5 truncate font-mono-ui text-[9px] font-semibold leading-tight tracking-wider text-[#D8A300]">
-                {compactSubTitle}
+              <div className="flex items-center justify-center gap-2">
+                <svg viewBox="0 0 14 16" width={12} height={14}>
+                  <polygon points="1,1 13,8 1,15" fill="#F0BE00" />
+                </svg>
+                <h2 className="text-[21px] font-black leading-tight tracking-[0.05em] text-[#181A1F]">
+                  {compactTitle}
+                </h2>
+              </div>
+              <p className="mt-0.5 font-mono-ui text-[9px] font-bold tracking-[0.16em] text-[#5B606B]">
+                // {isBoss ? 'BOSS SPOILS' : 'REWARD'}
               </p>
             </header>
 
-            <div data-reward-loot-row className="flex h-10 w-full shrink-0 flex-nowrap items-center justify-center gap-2">
-              {renderLootItems('h-10')}
+            <div data-reward-loot-row className="flex h-10 w-full shrink-0 items-center justify-center gap-2">
+              {renderLootChips('h-10', true)}
             </div>
 
             {isBoss && bossChoices.length > 0 && (
               <div className="w-full shrink-0">
                 {!reward.relicClaimed ? (
                   <>
-                    <div className="mb-1.5 flex h-4 items-center justify-center gap-2 font-mono-ui text-[10px] font-black leading-4 tracking-[0.1em] text-[#B91C1C]">
-                      <span>{bossLabelText}</span>
+                    <div className="mb-1.5 text-center font-mono-ui text-[10px] font-black tracking-[0.1em] text-[#B91C1C]">
+                      {bossLabelText}
                     </div>
                     <div className="grid grid-cols-3 items-stretch gap-1.5">
                       {bossChoices.map((rid) => {
                         const br = tRelic(rid);
                         const bp = RELIC_RARITY_COLOR[br.rarity];
-                        const picked = reward.relicClaimed && reward.relicId === rid;
                         return (
                           <button
                             key={rid}
                             type="button"
                             data-boss-relic-option={rid}
-                            disabled={reward.relicClaimed}
                             onClick={() => onPickBossRelic?.(rid)}
-                            className={`ark-chamfer-sm flex min-h-[122px] min-w-0 flex-col items-start border-[1.5px] p-1.5 text-left transition-all ${
-                              picked
-                                ? 'border-[#181A1F] bg-[#FEF9C3] shadow-sm'
-                                : reward.relicClaimed
-                                  ? 'cursor-default border-[#181A1F]/16 bg-[#F5EFE0]/60 opacity-45'
-                                  : 'cursor-pointer border-[#E04832]/55 bg-[#FFFDF8] hover:border-[#E04832] hover:bg-[#FEF2F2]'
-                            }`}
+                            className="flex min-h-[118px] min-w-0 cursor-pointer flex-col items-start border-[1.5px] border-[#181A1F] bg-[#FFFDF8] p-1.5 text-left"
                           >
-                            <div className="flex w-full shrink-0 items-center justify-between gap-1.5">
-                              <span className="pointer-events-none shrink-0">
-                                <RelicBadge relicId={br.id} size={24} showTooltip={false} />
-                              </span>
+                            <div className="flex w-full items-center justify-between gap-1">
+                              <RelicBadge relicId={br.id} size={22} showTooltip={false} />
                               <span
-                                className="inline-block shrink-0 border px-1 font-mono-ui text-[7px] font-black leading-tight tracking-tight"
+                                className="shrink-0 border px-1 font-mono-ui text-[7px] font-black"
                                 style={{ backgroundColor: bp.bg, color: bp.text, borderColor: bp.border }}
                               >
-                                {picked
-                                  ? isEn
-                                    ? 'PICKED'
-                                    : '已选'
-                                  : ui.relicRarities[br.rarity]}
+                                {ui.relicRarities[br.rarity]}
                               </span>
                             </div>
-                            <div className="mt-1 w-full text-[11px] font-black leading-[1.15] text-balance break-words text-[#181A1F]">
+                            <div className="mt-1 text-[10.5px] font-black leading-[1.15] text-[#181A1F]">
                               {br.name}
                             </div>
-                            <p className="m-0 mt-1 w-full text-[10px] leading-[1.3] text-[#4A4F5A]">
+                            <p className="mt-1 text-[9.5px] leading-[1.28] text-[#4A4F5A]">
                               {br.description}
                             </p>
                           </button>
@@ -725,51 +739,75 @@ export function RewardModal({
                     </div>
                   </>
                 ) : (
-                  <div className="flex h-7 w-full items-center justify-center gap-1.5 overflow-hidden border border-[#E04832]/35 bg-[#FEF2F2]/80 px-2 text-[10.5px]">
-                    <span className="shrink-0 font-black text-[#B91C1C]">{bossLabelText}</span>
-                    <span className="text-[#181A1F]/35">·</span>
-                    <span className="min-w-0 truncate font-bold text-[#181A1F]">
-                      {reward.relicId ? tRelic(reward.relicId).name : ''}
-                    </span>
+                  <div className="flex h-7 items-center justify-center border border-[#181A1F] bg-[#FEF9C3] px-2 text-[10px] font-bold text-[#B91C1C]">
+                    {bossLabelText}
                   </div>
                 )}
               </div>
             )}
 
             {!reward.cardClaimed ? (
-              <div className="w-full shrink-0">{renderRewardGrid('w-full')}</div>
+              <div className="w-full shrink-0 pt-1">{renderRewardGrid('w-full')}</div>
             ) : (
-              <div className="flex w-full shrink-0 items-center justify-center py-2">
-                <div className="ark-chamfer-sm flex h-16 w-16 items-center justify-center bg-[#181A1F] text-[#F0BE00]">
-                  <Sparkles size={26} />
+              <div className="flex w-full shrink-0 items-center justify-center py-4">
+                <div
+                  className="flex h-14 w-14 items-center justify-center border-[2px] border-[#181A1F] bg-[#181A1F] text-[#F0BE00]"
+                  style={{ transform: 'rotate(45deg)' }}
+                >
+                  <Sparkles size={22} style={{ transform: 'rotate(-45deg)' }} />
                 </div>
               </div>
             )}
 
             <div data-reward-actions className="w-full shrink-0">
               {!reward.cardClaimed ? (
-                <div className="w-full">
-                  {renderSkipRerollRow()}
-                  <button
-                    type="button"
+                <div className="flex w-full flex-col gap-2">
+                  <div className="flex flex-nowrap gap-2">
+                    <FlatRewardButton
+                      fill="#F0BE00"
+                      textColor="#181A1F"
+                      icon={<ShardIcon size={13} />}
+                      onClick={onSkipCards}
+                      className="h-10 flex-1"
+                      contentClassName="flex h-full w-full items-center justify-center gap-1 whitespace-nowrap px-2 text-[11px] font-black"
+                    >
+                      {skipLabel}
+                    </FlatRewardButton>
+                    <FlatRewardButton
+                      fill="#5C6D82"
+                      textColor="#FFFDF8"
+                      icon={<RefreshCw size={12} />}
+                      onClick={onReroll}
+                      disabled={rerollsLeft <= 0 || (!freeReroll && gold < 20)}
+                      className="h-10 flex-1"
+                      contentClassName="flex h-full w-full items-center justify-center gap-1 whitespace-nowrap px-2 text-[11px] font-black"
+                    >
+                      {rerollLabel}
+                    </FlatRewardButton>
+                  </div>
+                  <FlatRewardButton
+                    fill="#0D9488"
+                    textColor="#FFFDF8"
                     onClick={onContinue}
-                    className="touch-safe-button ark-chamfer-sm mt-2 flex h-9 w-full max-w-full cursor-pointer items-center justify-center truncate border border-[#181A1F]/30 bg-[#FFFDF8] px-3 text-center font-mono-ui text-[11px] font-bold tracking-[0.06em] text-[#181A1F] transition-colors hover:border-[#181A1F] hover:bg-[#181A1F] hover:text-[#F0BE00]"
+                    className="h-10 w-full"
+                    contentClassName="flex h-full w-full items-center justify-center whitespace-nowrap px-3 text-[11.5px] font-black"
                   >
                     {directReturnLabel}
-                  </button>
+                  </FlatRewardButton>
                 </div>
               ) : (
-                <div className="flex w-full flex-col items-center">
+                <div className="flex w-full flex-col items-center gap-2">
                   {renderDoneHint()}
-                  <div data-primary-cta className="mt-2 flex w-full justify-center">
-                    <OrnatePlaqueButton
-                      variant="primary"
+                  <div data-primary-cta className="w-full">
+                    <FlatRewardButton
+                      fill="#0D9488"
+                      textColor="#FFFDF8"
                       onClick={onContinue}
-                      className="min-h-[44px] w-full px-0 py-0"
-                      contentClassName="flex h-full w-full items-center justify-center whitespace-normal px-3 py-2 text-center text-xs font-black leading-tight tracking-[0.06em]"
+                      className="h-11 w-full"
+                      contentClassName="flex h-full w-full items-center justify-center whitespace-normal px-3 text-center text-xs font-black"
                     >
                       {continueLabel}
-                    </OrnatePlaqueButton>
+                    </FlatRewardButton>
                   </div>
                 </div>
               )}
@@ -777,6 +815,64 @@ export function RewardModal({
           </div>
         </FitStage>
       </main>
+      {inspectModal}
+      {inspectRelicId &&
+        typeof document !== 'undefined' &&
+        (() => {
+          const ir = tRelic(inspectRelicId);
+          const ipal = RELIC_RARITY_COLOR[ir.rarity];
+          const isCur = relic?.id === inspectRelicId;
+          return createPortal(
+            <div
+              data-reward-relic-modal="true"
+              className="fixed inset-0 z-[95] flex items-center justify-center bg-[#181A1F]/60 p-4 backdrop-blur-xs"
+              onClick={() => setInspectRelicId(null)}
+            >
+              <div
+                className="w-full max-w-[340px] border-[2px] border-[#181A1F] bg-[#FFFDF8] p-4 shadow-2xl"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-start gap-3">
+                  <RelicBadge relicId={ir.id} size={48} showTooltip={false} />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[15px] font-black text-[#181A1F]">{ir.name}</span>
+                      <span
+                        className="border px-1.5 py-[1px] font-mono-ui text-[8.5px] font-black"
+                        style={{ backgroundColor: ipal.bg, color: ipal.text, borderColor: ipal.border }}
+                      >
+                        {ui.relicRarities[ir.rarity]}
+                      </span>
+                    </div>
+                    <p className="mt-1.5 text-[12px] leading-[1.5] text-[#2B2F38]">{ir.description}</p>
+                  </div>
+                </div>
+                <div className="mt-4 flex items-center gap-2">
+                  {isCur && !reward.relicClaimed && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClaimRelic();
+                        setInspectRelicId(null);
+                      }}
+                      className="touch-safe-button h-9 flex-1 cursor-pointer bg-[#181A1F] text-xs font-black text-[#F0BE00]"
+                    >
+                      ▸ {isEn ? 'CLAIM PLUGIN' : '领取插件'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setInspectRelicId(null)}
+                    className="touch-safe-button h-9 shrink-0 cursor-pointer border border-[#181A1F]/40 bg-[#FAF6EC] px-4 text-xs font-bold text-[#181A1F]"
+                  >
+                    {ui.common.close}
+                  </button>
+                </div>
+              </div>
+            </div>,
+            document.body
+          );
+        })()}
     </div>
   );
 }

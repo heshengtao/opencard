@@ -278,7 +278,7 @@ export interface ResolvedCard {
   tempDiscounted: boolean;
 }
 
-export type RelicRarity = 'starter' | 'common' | 'rare' | 'shop' | 'boss' | 'event';
+export type RelicRarity = 'starter' | 'common' | 'rare' | 'shop' | 'boss' | 'event' | 'virus';
 
 export type RelicMotif =
   | 'whale'
@@ -298,7 +298,8 @@ export type RelicMotif =
   | 'key'
   | 'bug'
   | 'medal'
-  | 'terminal';
+  | 'terminal'
+  | 'virus';
 
 export interface RelicDef {
   id: string;
@@ -309,6 +310,10 @@ export interface RelicDef {
   owner?: CharacterId;
   /** Optional starter plugin ID replaced when this upgraded Boss/Overclock plugin is equipped. */
   replacesRelicId?: string;
+  /** Remaining combat/victory charges for finite-use Overclock plugins (e.g. 冷启动 = 3, 梯度校准 = 4). */
+  defaultCharges?: number;
+  /** If true, granted exclusively by Model Checkpoint pioneers (excluded from random Boss/Elite/Shop pools). */
+  checkpointOnly?: boolean;
 }
 
 export type EnemyTraitId =
@@ -543,8 +548,8 @@ export interface PlayerState {
   turnStartSnapshot?: { hp: number; energy: number; hand: CardInstance[] };
   firstAttackUsedBattle: boolean;
   firstAttackUsedTurn1: boolean;
-  /** Active Model Checkpoint contracts carried into this combat */
-  blessings: RunBlessingState[];
+  /** Remaining charges for finite-use plugins (e.g. one_hp_opener, gradient_descent). */
+  relicCharges?: Record<string, number>;
   /** Extensible numeric state bag reserved for future AI characters & community mods */
   counters: Record<string, number>;
   drawPile: CardInstance[];
@@ -702,29 +707,6 @@ export interface TreasureState {
   bonusCardDefId?: string;
 }
 
-export type RunBlessingId =
-  | 'one_hp_opener'
-  | 'turing_axiom_draft'
-  | 'multihead_preload'
-  | 'focus_retain'
-  | 'high_heat_attention'
-  | 'foss_class_gift'
-  | 'open_crowdfund'
-  | 'gradient_descent'
-  | 'backprop_rage'
-  | 'residual_link'
-  | 'joseki_guard'
-  | 'ko_counter'
-  | 'fortress_contract'
-  | 'scaling_heavy_discount'
-  | 'scaling_law_pact';
-
-export interface RunBlessingState {
-  id: RunBlessingId;
-  /** Remaining charges for limited-use blessings (e.g. 冷启动斩杀 = 3 normal battles). */
-  charges?: number;
-}
-
 export type AncientPioneerId =
   | 'turing_spark'
   | 'transformer_monolith'
@@ -740,10 +722,10 @@ export interface CheckpointOptionRoll {
   cardIds?: string[];
   /** Whether previewed cards in cardIds are granted pre-upgraded (+). */
   upgradedCardPreview?: boolean;
-  /** Concrete pre-rolled plugins so hover preview matches granted plugins 1:1. */
+  /** Concrete pre-rolled / granted Overclock & standard plugins so hover preview matches 1:1. */
   relicIds?: string[];
-  /** Optional Run Blessing contract granted by this choice. */
-  blessingId?: RunBlessingId;
+  /** Persistent Virus plugins attached as a tradeoff by this option. */
+  penaltyRelicIds?: string[];
 }
 
 export interface ActiveCheckpointState {
@@ -781,8 +763,8 @@ export interface RunState {
   deck: CardInstance[];
   relics: string[];
   exhaustedRelics: string[];
+  relicCharges: Record<string, number>;
   freeShopPurgeAvailable: boolean;
-  blessings: RunBlessingState[];
   act: ActNumber;
   visitedPioneers: AncientPioneerId[];
   totalFloorsCleared: number;
@@ -823,6 +805,7 @@ export interface CharacterDef {
   accentColor: string;
   watermark: string;
   sprite: string;
+  sprites?: Partial<Record<'battle' | 'portrait' | 'victory' | 'defeat' | 'shop' | 'camp', string>>;
   quote: string;
   positioning: string;
   symbolName: string;

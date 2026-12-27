@@ -13,8 +13,7 @@ import {
 } from '../ui/mobileLayout';
 
 export const DRAG_SLOP_PX = 8;
-const HOLD_TO_INSPECT_MS = 330;
-const MAGNET_RADIUS_PX = 44;
+const HOLD_TO_INSPECT_MS = 250;
 
 export interface OriginRect {
   x: number;
@@ -52,6 +51,7 @@ interface InteractionOptions {
   onBeforePlay?: (instance: CardInstance, originX: number, originY: number) => void;
   onPlayCard: (cardUid: string, targetEnemyUid?: string) => void;
   getHandBandRect: () => DOMRect | null;
+  getHandVisualTop?: () => number | null;
 }
 
 function escapeCss(value: string) {
@@ -129,23 +129,25 @@ export function useBattleCardInteraction(options: InteractionOptions) {
       const inst = opts.battle.players[0]?.hand.find((c) => c.uid === cardUid);
       const resolved = inst ? resolveCard(inst) : null;
       const handRect = opts.getHandBandRect();
-      const handTop = handRect ? handRect.top : window.innerHeight * 0.62;
+      const handTop = opts.getHandVisualTop?.() ?? handRect?.top ?? window.innerHeight * 0.62;
       const topbarBottom =
         document.querySelector('[data-battle-topbar]')?.getBoundingClientRect().bottom ?? 0;
       const statusBottom =
         document.querySelector('[data-battle-status-strip]')?.getBoundingClientRect().bottom ?? 0;
       const upperGuard = Math.max(topbarBottom, statusBottom) + 2;
-      // Non-target cast zone uses finger/drop position so releasing inside the fan cancels;
-      // lifted touch aim remains used only for arrow tip and enemy targeting.
+      // Non-target cast zone uses the visual top of the hand fan (no invisible container dead zone)
+      // and checks lifted card height so releasing just above the cards casts immediately.
+      const castY = pointerType === 'touch' ? y - 28 : y - 16;
       const inCastZone =
         x >= 0 &&
         x <= window.innerWidth &&
         y > upperGuard &&
-        y < handTop - 6;
+        castY < handTop;
 
       let targetEnemyUid: string | null = null;
-      if (resolved?.target === 'enemy' && aim.y < handTop + 4) {
+      if (resolved?.target === 'enemy' && (aim.y < handTop + 24 || inCastZone)) {
         const living = opts.battle.enemies.filter((e) => e.alive);
+        const magnetRadius = pointerType === 'touch' ? 84 : 64;
         const hitEl = document
           .elementFromPoint(aim.x, aim.y)
           ?.closest('[data-enemy-uid]');
@@ -167,7 +169,10 @@ export function useBattleCardInteraction(options: InteractionOptions) {
             const r = el.getBoundingClientRect();
             rects.push({ uid: e.uid, left: r.left, top: r.top, right: r.right, bottom: r.bottom, alive: true });
           }
-          targetEnemyUid = pickMagneticEnemy(aim, rects, MAGNET_RADIUS_PX);
+          targetEnemyUid = pickMagneticEnemy(aim, rects, magnetRadius);
+        }
+        if (!targetEnemyUid && living.length === 1 && inCastZone) {
+          targetEnemyUid = living[0].uid;
         }
       }
 
@@ -264,7 +269,8 @@ export function useBattleCardInteraction(options: InteractionOptions) {
           holdTimerRef.current = null;
           const g = gestureRef.current;
           if (!g || g.pointerId !== e.pointerId || g.phase !== 'pressing') return;
-          if (Math.hypot(g.x - g.startX, g.y - g.startY) >= DRAG_SLOP_PX) return;
+          const holdSlop = g.pointerType === 'touch' ? 14 : DRAG_SLOP_PX;
+          if (Math.hypot(g.x - g.startX, g.y - g.startY) >= holdSlop) return;
           commitImmediate({ ...g, inspectOpen: true });
         }, HOLD_TO_INSPECT_MS);
       }
@@ -290,8 +296,16 @@ export function useBattleCardInteraction(options: InteractionOptions) {
       if (e.cancelable) e.preventDefault();
 
       const dist = Math.hypot(e.clientX - g.startX, e.clientY - g.startY);
+      const upwardPull = g.startY - e.clientY;
+      const slop =
+        g.pointerType === 'touch'
+          ? g.inspectOpen
+            ? 18
+            : 12
+          : DRAG_SLOP_PX;
+      const crossedDrag = dist >= slop || (g.pointerType === 'touch' && upwardPull >= 14);
       const nextPhase: 'pressing' | 'dragging' =
-        g.phase === 'dragging' || dist >= DRAG_SLOP_PX ? 'dragging' : 'pressing';
+        g.phase === 'dragging' || crossedDrag ? 'dragging' : 'pressing';
       if (nextPhase === 'dragging' && holdTimerRef.current !== null) {
         window.clearTimeout(holdTimerRef.current);
         holdTimerRef.current = null;
@@ -323,7 +337,15 @@ export function useBattleCardInteraction(options: InteractionOptions) {
         y: g.origin.y + g.origin.height * 0.4,
       };
 
-      if (dist < DRAG_SLOP_PX && g.phase !== 'dragging') {
+      const upwardPull = g.startY - e.clientY;
+      const slop =
+        g.pointerType === 'touch'
+          ? g.inspectOpen
+            ? 18
+            : 12
+          : DRAG_SLOP_PX;
+      const crossedDrag = dist >= slop || (g.pointerType === 'touch' && upwardPull >= 14);
+      if (!crossedDrag && g.phase !== 'dragging') {
         if (g.inspectOpen || !g.playable || g.wasAimingSame) {
           clearInteraction();
           suppressNextClick();
@@ -394,9 +416,10 @@ export function useBattleCardInteraction(options: InteractionOptions) {
       suppressNextClick();
     };
 
-    const onLostCapture = (e: PointerEvent) => {
-      // After pointerup/cancel the gesture is already cleared; only cancel if still physically active.
-      onCancel(e);
+    const onContextMenu = (e: MouseEvent) => {
+      if (gestureRef.current?.pointerType === 'touch') {
+        e.preventDefault();
+      }
     };
 
     const onKey = (e: KeyboardEvent) => {
@@ -413,7 +436,7 @@ export function useBattleCardInteraction(options: InteractionOptions) {
     window.addEventListener('pointermove', onMove, { passive: false });
     window.addEventListener('pointerup', onUp, { passive: false });
     window.addEventListener('pointercancel', onCancel, { passive: false });
-    window.addEventListener('lostpointercapture', onLostCapture);
+    window.addEventListener('contextmenu', onContextMenu, { passive: false });
     window.addEventListener('keydown', onKey);
     window.addEventListener('blur', onBlur);
     window.addEventListener('resize', onViewportChange);
@@ -426,7 +449,7 @@ export function useBattleCardInteraction(options: InteractionOptions) {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onCancel);
-      window.removeEventListener('lostpointercapture', onLostCapture);
+      window.removeEventListener('contextmenu', onContextMenu);
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('blur', onBlur);
       window.removeEventListener('resize', onViewportChange);

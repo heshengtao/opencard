@@ -91,12 +91,6 @@ export interface CheckpointPioneerTranslation {
   quote: string;
 }
 
-export interface CheckpointBlessingTranslation {
-  name: string;
-  shortTag: string;
-  description: string;
-}
-
 export interface CheckpointOptionTranslation {
   name: string;
   benefitTemplate: string;
@@ -113,6 +107,5 @@ export interface ContentTranslationPack {
   characters: Record<CharacterId, CharacterTranslation>;
   mapNodeLabels: Record<MapNodeType, string>;
   checkpointPioneers: Record<string, CheckpointPioneerTranslation>;
-  checkpointBlessings: Record<string, CheckpointBlessingTranslation>;
   checkpointOptions: Record<string, CheckpointOptionTranslation>;
 }

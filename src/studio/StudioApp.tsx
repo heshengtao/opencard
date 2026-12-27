@@ -155,6 +155,7 @@ const RELIC_MOTIFS: RelicDef['motif'][] = [
   'bug',
   'medal',
   'terminal',
+  'virus',
 ];
 
 const RELIC_RARITY_LABELS: Record<RelicRarity, string> = {
@@ -164,6 +165,7 @@ const RELIC_RARITY_LABELS: Record<RelicRarity, string> = {
   shop: '集市专属',
   boss: '过载高危',
   event: '事件专属',
+  virus: '病毒插件',
 };
 
 const RARITY_LABEL: Record<CardRarity, string> = {

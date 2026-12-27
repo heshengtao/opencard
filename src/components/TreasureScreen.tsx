@@ -2,10 +2,11 @@ import { useEffect } from 'react';
 import { ArrowRight, PackageOpen, Sparkles } from 'lucide-react';
 import type { RunState } from '../engine/types';
 import { useI18n } from '../i18n';
+import { assetUrl, preloadAsset } from '../ui/assetUrl';
 import { useViewportSize } from '../ui/useViewportSize';
 import { ArkFrame } from './ArkShapes';
 import { CardView } from './CardView';
-import { ShardIcon } from './EditorialDecor';
+import { ShardIcon, V2FloorRings, V2GeometricBackdrop } from './EditorialDecor';
 import { FitStage } from './FitStage';
 import { RelicBadge } from './GameArtUI';
 import { RunTopBar } from './RunTopBar';
@@ -28,8 +29,7 @@ export function TreasureScreen({
   const { ui, tRelic } = useI18n();
   const { width, height, isCompact, isCompactLandscape } = useViewportSize();
   useEffect(() => {
-    const img = new Image();
-    img.src = '/assets/decor/supply_crate_open.webp';
+    preloadAsset('/assets/decor/supply_crate_open.webp');
   }, []);
   if (!run.treasure) return null;
   const { opened, relicId, gold, bonusCardDefId } = run.treasure;
@@ -46,19 +46,7 @@ export function TreasureScreen({
         data-screen="treasure"
         className="ark-surface relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden select-none"
       >
-        <img
-          src="/assets/bg/arena_sky_atrium.webp"
-          alt=""
-          draggable={false}
-          className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-55"
-        />
-        <div
-          className="pointer-events-none absolute inset-0"
-          style={{
-            background:
-              'radial-gradient(circle at 50% 42%, rgba(250,246,236,0.55) 0%, rgba(245,239,224,0.88) 76%)',
-          }}
-        />
+        <V2GeometricBackdrop topLeftColor="#0D9488" bottomRightColor="#F0BE00" />
 
         <RunTopBar run={run} title={ui.treasure.topTitle} enTitle="SUPPLY CACHE" accentColor="#0D9488" />
 
@@ -70,47 +58,9 @@ export function TreasureScreen({
                 className="relative flex min-w-0 w-full shrink-0 items-center justify-center"
               >
                 <div
-                  className="relative flex w-[min(86vw,340px)] max-h-full items-end justify-center pb-6"
+                  className="relative flex w-[min(86vw,340px)] max-h-full flex-col items-center justify-end pb-2"
                   style={{ height: `${cratePx + 56}px` }}
                 >
-                  {opened && (
-                    <div
-                      className="pointer-events-none absolute inset-x-8 top-2 h-28 rounded-full blur-2xl"
-                      style={{
-                        background:
-                          'radial-gradient(circle, rgba(240,190,0,0.48) 0%, rgba(13,148,136,0.28) 55%, transparent 75%)',
-                      }}
-                    />
-                  )}
-                  <svg
-                    viewBox="0 0 420 150"
-                    className="pointer-events-none absolute bottom-0 left-0 h-auto max-h-full w-full"
-                    fill="none"
-                  >
-                    <polygon
-                      points="90,26 330,26 400,82 330,136 90,136 20,82"
-                      fill="#FAF6EC"
-                      fillOpacity="0.92"
-                      stroke="#181A1F"
-                      strokeWidth="2.4"
-                    />
-                    <polygon
-                      points="108,38 312,38 368,82 312,124 108,124 52,82"
-                      fill="#EDE7D9"
-                      stroke="#0D9488"
-                      strokeWidth="2"
-                      strokeDasharray="16 8"
-                    />
-                    <ellipse
-                      cx="210"
-                      cy="80"
-                      rx="116"
-                      ry="30"
-                      stroke="#F0BE00"
-                      strokeWidth="4.5"
-                      strokeDasharray="44 18 28 16"
-                    />
-                  </svg>
                   <button
                     type="button"
                     onClick={() => !opened && onOpenChest()}
@@ -121,16 +71,18 @@ export function TreasureScreen({
                     }`}
                   >
                     <img
-                      src={opened ? '/assets/decor/supply_crate_open.webp' : '/assets/decor/supply_crate.webp'}
+                      src={assetUrl(opened ? '/assets/decor/supply_crate_open.webp' : '/assets/decor/supply_crate.webp')}
                       alt={ui.treasure.topTitle}
                       data-treasure-crate-state={opened ? 'open' : 'closed'}
+                      decoding="async"
                       draggable={false}
                       style={{ height: `${cratePx}px` }}
-                      className={`max-h-[170px] w-auto max-w-[78vw] object-contain drop-shadow-[0_18px_28px_rgba(24,26,31,0.24)] transition-all duration-300 sm:max-h-[200px] ${
-                        opened ? 'scale-105 brightness-105' : 'animate-float'
+                      className={`max-h-[170px] w-auto max-w-[78vw] object-contain transition-all duration-300 sm:max-h-[200px] ${
+                        opened ? 'scale-105' : 'animate-float'
                       }`}
                     />
                   </button>
+                  <V2FloorRings accent={opened ? '#F0BE00' : '#0D9488'} className="relative z-0 -mt-7 w-[260px] max-w-[92%]" />
                 </div>
               </div>
 
@@ -155,7 +107,7 @@ export function TreasureScreen({
                   fill="rgba(255,253,248,0.97)"
                   stroke="#181A1F"
                   strokeWidth={1.7}
-                  shadow="drop-shadow(0 10px 24px rgba(24,26,31,0.14))"
+                  shadow="drop-shadow(0 6px 14px rgba(24,26,31,0.1))"
                   className="w-full"
                 >
                   {!opened ? (
@@ -336,20 +288,7 @@ export function TreasureScreen({
       data-screen="treasure"
       className="ark-surface relative flex flex-1 h-full min-h-0 w-full flex-col overflow-hidden select-none"
     >
-      {/* Sunlit architectural airdrop bay backdrop */}
-      <img
-        src="/assets/bg/arena_sky_atrium.webp"
-        alt=""
-        draggable={false}
-        className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-55"
-      />
-      <div
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            'radial-gradient(circle at 50% 42%, rgba(250,246,236,0.55) 0%, rgba(245,239,224,0.88) 76%)',
-        }}
-      />
+      <V2GeometricBackdrop topLeftColor="#0D9488" bottomRightColor="#F0BE00" />
 
       <RunTopBar run={run} title={ui.treasure.topTitle} enTitle="SUPPLY CACHE" accentColor="#0D9488" />
 
@@ -373,54 +312,12 @@ export function TreasureScreen({
           </div>
         </div>
 
-        <FitStage enabled maxWidth={760} className="h-full min-h-0 w-full">
+        <FitStage enabled minWidth={720} maxWidth={760} className="h-full min-h-0 w-full">
         <div className="flex w-full flex-col items-center">
         {/* Center Stage: Sculptural Supply Crate on Elevated Hexagonal Dais */}
         <div className="ark-enter-up relative flex flex-col items-center">
-          <div className="relative flex h-[230px] w-[340px] items-center justify-center md:h-[260px] md:w-[420px]">
-            {/* Hexagonal tactical dais + teal/gold telemetry rings */}
-            <svg
-              viewBox="0 0 420 150"
-              className="pointer-events-none absolute -bottom-3 w-full"
-              fill="none"
-            >
-              <polygon
-                points="90,26 330,26 400,82 330,136 90,136 20,82"
-                fill="#FAF6EC"
-                fillOpacity="0.92"
-                stroke="#181A1F"
-                strokeWidth="2.4"
-              />
-              <polygon
-                points="108,38 312,38 368,82 312,124 108,124 52,82"
-                fill="#EDE7D9"
-                stroke="#0D9488"
-                strokeWidth="2"
-                strokeDasharray="16 8"
-              />
-              <ellipse
-                cx="210"
-                cy="80"
-                rx="116"
-                ry="30"
-                stroke="#F0BE00"
-                strokeWidth="4.5"
-                strokeDasharray="44 18 28 16"
-              />
-            </svg>
-
-            {/* Luminous aura when unlocked */}
-            {opened && (
-              <div
-                className="pointer-events-none absolute inset-x-14 top-4 h-36 rounded-full blur-2xl"
-                style={{
-                  background:
-                    'radial-gradient(circle, rgba(240,190,0,0.48) 0%, rgba(13,148,136,0.28) 55%, transparent 75%)',
-                }}
-              />
-            )}
-
-            {/* Bespoke Supply Crate artwork (clickable to open!) */}
+          <div className="relative flex h-[236px] w-[340px] flex-col items-center justify-end md:h-[270px] md:w-[420px]">
+            {/* Bespoke Supply Crate artwork on crisp flat v2 concentric rings + triangle */}
             <button
               onClick={() => !opened && onOpenChest()}
               disabled={opened}
@@ -429,15 +326,17 @@ export function TreasureScreen({
               }`}
             >
               <img
-                src={opened ? '/assets/decor/supply_crate_open.webp' : '/assets/decor/supply_crate.webp'}
+                src={assetUrl(opened ? '/assets/decor/supply_crate_open.webp' : '/assets/decor/supply_crate.webp')}
                 alt={ui.treasure.topTitle}
                 data-treasure-crate-state={opened ? 'open' : 'closed'}
+                decoding="async"
                 draggable={false}
-                className={`h-[190px] w-auto object-contain drop-shadow-[0_18px_28px_rgba(24,26,31,0.24)] transition-all duration-300 md:h-[225px] ${
-                  opened ? 'scale-105 brightness-105' : 'animate-float'
+                className={`h-[185px] w-auto object-contain transition-all duration-300 md:h-[215px] ${
+                  opened ? 'scale-105' : 'animate-float'
                 }`}
               />
             </button>
+            <V2FloorRings accent={opened ? '#F0BE00' : '#0D9488'} className="relative z-0 -mt-9 w-[320px] max-w-[92%]" />
           </div>
         </div>
 
@@ -458,11 +357,11 @@ export function TreasureScreen({
             fill="rgba(255,253,248,0.96)"
             stroke="#181A1F"
             strokeWidth={1.8}
-            shadow="drop-shadow(0 16px 32px rgba(24,26,31,0.16))"
+            shadow="drop-shadow(0 6px 14px rgba(24,26,31,0.1))"
             className="w-full"
           >
             {!opened ? (
-              <div className="flex flex-col items-center justify-between gap-4 px-6 py-5 sm:flex-row">
+              <div className="flex flex-row items-center justify-between gap-4 px-6 py-5">
                 <div className="flex items-center gap-3.5 text-left">
                   <div className="flex h-12 w-12 shrink-0 items-center justify-center border-[1.6px] border-[#181A1F] bg-[#0D9488] text-[#FFFDF8]">
                     <Sparkles size={22} />
