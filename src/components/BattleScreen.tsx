@@ -2352,8 +2352,11 @@ export function BattleScreen({
         </div>
       )}
 
-      {coop && coop.room.cardQueue.length > 0 && (
-        <div
+      {coop && (
+        <CoopCardQueue
+          entries={coop.room.cardQueue}
+          battleKey={battle.seed}
+          compact={isCompact}
           style={
             isCompact
               ? {
@@ -2361,12 +2364,10 @@ export function BattleScreen({
                 }
               : undefined
           }
-          className={`pointer-events-none fixed z-35 -translate-x-1/2 ${
+          className={`fixed z-35 -translate-x-1/2 ${
             isCompact ? 'left-1/2' : 'left-[61%] top-[40%]'
           }`}
-        >
-          <CoopCardQueue entries={coop.room.cardQueue} compact={isCompact} />
-        </div>
+        />
       )}
 
       {coop && showCoopPings && (

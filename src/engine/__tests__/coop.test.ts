@@ -5,6 +5,7 @@ import {
   getCoopEnemyHpScale,
   joinCoopRoom,
   leaveCoopRoom,
+  pruneExpiredCardQueue,
 } from '../coop';
 import {
   assistCoopAlly,
@@ -224,6 +225,56 @@ describe('Co-op scaling, simultaneous battle, assist, reboot & FIFO queue', () =
     expect(state.cardQueue[0].slot).toBe(0);
     expect(state.cardQueue[1].slot).toBe(1);
     expect(state.cardQueue[0].seq).toBeLessThan(state.cardQueue[1].seq);
+  });
+
+  it('prunes expired resolved entries from cardQueue while keeping fresh FIFO entries', () => {
+    const base = createCoopRoomState('PRUNE1', {
+      playerId: 'p1',
+      displayName: 'Host',
+      authType: 'guest',
+    });
+    const now = 100_000;
+    const withEntries = {
+      ...base,
+      cardQueue: [
+        {
+          seq: 1,
+          slot: 0,
+          playerName: 'P1',
+          defId: 'ds_whale_leap',
+          cardName: '鲸跃',
+          cost: 1,
+          upgraded: false,
+          summary: '',
+          timestamp: now - 6000,
+        },
+        {
+          seq: 2,
+          slot: 1,
+          playerName: 'P2',
+          defId: 'ds_open_slash',
+          cardName: '开源斩击',
+          cost: 1,
+          upgraded: false,
+          summary: '',
+          timestamp: now - 1200,
+        },
+        {
+          seq: 3,
+          slot: 2,
+          playerName: 'P3',
+          defId: 'ds_r1_think',
+          cardName: 'R1 深思',
+          cost: 1,
+          upgraded: false,
+          summary: '',
+          timestamp: now - 200,
+        },
+      ],
+      nextQueueSeq: 4,
+    };
+    const pruned = pruneExpiredCardQueue(withEntries, now);
+    expect(pruned.cardQueue.map((e) => e.seq)).toEqual([2, 3]);
   });
 
   it('supports assist (+8 block, 1 energy, once/turn), reboot (revive at 30% HP), and defeat only when all downed', () => {

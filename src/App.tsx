@@ -57,7 +57,7 @@ import {
   skipRewardCards,
 } from './engine/run';
 import type { RunLeaderboardPayload } from './engine/modes';
-import { createCoopRoomState, joinCoopRoom } from './engine/coop';
+import { applyCoopAction, createCoopRoomState, joinCoopRoom } from './engine/coop';
 import { startCoopBattle } from './engine/battle';
 import type { CoopRoomState } from './shared/coopTypes';
 import type { CharacterId, PlayableCharacterId, RunState } from './engine/types';
@@ -277,7 +277,7 @@ export default function App() {
 
 function GameApp() {
   const { locale } = useI18n();
-  const [devCoop4] = useState(() => buildDevCoop4Sandbox());
+  const [devCoop4, setDevCoop4] = useState(() => buildDevCoop4Sandbox());
   const [devSandbox] = useState<RunState | null>(() => buildDevSandboxRun());
   const [showBootIntro, setShowBootIntro] = useState<boolean>(() => !devSandbox && !devCoop4);
   const [savedRun, setSavedRun] = useState<RunState | null>(() => loadRun());
@@ -831,7 +831,21 @@ function GameApp() {
               fullDeck={devCoop4.run.deck}
               floor={devCoop4.room.floor}
               gold={devCoop4.run.gold}
-              onPlayCard={() => {}}
+              onPlayCard={(cardUid, targetEnemyUid) => {
+                setDevCoop4((prev) => {
+                  if (!prev) return prev;
+                  const nextRoom = applyCoopAction(prev.room, prev.myPlayerId, {
+                    type: 'play_card',
+                    cardUid,
+                    targetEnemyUid,
+                  });
+                  return {
+                    ...prev,
+                    room: nextRoom,
+                    run: { ...prev.run, battle: nextRoom.battle },
+                  };
+                });
+              }}
               onEndTurn={() => {}}
               onReturnHome={() => {}}
               onRestartRun={() => {}}

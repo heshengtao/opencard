@@ -22,6 +22,18 @@ import type {
 import { COOP_MAX_PLAYERS } from '../shared/coopTypes';
 import type { ActNumber, MapNode, PlayableCharacterId, RunState } from './types';
 
+const COOP_QUEUE_RETENTION_MS = 5000;
+
+export function pruneExpiredCardQueue(
+  state: CoopRoomState,
+  now = Date.now(),
+  ttlMs = COOP_QUEUE_RETENTION_MS
+): CoopRoomState {
+  const fresh = state.cardQueue.filter((e) => now - e.timestamp < ttlMs);
+  if (fresh.length === state.cardQueue.length) return state;
+  return { ...state, cardQueue: fresh };
+}
+
 export function getCoopEnemyHpScale(playerCount: number): number {
   if (playerCount <= 1) return 1.0;
   if (playerCount === 2) return 1.75;
@@ -92,7 +104,14 @@ export function joinCoopRoom(
           }
         : m
     );
-    return { ok: true, state: { ...state, members, updatedAt: Date.now() } };
+    const now = Date.now();
+    return {
+      ok: true,
+      state: pruneExpiredCardQueue(
+        { ...state, members, updatedAt: now },
+        now
+      ),
+    };
   }
   if (state.phase !== 'staging') {
     return { ok: false, error: 'run_in_progress', state };
@@ -569,8 +588,11 @@ export function applyCoopAction(
       if (!res.played) return state;
       const def = inst ? getCardDef(inst.defId) : null;
       const resolved = inst ? resolveCard(inst) : null;
+      const freshQueue = state.cardQueue
+        .filter((e) => now - e.timestamp < COOP_QUEUE_RETENTION_MS)
+        .slice(-11);
       const nextQueue = [
-        ...state.cardQueue.slice(-11),
+        ...freshQueue,
         {
           seq: state.nextQueueSeq,
           slot: member.slot,
