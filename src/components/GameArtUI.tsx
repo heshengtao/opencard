@@ -693,6 +693,8 @@ export function PlayerTelemetryBar({
   compact = false,
   width,
   capWidth,
+  hpHeight,
+  energyHeight,
 }: {
   hp: number;
   maxHp: number;
@@ -702,12 +704,14 @@ export function PlayerTelemetryBar({
   compact?: boolean;
   width?: number;
   capWidth?: number;
+  hpHeight?: number;
+  energyHeight?: number;
 }) {
   const barW = width ?? (compact ? 154 : 178);
   const capW = capWidth ?? (compact ? 48 : 58);
-  const hpH = compact ? 21 : 22;
-  const enH = compact ? 14 : 15;
-  const staggerX = compact ? -6 : -7;
+  const hpH = hpHeight ?? (compact ? 21 : 22);
+  const enH = energyHeight ?? (compact ? 14 : 15);
+  const staggerX = -Math.round(((hpH + enH) / 2 + 2) * 0.325);
   const hpPct = Math.max(0, Math.min(100, (hp / Math.max(1, maxHp)) * 100));
   const totalCells = Math.max(Math.max(0, energy), maxEnergy, 1);
   const isOverclock = energy < 0;
@@ -851,6 +855,231 @@ export function PlayerTelemetryBar({
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * Redesigned Co-op teammate status card matching PlayerTelemetryBar's Swiss-tactical DNA:
+ * - Vermilion RED HP bar (#E04832) + SINGLE cream Armor shield badge (hidden at 0)
+ * - Segmented yellow Compute energy cells + numeric lightning cap
+ */
+export function TeammateStatusCard({
+  slot,
+  slotColor,
+  displayName,
+  avatarSrc,
+  hp,
+  maxHp,
+  block,
+  energy,
+  maxEnergy,
+  ended,
+  targeted,
+  compact,
+  canReboot,
+  rebootLabel,
+  onReboot,
+}: {
+  slot: number;
+  slotColor: string;
+  displayName: string;
+  avatarSrc: string;
+  hp: number;
+  maxHp: number;
+  block: number;
+  energy: number;
+  maxEnergy: number;
+  ended: boolean;
+  targeted: boolean;
+  compact: boolean;
+  canReboot: boolean;
+  rebootLabel: string;
+  onReboot: () => void;
+}) {
+  const isDown = hp <= 0;
+  const hpPct = Math.max(0, Math.min(100, Math.round((hp / Math.max(1, maxHp)) * 100)));
+  const totalCells = Math.max(Math.max(0, energy), maxEnergy, 1);
+  const cleanName = displayName.replace(/\s*#\d+$/, '');
+
+  if (compact) {
+    return (
+      <ArkFrame
+        chamfer={{ tl: 5, tr: 3, br: 5, bl: 3 }}
+        fill="rgba(255,253,248,0.96)"
+        stroke={isDown || targeted ? '#E04832' : '#181A1F'}
+        strokeWidth={1.4}
+        strokeOnTop
+        shadow="drop-shadow(0 3px 8px rgba(24,26,31,0.14))"
+        className="w-full"
+      >
+        <div
+          className="flex w-full flex-col gap-[2.5px] py-[3px] pl-[5px] pr-1 leading-none"
+          style={{ borderLeft: `3.5px solid ${slotColor}` }}
+        >
+          {/* Row 1: Mini avatar + slot + name + status + text-only AID button */}
+          <div className="flex items-center gap-[3px]">
+            <img
+              src={avatarSrc}
+              alt={cleanName}
+              className={`h-4 w-4 shrink-0 border border-[#181A1F] bg-[#EDE7D9] object-cover object-top ${
+                isDown ? 'grayscale' : ''
+              }`}
+            />
+            <span
+              className="shrink-0 font-mono-ui text-[7px] font-black"
+              style={{ color: slotColor }}
+            >
+              P{slot + 1}
+            </span>
+            <span className="min-w-0 flex-1 truncate text-[7.2px] font-black text-[#181A1F]">
+              {cleanName}
+            </span>
+            <span
+              className={`shrink-0 text-[7px] font-black ${
+                isDown ? 'text-[#E04832]' : ended ? 'text-[#0D9488]' : 'text-[#2563EB]'
+              }`}
+            >
+              {isDown ? 'KO' : ended ? '✓' : '▸'}
+            </span>
+            {canReboot && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onReboot();
+                }}
+                className="shrink-0 cursor-pointer border border-[#181A1F] bg-[#E04832] px-[3px] py-[0.5px] text-[6px] font-black text-[#FFFDF8]"
+              >
+                {rebootLabel}
+              </button>
+            )}
+          </div>
+
+          {/* Row 2: RED HP bar + hp/maxHp + SINGLE Armor badge */}
+          <div className="flex items-center gap-[3px]">
+            <div className="h-[4px] min-w-0 flex-1 overflow-hidden bg-[#6E737D]">
+              <div
+                className="h-full transition-all duration-200"
+                style={{ width: `${hpPct}%`, backgroundColor: '#E04832' }}
+              />
+            </div>
+            <span className="shrink-0 font-mono-ui text-[6.5px] font-extrabold text-[#181A1F]">
+              {hp}/{maxHp}
+            </span>
+            {block > 0 && (
+              <span className="inline-flex shrink-0 items-center gap-[1px] border border-[#181A1F]/70 bg-[#FFFDF8] px-[2px] font-mono-ui text-[6.2px] font-black text-[#181A1F]">
+                <Shield size={6} strokeWidth={2.5} color="#1E3A5F" />
+                {block}
+              </span>
+            )}
+          </div>
+
+          {/* Row 3: Mini segmented yellow Compute cells + lightning numeric readout */}
+          <div className="flex items-center gap-[3px]">
+            <div className="flex min-w-0 flex-1 items-center gap-[1.5px]">
+              {Array.from({ length: totalCells }).map((_, idx) => {
+                const filled = idx < energy;
+                return (
+                  <span
+                    key={idx}
+                    className="block h-[3.5px] flex-1 border-[0.6px] border-[#181A1F]"
+                    style={{ backgroundColor: filled ? '#F0BE00' : '#2B303A' }}
+                  />
+                );
+              })}
+            </div>
+            <span className="inline-flex shrink-0 items-center gap-[1px] font-mono-ui text-[6.2px] font-black text-[#181A1F]">
+              <svg viewBox="0 0 16 16" width={6} height={6} fill="#D97706">
+                <path d="M9.6 1L3 9h4.2l-0.8 6L13 7H8.8l0.8-6z" />
+              </svg>
+              {energy}/{maxEnergy}
+            </span>
+          </div>
+        </div>
+      </ArkFrame>
+    );
+  }
+
+  // Desktop spacious 276px card matching the Swiss-tactical design spec 1:1
+  return (
+    <ArkFrame
+      chamfer={{ tl: 9, tr: 3, br: 9, bl: 3 }}
+      fill="rgba(255,253,248,0.96)"
+      stroke={isDown || targeted ? '#E04832' : '#181A1F'}
+      strokeWidth={1.6}
+      strokeOnTop
+      shadow="drop-shadow(0 5px 12px rgba(24,26,31,0.14))"
+      className="w-full"
+    >
+      <div
+        className="flex w-full items-center gap-2.5 py-[6px] pl-2 pr-2.5"
+        style={{ borderLeft: `4.5px solid ${slotColor}` }}
+      >
+        <div
+          className="h-[46px] w-[46px] shrink-0 overflow-hidden border-[1.7px] border-[#181A1F] bg-[#EDE7D9]"
+          style={{
+            clipPath:
+              'polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px)',
+          }}
+        >
+          <img
+            src={avatarSrc}
+            alt={cleanName}
+            draggable={false}
+            className={`h-full w-full object-cover object-top ${isDown ? 'grayscale' : ''}`}
+          />
+        </div>
+
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <div className="flex items-center justify-between gap-1.5">
+            <div className="flex min-w-0 items-center gap-1.5">
+              <span
+                className="shrink-0 px-1.5 py-[1px] font-mono-ui text-[9px] font-black leading-tight text-[#FFFDF8]"
+                style={{ backgroundColor: slotColor }}
+              >
+                P{slot + 1}
+              </span>
+              <span className="truncate text-[11.5px] font-black leading-none text-[#181A1F]">
+                {cleanName}
+              </span>
+              <span
+                className={`shrink-0 text-[10px] font-black leading-none ${
+                  isDown ? 'text-[#E04832]' : ended ? 'text-[#0D9488]' : 'text-[#2563EB]'
+                }`}
+              >
+                {isDown ? 'KO' : ended ? '✓' : '▸'}
+              </span>
+            </div>
+
+            {canReboot && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onReboot();
+                }}
+                className="shrink-0 cursor-pointer border border-[#181A1F] bg-[#E04832] px-1.5 py-[1.5px] text-[9px] font-black leading-none text-[#FFFDF8] transition-transform hover:-translate-y-0.5"
+              >
+                {rebootLabel}
+              </button>
+            )}
+          </div>
+
+          <PlayerTelemetryBar
+            compact
+            hp={hp}
+            maxHp={maxHp}
+            block={block}
+            energy={energy}
+            maxEnergy={maxEnergy}
+            width={142}
+            capWidth={46}
+            hpHeight={19}
+            energyHeight={13}
+          />
+        </div>
+      </div>
+    </ArkFrame>
   );
 }
 

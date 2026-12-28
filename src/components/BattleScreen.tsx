@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
-import { Archive, BookOpen, ChevronsRight, Layers, Map as MapIcon, MessageSquare, RotateCcw, Settings, Shield, Zap } from 'lucide-react';
+import { Archive, BookOpen, ChevronsRight, Layers, Map as MapIcon, MessageSquare, RotateCcw, Settings } from 'lucide-react';
 import { computeArrowGeometry, computeArrowHeadPoints, computeHandFanLayout } from '../ui/mobileLayout';
 import { assetUrl } from '../ui/assetUrl';
 import { isFinePointer } from '../ui/pointerEnv';
@@ -39,6 +39,7 @@ import {
   PlayerTelemetryBar,
   RelicBadge,
   StatusCounterBadge,
+  TeammateStatusCard,
 } from './GameArtUI';
 import { MapScreen } from './MapScreen';
 import { RelicsModal } from './RelicsModal';
@@ -97,7 +98,7 @@ export interface BattleCoopConfig {
   room: CoopRoomState;
   myPlayerId: string;
   mySlot: number;
-  onAssistAlly: (targetSlot: number) => void;
+  onAssistAlly?: (targetSlot: number) => void;
   onRebootAlly: (targetSlot: number) => void;
   onSendPing: (pingId: CoopQuickPingId) => void;
   onToggleEndTurn: () => void;
@@ -141,7 +142,6 @@ export function BattleScreen({
   const coopBattle = coop?.room.battle ?? null;
   const coopEndedMap = coopBattle?.coopEndedTurn ?? {};
   const coopMyEnded = Boolean(coop && coopEndedMap[coop.mySlot]);
-  const coopAssistUsed = Boolean(coop && coopBattle?.coopAssistUsed?.[coop.mySlot]);
   const coopAliveMembers = coop
     ? coop.room.members.filter((m) => m.connected && (coopBattle?.players[m.slot]?.hp ?? 0) > 0)
     : [];
@@ -2311,7 +2311,7 @@ export function BattleScreen({
           className={`pointer-events-auto absolute z-35 flex ${
             isCompact
               ? 'left-2 right-2 flex-row items-start gap-1'
-              : 'left-3 w-[204px] flex-col gap-1.5'
+              : 'left-3 w-[276px] flex-col gap-1.5'
           }`}
         >
           {coopTeammates.map((m) => {
@@ -2320,7 +2320,6 @@ export function BattleScreen({
             const tColor = COOP_SLOT_COLORS[m.slot % COOP_SLOT_COLORS.length];
             const tChar = tCharacter(m.characterId);
             const tDown = tp.hp <= 0;
-            const tHpPct = Math.max(0, Math.min(100, Math.round((tp.hp / Math.max(1, tp.maxHp)) * 100)));
             const tTargeted = Object.values(coopBattle.coopEnemyTargets ?? {}).some(
               (t) => t === m.slot || t === 'all'
             );
@@ -2330,87 +2329,23 @@ export function BattleScreen({
                 key={m.playerId}
                 className={isCompact ? 'min-w-0 flex-1 max-w-[126px]' : 'w-full'}
               >
-                <ArkFrame
-                  chamfer={{ tl: isCompact ? 5 : 8, tr: 3, br: isCompact ? 5 : 8, bl: 3 }}
-                  fill="rgba(255,253,248,0.95)"
-                  stroke={tDown || tTargeted ? '#E04832' : '#181A1F'}
-                  strokeWidth={1.4}
-                  strokeOnTop
-                  shadow="drop-shadow(0 3px 8px rgba(24,26,31,0.14))"
-                  className="w-full"
-                >
-                  <div
-                    className={`flex w-full items-center ${isCompact ? 'gap-1 px-1 py-[2px]' : 'gap-2 px-1.5 py-1'}`}
-                    style={{ borderLeft: `${isCompact ? 3 : 4}px solid ${tColor}` }}
-                  >
-                    <img
-                      src={assetUrl(tChar.sprites?.portrait ?? tChar.sprite)}
-                      alt={m.displayName}
-                      className={`shrink-0 bg-[#1D2026] object-cover object-[50%_10%] ${
-                        isCompact ? 'h-4 w-4' : 'h-7 w-7'
-                      } ${tDown ? 'grayscale' : ''}`}
-                      style={{ clipPath: 'polygon(3px 0, 100% 0, 100% calc(100% - 3px), calc(100% - 3px) 100%, 0 100%, 0 3px)' }}
-                    />
-                    <div className="min-w-0 flex-1 leading-none">
-                      <div className={`flex items-center justify-between gap-0.5 font-black ${isCompact ? 'text-[7.5px]' : 'text-[10.5px]'}`}>
-                        <span className="truncate text-[#181A1F]">
-                          P{m.slot + 1} {m.displayName.replace(/\s*#\d+$/, '')}
-                        </span>
-                        <div className="flex shrink-0 items-center gap-0.5">
-                          <span className={tDown ? 'text-[#E04832]' : tEnded ? 'text-[#0D9488]' : 'text-[#2563EB]'}>
-                            {tDown ? 'KO' : tEnded ? '✓' : '▸'}
-                          </span>
-                          {!coopMyEnded && player.hp > 0 && tDown && player.energy >= 2 && (
-                            <button
-                              type="button"
-                              onClick={(e) => { e.stopPropagation(); coop.onRebootAlly(m.slot); }}
-                              className={`flex cursor-pointer items-center gap-0.5 bg-[#E04832] font-black text-[#FFFDF8] ${
-                                isCompact ? 'px-0.5 py-[0.5px] text-[6px]' : 'px-1.5 py-[1px] text-[8.5px]'
-                              }`}
-                            >
-                              <Zap size={isCompact ? 6 : 8} />
-                              <span>{ui.coop.rebootBtn}</span>
-                            </button>
-                          )}
-                          {!coopMyEnded && player.hp > 0 && !tDown && player.energy >= 1 && !coopAssistUsed && (
-                            <button
-                              type="button"
-                              data-coop-assist={m.slot}
-                              onClick={(e) => { e.stopPropagation(); coop.onAssistAlly(m.slot); }}
-                              className={`flex cursor-pointer items-center gap-0.5 bg-[#2563EB] font-black text-[#FFFDF8] ${
-                                isCompact ? 'px-0.5 py-[0.5px] text-[6px]' : 'px-1.5 py-[1px] text-[8.5px]'
-                              }`}
-                            >
-                              <Shield size={isCompact ? 6 : 8} />
-                              <span>+8</span>
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                      <div className={`flex items-center gap-1 ${isCompact ? 'mt-[2px]' : 'mt-1'}`}>
-                        <div className={`min-w-0 flex-1 overflow-hidden bg-[#E2E8F0] ${isCompact ? 'h-[3.5px]' : 'h-[6px]'}`}>
-                          <div
-                            className="h-full"
-                            style={{ width: `${tHpPct}%`, backgroundColor: tDown ? '#E04832' : '#2563EB' }}
-                          />
-                        </div>
-                        <span className={`shrink-0 font-mono-ui font-bold text-[#334155] ${isCompact ? 'text-[6.5px]' : 'text-[9px]'}`}>
-                          {tp.hp}/{tp.maxHp}
-                        </span>
-                        {tp.block > 0 && (
-                          <span
-                            className={`inline-flex shrink-0 items-center gap-0.5 border border-[#181A1F]/40 bg-[#FFFDF8] font-mono-ui font-black text-[#181A1F] ${
-                              isCompact ? 'px-[2px] py-0 text-[6px]' : 'px-1 py-[0.5px] text-[8.5px]'
-                            }`}
-                          >
-                            <Shield size={isCompact ? 6 : 8} strokeWidth={2.5} />
-                            {tp.block}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </ArkFrame>
+                <TeammateStatusCard
+                  slot={m.slot}
+                  slotColor={tColor}
+                  displayName={m.displayName}
+                  avatarSrc={assetUrl(tChar.sprites?.portrait ?? tChar.sprite)}
+                  hp={tp.hp}
+                  maxHp={tp.maxHp}
+                  block={tp.block}
+                  energy={tp.energy}
+                  maxEnergy={tp.maxEnergy}
+                  ended={tEnded}
+                  targeted={tTargeted}
+                  compact={isCompact}
+                  canReboot={!coopMyEnded && player.hp > 0 && tDown && player.energy >= 2}
+                  rebootLabel={ui.coop.rebootBtn}
+                  onReboot={() => coop.onRebootAlly(m.slot)}
+                />
               </div>
             );
           })}

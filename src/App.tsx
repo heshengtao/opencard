@@ -193,9 +193,9 @@ function buildDevCoop4Sandbox(): { run: RunState; room: CoopRoomState; myPlayerI
       { uid: 'c4_5', defId: 'ds_mit_license', upgraded: false },
     ],
   };
-  coopBattle.players[1] = { ...coopBattle.players[1], block: 18 };
-  coopBattle.players[2] = { ...coopBattle.players[2], block: 6 };
-  coopBattle.players[3] = { ...coopBattle.players[3], block: 10 };
+  coopBattle.players[1] = { ...coopBattle.players[1], block: 18, energy: 1, maxEnergy: 4 };
+  coopBattle.players[2] = { ...coopBattle.players[2], block: 6, energy: 3, maxEnergy: 4 };
+  coopBattle.players[3] = { ...coopBattle.players[3], block: 0, energy: 2, maxEnergy: 4 };
   coopBattle.coopEndedTurn = { 1: true };
   coopBattle.coopEnemyTargets = {
     [coopBattle.enemies[0]?.uid ?? 'e_1']: 0,
