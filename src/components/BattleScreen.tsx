@@ -33,9 +33,10 @@ import {
   ActivePowerBadge,
   EnemyIntentBadge,
   EnemyTraitBadges,
-  EnergyDisplay,
   getActivePlayerPowers,
+  getAdaptiveCounterSize,
   OrnateHpBar,
+  PlayerTelemetryBar,
   RelicBadge,
   StatusCounterBadge,
 } from './GameArtUI';
@@ -938,7 +939,7 @@ export function BattleScreen({
   );
   const statusStripTopCss = `calc(${compactLandscape ? 38 : 44}px + env(safe-area-inset-top, 0px))`;
   // Compact player HUD strip geometry (anchored directly above hand fan in portrait; above-left of fan on landscape).
-  const hudStripHeightPx = compactLandscape ? 64 : 78;
+  const hudStripHeightPx = compactLandscape ? 60 : 72;
   const hudStripWidthPx = compactLandscape ? 236 : Math.max(220, viewportW - 16);
   const hudStripLeftPx = 8;
   const fanBottomOffsetPx = compactLandscape ? 6 : 58;
@@ -970,20 +971,15 @@ export function BattleScreen({
       : Math.min(114, Math.round((viewportH - 640) * 0.4) + 34);
   const visibleEnemies = battle.enemies.filter((e) => e.alive || dyingUntil[e.uid] !== undefined);
 
-  // Exact desktop OrnateHpBar (native 25px height, unshrunk text) on row 1; EnergyDisplay row-scaled on row 2.
-  const energyCellCount = Math.max(Math.max(0, player.energy), player.maxEnergy);
-  const energyCanonicalW = energyCellCount > 0 ? 20 * energyCellCount + 102 : 102;
-  const energyRowMaxW = compactLandscape
-    ? hudStripWidthPx - 16 - 40 - 12
-    : hudStripWidthPx - 16 - 50 - 12;
-  const energyRowScale = Math.min(0.9, energyRowMaxW / energyCanonicalW);
   const avatarCrop =
     PORTRAIT_CROP[(run.characterId || 'deepseek') as keyof typeof PORTRAIT_CROP] ??
     PORTRAIT_CROP.deepseek;
-  const hudStatusBadges = [
+  const unifiedStatusCounters = [
     ...mechanicBadges.map((b) => ({ kind: 'm' as const, b })),
     ...activePowers.map((pw) => ({ kind: 'p' as const, pw })),
   ];
+  const desktopCounterSize = getAdaptiveCounterSize(unifiedStatusCounters.length, false);
+  const mobileCounterSize = getAdaptiveCounterSize(unifiedStatusCounters.length, true);
 
   // Single real hand-card lift/drag (no clones, no ghost slots): press and drag share identical scale & continuous offset.
   const COMPACT_PRESS_SCALE = 1.34;
@@ -1384,7 +1380,7 @@ export function BattleScreen({
         </header>
       )}
 
-      {/* Compact slim relic/status rail under top HUD (desktop keeps badges in top bar + hero). */}
+      {/* Compact slim relic rail under top HUD (status/power counters live together in player HUD). */}
       {isCompact && (
         <div
           data-battle-status-strip="true"
@@ -1394,7 +1390,7 @@ export function BattleScreen({
           className="pointer-events-none absolute left-2 right-2 z-[35] flex h-[34px] items-center"
         >
           <div className="pointer-events-auto flex max-w-full items-center gap-1.5 overflow-x-auto py-0.5 no-scrollbar">
-            {player.relics.slice(0, 10).map((rid) => (
+            {player.relics.slice(0, 12).map((rid) => (
               <RelicBadge
                 key={rid}
                 relicId={rid}
@@ -1406,22 +1402,6 @@ export function BattleScreen({
                   setShowRelics(true);
                 }}
               />
-            ))}
-            {mechanicBadges.map((b) => (
-              <StatusCounterBadge
-                key={b.key}
-                value={b.value}
-                title={b.title}
-                category={b.category}
-                description={b.description}
-                artCardId={b.artCardId}
-                artMotif={b.artMotif}
-                accentColor={b.accentColor}
-                size={26}
-              />
-            ))}
-            {activePowers.map((power) => (
-              <ActivePowerBadge key={power.id} power={power} size={26} />
             ))}
           </div>
         </div>
@@ -1449,44 +1429,6 @@ export function BattleScreen({
                   : 'bottom-[5.5%] left-[2.5%] w-[32vw] max-w-[390px]'
             }`}
           >
-            <div
-              data-battle-hud="true"
-              className="pointer-events-auto relative z-30 mb-2 flex flex-col items-center gap-1.5"
-              style={
-                desktopUiScale < 0.99
-                  ? { transform: `scale(${Math.max(0.62, desktopUiScale).toFixed(3)})`, transformOrigin: '50% 100%', marginBottom: 4 }
-                  : undefined
-              }
-            >
-              <div className="flex max-w-[375px] flex-wrap items-center justify-center gap-1.5">
-                <span className="border-l-[4px] border-[#F0BE00] bg-[#FFFDF8]/92 px-2.5 py-0.5 text-[12px] font-black tracking-[0.06em] text-[#181A1F] shadow-xs">
-                  {coop ? `P${coop.mySlot + 1} · ${char.name}` : char.name}
-                </span>
-                {mechanicBadges.map((b) => (
-                  <StatusCounterBadge
-                    key={b.key}
-                    value={b.value}
-                    title={b.title}
-                    category={b.category}
-                    description={b.description}
-                    artCardId={b.artCardId}
-                    artMotif={b.artMotif}
-                    accentColor={b.accentColor}
-                    size={32}
-                  />
-                ))}
-              </div>
-              <OrnateHpBar hp={player.hp} maxHp={player.maxHp} block={player.block} width={208} tone="player" />
-              <EnergyDisplay energy={player.energy} maxEnergy={player.maxEnergy} />
-              {activePowers.length > 0 && (
-                <div className="mt-0.5 flex max-w-[380px] flex-wrap items-center justify-center gap-1.5">
-                  {activePowers.map((pw) => (
-                    <ActivePowerBadge key={pw.id} power={pw} size={32} />
-                  ))}
-                </div>
-              )}
-            </div>
-
             <div
               style={desktopUiScale < 0.99 ? { height: `${Math.round(Math.min(455, viewportH * 0.44))}px` } : undefined}
               className={`relative flex w-full items-end justify-center ${
@@ -1920,6 +1862,100 @@ export function BattleScreen({
           </div>
           <div
             data-battle-hud="true"
+            data-desktop-player-hud="true"
+            style={{
+              bottom: Math.round(desktopHandBottomPx + 76 * dockScale + 14),
+              right: Math.round(24 * desktopUiScale),
+              ...(dockScale < 1
+                ? { transform: `scale(${dockScale.toFixed(3)})`, transformOrigin: '100% 100%' }
+                : {}),
+            }}
+            className="ark-enter-up pointer-events-auto absolute z-40 flex w-[328px] flex-col items-start gap-1.5 select-none"
+          >
+            <div className="flex w-full items-center gap-2.5">
+              <div data-player-avatar="true" className="h-[46px] w-[46px] shrink-0">
+                <ArkFrame
+                  chamfer={{ tl: 9, tr: 3, br: 9, bl: 3 }}
+                  fill="#FFFDF8"
+                  stroke="#181A1F"
+                  strokeWidth={1.8}
+                  shadow="drop-shadow(0 4px 10px rgba(24,26,31,0.22))"
+                  className="h-full w-full"
+                >
+                  <div
+                    className="h-full w-full overflow-hidden bg-[#EDE7D9]"
+                    style={{
+                      clipPath:
+                        'polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px)',
+                    }}
+                  >
+                    <img
+                      src={assetUrl(char.sprites?.portrait ?? char.sprite)}
+                      alt={char.name}
+                      draggable={false}
+                      decoding="async"
+                      className={
+                        char.sprites?.portrait
+                          ? 'pointer-events-none h-full w-full object-cover object-top'
+                          : 'pointer-events-none h-full w-full object-cover'
+                      }
+                      style={
+                        char.sprites?.portrait
+                          ? undefined
+                          : {
+                              objectPosition: avatarCrop.chipOrigin,
+                              transform: `scale(${avatarCrop.chipScale})`,
+                              transformOrigin: avatarCrop.chipOrigin,
+                            }
+                      }
+                    />
+                  </div>
+                </ArkFrame>
+              </div>
+              <PlayerTelemetryBar
+                hp={player.hp}
+                maxHp={player.maxHp}
+                block={player.block}
+                energy={player.energy}
+                maxEnergy={player.maxEnergy}
+                width={196}
+                capWidth={60}
+              />
+            </div>
+
+            {unifiedStatusCounters.length > 0 && (
+              <div
+                data-player-status-badges="true"
+                className={`flex w-full flex-wrap items-center justify-start ${
+                  unifiedStatusCounters.length <= 6
+                    ? 'gap-1.5'
+                    : unifiedStatusCounters.length <= 10
+                      ? 'gap-1'
+                      : 'gap-[3px]'
+                }`}
+              >
+                {unifiedStatusCounters.map((item) =>
+                  item.kind === 'm' ? (
+                    <StatusCounterBadge
+                      key={item.b.key}
+                      value={item.b.value}
+                      title={item.b.title}
+                      category={item.b.category}
+                      description={item.b.description}
+                      artCardId={item.b.artCardId}
+                      artMotif={item.b.artMotif}
+                      accentColor={item.b.accentColor}
+                      size={desktopCounterSize}
+                    />
+                  ) : (
+                    <ActivePowerBadge key={item.pw.id} power={item.pw} size={desktopCounterSize} />
+                  )
+                )}
+              </div>
+            )}
+          </div>
+          <div
+            data-battle-hud="true"
             style={{ bottom: desktopHandBottomPx, right: Math.round(24 * desktopUiScale) }}
             className="ark-enter-up absolute z-40 flex items-end gap-2"
           >
@@ -1971,15 +2007,15 @@ export function BattleScreen({
           }}
           className="pointer-events-auto absolute select-none"
         >
-          <div className={`flex h-full w-full items-start ${compactLandscape ? 'gap-2.5' : 'gap-3'}`}>
-            {/* Left column: angled ArkFrame avatar on top, status counters directly underneath */}
-            <div className={`flex shrink-0 flex-col items-start ${compactLandscape ? 'w-[40px]' : 'w-[50px]'}`}>
+          <div className={`flex h-full w-full items-start ${compactLandscape ? 'gap-2' : 'gap-2.5'}`}>
+            {/* Left column: angled ArkFrame avatar on top, unified adaptive counters directly underneath */}
+            <div className={`flex shrink-0 flex-col items-start ${compactLandscape ? 'w-[38px]' : 'w-[44px]'}`}>
               <div
                 data-player-avatar="true"
-                className={compactLandscape ? 'h-[40px] w-[40px]' : 'h-[50px] w-[50px]'}
+                className={compactLandscape ? 'h-[38px] w-[38px]' : 'h-[44px] w-[44px]'}
               >
                 <ArkFrame
-                  chamfer={{ tl: 9, tr: 3, br: 9, bl: 3 }}
+                  chamfer={{ tl: 8, tr: 3, br: 8, bl: 3 }}
                   fill="#FFFDF8"
                   stroke="#181A1F"
                   strokeWidth={1.8}
@@ -1989,9 +2025,7 @@ export function BattleScreen({
                   <div
                     className="h-full w-full overflow-hidden bg-[#EDE7D9]"
                     style={{
-                      clipPath: compactLandscape
-                        ? 'polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px)'
-                        : 'polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px)',
+                      clipPath: 'polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px)',
                     }}
                   >
                     <img
@@ -2018,13 +2052,15 @@ export function BattleScreen({
                 </ArkFrame>
               </div>
 
-              <div
-                data-player-status-badges="true"
-                style={{ width: compactLandscape ? 190 : Math.min(340, viewportW - 20) }}
-                className="mt-1 flex flex-nowrap items-center gap-1 overflow-x-auto no-scrollbar"
-              >
-                {hudStatusBadges.length > 0 ? (
-                  hudStatusBadges.map((item) =>
+              {unifiedStatusCounters.length > 0 && (
+                <div
+                  data-player-status-badges="true"
+                  style={{ width: compactLandscape ? 196 : Math.min(352, viewportW - 20) }}
+                  className={`mt-1 flex flex-nowrap items-center overflow-x-auto no-scrollbar ${
+                    unifiedStatusCounters.length <= 6 ? 'gap-1' : 'gap-[3px]'
+                  }`}
+                >
+                  {unifiedStatusCounters.map((item) =>
                     item.kind === 'm' ? (
                       <StatusCounterBadge
                         key={item.b.key}
@@ -2035,37 +2071,28 @@ export function BattleScreen({
                         artCardId={item.b.artCardId}
                         artMotif={item.b.artMotif}
                         accentColor={item.b.accentColor}
-                        size={24}
+                        size={mobileCounterSize}
                       />
                     ) : (
-                      <ActivePowerBadge key={item.pw.id} power={item.pw} size={24} />
+                      <ActivePowerBadge key={item.pw.id} power={item.pw} size={mobileCounterSize} />
                     )
-                  )
-                ) : (
-                  <span className="border border-[#181A1F]/35 bg-[#FFFDF8]/90 px-1.5 py-[1px] text-[9px] font-black leading-tight text-[#3A3F4B] shadow-xs">
-                    {char.name}
-                  </span>
-                )}
-              </div>
+                  )}
+                </div>
+              )}
             </div>
 
-            {/* Right column (aligned with avatar top): HP bar row + EnergyDisplay row, no enclosing white plate */}
-            <div className="flex min-w-0 flex-1 flex-col gap-1 pt-[1px]">
-              <div data-hud-hp-wrap="true" className="flex w-fit items-center">
-                <OrnateHpBar
-                  hp={player.hp}
-                  maxHp={player.maxHp}
-                  block={player.block}
-                  width={compactLandscape ? 112 : 156}
-                  tone="player"
-                  className="drop-shadow-[0_2px_6px_rgba(24,26,31,0.18)]"
-                />
-              </div>
-              <div data-hud-energy-wrap="true" className="flex w-full items-center">
-                <ScaledBox width={energyCanonicalW} height={24} scale={energyRowScale}>
-                  <EnergyDisplay energy={player.energy} maxEnergy={player.maxEnergy} />
-                </ScaledBox>
-              </div>
+            {/* Right column (aligned with avatar top): integrated dual-bar HP+Armor / Compute */}
+            <div className="flex min-w-0 flex-1 items-center pt-[2px]">
+              <PlayerTelemetryBar
+                compact
+                hp={player.hp}
+                maxHp={player.maxHp}
+                block={player.block}
+                energy={player.energy}
+                maxEnergy={player.maxEnergy}
+                width={compactLandscape ? 116 : 154}
+                capWidth={compactLandscape ? 42 : 48}
+              />
             </div>
           </div>
         </div>

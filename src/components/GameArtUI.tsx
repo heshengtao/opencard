@@ -666,6 +666,194 @@ export function EnergyDisplay({
   );
 }
 
+/** Adaptive square counter tile sizing: normal when few counters, auto-compact when many. */
+export function getAdaptiveCounterSize(count: number, compact: boolean): number {
+  if (compact) {
+    if (count <= 6) return 24;
+    if (count <= 10) return 21;
+    return 18;
+  }
+  if (count <= 6) return 32;
+  if (count <= 10) return 26;
+  return 22;
+}
+
+/**
+ * Redesigned compact interlocking -18° slanted dual-bar Player HUD:
+ * Row 1: HP bar (vermilion fill + white heart + hp/maxHp) + flush-docked Armor shield cap
+ * Row 2: Segmented yellow Compute cells + flush-docked dark lightning numeric cap
+ * No P1 tag and no character name.
+ */
+export function PlayerTelemetryBar({
+  hp,
+  maxHp,
+  block,
+  energy,
+  maxEnergy,
+  compact = false,
+  width,
+  capWidth,
+}: {
+  hp: number;
+  maxHp: number;
+  block: number;
+  energy: number;
+  maxEnergy: number;
+  compact?: boolean;
+  width?: number;
+  capWidth?: number;
+}) {
+  const barW = width ?? (compact ? 154 : 178);
+  const capW = capWidth ?? (compact ? 48 : 58);
+  const hpH = compact ? 21 : 22;
+  const enH = compact ? 14 : 15;
+  const staggerX = compact ? -6 : -7;
+  const hpPct = Math.max(0, Math.min(100, (hp / Math.max(1, maxHp)) * 100));
+  const totalCells = Math.max(Math.max(0, energy), maxEnergy, 1);
+  const isOverclock = energy < 0;
+
+  return (
+    <div className="flex flex-col items-start select-none" style={{ paddingLeft: Math.abs(staggerX) }}>
+      {/* Row 1: Interlocked HP bar + flush-docked Armor shield cap */}
+      <div data-hud-hp-wrap="true" className="flex items-center gap-[3px]">
+        <div
+          className="relative flex shrink-0 items-center justify-center border-[1.6px] border-[#181A1F] bg-[#6E737D] shadow-[0_2px_6px_rgba(24,26,31,0.2)]"
+          style={{
+            width: `${barW}px`,
+            height: `${hpH}px`,
+            transform: 'skewX(-18deg)',
+            overflow: 'hidden',
+          }}
+        >
+          <div
+            className="absolute inset-y-0 left-0 bg-[#E04832] transition-all duration-200"
+            style={{ width: `${hpPct}%` }}
+          >
+            <div className="h-[26%] w-full bg-white/18" />
+          </div>
+          <svg
+            viewBox="0 0 20 20"
+            width={compact ? 12 : 13}
+            height={compact ? 12 : 13}
+            className="absolute left-2 z-10"
+            style={{ transform: 'skewX(18deg)' }}
+            fill="#FFFDF8"
+          >
+            <path d="M10 17.2l-1.2-1.1C4.5 12.2 2 9.9 2 6.8 2 4.3 3.9 2.5 6.3 2.5c1.4 0 2.8.7 3.7 1.8.9-1.1 2.3-1.8 3.7-1.8 2.4 0 4.3 1.8 4.3 4.3 0 3.1-2.5 5.4-6.8 9.3L10 17.2z" />
+          </svg>
+          <span
+            className={`relative z-10 font-display font-bold leading-none tracking-[0.05em] text-[#FFFDF8] ${
+              compact ? 'text-[11.5px]' : 'text-[12.5px]'
+            }`}
+            style={{
+              transform: 'skewX(18deg)',
+              textShadow: '0 1px 2.5px rgba(24,26,31,0.8)',
+            }}
+          >
+            {hp} / {maxHp}
+          </span>
+        </div>
+
+        {block > 0 && (
+          <div
+            className="flex shrink-0 items-center justify-center border-[1.6px] border-[#181A1F] bg-[#FFFDF8] shadow-[0_2px_6px_rgba(24,26,31,0.16)]"
+            style={{
+              minWidth: `${capW}px`,
+              height: `${hpH}px`,
+              transform: 'skewX(-18deg)',
+              padding: '0 6px',
+            }}
+          >
+            <span className="flex items-center gap-1" style={{ transform: 'skewX(18deg)' }}>
+              <svg
+                viewBox="0 0 20 20"
+                width={compact ? 11 : 12}
+                height={compact ? 11 : 12}
+                fill="#1E3A5F"
+              >
+                <path d="M10 2l7 2.5v5.5c0 4.2-3 7-7 8.2-4-1.2-7-4-7-8.2V4.5L10 2zm0 2.4L5.5 6v4c0 2.8 1.9 4.9 4.5 5.9V4.4z" />
+              </svg>
+              <span
+                className={`font-display font-bold leading-none text-[#181A1F] ${
+                  compact ? 'text-[11.5px]' : 'text-[12.5px]'
+                }`}
+              >
+                {block}
+              </span>
+            </span>
+          </div>
+        )}
+      </div>
+
+      {/* Row 2: Tightly interlocked segmented Compute cells + flush-docked numeric cap */}
+      <div
+        data-hud-energy-wrap="true"
+        className="mt-[2px] flex items-center gap-[3px]"
+        style={{ marginLeft: `${staggerX}px` }}
+      >
+        <div
+          className="flex shrink-0 items-center gap-[2px]"
+          style={{ width: `${barW}px` }}
+        >
+          {Array.from({ length: totalCells }).map((_, idx) => {
+            const filled = idx < energy;
+            return (
+              <span
+                key={idx}
+                className="block flex-1 transition-all duration-150"
+                style={{
+                  height: `${enH}px`,
+                  transform: 'skewX(-18deg)',
+                  backgroundColor: isOverclock
+                    ? 'rgba(224,72,50,0.3)'
+                    : filled
+                      ? '#F0BE00'
+                      : '#2B303A',
+                  border: isOverclock
+                    ? '1.5px solid #E04832'
+                    : '1.5px solid #181A1F',
+                  boxShadow: filled
+                    ? 'inset 0 2px 0 rgba(255,255,255,0.38), 0 1px 4px rgba(240,190,0,0.4)'
+                    : 'inset 0 1px 2px rgba(0,0,0,0.35)',
+                }}
+              />
+            );
+          })}
+        </div>
+
+        <div
+          className="flex shrink-0 items-center justify-center border-[1.5px] border-[#181A1F] shadow-[0_2px_5px_rgba(24,26,31,0.22)]"
+          style={{
+            minWidth: `${capW}px`,
+            height: `${enH}px`,
+            transform: 'skewX(-18deg)',
+            backgroundColor: isOverclock ? '#E04832' : '#181A1F',
+            padding: '0 6px',
+          }}
+        >
+          <span className="flex items-center gap-1" style={{ transform: 'skewX(18deg)' }}>
+            <svg
+              viewBox="0 0 16 16"
+              width={compact ? 9 : 10}
+              height={compact ? 9 : 10}
+              fill={isOverclock ? '#FFFDF8' : '#F0BE00'}
+            >
+              <path d="M9.6 1L3 9h4.2l-0.8 6L13 7H8.8l0.8-6z" />
+            </svg>
+            <span
+              className={`font-display font-bold leading-none text-[#FFFDF8] ${
+                compact ? 'text-[10px]' : 'text-[11px]'
+              }`}
+            >
+              {energy}/{maxEnergy}
+            </span>
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** Closed-outline chamfered Arknights button backed by ArkFrame (zero clipped borders!). */
 export function OrnatePlaqueButton({
   iconSrc,
@@ -1189,21 +1377,28 @@ export function StatusCounterBadge({
   useEffect(() => () => setTipPos(null), []);
   useTouchTooltipDismiss(Boolean(tipPos), () => setTipPos(null), ref);
 
-  const cut = Math.max(5, Math.round(size * 0.22));
+  const cut = Math.max(4, Math.round(size * 0.22));
   const clipPoly = `polygon(${cut}px 0, 100% 0, 100% calc(100% - ${cut}px), calc(100% - ${cut}px) 100%, 0 100%, 0 ${cut}px)`;
   const isSmall = size <= 26;
+  const isTiny = size <= 21;
   const fontSize =
     value.length >= 4
-      ? isSmall
-        ? 8.5
-        : 10
-      : value.length === 3
-        ? isSmall
-          ? 9.5
-          : 11
+      ? isTiny
+        ? 7.5
         : isSmall
-          ? 11.5
-          : 13.5;
+          ? 8.5
+          : 10
+      : value.length === 3
+        ? isTiny
+          ? 8.5
+          : isSmall
+            ? 9.5
+            : 11
+        : isTiny
+          ? 10
+          : isSmall
+            ? 11.5
+            : 13.5;
 
   return (
     <>
@@ -1257,7 +1452,7 @@ export function StatusCounterBadge({
             <span
               aria-hidden="true"
               className="pointer-events-none absolute inset-x-0 bottom-0"
-              style={{ height: 2.5, backgroundColor: accentColor }}
+              style={{ height: isTiny ? 2 : 2.5, backgroundColor: accentColor }}
             />
             <span
               className={`pointer-events-none absolute inset-0 flex items-center justify-center font-display font-black leading-none tracking-[-0.02em] ${
