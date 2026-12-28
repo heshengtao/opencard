@@ -5,6 +5,8 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { isValidGuestCodename } from './src/shared/codenames';
+import { applyCoopAction, createCoopRoomState, joinCoopRoom, leaveCoopRoom } from './src/engine/coop';
+import type { CoopClientAction, CoopRoomState } from './src/shared/coopTypes';
 
 /**
  * Dev-only middleware for the local Card & Keyword Authoring Studio (`/?studio=1`).
@@ -333,8 +335,148 @@ function opencardLeaderboardDevPlugin(): Plugin {
   };
 }
 
+/**
+ * Dev-only in-memory Co-op server so multi-tab testing on `localhost:5173`
+ * runs the exact same `src/engine/coop.ts` state machine as Cloudflare DO.
+ */
+function opencardCoopDevPlugin(): Plugin {
+  const rooms = new Map<string, CoopRoomState>();
+
+  return {
+    name: 'opencard-coop-dev-api',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use('/api/coop/', (req, res) => {
+        const url = new URL(req.originalUrl || req.url || '/', 'http://localhost');
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        const send = (status: number, data: unknown) => {
+          res.statusCode = status;
+          res.end(JSON.stringify(data));
+        };
+        const readBody = (cb: (body: Record<string, unknown>) => void) => {
+          let raw = '';
+          req.on('data', (c) => (raw += String(c)));
+          req.on('end', () => {
+            try {
+              cb(raw ? (JSON.parse(raw) as Record<string, unknown>) : {});
+            } catch {
+              send(400, { ok: false, error: 'invalid_json' });
+            }
+          });
+        };
+
+        if (url.pathname === '/api/coop/rooms' && req.method === 'GET') {
+          const list = Array.from(rooms.values())
+            .filter((r) => r.isPublic && r.phase === 'staging' && r.members.length > 0)
+            .sort((a, b) => b.updatedAt - a.updatedAt)
+            .map((r) => ({
+              roomCode: r.roomCode,
+              hostName:
+                (r.members.find((m) => m.playerId === r.hostPlayerId) ?? r.members[0])
+                  ?.displayName ?? 'Host',
+              playerCount: r.members.length,
+              maxPlayers: r.maxPlayers,
+              phase: r.phase,
+              updatedAt: r.updatedAt,
+            }));
+          return send(200, { rooms: list });
+        }
+
+        if (url.pathname === '/api/coop/rooms' && req.method === 'POST') {
+          return readBody((body) => {
+            const digits = String(1000 + Math.floor(Math.random() * 9000));
+            const roomCode = `EV${digits}`;
+            const fresh = createCoopRoomState(
+              roomCode,
+              {
+                playerId: String(body.playerId || `g_${Date.now()}`),
+                displayName: String(body.displayName || '慢思考的鲸鱼 #4092'),
+                authType: body.authType === 'github' ? 'github' : 'guest',
+                avatarUrl: typeof body.avatarUrl === 'string' ? body.avatarUrl : null,
+              },
+              body.isPublic !== false
+            );
+            rooms.set(roomCode, fresh);
+            return send(200, { ok: true, roomCode, state: fresh });
+          });
+        }
+
+        const joinMatch = /^\/api\/coop\/rooms\/([A-Z0-9]{4,10})\/join$/i.exec(url.pathname);
+        if (joinMatch && req.method === 'POST') {
+          const code = joinMatch[1].toUpperCase();
+          const room = rooms.get(code);
+          if (!room) return send(404, { ok: false, error: 'room_not_found' });
+          return readBody((body) => {
+            const resJoin = joinCoopRoom(room, {
+              playerId: String(body.playerId || ''),
+              displayName: String(body.displayName || 'Guest'),
+              authType: body.authType === 'github' ? 'github' : 'guest',
+              avatarUrl: typeof body.avatarUrl === 'string' ? body.avatarUrl : null,
+            });
+            if (!resJoin.ok) return send(409, { ok: false, error: resJoin.error });
+            rooms.set(code, resJoin.state);
+            return send(200, { ok: true, state: resJoin.state });
+          });
+        }
+
+        const leaveMatch = /^\/api\/coop\/rooms\/([A-Z0-9]{4,10})\/leave$/i.exec(url.pathname);
+        if (leaveMatch && req.method === 'POST') {
+          const code = leaveMatch[1].toUpperCase();
+          const room = rooms.get(code);
+          if (!room) return send(200, { ok: true });
+          return readBody((body) => {
+            const next = leaveCoopRoom(room, String(body.playerId || ''));
+            if (next.members.length === 0) rooms.delete(code);
+            else rooms.set(code, next);
+            return send(200, { ok: true });
+          });
+        }
+
+        const stateMatch = /^\/api\/coop\/rooms\/([A-Z0-9]{4,10})\/state$/i.exec(url.pathname);
+        if (stateMatch && req.method === 'GET') {
+          const code = stateMatch[1].toUpperCase();
+          const room = rooms.get(code);
+          if (!room) return send(404, { ok: false, error: 'room_not_found' });
+          return send(200, { ok: true, state: room });
+        }
+
+        const actionMatch = /^\/api\/coop\/rooms\/([A-Z0-9]{4,10})\/action$/i.exec(url.pathname);
+        if (actionMatch && req.method === 'POST') {
+          const code = actionMatch[1].toUpperCase();
+          const room = rooms.get(code);
+          if (!room) return send(404, { ok: false, error: 'room_not_found' });
+          return readBody((body) => {
+            const playerId = String(body.playerId || '');
+            const action = body.action as CoopClientAction;
+            const next = applyCoopAction(room, playerId, action);
+            rooms.set(code, next);
+            return send(200, { ok: true, state: next });
+          });
+        }
+
+        const infoMatch = /^\/api\/coop\/rooms\/([A-Z0-9]{4,10})$/i.exec(url.pathname);
+        if (infoMatch && req.method === 'GET') {
+          const code = infoMatch[1].toUpperCase();
+          const room = rooms.get(code);
+          if (!room) return send(404, { exists: false });
+          return send(200, {
+            exists: true,
+            roomCode: room.roomCode,
+            phase: room.phase,
+            playerCount: room.members.length,
+            maxPlayers: room.maxPlayers,
+            isPublic: room.isPublic,
+          });
+        }
+
+        return send(404, { ok: false, error: 'not_found' });
+      });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), opencardStudioPlugin(), opencardLeaderboardDevPlugin()],
+  plugins: [react(), tailwindcss(), opencardStudioPlugin(), opencardCoopDevPlugin(), opencardLeaderboardDevPlugin()],
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts'],

@@ -91,15 +91,20 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     expect(dsCards.filter((c) => c.starter).every((c) => c.rarity === 'basic')).toBe(true);
     expect(neutralCards.length).toBeGreaterThanOrEqual(12);
 
-    // Concise pure-mechanic keyword definitions (深思 / 开源 / 繁忙 / 护栏 / 反击 / 归档 / 常驻 / 禁用)
+    // Concise pure-mechanic keyword definitions (深思 / 开源 / 繁忙 / 护栏 / 反击 / 归档 / 常驻 / 禁用);
+    // `element` is the full 4-element + reaction reference entry in the Codex.
     for (const kw of KEYWORDS) {
+      if (kw.id === 'element') {
+        expect(kw.description.length).toBeGreaterThan(52);
+        continue;
+      }
       expect(kw.description.length).toBeLessThanOrEqual(52);
     }
     const terms = KEYWORDS.map((k) => k.term);
-    for (const required of ['深思', '开源', '繁忙', '白饭', '护栏', '反击', '归档', '常驻', '禁用', '系统', '过载', '暴露', '眩晕', '注意力', '梯度', '镜像']) {
+    for (const required of ['深思', '开源', '繁忙', '白饭', '护栏', '反击', '归档', '常驻', '禁用', '系统', '过载', '暴露', '眩晕', '注意力', '梯度', '镜像', '元素']) {
       expect(terms).toContain(required);
     }
-    expect(KEYWORDS.length).toBe(20);
+    expect(KEYWORDS.length).toBe(21);
     for (const forbidden of ['力量', '虚弱', '易伤', '能力', '算力', '护甲', '消耗', '保留', '慢思考', '不可执行']) {
       expect(terms).not.toContain(forbidden);
     }

@@ -698,32 +698,44 @@ export function KnowledgeBaseScreen({ onBack }: { onBack: () => void }) {
                 </div>
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                   {group.items.map((kw) => (
-                    <ArkFrame
+                    <div
                       key={kw.id}
-                      chamfer={{ tl: 10, tr: 10, br: 10, bl: 10 }}
-                      fill="#FFFDF8"
-                      stroke="#181A1F"
-                      strokeWidth={1.4}
-                      shadow="drop-shadow(0 4px 12px rgba(24,26,31,0.06))"
+                      className={kw.id === 'element' ? 'md:col-span-3' : undefined}
                     >
-                      <div className="h-full w-full overflow-hidden">
-                        <div className="flex items-center justify-between bg-[#1D2026] px-4 py-2.5">
-                          <span className="flex items-center gap-2 text-[15px] font-black tracking-[0.06em] text-[#FFFDF8]">
-                            <span
-                              className="inline-block h-2.5 w-2.5"
-                              style={{ backgroundColor: group.accent === '#475569' ? '#F0BE00' : group.accent }}
-                            />
-                            {kw.term}
-                          </span>
-                          <span className="font-mono-ui text-[9.5px] tracking-[0.14em] text-[#FFFDF8]/60">
-                            {kw.en}
-                          </span>
+                      <ArkFrame
+                        chamfer={{ tl: 10, tr: 10, br: 10, bl: 10 }}
+                        fill="#FFFDF8"
+                        stroke="#181A1F"
+                        strokeWidth={1.4}
+                        strokeOnTop
+                        shadow="drop-shadow(0 4px 12px rgba(24,26,31,0.06))"
+                      >
+                        <div className="h-full w-full overflow-hidden">
+                          <div className="flex items-center justify-between bg-[#1D2026] px-4 py-2.5">
+                            <span className="flex items-center gap-2 text-[15px] font-black tracking-[0.06em] text-[#FFFDF8]">
+                              <span
+                                className="inline-block h-2.5 w-2.5"
+                                style={{
+                                  backgroundColor:
+                                    kw.id === 'element'
+                                      ? kw.colorLight
+                                      : group.accent === '#475569'
+                                        ? '#F0BE00'
+                                        : group.accent,
+                                }}
+                              />
+                              {kw.term}
+                            </span>
+                            <span className="font-mono-ui text-[9.5px] tracking-[0.14em] text-[#FFFDF8]/60">
+                              {kw.en}
+                            </span>
+                          </div>
+                          <p className="whitespace-pre-line px-4 py-3.5 text-[12.5px] font-medium leading-relaxed text-[#2B2F38]">
+                            {kw.description}
+                          </p>
                         </div>
-                        <p className="px-4 py-3.5 text-[12.5px] font-medium leading-relaxed text-[#2B2F38]">
-                          {kw.description}
-                        </p>
-                      </div>
-                    </ArkFrame>
+                      </ArkFrame>
+                    </div>
                   ))}
                 </div>
               </section>

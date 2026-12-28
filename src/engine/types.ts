@@ -709,6 +709,10 @@ export interface BattleState {
   isMimicBattle?: boolean;
   bountyRefineGranted?: boolean;
   bonusGiftCardDefId?: string;
+  coopHpScale?: number;
+  coopEnemyTargets?: Record<string, number | 'all'>;
+  coopEndedTurn?: Record<number, boolean>;
+  coopAssistUsed?: Record<number, boolean>;
   nextUid: number;
   nextEventId: number;
 }

@@ -1233,8 +1233,8 @@ function evaluateBenchmarkExamMut(_battle: BattleState, player: PlayerState, bos
 }
 
 function checkBattleStatusMut(battle: BattleState): void {
-  const player = battle.players[0];
-  if (player.hp <= 0) {
+  const allDefeated = battle.players.every((p) => p.hp <= 0);
+  if (allDefeated) {
     battle.status = 'defeat';
     battle.pendingHandChoice = null;
     battle.log.push('生命耗尽，本次推演中止。');
@@ -4962,4 +4962,348 @@ export function endPlayerTurn(battle: BattleState): BattleState {
     events: allEvents,
     cardTransfers: allTransfers,
   };
+}
+
+// =====================================================================
+// MULTI-PLAYER CO-OP HELPERS (2–4P simultaneous real-time turns)
+// =====================================================================
+
+function withPlayerAtSlotZero<T>(
+  battle: BattleState,
+  playerIndex: number,
+  fn: (b: BattleState) => { battle: BattleState; result: T }
+): { battle: BattleState; result: T } {
+  if (playerIndex <= 0 || playerIndex >= battle.players.length) {
+    return fn(battle);
+  }
+  const swappedPlayers = [...battle.players];
+  [swappedPlayers[0], swappedPlayers[playerIndex]] = [
+    swappedPlayers[playerIndex],
+    swappedPlayers[0],
+  ];
+  const { battle: after, result } = fn({ ...battle, players: swappedPlayers });
+  const restoredPlayers = [...after.players];
+  [restoredPlayers[0], restoredPlayers[playerIndex]] = [
+    restoredPlayers[playerIndex],
+    restoredPlayers[0],
+  ];
+  return {
+    battle: { ...after, players: restoredPlayers },
+    result,
+  };
+}
+
+export function rollCoopEnemyTargets(battle: BattleState): BattleState {
+  const aliveIndices = battle.players
+    .map((p, idx) => (p.hp > 0 ? idx : -1))
+    .filter((idx) => idx >= 0);
+  if (aliveIndices.length === 0) return battle;
+
+  let s = battle.rngState >>> 0 || 1337;
+  const targets: Record<string, number | 'all'> = {};
+  for (const enemy of battle.enemies) {
+    if (!enemy.alive || enemy.escaped) continue;
+    const isMulti =
+      enemy.currentIntent.type === 'multi_attack' ||
+      enemy.currentIntent.type === 'invincible_wave' ||
+      (enemy.tier === 'boss' && enemy.intentIndex % 2 === 1);
+    if (isMulti && aliveIndices.length >= 2) {
+      targets[enemy.uid] = 'all';
+    } else {
+      const pick = pickOneDeterministic(aliveIndices, s);
+      s = pick.state;
+      targets[enemy.uid] = pick.item;
+    }
+  }
+  return { ...battle, rngState: s, coopEnemyTargets: targets };
+}
+
+export interface StartCoopBattleParams {
+  seed: number;
+  rngState: number;
+  act?: ActNumber;
+  loop?: number;
+  floor?: number;
+  nodeType: 'battle' | 'elite' | 'boss';
+  hpScale: number;
+  enemyDefIds: string[];
+  players: Array<{
+    playerId: string;
+    name: string;
+    characterId: PlayableCharacterId;
+    hp: number;
+    maxHp: number;
+    baseEnergy: number;
+    deck: CardInstance[];
+    relics: string[];
+    exhaustedRelics?: string[];
+    relicCharges?: Record<string, number>;
+  }>;
+}
+
+export function startCoopBattle(params: StartCoopBattleParams): BattleState {
+  if (params.players.length === 0) {
+    throw new Error('startCoopBattle requires at least 1 player');
+  }
+  let curRng = params.rngState;
+  const playerStates: PlayerState[] = [];
+  let baseBattle: BattleState | null = null;
+
+  for (let i = 0; i < params.players.length; i++) {
+    const spec = params.players[i];
+    const single = startBattle({
+      seed: params.seed + i * 7919,
+      rngState: curRng,
+      act: params.act,
+      loop: params.loop,
+      floor: params.floor,
+      nodeType: params.nodeType,
+      characterId: spec.characterId,
+      hp: Math.max(1, spec.hp),
+      maxHp: spec.maxHp,
+      baseEnergy: spec.baseEnergy,
+      deck: spec.deck,
+      relics: spec.relics,
+      exhaustedRelics: spec.exhaustedRelics,
+      relicCharges: spec.relicCharges,
+      enemyDefIds: params.enemyDefIds,
+    });
+    curRng = single.rngState;
+    const p: PlayerState = {
+      ...single.players[0],
+      id: spec.playerId,
+      name: spec.name,
+    };
+    playerStates.push(p);
+    if (!baseBattle) baseBattle = single;
+  }
+
+  const base = baseBattle!;
+  const scale = Math.max(1, params.hpScale);
+  const scaledEnemies = base.enemies.map((e) => {
+    const scaledMaxHp = Math.max(1, Math.round(e.maxHp * scale));
+    const scaledBlock = Math.round(e.block * Math.min(2.0, 1 + (scale - 1) * 0.45));
+    return {
+      ...e,
+      maxHp: scaledMaxHp,
+      hp: scaledMaxHp,
+      block: scaledBlock,
+    };
+  });
+
+  const coopBattle: BattleState = {
+    ...base,
+    rngState: curRng,
+    players: playerStates,
+    enemies: scaledEnemies,
+    coopHpScale: scale,
+    coopEndedTurn: {},
+    coopAssistUsed: {},
+  };
+  return rollCoopEnemyTargets(coopBattle);
+}
+
+export function canPlayCardForPlayer(
+  battle: BattleState,
+  playerIndex: number,
+  cardUid: string
+): boolean {
+  const player = battle.players[playerIndex];
+  if (!player || player.hp <= 0) return false;
+  return withPlayerAtSlotZero(battle, playerIndex, (b) => ({
+    battle: b,
+    result: canPlayCard(b, cardUid),
+  })).result;
+}
+
+export function playCardForPlayer(
+  battle: BattleState,
+  playerIndex: number,
+  cardUid: string,
+  targetEnemyUid?: string
+): ReturnType<typeof playCard> {
+  const player = battle.players[playerIndex];
+  if (!player || player.hp <= 0 || battle.status !== 'ongoing') {
+    return { battle, played: false, damageDealt: 0 };
+  }
+  const { battle: restoredBattle, result } = withPlayerAtSlotZero(battle, playerIndex, (b) => {
+    const res = playCard(b, cardUid, targetEnemyUid);
+    return { battle: res.battle, result: res };
+  });
+  return { ...result, battle: restoredBattle };
+}
+
+export function resolvePendingHandChoiceForPlayer(
+  battle: BattleState,
+  playerIndex: number,
+  selectedUids: string[]
+): ReturnType<typeof resolvePendingHandChoice> {
+  const { battle: restoredBattle, result } = withPlayerAtSlotZero(battle, playerIndex, (b) => {
+    const res = resolvePendingHandChoice(b, selectedUids);
+    return { battle: res.battle, result: res };
+  });
+  return { ...result, battle: restoredBattle };
+}
+
+export function assistCoopAlly(
+  battle: BattleState,
+  fromIndex: number,
+  toIndex: number
+): { ok: boolean; battle: BattleState } {
+  if (battle.status !== 'ongoing' || fromIndex === toIndex) {
+    return { ok: false, battle };
+  }
+  const src = battle.players[fromIndex];
+  const dst = battle.players[toIndex];
+  if (!src || !dst || src.hp <= 0 || dst.hp <= 0) {
+    return { ok: false, battle };
+  }
+  if (src.energy < 1 || battle.coopAssistUsed?.[fromIndex]) {
+    return { ok: false, battle };
+  }
+  const nextPlayers = battle.players.map((p, idx) => {
+    if (idx === fromIndex) return { ...p, energy: p.energy - 1 };
+    if (idx === toIndex) return { ...p, block: p.block + 8 };
+    return p;
+  });
+  const next: BattleState = {
+    ...battle,
+    players: nextPlayers,
+    coopAssistUsed: { ...(battle.coopAssistUsed ?? {}), [fromIndex]: true },
+    nextEventId: battle.nextEventId + 1,
+    events: [
+      ...battle.events,
+      {
+        id: battle.nextEventId,
+        target: dst.id,
+        kind: 'block',
+        text: '援护 +8',
+      },
+    ],
+    log: [...battle.log, `【${src.name}】援护了【${dst.name}】（+8 护甲）！`],
+  };
+  return { ok: true, battle: next };
+}
+
+export function rebootCoopAlly(
+  battle: BattleState,
+  fromIndex: number,
+  toIndex: number
+): { ok: boolean; battle: BattleState } {
+  if (battle.status !== 'ongoing' || fromIndex === toIndex) {
+    return { ok: false, battle };
+  }
+  const src = battle.players[fromIndex];
+  const dst = battle.players[toIndex];
+  if (!src || !dst || src.hp <= 0 || dst.hp > 0) {
+    return { ok: false, battle };
+  }
+  if (src.energy < 2) {
+    return { ok: false, battle };
+  }
+  const reviveHp = Math.max(1, Math.round(dst.maxHp * 0.3));
+  const nextPlayers = battle.players.map((p, idx) => {
+    if (idx === fromIndex) return { ...p, energy: p.energy - 2 };
+    if (idx === toIndex) return { ...p, hp: reviveHp, block: 6 };
+    return p;
+  });
+  const next: BattleState = {
+    ...battle,
+    players: nextPlayers,
+    nextEventId: battle.nextEventId + 1,
+    events: [
+      ...battle.events,
+      {
+        id: battle.nextEventId,
+        target: dst.id,
+        kind: 'heal',
+        text: `热重启 +${reviveHp}`,
+      },
+    ],
+    log: [...battle.log, `【${src.name}】耗费 2 算力热重启了【${dst.name}】（恢复 ${reviveHp} 生命 +6 护甲）！`],
+  };
+  return { ok: true, battle: next };
+}
+
+export function resolveCoopEnemyPhase(battle: BattleState): BattleState {
+  if (battle.status !== 'ongoing') return battle;
+  let cur: BattleState = {
+    ...battle,
+    events: [],
+    cardTransfers: [],
+    pendingHandChoice: null,
+  };
+
+  for (let i = 0; i < cur.players.length; i++) {
+    if (cur.players[i].hp <= 0) continue;
+    cur = withPlayerAtSlotZero(cur, i, (b) => {
+      const after = beginEndPlayerTurnPhase(b);
+      return { battle: after, result: null };
+    }).battle;
+  }
+
+  const enemyUids = cur.enemies.filter((e) => e.alive && !e.escaped).map((e) => e.uid);
+  const targets = cur.coopEnemyTargets ?? {};
+
+  for (const uid of enemyUids) {
+    if (cur.status !== 'ongoing') break;
+    const assigned = targets[uid];
+    const aliveIndices = cur.players
+      .map((p, idx) => (p.hp > 0 ? idx : -1))
+      .filter((idx) => idx >= 0);
+    if (aliveIndices.length === 0) break;
+
+    if (assigned === 'all') {
+      const enemySnap = cur.enemies.find((e) => e.uid === uid);
+      if (!enemySnap || !enemySnap.alive) continue;
+      for (const pIdx of aliveIndices) {
+        if (cur.status !== 'ongoing') break;
+        const beforeIdx = enemySnap.intentIndex;
+        const beforeIntent = enemySnap.currentIntent;
+        cur = withPlayerAtSlotZero(cur, pIdx, (b) => {
+          const after = resolveSingleEnemyTurn(b, uid);
+          return { battle: after, result: null };
+        }).battle;
+        if (pIdx !== aliveIndices[aliveIndices.length - 1]) {
+          cur = {
+            ...cur,
+            enemies: cur.enemies.map((e) =>
+              e.uid === uid
+                ? { ...e, intentIndex: beforeIdx, currentIntent: beforeIntent }
+                : e
+            ),
+          };
+        }
+      }
+    } else {
+      const targetIdx =
+        typeof assigned === 'number' && cur.players[assigned]?.hp > 0
+          ? assigned
+          : aliveIndices[0];
+      cur = withPlayerAtSlotZero(cur, targetIdx, (b) => {
+        const after = resolveSingleEnemyTurn(b, uid);
+        return { battle: after, result: null };
+      }).battle;
+    }
+  }
+
+  if (cur.status === 'ongoing') {
+    const baseTurn = cur.turn;
+    for (let i = 0; i < cur.players.length; i++) {
+      if (cur.players[i].hp <= 0) continue;
+      cur = withPlayerAtSlotZero(cur, i, (b) => {
+        const after = startNextPlayerTurn({ ...b, turn: baseTurn });
+        return { battle: after, result: null };
+      }).battle;
+    }
+    cur = {
+      ...cur,
+      turn: baseTurn + 1,
+      coopEndedTurn: {},
+      coopAssistUsed: {},
+    };
+    cur = rollCoopEnemyTargets(cur);
+  }
+
+  return cur;
 }

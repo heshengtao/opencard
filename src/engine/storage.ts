@@ -11,12 +11,16 @@ export interface StorageAdapter {
 
 const memoryFallback = new Map<string, string>();
 
+function getBrowserStorage(): StorageAdapter | null {
+  const g = globalThis as { localStorage?: StorageAdapter };
+  return g.localStorage ?? null;
+}
+
 export const webStorageAdapter: StorageAdapter = {
   getItem(key) {
     try {
-      if (typeof localStorage !== 'undefined') {
-        return localStorage.getItem(key);
-      }
+      const ls = getBrowserStorage();
+      if (ls) return ls.getItem(key);
       return memoryFallback.get(key) ?? null;
     } catch {
       return memoryFallback.get(key) ?? null;
@@ -24,8 +28,9 @@ export const webStorageAdapter: StorageAdapter = {
   },
   setItem(key, value) {
     try {
-      if (typeof localStorage !== 'undefined') {
-        localStorage.setItem(key, value);
+      const ls = getBrowserStorage();
+      if (ls) {
+        ls.setItem(key, value);
       } else {
         memoryFallback.set(key, value);
       }
@@ -35,8 +40,9 @@ export const webStorageAdapter: StorageAdapter = {
   },
   removeItem(key) {
     try {
-      if (typeof localStorage !== 'undefined') {
-        localStorage.removeItem(key);
+      const ls = getBrowserStorage();
+      if (ls) {
+        ls.removeItem(key);
       } else {
         memoryFallback.delete(key);
       }

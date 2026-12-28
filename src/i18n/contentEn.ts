@@ -93,6 +93,21 @@ export const CONTENT_EN: ContentTranslationPack = {
       en: 'MIRROR',
       description: 'Creates a temporary 0-cost Archive copy for this turn.',
     },
+    element: {
+      term: 'Element',
+      en: 'ELEMENTAL',
+      description:
+        'Symmetric 4-element debuffs (-1 turn each round):\n' +
+        '• Overheat: Takes 4 dmg at turn end\n' +
+        '• Freeze: Attack dmg -25%\n' +
+        '• Shock: Damage taken +25%\n' +
+        '• Virus: Armor gained -30%\n' +
+        'Applying a second distinct element consumes both and triggers a reaction:\n' +
+        '• Overheat + Freeze = Thermal Shock: Strips all Armor and deals 16 piercing dmg\n' +
+        '• Shock + Freeze = Short Circuit: +4 Exposed on enemy & +1 Compute (on player: -1 Compute next turn)\n' +
+        '• Overheat + Shock = Arc Overload: 12 piercing dmg; stuns enemy & deals 8 piercing to others (on player: discards 1 card & adds Noise)\n' +
+        '• Virus + Any = Virus Spread: Spreads that element to other enemies for 2 turns; solo fallback deals 10 piercing dmg (on player: adds Glue Pizza)',
+    },
     el_thermal: {
       term: 'Overheat',
       en: 'OVERHEAT',

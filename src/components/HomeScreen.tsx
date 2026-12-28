@@ -11,12 +11,14 @@ import { OrnatePlaqueButton } from './GameArtUI';
 export function HomeScreen({
   hasSave,
   onStartNew,
+  onOpenCoop,
   onContinue,
   onOpenKnowledge,
   onOpenSettings,
 }: {
   hasSave: boolean;
   onStartNew: () => void;
+  onOpenCoop?: () => void;
   onContinue: () => void;
   onOpenKnowledge: () => void;
   onOpenSettings: () => void;
@@ -366,7 +368,7 @@ export function HomeScreen({
           num: '02',
           title: ui.home.navCoopTitle,
           sub: ui.home.navCoopSub,
-          onClick: () => setShowCoop(true),
+          onClick: () => (onOpenCoop ? onOpenCoop() : setShowCoop(true)),
           frameClassName,
         })}
         {renderPlaqueButton({
@@ -598,7 +600,7 @@ export function HomeScreen({
                 num: '02',
                 title: ui.home.navCoopTitle,
                 sub: ui.home.navCoopSub,
-                onClick: () => setShowCoop(true),
+                onClick: () => (onOpenCoop ? onOpenCoop() : setShowCoop(true)),
               })}
             </div>
 

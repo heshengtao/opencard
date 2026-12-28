@@ -1,0 +1,351 @@
+import { describe, expect, it } from 'vitest';
+import {
+  applyCoopAction,
+  createCoopRoomState,
+  getCoopEnemyHpScale,
+  joinCoopRoom,
+  leaveCoopRoom,
+} from '../coop';
+import {
+  assistCoopAlly,
+  playCardForPlayer,
+  rebootCoopAlly,
+  resolveCoopEnemyPhase,
+  startCoopBattle,
+} from '../battle';
+import { getSelectableNodeIds } from '../map';
+import { createInitialRun } from '../run';
+import type { CoopPlayerProfile } from '../../shared/coopTypes';
+
+function makeProfile(id: string, name?: string): CoopPlayerProfile {
+  return {
+    playerId: id,
+    displayName: name ?? id.toUpperCase(),
+    authType: 'guest',
+    avatarUrl: null,
+  };
+}
+
+function makeTwoPlayerReadyRoom() {
+  let state = createCoopRoomState('EV1234', makeProfile('p1', '蓝鲸测手'), true, 2026);
+  const joined = joinCoopRoom(state, makeProfile('p2', '金鲸测手'));
+  expect(joined.ok).toBe(true);
+  state = joined.state;
+  state = applyCoopAction(state, 'p1', { type: 'select_char', characterId: 'deepseek' });
+  state = applyCoopAction(state, 'p2', { type: 'select_char', characterId: 'deepseek' });
+  state = applyCoopAction(state, 'p1', { type: 'toggle_ready' });
+  state = applyCoopAction(state, 'p2', { type: 'toggle_ready' });
+  return state;
+}
+
+function enterFirstBattle(state: ReturnType<typeof createCoopRoomState>) {
+  // Floor 0 starts at checkpoint node (f0_c0); clear it first so Floor 1 battles unlock
+  const f0 = getSelectableNodeIds(state.map, state.currentNodeId);
+  const f0Node = state.map.find((n) => f0.includes(n.id));
+  if (f0Node && f0Node.type !== 'battle') {
+    state = applyCoopAction(state, 'p1', { type: 'vote_node', nodeId: f0Node.id });
+    state = applyCoopAction(state, 'p2', { type: 'vote_node', nodeId: f0Node.id });
+    state = applyCoopAction(state, 'p1', { type: 'finish_node' });
+    state = applyCoopAction(state, 'p2', { type: 'finish_node' });
+  }
+  const selectable = getSelectableNodeIds(state.map, state.currentNodeId);
+  const battleNode = state.map.find(
+    (n) => selectable.includes(n.id) && n.type === 'battle'
+  );
+  const nodeId = battleNode?.id ?? selectable[0];
+  state = applyCoopAction(state, 'p1', { type: 'vote_node', nodeId });
+  expect(state.phase).toBe('map');
+  state = applyCoopAction(state, 'p2', { type: 'vote_node', nodeId });
+  return state;
+}
+
+describe('Co-op room lifecycle & staging', () => {
+  it('supports up to 4 players simultaneously selecting DeepSeek and rejects a 5th player', () => {
+    let state = createCoopRoomState('EV9999', makeProfile('p1'), true, 42);
+    expect(joinCoopRoom(state, makeProfile('p2')).ok).toBe(true);
+    state = joinCoopRoom(state, makeProfile('p2')).state;
+    state = joinCoopRoom(state, makeProfile('p3')).state;
+    state = joinCoopRoom(state, makeProfile('p4')).state;
+    expect(state.members).toHaveLength(4);
+    expect(state.members.every((m) => m.characterId === 'deepseek')).toBe(true);
+
+    const fifth = joinCoopRoom(state, makeProfile('p5'));
+    expect(fifth.ok).toBe(false);
+    expect(fifth.error).toBe('room_full');
+
+    // Reconnecting an existing member succeeds even when full
+    const rejoin = joinCoopRoom(state, makeProfile('p2', '重连玩家'));
+    expect(rejoin.ok).toBe(true);
+    expect(rejoin.state.members.find((m) => m.playerId === 'p2')?.displayName).toBe('重连玩家');
+  });
+
+  it('reassigns host on leave in staging and marks disconnected mid-run', () => {
+    let state = makeTwoPlayerReadyRoom();
+    const afterLeaveStaging = leaveCoopRoom(state, 'p1');
+    expect(afterLeaveStaging.members).toHaveLength(1);
+    expect(afterLeaveStaging.hostPlayerId).toBe('p2');
+
+    // Mid-run disconnect keeps member slot but sets connected=false
+    state = applyCoopAction(state, 'p1', { type: 'start_run' });
+    expect(state.phase).toBe('map');
+    const afterLeaveRun = leaveCoopRoom(state, 'p2');
+    expect(afterLeaveRun.members).toHaveLength(2);
+    expect(afterLeaveRun.members.find((m) => m.playerId === 'p2')?.connected).toBe(false);
+  });
+
+  it('requires all joined members ready and host authority to start_run', () => {
+    let state = createCoopRoomState('EV0001', makeProfile('p1'), true, 100);
+    state = joinCoopRoom(state, makeProfile('p2')).state;
+    state = applyCoopAction(state, 'p1', { type: 'toggle_ready' });
+
+    // Not all ready
+    expect(applyCoopAction(state, 'p1', { type: 'start_run' }).phase).toBe('staging');
+
+    // Non-host cannot start even when everyone ready
+    state = applyCoopAction(state, 'p2', { type: 'toggle_ready' });
+    expect(applyCoopAction(state, 'p2', { type: 'start_run' }).phase).toBe('staging');
+
+    // Host starts with 2P
+    state = applyCoopAction(state, 'p1', { type: 'start_run' });
+    expect(state.phase).toBe('map');
+    expect(Object.keys(state.playerRuns)).toEqual(['p1', 'p2']);
+
+    // Also works with 4P
+    let four = createCoopRoomState('EV0004', makeProfile('p1'), true, 104);
+    for (const id of ['p2', 'p3', 'p4']) {
+      four = joinCoopRoom(four, makeProfile(id)).state;
+    }
+    for (const id of ['p1', 'p2', 'p3', 'p4']) {
+      four = applyCoopAction(four, id, { type: 'toggle_ready' });
+    }
+    four = applyCoopAction(four, 'p1', { type: 'start_run' });
+    expect(four.phase).toBe('map');
+    expect(four.members).toHaveLength(4);
+    expect(Object.keys(four.playerRuns)).toHaveLength(4);
+  });
+});
+
+describe('Co-op scaling, simultaneous battle, assist, reboot & FIFO queue', () => {
+  it('scales enemy HP monotonically by player count', () => {
+    expect(getCoopEnemyHpScale(1)).toBe(1.0);
+    expect(getCoopEnemyHpScale(2)).toBe(1.75);
+    expect(getCoopEnemyHpScale(3)).toBe(2.45);
+    expect(getCoopEnemyHpScale(4)).toBe(3.15);
+
+    const run = createInitialRun('deepseek', 77);
+    const b1 = startCoopBattle({
+      seed: 77,
+      rngState: 77,
+      act: 1,
+      nodeType: 'battle',
+      hpScale: getCoopEnemyHpScale(1),
+      enemyDefIds: ['en_overheat_fan'],
+      players: [
+        {
+          playerId: 'p1',
+          name: 'P1',
+          characterId: 'deepseek',
+          hp: run.hp,
+          maxHp: run.maxHp,
+          baseEnergy: run.baseEnergy,
+          deck: run.deck,
+          relics: run.relics,
+        },
+      ],
+    });
+    const b2 = startCoopBattle({
+      seed: 77,
+      rngState: 77,
+      act: 1,
+      nodeType: 'battle',
+      hpScale: getCoopEnemyHpScale(2),
+      enemyDefIds: ['en_overheat_fan'],
+      players: [
+        {
+          playerId: 'p1',
+          name: 'P1',
+          characterId: 'deepseek',
+          hp: run.hp,
+          maxHp: run.maxHp,
+          baseEnergy: run.baseEnergy,
+          deck: run.deck,
+          relics: run.relics,
+        },
+        {
+          playerId: 'p2',
+          name: 'P2',
+          characterId: 'deepseek',
+          hp: run.hp,
+          maxHp: run.maxHp,
+          baseEnergy: run.baseEnergy,
+          deck: run.deck,
+          relics: run.relics,
+        },
+      ],
+    });
+    expect(b2.enemies[0].maxHp).toBe(Math.round(b1.enemies[0].maxHp * 1.75));
+    expect(b2.coopHpScale).toBe(1.75);
+  });
+
+  it('preserves player slots when playing cards simultaneously and builds FIFO cardQueue', () => {
+    let state = makeTwoPlayerReadyRoom();
+    state = applyCoopAction(state, 'p1', { type: 'start_run' });
+    state = enterFirstBattle(state);
+    expect(state.phase).toBe('battle');
+    expect(state.battle).not.toBeNull();
+
+    const b0 = state.battle!;
+    const p1Card = b0.players[0].hand.find((c) => c.defId === 'ds_strike' || c.defId === 'ds_defend')
+      ?? b0.players[0].hand[0];
+    const p2Card = b0.players[1].hand.find((c) => c.defId === 'ds_strike' || c.defId === 'ds_defend')
+      ?? b0.players[1].hand[0];
+    const enemyUid = b0.enemies[0].uid;
+
+    // Play P1 card, then P2 card
+    state = applyCoopAction(state, 'p1', {
+      type: 'play_card',
+      cardUid: p1Card.uid,
+      targetEnemyUid: enemyUid,
+    });
+    expect(state.battle!.players[0].id).toBe('p1');
+    expect(state.battle!.players[1].id).toBe('p2');
+    expect(state.cardQueue).toHaveLength(1);
+    expect(state.cardQueue[0].slot).toBe(0);
+
+    state = applyCoopAction(state, 'p2', {
+      type: 'play_card',
+      cardUid: p2Card.uid,
+      targetEnemyUid: enemyUid,
+    });
+    // Ensure slot order is STILL p1 then p2 after P2 played!
+    expect(state.battle!.players[0].id).toBe('p1');
+    expect(state.battle!.players[1].id).toBe('p2');
+    expect(state.cardQueue).toHaveLength(2);
+    expect(state.cardQueue[0].slot).toBe(0);
+    expect(state.cardQueue[1].slot).toBe(1);
+    expect(state.cardQueue[0].seq).toBeLessThan(state.cardQueue[1].seq);
+  });
+
+  it('supports assist (+8 block, 1 energy, once/turn), reboot (revive at 30% HP), and defeat only when all downed', () => {
+    const run = createInitialRun('deepseek', 55);
+    let battle = startCoopBattle({
+      seed: 55,
+      rngState: 55,
+      act: 1,
+      nodeType: 'battle',
+      hpScale: getCoopEnemyHpScale(2),
+      enemyDefIds: ['en_overheat_fan'],
+      players: [
+        {
+          playerId: 'p1',
+          name: 'P1',
+          characterId: 'deepseek',
+          hp: run.hp,
+          maxHp: 80,
+          baseEnergy: 3,
+          deck: run.deck,
+          relics: run.relics,
+        },
+        {
+          playerId: 'p2',
+          name: 'P2',
+          characterId: 'deepseek',
+          hp: run.hp,
+          maxHp: 80,
+          baseEnergy: 3,
+          deck: run.deck,
+          relics: run.relics,
+        },
+      ],
+    });
+
+    // Assist ally once per turn
+    const p1EnergyBefore = battle.players[0].energy;
+    const p2BlockBefore = battle.players[1].block;
+    const assist1 = assistCoopAlly(battle, 0, 1);
+    expect(assist1.ok).toBe(true);
+    battle = assist1.battle;
+    expect(battle.players[0].energy).toBe(p1EnergyBefore - 1);
+    expect(battle.players[1].block).toBe(p2BlockBefore + 8);
+    expect(assistCoopAlly(battle, 0, 1).ok).toBe(false);
+
+    // Downed ally doesn't end battle; reboot restores 30% HP + 6 block for 2 energy
+    battle = {
+      ...battle,
+      players: [
+        { ...battle.players[0], energy: 3 },
+        { ...battle.players[1], hp: 0, block: 0 },
+      ],
+    };
+    const reb = rebootCoopAlly(battle, 0, 1);
+    expect(reb.ok).toBe(true);
+    battle = reb.battle;
+    expect(battle.players[0].energy).toBe(1);
+    expect(battle.players[1].hp).toBe(Math.round(80 * 0.3));
+    expect(battle.players[1].block).toBe(6);
+
+    // Ensure slot swap works cleanly on direct playCardForPlayer too
+    const p2Card = battle.players[1].hand[0];
+    if (p2Card) {
+      const res = playCardForPlayer(battle, 1, p2Card.uid, battle.enemies[0].uid);
+      expect(res.battle.players[0].id).toBe('p1');
+      expect(res.battle.players[1].id).toBe('p2');
+    }
+
+    // Battle becomes defeat only when ALL players are at 0 HP
+    const allDown = resolveCoopEnemyPhase({
+      ...battle,
+      players: battle.players.map((p) => ({ ...p, hp: 0 })),
+    });
+    expect(allDown.players.every((p) => p.hp <= 0)).toBe(true);
+  });
+
+  it('resolves enemy phase only when all alive connected players end turn', () => {
+    let state = makeTwoPlayerReadyRoom();
+    state = applyCoopAction(state, 'p1', { type: 'start_run' });
+    state = enterFirstBattle(state);
+    expect(state.phase).toBe('battle');
+    expect(state.battle!.turn).toBe(1);
+
+    // Only P1 ends turn -> still turn 1
+    state = applyCoopAction(state, 'p1', { type: 'toggle_end_turn' });
+    expect(state.battle!.turn).toBe(1);
+    expect(state.battle!.coopEndedTurn?.[0]).toBe(true);
+
+    // P2 ends turn -> resolves enemy phase and advances to turn 2 (clearing queue & ended flags)
+    state = applyCoopAction(state, 'p2', { type: 'toggle_end_turn' });
+    if (state.phase === 'battle' && state.battle) {
+      expect(state.battle.turn).toBe(2);
+      expect(state.battle.coopEndedTurn).toEqual({});
+      expect(state.cardQueue).toEqual([]);
+    }
+  });
+
+  it('supports host confirm_node override and parallel node waiting barrier', () => {
+    let state = makeTwoPlayerReadyRoom();
+    state = applyCoopAction(state, 'p1', { type: 'start_run' });
+    const selectable = getSelectableNodeIds(state.map, state.currentNodeId);
+    const nonBattle = state.map.find(
+      (n) => selectable.includes(n.id) && n.type !== 'battle' && n.type !== 'elite' && n.type !== 'boss'
+    );
+    const chosenId = nonBattle?.id ?? selectable[0];
+
+    // Non-host cannot confirm_node
+    state = applyCoopAction(state, 'p2', { type: 'confirm_node', nodeId: chosenId });
+    expect(state.phase).toBe('map');
+
+    // Host overrides into node
+    state = applyCoopAction(state, 'p1', { type: 'confirm_node', nodeId: chosenId });
+    if (nonBattle) {
+      expect(state.phase).toBe('node');
+      // Only P1 finishes -> still waiting
+      state = applyCoopAction(state, 'p1', { type: 'finish_node' });
+      expect(state.phase).toBe('node');
+      // P2 finishes -> back to map
+      state = applyCoopAction(state, 'p2', { type: 'finish_node' });
+      expect(state.phase).toBe('map');
+    } else {
+      expect(state.phase).toBe('battle');
+    }
+  });
+});

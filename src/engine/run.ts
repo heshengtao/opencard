@@ -493,6 +493,13 @@ function computeUpgradedChoiceIds(run: RunState, cardChoices: string[]): string[
   return [];
 }
 
+export function buildRewardForCoopPlayer(
+  run: RunState,
+  nodeType: 'battle' | 'elite' | 'boss'
+): { reward: RewardState; state: number } {
+  return buildReward(run, nodeType);
+}
+
 function buildReward(
   run: RunState,
   nodeType: 'battle' | 'elite' | 'boss'

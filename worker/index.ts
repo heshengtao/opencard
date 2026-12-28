@@ -1,8 +1,11 @@
 import { isValidGuestCodename } from '../src/shared/codenames';
+import { CoopRoom } from './coopRoom';
+export { CoopRoom };
 
 export interface Env {
   ASSETS: Fetcher;
   DB: D1Database;
+  COOP_ROOM: DurableObjectNamespace;
   GITHUB_CLIENT_ID?: string;
   GITHUB_CLIENT_SECRET?: string;
   SESSION_SECRET?: string;
@@ -677,6 +680,105 @@ async function handleApi(request: Request, env: Env, url: URL): Promise<Response
       rank,
       entry: saved ? formatEntry(saved, rank, identityKey) : null,
     });
+  }
+
+  // --- CO-OP MULTIPLAYER ROOMS (Durable Objects + WebSocket Hibernation) ---
+  if (url.pathname === '/api/coop/rooms' && request.method === 'GET') {
+    const cutoff = Date.now() - 30 * 60 * 1000;
+    const rows = await env.DB.prepare(
+      `SELECT room_code, host_name, player_count, max_players, phase, updated_at
+       FROM coop_public_rooms
+       WHERE phase = 'staging' AND updated_at >= ?
+       ORDER BY updated_at DESC
+       LIMIT 30`
+    )
+      .bind(cutoff)
+      .all<{
+        room_code: string;
+        host_name: string;
+        player_count: number;
+        max_players: number;
+        phase: string;
+        updated_at: number;
+      }>();
+    return jsonResponse({
+      rooms: (rows.results ?? []).map((r) => ({
+        roomCode: r.room_code,
+        hostName: r.host_name,
+        playerCount: r.player_count,
+        maxPlayers: r.max_players,
+        phase: r.phase,
+        updatedAt: r.updated_at,
+      })),
+    });
+  }
+
+  if (url.pathname === '/api/coop/rooms' && request.method === 'POST') {
+    let body: Record<string, unknown> = {};
+    try {
+      body = (await request.json()) as Record<string, unknown>;
+    } catch {
+      body = {};
+    }
+    const isPublic = body.isPublic !== false;
+    const digits = String(1000 + Math.floor(Math.random() * 9000));
+    const roomCode = `EV${digits}`;
+    const hostDisplay = sessionUser
+      ? `@${sessionUser.login}`
+      : typeof body.displayName === 'string' && isValidGuestCodename(body.displayName.trim())
+        ? body.displayName.trim()
+        : '匿名鲸鱼';
+    const hostPlayerId = sessionUser
+      ? `gh_${sessionUser.id}`
+      : typeof body.playerId === 'string' && /^[a-zA-Z0-9_-]{4,64}$/.test(body.playerId)
+        ? body.playerId
+        : `g_${crypto.randomUUID().replace(/-/g, '').slice(0, 14)}`;
+
+    const id = env.COOP_ROOM.idFromName(roomCode);
+    const stub = env.COOP_ROOM.get(id);
+    const initRes = await stub.fetch('https://coop.internal/init', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        roomCode,
+        isPublic,
+        host: {
+          playerId: hostPlayerId,
+          displayName: hostDisplay,
+          authType: sessionUser ? 'github' : 'guest',
+          avatarUrl: sessionUser?.avatarUrl || null,
+        },
+      }),
+    });
+    if (!initRes.ok) {
+      return jsonResponse({ ok: false, error: 'room_init_failed' }, 500);
+    }
+    return jsonResponse({ ok: true, roomCode });
+  }
+
+  const coopWsMatch = /^\/api\/coop\/rooms\/([A-Z0-9]{4,10})\/ws$/i.exec(url.pathname);
+  if (coopWsMatch && request.headers.get('Upgrade') === 'websocket') {
+    const code = coopWsMatch[1].toUpperCase();
+    const id = env.COOP_ROOM.idFromName(code);
+    const stub = env.COOP_ROOM.get(id);
+    const fwdUrl = new URL('https://coop.internal/ws');
+    const guestId = url.searchParams.get('playerId') || '';
+    const guestName = url.searchParams.get('displayName') || 'Guest';
+    fwdUrl.searchParams.set('playerId', sessionUser ? `gh_${sessionUser.id}` : guestId);
+    fwdUrl.searchParams.set('displayName', sessionUser ? `@${sessionUser.login}` : guestName);
+    fwdUrl.searchParams.set('authType', sessionUser ? 'github' : 'guest');
+    if (sessionUser?.avatarUrl) {
+      fwdUrl.searchParams.set('avatarUrl', sessionUser.avatarUrl);
+    }
+    return stub.fetch(fwdUrl.toString(), request);
+  }
+
+  const coopInfoMatch = /^\/api\/coop\/rooms\/([A-Z0-9]{4,10})$/i.exec(url.pathname);
+  if (coopInfoMatch && request.method === 'GET') {
+    const code = coopInfoMatch[1].toUpperCase();
+    const id = env.COOP_ROOM.idFromName(code);
+    const stub = env.COOP_ROOM.get(id);
+    return stub.fetch('https://coop.internal/info', { method: 'GET' });
   }
 
   return jsonResponse({ ok: false, error: 'not_found' }, 404);

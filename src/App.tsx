@@ -4,6 +4,8 @@ import { BattleScreen } from './components/BattleScreen';
 import { CampScreen } from './components/CampScreen';
 import { CharacterSelectScreen } from './components/CharacterSelectScreen';
 import { CheckpointScreen } from './components/CheckpointScreen';
+import { CoopLobbyScreen } from './components/CoopLobbyScreen';
+import { CoopSessionView } from './components/CoopSessionView';
 import { DeckModal } from './components/DeckModal';
 import { EventScreen } from './components/EventScreen';
 import { GameShell } from './components/GameShell';
@@ -140,8 +142,9 @@ function GameApp() {
   const [showBootIntro, setShowBootIntro] = useState<boolean>(() => !devSandbox);
   const [savedRun, setSavedRun] = useState<RunState | null>(() => loadRun());
   const [phase, setPhase] = useState<
-    'home' | 'mode_select' | 'leaderboard' | 'select' | 'knowledge' | 'run'
+    'home' | 'mode_select' | 'leaderboard' | 'coop_lobby' | 'coop_room' | 'select' | 'knowledge' | 'run'
   >(() => (devSandbox ? 'run' : 'home'));
+  const [activeCoopRoomCode, setActiveCoopRoomCode] = useState<string | null>(null);
   const [pendingRunMode, setPendingRunMode] = useState<'standard' | 'endless'>('standard');
   const [selectedChar, setSelectedChar] = useState<CharacterId>('deepseek');
   const [run, setRun] = useState<RunState | null>(() => devSandbox);
@@ -173,6 +176,18 @@ function GameApp() {
     });
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
+    const roomParam = params.get('room');
+    if (roomParam) {
+      const cleaned = roomParam.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+      if (cleaned.length >= 4) {
+        setActiveCoopRoomCode(cleaned);
+        setPhase('coop_room');
+        setShowBootIntro(false);
+      }
+      params.delete('room');
+      const nextUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ''}`;
+      window.history.replaceState({}, '', nextUrl);
+    }
     const authFlag = params.get('auth');
     if (authFlag) {
       params.delete('auth');
@@ -333,6 +348,7 @@ function GameApp() {
           <HomeScreen
             hasSave={Boolean(savedRun)}
             onStartNew={() => setPhase('mode_select')}
+            onOpenCoop={() => setPhase('coop_lobby')}
             onContinue={() => {
               if (savedRun) {
                 setRun(savedRun);
@@ -354,6 +370,41 @@ function GameApp() {
 
     if (phase === 'knowledge') {
       return <KnowledgeBaseScreen onBack={() => setPhase('home')} />;
+    }
+
+    if (phase === 'coop_lobby') {
+      return (
+        <CoopLobbyScreen
+          identity={identity}
+          authUser={authUser}
+          githubOAuthEnabled={githubOAuthEnabled}
+          onBack={() => setPhase('home')}
+          onEnterRoom={(code) => {
+            setActiveCoopRoomCode(code);
+            setPhase('coop_room');
+          }}
+          onRerollGuest={() => setIdentity((prev) => rollNewGuestCodename(prev))}
+          onSelectHistoryCodename={(name) =>
+            setIdentity((prev) => selectHistoryCodename(prev, name))
+          }
+          onLinkGithub={handleLinkGithub}
+          onLogoutGithub={handleLogoutGithub}
+        />
+      );
+    }
+
+    if (phase === 'coop_room' && activeCoopRoomCode) {
+      return (
+        <CoopSessionView
+          roomCode={activeCoopRoomCode}
+          identity={identity}
+          authUser={authUser}
+          onExit={() => {
+            setActiveCoopRoomCode(null);
+            setPhase('coop_lobby');
+          }}
+        />
+      );
     }
 
     if (phase === 'mode_select') {

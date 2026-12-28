@@ -10,5 +10,5 @@
     "skipLibCheck": true,
     "isolatedModules": true
   },
-  "include": ["worker", "src/shared/codenames.ts"]
+  "include": ["worker", "src/shared", "src/engine/coop.ts", "src/engine/types.ts"]
 }

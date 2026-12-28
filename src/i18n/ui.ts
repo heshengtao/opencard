@@ -454,6 +454,51 @@ export interface UIMessages {
     hpLeftLabel: (hp: number, maxHp: number) => string;
     closeHistory: string;
   };
+  coop: {
+    lobbyTitle: string;
+    joinTitle: string;
+    joinSub: string;
+    joinBtn: string;
+    joinInvalid: string;
+    joinNotFound: string;
+    createTitle: string;
+    visibilityPublic: string;
+    visibilityPrivate: string;
+    createBtn: string;
+    publicRoomsTitle: string;
+    refreshBtn: string;
+    emptyRooms: string;
+    enterRoomBtn: string;
+    roomCodeLabel: string;
+    copyInvite: string;
+    copied: string;
+    exitRoom: string;
+    allowSameChar: string;
+    squadLabel: (cur: number, max: number) => string;
+    readyBtn: string;
+    unreadyBtn: string;
+    hostStartBtn: (ready: number, total: number) => string;
+    waitingHost: string;
+    statusSelecting: string;
+    statusReady: string;
+    statusEmpty: string;
+    queueHeader: (n: number) => string;
+    triggeringTag: string;
+    assistBtn: string;
+    rebootBtn: string;
+    endTurnDone: (done: number, total: number) => string;
+    endedBadge: string;
+    actingBadge: string;
+    mapVoteHint: string;
+    hostDepartBtn: string;
+    waitingTeammatesNode: (done: number, total: number) => string;
+    finishNodeBtn: string;
+    returnToRoomBtn: string;
+    statusStaging: string;
+    statusWaiting: string;
+    targetAll: string;
+    quickPingTitle: string;
+  };
 }
 
 export const UI_PACKS: Record<Locale, UIMessages> = {
@@ -967,6 +1012,51 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       elitesLabel: (n) => `精英 ×${n}`,
       hpLeftLabel: (hp, maxHp) => `剩余 HP ${hp}/${maxHp}`,
       closeHistory: '收起',
+    },
+    coop: {
+      lobbyTitle: '联合盲测大厅',
+      joinTitle: '输入房间号直达',
+      joinSub: 'JOIN BY ROOM CODE',
+      joinBtn: '进入 →',
+      joinInvalid: '请输入有效的房间码（如 EV4092）',
+      joinNotFound: '未找到该房间或已结束',
+      createTitle: '创建联机房间',
+      visibilityPublic: '公开房间（大厅可见）',
+      visibilityPrivate: '私密房间',
+      createBtn: '+ 创建房间并进入选角 →',
+      publicRoomsTitle: 'PUBLIC ROOMS // 公开房间列表',
+      refreshBtn: '刷新',
+      emptyRooms: '暂无公开备战房间，点击左侧创建一个吧！',
+      enterRoomBtn: '进入 →',
+      roomCodeLabel: 'ROOM',
+      copyInvite: '复制',
+      copied: '已复制',
+      exitRoom: '退出房间',
+      allowSameChar: '允许同选 DEEPSEEK 娘',
+      squadLabel: (cur, max) => `小队 ${cur}/${max}`,
+      readyBtn: '锁定模型 · 准备',
+      unreadyBtn: '已锁定 · 取消准备',
+      hostStartBtn: (ready, total) => `房主开始游戏 (${ready}/${total}) →`,
+      waitingHost: '等待房主开始…',
+      statusSelecting: '选角中…',
+      statusReady: '已就绪 ✓',
+      statusEmpty: '+ 空位',
+      queueHeader: (n) => `出牌队列 // FIFO (${n}) · 先出先触发`,
+      triggeringTag: '触发中',
+      assistBtn: '援护 +8',
+      rebootBtn: '热重启',
+      endTurnDone: (done, total) => `${done}/${total} DONE`,
+      endedBadge: '已结束',
+      actingBadge: '行动中',
+      mapVoteHint: '点击节点投票选路 · 全员同票自动出发',
+      hostDepartBtn: '房主确认出发 →',
+      waitingTeammatesNode: (done, total) => `已就绪，等待队友 (${done}/${total})…`,
+      finishNodeBtn: '完成本节点并集结',
+      returnToRoomBtn: '返回备战房间',
+      statusStaging: '选角中',
+      statusWaiting: '等待队友',
+      targetAll: '全队',
+      quickPingTitle: '快捷指令',
     },
   },
 
@@ -1498,6 +1588,51 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       elitesLabel: (n) => `Elites ×${n}`,
       hpLeftLabel: (hp, maxHp) => `HP ${hp}/${maxHp}`,
       closeHistory: 'Close',
+    },
+    coop: {
+      lobbyTitle: 'CO-OP LOBBY',
+      joinTitle: 'Join by Room Code',
+      joinSub: 'JOIN BY ROOM CODE',
+      joinBtn: 'Enter →',
+      joinInvalid: 'Enter a valid room code (e.g. EV4092)',
+      joinNotFound: 'Room not found or already closed',
+      createTitle: 'Create Co-op Room',
+      visibilityPublic: 'Public (Listed in Lobby)',
+      visibilityPrivate: 'Private',
+      createBtn: '+ Create & Pick Model →',
+      publicRoomsTitle: 'PUBLIC ROOMS',
+      refreshBtn: 'Refresh',
+      emptyRooms: 'No public staging rooms right now. Create one!',
+      enterRoomBtn: 'Enter →',
+      roomCodeLabel: 'ROOM',
+      copyInvite: 'Copy',
+      copied: 'Copied',
+      exitRoom: 'Leave Room',
+      allowSameChar: 'MULTI-DEEPSEEK OK',
+      squadLabel: (cur, max) => `SQUAD ${cur}/${max}`,
+      readyBtn: 'Lock & Ready',
+      unreadyBtn: 'Ready · Cancel',
+      hostStartBtn: (ready, total) => `Host Start (${ready}/${total}) →`,
+      waitingHost: 'Waiting for host…',
+      statusSelecting: 'Picking…',
+      statusReady: 'Ready ✓',
+      statusEmpty: '+ Open',
+      queueHeader: (n) => `PLAY QUEUE // FIFO (${n})`,
+      triggeringTag: 'LIVE',
+      assistBtn: 'Shield +8',
+      rebootBtn: 'Reboot',
+      endTurnDone: (done, total) => `${done}/${total} DONE`,
+      endedBadge: 'DONE',
+      actingBadge: 'ACTING',
+      mapVoteHint: 'Vote next node · Unanimous enters automatically',
+      hostDepartBtn: 'Host Depart →',
+      waitingTeammatesNode: (done, total) => `Ready · Waiting (${done}/${total})…`,
+      finishNodeBtn: 'Ready for Squad',
+      returnToRoomBtn: 'Back to Staging',
+      statusStaging: 'Staging',
+      statusWaiting: 'Waiting',
+      targetAll: 'ALL',
+      quickPingTitle: 'PING',
     },
   },
 };
