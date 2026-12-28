@@ -19,6 +19,7 @@ import type { ArtMotif, BattleState, CardInstance, EnemyState, RunState } from '
 import {
   COOP_QUICK_PINGS,
   COOP_SLOT_COLORS,
+  type CoopPingEvent,
   type CoopQuickPingId,
   type CoopRoomState,
 } from '../shared/coopTypes';
@@ -31,6 +32,7 @@ import { DeckModal } from './DeckModal';
 import { ShardIcon } from './EditorialDecor';
 import {
   ActivePowerBadge,
+  ComicSpeechBubble,
   EnemyIntentBadge,
   EnemyTraitBadges,
   getActivePlayerPowers,
@@ -147,8 +149,68 @@ export function BattleScreen({
     : [];
   const coopDoneCount = coopAliveMembers.filter((m) => Boolean(coopEndedMap[m.slot])).length;
   const coopTeammates = coop ? coop.room.members.filter((m) => m.slot !== coop.mySlot) : [];
-  const coopLatestPing = coop?.room.pings[coop.room.pings.length - 1];
   const [showCoopPings, setShowCoopPings] = useState(false);
+  const [activePingsBySlot, setActivePingsBySlot] = useState<Record<number, CoopPingEvent>>({});
+  const seenPingIdsRef = useRef<Set<number>>(new Set());
+
+  useEffect(() => {
+    const pings = coop?.room.pings ?? [];
+    const now = Date.now();
+    const fresh: CoopPingEvent[] = [];
+    pings.forEach((ping) => {
+      if (seenPingIdsRef.current.has(ping.id)) return;
+      seenPingIdsRef.current.add(ping.id);
+      if (4500 - (now - ping.timestamp) > 0) {
+        fresh.push(ping);
+      }
+    });
+    if (fresh.length === 0) return;
+    setActivePingsBySlot((prev) => {
+      const next = { ...prev };
+      fresh.forEach((p) => {
+        next[p.slot] = p;
+      });
+      return next;
+    });
+  }, [coop?.room.pings]);
+
+  useEffect(() => {
+    const activeList = Object.values(activePingsBySlot);
+    if (activeList.length === 0) return;
+    const timers: number[] = [];
+    const now = Date.now();
+    activeList.forEach((ping) => {
+      const remaining = 4500 - (now - ping.timestamp);
+      const tid = window.setTimeout(() => {
+        setActivePingsBySlot((prev) => {
+          if (prev[ping.slot]?.id !== ping.id) return prev;
+          const next = { ...prev };
+          delete next[ping.slot];
+          return next;
+        });
+      }, Math.min(4500, Math.max(0, remaining)));
+      timers.push(tid);
+    });
+    return () => {
+      timers.forEach((id) => window.clearTimeout(id));
+    };
+  }, [activePingsBySlot]);
+
+  useEffect(() => {
+    if (!showCoopPings) return;
+    const handleOutside = (e: PointerEvent) => {
+      const target = e.target as Element | null;
+      if (target && target.closest('[data-coop-chat-dock]')) return;
+      setShowCoopPings(false);
+    };
+    window.addEventListener('pointerdown', handleOutside);
+    return () => window.removeEventListener('pointerdown', handleOutside);
+  }, [showCoopPings]);
+
+  const getPingText = (pingId: CoopQuickPingId) => {
+    const def = COOP_QUICK_PINGS.find((x) => x.id === pingId);
+    return def ? (locale === 'en' ? def.en : def.zh) : '';
+  };
   const char = tCharacter(player.characterId);
   const livingEnemies = battle.enemies.filter((e) => e.alive);
   const kwDeepThought = tKeywords().find((k) => k.id === 'deep_thought')?.term ?? 'Deep Thought';
@@ -891,8 +953,8 @@ export function BattleScreen({
       : 'compact-portrait';
   const handCount = player.hand.length;
   const leftReserve = !isCompact && dockScale < 1
-    ? Math.round(120 * dockScale + 20)
-    : viewportW >= 1280 ? 220 : viewportW >= 1024 ? 180 : 136;
+    ? Math.round((coop ? 190 : 120) * dockScale + 20)
+    : viewportW >= 1280 ? 220 : viewportW >= 1024 ? (coop ? 210 : 180) : 136;
   const rightReserve = !isCompact && dockScale < 1
     ? Math.round(328 * dockScale + 20)
     : viewportW >= 1280 ? 345 : viewportW >= 1024 ? 320 : 280;
@@ -1064,6 +1126,99 @@ export function BattleScreen({
       </ArkFrame>
     </button>
   );
+
+  const coopChatDockJsx = coop ? (
+    <div
+      data-coop-chat-dock="true"
+      onClick={(e) => e.stopPropagation()}
+      className="relative flex shrink-0 items-end"
+    >
+      {showCoopPings && (
+        <div
+          data-coop-ping-menu="true"
+          className="absolute bottom-full left-0 z-[70] mb-2"
+        >
+          <ArkFrame
+            chamfer={{ tl: 10, tr: 6, br: 10, bl: 6 }}
+            fill="#FAF6EC"
+            stroke="#181A1F"
+            strokeWidth={1.8}
+            shadow="drop-shadow(0 8px 18px rgba(24,26,31,0.28))"
+            className="p-2"
+          >
+            <div className="flex flex-col gap-1.5">
+              {COOP_QUICK_PINGS.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  data-coop-ping-option={p.id}
+                  onClick={() => {
+                    coop.onSendPing(p.id);
+                    setShowCoopPings(false);
+                  }}
+                  className="group cursor-pointer transition-transform duration-100 hover:-translate-y-0.5 active:translate-y-0"
+                >
+                  <ArkFrame
+                    chamfer={{ tl: 7, tr: 3, br: 7, bl: 3 }}
+                    fill="#FFFDF8"
+                    stroke="#181A1F"
+                    strokeWidth={1.5}
+                    className={isCompact ? 'h-[30px] min-w-[104px]' : 'h-[34px] min-w-[116px]'}
+                  >
+                    <span
+                      className={[
+                        'flex h-full w-full items-center justify-center whitespace-nowrap bg-[#FFFDF8] px-3 font-black tracking-[0.02em] text-[#181A1F] transition-colors group-hover:bg-[#F0BE00] group-active:bg-[#E0AF00]',
+                        isCompact ? 'text-[11.5px]' : 'text-[12.5px]',
+                      ].join(' ')}
+                      style={{
+                        clipPath:
+                          'polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px)',
+                      }}
+                    >
+                      {locale === 'en' ? p.en : p.zh}
+                    </span>
+                  </ArkFrame>
+                </button>
+              ))}
+            </div>
+          </ArkFrame>
+        </div>
+      )}
+      <button
+        type="button"
+        data-coop-chat-btn="true"
+        data-dock-control="true"
+        onClick={(e) => {
+          e.stopPropagation();
+          setShowCoopPings((v) => !v);
+        }}
+        title={locale === 'en' ? 'Quick Chat' : '快捷对话'}
+        aria-label={locale === 'en' ? 'Quick Chat' : '快捷对话'}
+        className="touch-safe-button cursor-pointer transition-transform duration-150 hover:-translate-y-0.5 active:translate-y-0"
+      >
+        <ArkFrame
+          chamfer={{ tl: 10, tr: 6, br: 10, bl: 6 }}
+          fill={showCoopPings ? '#181A1F' : '#FFFDF8'}
+          stroke="#181A1F"
+          strokeWidth={1.7}
+          className={isCompact ? 'h-[50px] w-[48px]' : 'h-[76px] w-[62px]'}
+        >
+          <div
+            className={`flex h-full w-full flex-col items-center justify-center ${
+              isCompact ? 'gap-0.5' : 'gap-1'
+            } ${
+              showCoopPings ? 'text-[#F0BE00]' : 'text-[#181A1F]'
+            }`}
+          >
+            <MessageSquare size={isCompact ? 17 : 22} strokeWidth={2.3} />
+            <span className={`font-black leading-none ${isCompact ? 'text-[9px]' : 'text-[11px]'}`}>
+              {locale === 'en' ? 'CHAT' : '对话'}
+            </span>
+          </div>
+        </ArkFrame>
+      </button>
+    </div>
+  ) : null;
 
   const rightDockButtonsJsx = (
     <>
@@ -1253,19 +1408,9 @@ export function BattleScreen({
               </span>
             </div>
             {coop && (
-              <>
-                <span className="border border-[#181A1F] bg-[#2563EB] px-2 py-0.5 font-mono-ui text-[9.5px] font-black text-[#FFFDF8] whitespace-nowrap">
-                  CO-OP {coop.room.members.length}P · {coopDoneCount}/{coopAliveMembers.length}
-                </span>
-                <button
-                  type="button"
-                  onClick={(e) => { e.stopPropagation(); setShowCoopPings((v) => !v); }}
-                  title={locale === 'en' ? 'Quick Ping' : '快捷指令'}
-                  className={`flex shrink-0 cursor-pointer items-center justify-center border-[1.5px] border-[#181A1F] bg-[#FFFDF8] text-[#181A1F] transition-colors hover:bg-[#181A1F] hover:text-[#F0BE00] ${isShortDesktop ? 'h-7 w-7' : 'h-8 w-8'}`}
-                >
-                  <MessageSquare size={isShortDesktop ? 13 : 15} strokeWidth={2.4} />
-                </button>
-              </>
+              <span className="border border-[#181A1F] bg-[#2563EB] px-2 py-0.5 font-mono-ui text-[9.5px] font-black text-[#FFFDF8] whitespace-nowrap">
+                CO-OP {coop.room.members.length}P · {coopDoneCount}/{coopAliveMembers.length}
+              </span>
             )}
             <span className={`w-[1.5px] bg-[#181A1F]/28 ${isShortDesktop ? 'h-4' : 'h-6'}`} />
             <button type="button" onClick={(e) => { e.stopPropagation(); setShowMapPreview(true); }} className="cursor-pointer transition-transform hover:-translate-y-0.5">
@@ -1331,16 +1476,6 @@ export function BattleScreen({
               <ShardIcon size={14} />
               {gold + battle.bonusGoldEarned}
             </span>
-            {coop && (
-              <button
-                type="button"
-                onClick={(e) => { e.stopPropagation(); setShowCoopPings((v) => !v); }}
-                aria-label={locale === 'en' ? 'Quick Ping' : '快捷指令'}
-                className="touch-safe-button flex h-8 w-8 items-center justify-center border border-[#181A1F]/40 bg-[#FFFDF8] text-[#181A1F]"
-              >
-                <MessageSquare size={14} strokeWidth={2.3} />
-              </button>
-            )}
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); setShowMapPreview(true); }}
@@ -1447,9 +1582,26 @@ export function BattleScreen({
                 data-player-sprite="true"
                 draggable={false}
                 decoding="async"
-                className="animate-float relative z-10 w-auto max-w-full object-contain object-bottom drop-shadow-[0_18px_24px_rgba(24,26,31,0.22)]"
+                className={`animate-float relative z-10 w-auto max-w-full object-contain object-bottom ${
+                  coop && player.hp <= 0
+                    ? 'opacity-45 grayscale'
+                    : 'drop-shadow-[0_18px_24px_rgba(24,26,31,0.22)]'
+                }`}
                 style={{ height: '100%' }}
               />
+              {coop && activePingsBySlot[coop.mySlot] && (
+                <div className="pointer-events-none absolute bottom-[calc(100%+6px)] left-1/2 z-50 -translate-x-1/2">
+                  <ComicSpeechBubble
+                    key={activePingsBySlot[coop.mySlot].id}
+                    slot={coop.mySlot}
+                    slotColor={COOP_SLOT_COLORS[coop.mySlot % COOP_SLOT_COLORS.length]}
+                    playerName={activePingsBySlot[coop.mySlot].playerName}
+                    text={getPingText(activePingsBySlot[coop.mySlot].pingId)}
+                    tail="down"
+                    tailAlign="center"
+                  />
+                </div>
+              )}
               {battle.events
                 .filter((ev) => ev.target === 'player')
                 .map((ev, idx) => (
@@ -1504,6 +1656,19 @@ export function BattleScreen({
                     }`}
                     style={{ height: '100%' }}
                   />
+                  {activePingsBySlot[m.slot] && (
+                    <div className="pointer-events-none absolute bottom-[calc(100%+6px)] left-1/2 z-50 -translate-x-1/2">
+                      <ComicSpeechBubble
+                        key={activePingsBySlot[m.slot].id}
+                        slot={m.slot}
+                        slotColor={COOP_SLOT_COLORS[m.slot % COOP_SLOT_COLORS.length]}
+                        playerName={activePingsBySlot[m.slot].playerName}
+                        text={getPingText(activePingsBySlot[m.slot].pingId)}
+                        tail="down"
+                        tailAlign="center"
+                      />
+                    </div>
+                  )}
                 </div>
               </div>
             );
@@ -1850,14 +2015,20 @@ export function BattleScreen({
           <div
             data-battle-hud="true"
             style={{ bottom: desktopHandBottomPx, left: Math.round(24 * desktopUiScale) }}
-            className="ark-enter-up absolute z-40 flex items-end"
+            className="ark-enter-up absolute z-40 flex items-end gap-2"
           >
             {dockScale < 1 ? (
-              <ScaledBox width={120} height={76} scale={dockScale}>
-                {drawDockButtonJsx}
+              <ScaledBox width={coop ? 190 : 120} height={76} scale={dockScale}>
+                <div className="flex h-[76px] items-end gap-2">
+                  {drawDockButtonJsx}
+                  {coopChatDockJsx}
+                </div>
               </ScaledBox>
             ) : (
-              drawDockButtonJsx
+              <>
+                {drawDockButtonJsx}
+                {coopChatDockJsx}
+              </>
             )}
           </div>
           <div
@@ -1894,11 +2065,11 @@ export function BattleScreen({
                       alt={char.name}
                       draggable={false}
                       decoding="async"
-                      className={
+                      className={`${
                         char.sprites?.portrait
                           ? 'pointer-events-none h-full w-full object-cover object-top'
                           : 'pointer-events-none h-full w-full object-cover'
-                      }
+                      } ${coop && player.hp <= 0 ? 'grayscale opacity-70' : ''}`}
                       style={
                         char.sprites?.portrait
                           ? undefined
@@ -1978,10 +2149,11 @@ export function BattleScreen({
           }}
           className="pointer-events-none absolute inset-x-0 bottom-0 z-40 flex items-end justify-between gap-2"
         >
-          <div className="pointer-events-auto shrink-0">
+          <div className="pointer-events-auto flex shrink-0 items-end gap-1.5">
             <ScaledBox width={120} height={76} scale={compactLandscape ? 0.62 : 0.66}>
               {drawDockButtonJsx}
             </ScaledBox>
+            {coopChatDockJsx}
           </div>
           <div className="pointer-events-auto shrink-0">
             <ScaledBox width={328} height={76} scale={compactLandscape ? 0.6 : 0.62}>
@@ -2012,8 +2184,22 @@ export function BattleScreen({
             <div className={`flex shrink-0 flex-col items-start ${compactLandscape ? 'w-[38px]' : 'w-[44px]'}`}>
               <div
                 data-player-avatar="true"
-                className={compactLandscape ? 'h-[38px] w-[38px]' : 'h-[44px] w-[44px]'}
+                className={`relative ${compactLandscape ? 'h-[38px] w-[38px]' : 'h-[44px] w-[44px]'}`}
               >
+                {coop && activePingsBySlot[coop.mySlot] && (
+                  <div className="pointer-events-none absolute bottom-[calc(100%+6px)] left-0 z-50">
+                    <ComicSpeechBubble
+                      key={activePingsBySlot[coop.mySlot].id}
+                      slot={coop.mySlot}
+                      slotColor={COOP_SLOT_COLORS[coop.mySlot % COOP_SLOT_COLORS.length]}
+                      playerName={activePingsBySlot[coop.mySlot].playerName}
+                      text={getPingText(activePingsBySlot[coop.mySlot].pingId)}
+                      tail="down"
+                      tailAlign="left"
+                      compact
+                    />
+                  </div>
+                )}
                 <ArkFrame
                   chamfer={{ tl: 8, tr: 3, br: 8, bl: 3 }}
                   fill="#FFFDF8"
@@ -2033,11 +2219,11 @@ export function BattleScreen({
                       alt={char.name}
                       draggable={false}
                       decoding="async"
-                      className={
+                      className={`${
                         char.sprites?.portrait
                           ? 'pointer-events-none h-full w-full object-cover object-top'
                           : 'pointer-events-none h-full w-full object-cover'
-                      }
+                      } ${coop && player.hp <= 0 ? 'grayscale opacity-70' : ''}`}
                       style={
                         char.sprites?.portrait
                           ? undefined
@@ -2314,20 +2500,27 @@ export function BattleScreen({
               : 'left-3 w-[276px] flex-col gap-1.5'
           }`}
         >
-          {coopTeammates.map((m) => {
+          {coopTeammates.map((m, idx) => {
             const tp = coopBattle.players[m.slot];
             if (!tp) return null;
             const tColor = COOP_SLOT_COLORS[m.slot % COOP_SLOT_COLORS.length];
             const tChar = tCharacter(m.characterId);
-            const tDown = tp.hp <= 0;
             const tTargeted = Object.values(coopBattle.coopEnemyTargets ?? {}).some(
               (t) => t === m.slot || t === 'all'
             );
             const tEnded = Boolean(coopEndedMap[m.slot]);
+            const mobileTailAlign =
+              idx === 0 ? 'left' : idx === coopTeammates.length - 1 ? 'right' : 'center';
+            const mobileBubblePosClass =
+              mobileTailAlign === 'left'
+                ? 'left-0'
+                : mobileTailAlign === 'right'
+                  ? 'right-0'
+                  : 'left-1/2 -translate-x-1/2';
             return (
               <div
                 key={m.playerId}
-                className={isCompact ? 'min-w-0 flex-1 max-w-[126px]' : 'w-full'}
+                className={isCompact ? 'relative min-w-0 flex-1 max-w-[126px]' : 'w-full'}
               >
                 <TeammateStatusCard
                   slot={m.slot}
@@ -2342,13 +2535,55 @@ export function BattleScreen({
                   ended={tEnded}
                   targeted={tTargeted}
                   compact={isCompact}
-                  canReboot={!coopMyEnded && player.hp > 0 && tDown && player.energy >= 2}
-                  rebootLabel={ui.coop.rebootBtn}
-                  onReboot={() => coop.onRebootAlly(m.slot)}
+                  canReboot={false}
                 />
+                {isCompact && activePingsBySlot[m.slot] && (
+                  <div className={`pointer-events-none absolute top-[calc(100%+6px)] z-50 ${mobileBubblePosClass}`}>
+                    <ComicSpeechBubble
+                      key={activePingsBySlot[m.slot].id}
+                      slot={m.slot}
+                      slotColor={tColor}
+                      playerName={activePingsBySlot[m.slot].playerName}
+                      text={getPingText(activePingsBySlot[m.slot].pingId)}
+                      tail="up"
+                      tailAlign={mobileTailAlign}
+                      compact
+                    />
+                  </div>
+                )}
               </div>
             );
           })}
+        </div>
+      )}
+
+      {coop && player.hp <= 0 && battle.status === 'ongoing' && (
+        <div
+          data-coop-downed-banner="true"
+          className="pointer-events-none fixed left-1/2 z-[45] -translate-x-1/2"
+          style={{
+            bottom: isCompact
+              ? `calc(${Math.round(hudBottomOffsetPx + hudStripHeightPx + 14)}px + env(safe-area-inset-bottom, 0px))`
+              : Math.round(desktopHandBottomPx + handBoxCssHeight + 16),
+          }}
+        >
+          <ArkFrame
+            chamfer={{ tl: 8, tr: 4, br: 8, bl: 4 }}
+            fill="rgba(24,26,31,0.92)"
+            stroke="#E04832"
+            strokeWidth={1.8}
+            shadow="drop-shadow(0 6px 14px rgba(24,26,31,0.32))"
+          >
+            <span
+              className={`block whitespace-nowrap font-black tracking-[0.04em] text-[#FFFDF8] ${
+                isCompact ? 'px-3 py-1 text-[11px]' : 'px-4 py-1.5 text-[12.5px]'
+              }`}
+            >
+              {locale === 'en'
+                ? 'DOWNED · SPECTATING TEAMMATES (REVIVES ON VICTORY)'
+                : '已阵亡 · 观战队友中（赢得本场战斗后将自动复活）'}
+            </span>
+          </ArkFrame>
         </div>
       )}
 
@@ -2368,38 +2603,6 @@ export function BattleScreen({
             isCompact ? 'left-1/2' : 'left-[61%] top-[40%]'
           }`}
         />
-      )}
-
-      {coop && showCoopPings && (
-        <div
-          onClick={(e) => e.stopPropagation()}
-          className="fixed right-3 top-[60px] z-[65] grid grid-cols-2 gap-1.5 border-[1.6px] border-[#181A1F] bg-[#FFFDF8] p-2 shadow-lg"
-        >
-          {COOP_QUICK_PINGS.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => {
-                coop.onSendPing(p.id);
-                setShowCoopPings(false);
-              }}
-              className="cursor-pointer border border-[#181A1F] bg-[#F5EFE0] px-2.5 py-1 text-[11px] font-black text-[#181A1F] hover:bg-[#F0BE00]"
-            >
-              {locale === 'en' ? p.en : p.zh}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {coop && coopLatestPing && Date.now() - coopLatestPing.timestamp < 4500 && (
-        <div className="pointer-events-none fixed left-1/2 top-[68px] z-[62] -translate-x-1/2 border-[1.5px] border-[#181A1F] bg-[#FFFDF8]/95 px-3 py-1 text-[11px] font-black shadow-md">
-          P{coopLatestPing.slot + 1}:{' '}
-          <span className="text-[#2563EB]">
-            {locale === 'en'
-              ? COOP_QUICK_PINGS.find((x) => x.id === coopLatestPing.pingId)?.en
-              : COOP_QUICK_PINGS.find((x) => x.id === coopLatestPing.pingId)?.zh}
-          </span>
-        </div>
       )}
 
       {/* ===== SHARED FLYING / TRANSFER / TURN BANNER VFX (rendered once for desktop AND mobile) ===== */}

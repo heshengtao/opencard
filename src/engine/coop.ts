@@ -358,7 +358,7 @@ function finalizeCoopBattleIfEnded(state: CoopRoomState): CoopRoomState {
   const nextRuns: Record<string, RunState> = { ...state.playerRuns };
   for (let i = 0; i < state.members.length; i++) {
     const m = state.members[i];
-    const p = b.players[i];
+    const p = b.players.find((bp) => bp.id === m.playerId) ?? b.players[m.slot] ?? b.players[i];
     const prev = nextRuns[m.playerId];
     if (!prev || !p) continue;
     const revivedHp =
@@ -605,13 +605,15 @@ export function applyCoopAction(
           timestamp: now,
         },
       ];
-      return finalizeCoopBattleIfEnded({
-        ...state,
-        battle: res.battle,
-        cardQueue: nextQueue,
-        nextQueueSeq: state.nextQueueSeq + 1,
-        updatedAt: now,
-      });
+      return maybeResolveCoopTurn(
+        finalizeCoopBattleIfEnded({
+          ...state,
+          battle: res.battle,
+          cardQueue: nextQueue,
+          nextQueueSeq: state.nextQueueSeq + 1,
+          updatedAt: now,
+        })
+      );
     }
 
     case 'resolve_hand_choice': {
@@ -621,11 +623,13 @@ export function applyCoopAction(
         member.slot,
         action.selectedUids
       );
-      return finalizeCoopBattleIfEnded({
-        ...state,
-        battle: res.battle,
-        updatedAt: now,
-      });
+      return maybeResolveCoopTurn(
+        finalizeCoopBattleIfEnded({
+          ...state,
+          battle: res.battle,
+          updatedAt: now,
+        })
+      );
     }
 
     case 'assist_ally': {
@@ -663,7 +667,7 @@ export function applyCoopAction(
 
     case 'send_ping': {
       const nextPings = [
-        ...state.pings.slice(-5),
+        ...state.pings.filter((p) => now - p.timestamp < 10_000).slice(-5),
         {
           id: state.nextPingId,
           slot: member.slot,

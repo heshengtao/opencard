@@ -127,8 +127,10 @@ function buildDevSandboxRun(): RunState | null {
 
 function buildDevCoop4Sandbox(): { run: RunState; room: CoopRoomState; myPlayerId: string } | null {
   if (!import.meta.env.DEV || typeof window === 'undefined') return null;
-  const mode = new URLSearchParams(window.location.search).get('sandbox');
+  const params = new URLSearchParams(window.location.search);
+  const mode = params.get('sandbox');
   if (mode !== 'coop4') return null;
+  const demoPing = params.get('demoPing') === '1';
 
   const baseRun = createInitialRun('deepseek', 4092);
   const profiles = [
@@ -243,6 +245,20 @@ function buildDevCoop4Sandbox(): { run: RunState; room: CoopRoomState; myPlayerI
       },
     ],
     nextQueueSeq: 4,
+    ...(demoPing
+      ? {
+          pings: [
+            {
+              id: 1,
+              slot: 1,
+              playerName: 'AlphaZero',
+              pingId: 'lethal' as const,
+              timestamp: Date.now(),
+            },
+          ],
+          nextPingId: 2,
+        }
+      : {}),
   };
 
   return {
@@ -855,7 +871,16 @@ function GameApp() {
                 mySlot: 0,
                 onAssistAlly: () => {},
                 onRebootAlly: () => {},
-                onSendPing: () => {},
+                onSendPing: (pingId) => {
+                  setDevCoop4((prev) => {
+                    if (!prev) return prev;
+                    const nextRoom = applyCoopAction(prev.room, prev.myPlayerId, {
+                      type: 'send_ping',
+                      pingId,
+                    });
+                    return { ...prev, room: nextRoom };
+                  });
+                },
                 onToggleEndTurn: () => {},
               }}
             />

@@ -876,9 +876,6 @@ export function TeammateStatusCard({
   ended,
   targeted,
   compact,
-  canReboot,
-  rebootLabel,
-  onReboot,
 }: {
   slot: number;
   slotColor: string;
@@ -892,9 +889,9 @@ export function TeammateStatusCard({
   ended: boolean;
   targeted: boolean;
   compact: boolean;
-  canReboot: boolean;
-  rebootLabel: string;
-  onReboot: () => void;
+  canReboot?: boolean;
+  rebootLabel?: string;
+  onReboot?: () => void;
 }) {
   const isDown = hp <= 0;
   const hpPct = Math.max(0, Math.min(100, Math.round((hp / Math.max(1, maxHp)) * 100)));
@@ -941,18 +938,6 @@ export function TeammateStatusCard({
             >
               {isDown ? 'KO' : ended ? '✓' : '▸'}
             </span>
-            {canReboot && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onReboot();
-                }}
-                className="shrink-0 cursor-pointer border border-[#181A1F] bg-[#E04832] px-[3px] py-[0.5px] text-[6px] font-black text-[#FFFDF8]"
-              >
-                {rebootLabel}
-              </button>
-            )}
           </div>
 
           {/* Row 2: RED HP bar + hp/maxHp + SINGLE Armor badge */}
@@ -1050,19 +1035,6 @@ export function TeammateStatusCard({
                 {isDown ? 'KO' : ended ? '✓' : '▸'}
               </span>
             </div>
-
-            {canReboot && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onReboot();
-                }}
-                className="shrink-0 cursor-pointer border border-[#181A1F] bg-[#E04832] px-1.5 py-[1.5px] text-[9px] font-black leading-none text-[#FFFDF8] transition-transform hover:-translate-y-0.5"
-              >
-                {rebootLabel}
-              </button>
-            )}
           </div>
 
           <PlayerTelemetryBar
@@ -2950,5 +2922,76 @@ export function OrnateModalShell({
         <div className="relative z-10 flex min-h-0 flex-1 flex-col">{children}</div>
       </div>
     </ArkFrame>
+  );
+}
+
+/**
+ * Comic-book speech bubble rendered above a player's sprite (or avatar)
+ * when a Co-op quick-chat ping is sent: `P1 名字：好牌！`.
+ */
+export function ComicSpeechBubble({
+  slot,
+  slotColor,
+  playerName,
+  text,
+  tail = 'down',
+  tailAlign = 'center',
+  compact = false,
+}: {
+  slot: number;
+  slotColor: string;
+  playerName: string;
+  text: string;
+  tail?: 'down' | 'up';
+  tailAlign?: 'left' | 'center' | 'right';
+  compact?: boolean;
+}) {
+  const cleanName = playerName.replace(/#\d+$/, '').trim();
+  const slotFg = slotColor === '#F0BE00' ? '#B45309' : slotColor;
+  const tailPosClass =
+    tailAlign === 'left'
+      ? 'left-3.5'
+      : tailAlign === 'right'
+        ? 'right-3.5'
+        : 'left-1/2 -translate-x-1/2';
+
+  return (
+    <div
+      data-coop-speech-bubble={slot}
+      className={[
+        'animate-comic-bubble-pop pointer-events-none relative inline-flex items-center whitespace-nowrap rounded-[12px] border-[2.2px] border-[#181A1F] bg-[#FFFDF8] shadow-[3px_3px_0_#181A1F]',
+        compact ? 'px-2.5 py-1 text-[11px] leading-snug' : 'px-3 py-1.5 text-[13px] leading-snug',
+      ].join(' ')}
+    >
+      <span className="font-black tracking-[0.01em] text-[#181A1F]">
+        <span style={{ color: slotFg }}>P{slot + 1}</span>
+        <span> {cleanName}：</span>
+        <span>{text}</span>
+      </span>
+
+      {tail === 'down' ? (
+        <svg
+          width="18"
+          height="12"
+          viewBox="0 0 18 12"
+          aria-hidden="true"
+          className={`pointer-events-none absolute -bottom-[9.5px] ${tailPosClass}`}
+        >
+          <path d="M1.5 0 L16.5 0 L9 10.5 Z" fill="#FFFDF8" />
+          <path d="M1.5 2 L9 10.5 L16.5 2" fill="none" stroke="#181A1F" strokeWidth="2.2" strokeLinejoin="round" />
+        </svg>
+      ) : (
+        <svg
+          width="18"
+          height="12"
+          viewBox="0 0 18 12"
+          aria-hidden="true"
+          className={`pointer-events-none absolute -top-[9.5px] ${tailPosClass}`}
+        >
+          <path d="M1.5 12 L16.5 12 L9 1.5 Z" fill="#FFFDF8" />
+          <path d="M1.5 10 L9 1.5 L16.5 10" fill="none" stroke="#181A1F" strokeWidth="2.2" strokeLinejoin="round" />
+        </svg>
+      )}
+    </div>
   );
 }

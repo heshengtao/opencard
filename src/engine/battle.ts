@@ -4347,8 +4347,8 @@ export function beginEndPlayerTurnPhase(battle: BattleState): BattleState {
       addEvent(next, 'player', 'damage', '-2 过热泄漏');
     }
     next.log.push('病毒插件【过热泄漏蠕虫】触发：回合结束过热失去 2 点生命。');
-    checkBattleStatusMut(next);
   }
+  checkBattleStatusMut(next);
   return next;
 }
 
@@ -5417,6 +5417,15 @@ export function resolveCoopEnemyPhase(battle: BattleState): BattleState {
         return { battle: after, result: null };
       }).battle;
     }
+  }
+
+  if (cur.status === 'ongoing' && cur.players.every((p) => p.hp <= 0)) {
+    cur = {
+      ...cur,
+      status: 'defeat',
+      pendingHandChoice: null,
+      log: [...cur.log, '全员阵亡，本次推演中止。'],
+    };
   }
 
   if (cur.status === 'ongoing') {

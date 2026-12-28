@@ -349,6 +349,89 @@ describe('Co-op scaling, simultaneous battle, assist, reboot & FIFO queue', () =
       players: battle.players.map((p) => ({ ...p, hp: 0 })),
     });
     expect(allDown.players.every((p) => p.hp <= 0)).toBe(true);
+    expect(allDown.status).toBe('defeat');
+  });
+
+  it('follows Slay the Spire 2 co-op death rules: partial death continues battle, auto-advances if survivors ended turn, and dead allies revive on victory', () => {
+    let state = makeTwoPlayerReadyRoom();
+    state = applyCoopAction(state, 'p1', { type: 'start_run' });
+    state = enterFirstBattle(state);
+    expect(state.phase).toBe('battle');
+
+    const maxHp0 = state.battle!.players[0].maxHp;
+    // Kill P1 while P2 stays alive
+    state = {
+      ...state,
+      battle: {
+        ...state.battle!,
+        players: [
+          { ...state.battle!.players[0], hp: 0, block: 0 },
+          { ...state.battle!.players[1], hp: 40, block: 0 },
+        ],
+      },
+    };
+
+    // Enemy phase with only P1 dead must keep battle ongoing and target only alive P2
+    const afterEnemy = resolveCoopEnemyPhase(state.battle!);
+    expect(afterEnemy.status).toBe('ongoing');
+    const targets = Object.values(afterEnemy.coopEnemyTargets ?? {});
+    expect(targets.every((t) => t === 1)).toBe(true);
+
+    // Only P2 ending turn resolves the turn without waiting for dead P1
+    const turnBefore = state.battle!.turn;
+    state = applyCoopAction(state, 'p2', { type: 'toggle_end_turn' });
+    if (state.phase === 'battle' && state.battle) {
+      expect(state.battle.turn).toBe(turnBefore + 1);
+      expect(state.battle.players[0].hp).toBe(0);
+    }
+
+    // P2 wins the battle while P1 is still at 0 HP -> P1 automatically revives at 25% maxHp and gets rewards
+    const nearWinBattle = {
+      ...state.battle!,
+      players: [
+        { ...state.battle!.players[0], hp: 0, block: 0 },
+        {
+          ...state.battle!.players[1],
+          hp: 35,
+          energy: 3,
+          hand: [{ uid: 'win_strike', defId: 'ds_whale_leap', upgraded: false }],
+        },
+      ],
+      enemies: state.battle!.enemies.map((e, i) => ({
+        ...e,
+        hp: i === 0 ? 1 : 0,
+        alive: i === 0,
+        block: 0,
+      })),
+    };
+    let winState: ReturnType<typeof createCoopRoomState> = {
+      ...state,
+      phase: 'battle',
+      battle: nearWinBattle,
+    };
+    winState = applyCoopAction(winState, 'p2', {
+      type: 'play_card',
+      cardUid: 'win_strike',
+      targetEnemyUid: nearWinBattle.enemies[0].uid,
+    });
+    expect(winState.phase).toBe('node');
+    expect(winState.playerRuns.p1.hp).toBe(Math.max(1, Math.round(maxHp0 * 0.25)));
+    expect(winState.playerRuns.p1.phase).toBe('reward');
+    expect(winState.playerRuns.p1.reward).not.toBeNull();
+    expect(winState.playerRuns.p2.phase).toBe('reward');
+
+    // All players dead -> defeat
+    const allDeadRoom = {
+      ...state,
+      phase: 'battle' as const,
+      battle: {
+        ...state.battle!,
+        status: 'ongoing' as const,
+        players: state.battle!.players.map((p) => ({ ...p, hp: 0, block: 0 })),
+      },
+    };
+    const defeated = resolveCoopEnemyPhase(allDeadRoom.battle);
+    expect(defeated.status).toBe('defeat');
   });
 
   it('resolves enemy phase only when all alive connected players end turn', () => {

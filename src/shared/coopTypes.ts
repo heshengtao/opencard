@@ -14,10 +14,10 @@ export const COOP_SLOT_TITLES_ZH = ['蓝鲸', '金鲸', '青鲸', '红鲸'] as c
 export const COOP_SLOT_TITLES_EN = ['BLUE', 'GOLD', 'TEAL', 'RED'] as const;
 
 export const COOP_QUICK_PINGS = [
-  { id: 'protect', zh: '保我一下', en: 'Need Shield!' },
-  { id: 'break', zh: '我来破甲', en: 'Breaking Armor' },
-  { id: 'element', zh: '接元素', en: 'Trigger Element!' },
-  { id: 'nice', zh: '好牌!', en: 'Nice Play!' },
+  { id: 'first', zh: '我先出牌', en: 'I Go First' },
+  { id: 'lethal', zh: '我能斩杀', en: 'I Have Lethal' },
+  { id: 'low_hp', zh: '我血量少', en: 'Low HP!' },
+  { id: 'nice', zh: '好牌！', en: 'Nice Play!' },
 ] as const;
 
 export type CoopQuickPingId = (typeof COOP_QUICK_PINGS)[number]['id'];
