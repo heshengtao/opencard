@@ -1,7 +1,13 @@
-import { getActDef } from './data/acts';
+import { getActDef, getEndlessLoopScaling } from './data/acts';
 import { getCardDef, resolveCard, RICE_TOKEN_IDS } from './data/cards';
 import { getCharacterDef } from './data/characters';
 import { getEnemyDef, resolveStageBackground } from './data/enemies';
+import {
+  decayElements,
+  ELEMENT_META,
+  hasAnyElement,
+  resolveReaction,
+} from './elements';
 import { pickOneDeterministic, shuffleDeterministic } from './rng';
 import type {
   ActNumber,
@@ -9,15 +15,180 @@ import type {
   CardEffect,
   CardInstance,
   CardKind,
+  CardRarity,
   CardTransferEvent,
   CombatEvent,
+  ElementType,
   EnemyExamMode,
   EnemyIntent,
+  EnemyKpiTask,
   EnemyState,
   PlayableCharacterId,
   PlayerState,
   ResolvedCard,
 } from './types';
+
+function hasActiveRelic(player: PlayerState, relicId: string): boolean {
+  return player.relics.includes(relicId) && !(player.mutedRelics ?? []).includes(relicId);
+}
+
+function getEffectivePlayerMaxHp(player: PlayerState): number {
+  return Math.max(1, player.maxHp - (player.tempMaxHpLoss ?? 0));
+}
+
+function addPlayerBlockMut(battle: BattleState, player: PlayerState, rawAmount: number, label?: string): number {
+  if (rawAmount <= 0) return 0;
+  let amt = rawAmount;
+  const shardsInHand = player.hand.filter((c) => c.defId === 'blackwall_shard_token').length;
+  if (shardsInHand > 0) {
+    amt = Math.max(0, amt - shardsInHand * 2);
+  }
+  if ((player.elements?.entropy ?? 0) > 0) {
+    amt = Math.floor(amt * 0.7);
+  }
+  if (amt > 0) {
+    player.block += amt;
+    addEvent(battle, 'player', 'block', label ?? `护甲 +${amt}`);
+  }
+  return amt;
+}
+
+function applyElementToEnemyMut(
+  battle: BattleState,
+  enemy: EnemyState,
+  element: ElementType,
+  turns = 2,
+  allowSpread = true
+): number {
+  if (!enemy.alive || turns <= 0) return 0;
+  if (!enemy.elements) enemy.elements = {};
+  const reaction = resolveReaction(enemy.elements, element);
+  const player = battle.players[0];
+
+  if (!reaction) {
+    const prev = enemy.elements[element] ?? 0;
+    const total = prev >= 50 ? 99 : Math.min(99, prev + turns);
+    enemy.elements[element] = total;
+    const meta = ELEMENT_META[element];
+    addEvent(battle, enemy.uid, 'debuff', `${meta.icon}${meta.zh}(${turns})`);
+    battle.log.push(`【${enemy.name}】附着 ${meta.zh}(${total})。`);
+    return 0;
+  }
+
+  // Consume both reacting elements
+  delete enemy.elements[reaction.otherElement];
+  delete enemy.elements[element];
+  addEvent(battle, enemy.uid, 'spark', reaction.labelZh);
+  battle.log.push(`【元素反应】${enemy.name} 触发「${reaction.labelZh}」`);
+
+  let dmgDealt = 0;
+  if (reaction.id === 'melt_shock') {
+    enemy.block = 0;
+    dmgDealt += dealDamageToEnemyMut(battle, enemy, 16, { ignoreBlock: true }).hpLoss;
+  } else if (reaction.id === 'short_circuit') {
+    enemy.exposeBonus += 4;
+    player.energy += 1;
+    addEvent(battle, 'player', 'buff', '短路回能 +1算力');
+  } else if (reaction.id === 'chassis_fire') {
+    dmgDealt += dealDamageToEnemyMut(battle, enemy, 12, { ignoreBlock: true }).hpLoss;
+    if (enemy.alive) enemy.stunned = true;
+    for (const other of battle.enemies) {
+      if (other.alive && other.uid !== enemy.uid) {
+        dmgDealt += dealDamageToEnemyMut(battle, other, 8, { ignoreBlock: true }).hpLoss;
+      }
+    }
+  } else if (reaction.id === 'virus_spread') {
+    const others = battle.enemies.filter((e) => e.alive && e.uid !== enemy.uid);
+    if (others.length > 0 && allowSpread) {
+      for (const other of others) {
+        dmgDealt += applyElementToEnemyMut(battle, other, reaction.otherElement, 2, false);
+      }
+      addEvent(battle, enemy.uid, 'debuff', '病毒已扩散至敌群');
+    } else {
+      dmgDealt += dealDamageToEnemyMut(battle, enemy, 10, { ignoreBlock: true }).hpLoss;
+    }
+  }
+  return dmgDealt;
+}
+
+function applyElementToPlayerMut(
+  battle: BattleState,
+  player: PlayerState,
+  element: ElementType,
+  turns = 2
+): void {
+  if (turns <= 0) return;
+  if (!player.elements) player.elements = {};
+  const reaction = resolveReaction(player.elements, element);
+  if (!reaction) {
+    const prev = player.elements[element] ?? 0;
+    const total = Math.min(99, prev + turns);
+    player.elements[element] = total;
+    const meta = ELEMENT_META[element];
+    addEvent(battle, 'player', 'debuff', `${meta.icon}${meta.zh}(${turns})`);
+    battle.log.push(`你被附着了 ${meta.zh}(${total})。`);
+    return;
+  }
+
+  delete player.elements[reaction.otherElement];
+  delete player.elements[element];
+  addEvent(battle, 'player', 'spark', reaction.labelZh);
+  battle.log.push(`【元素反应】你触发了「${reaction.labelZh}」`);
+
+  if (reaction.id === 'melt_shock') {
+    player.block = 0;
+    dealPiercingToPlayerMut(battle, player, 16, '热震裂解');
+  } else if (reaction.id === 'short_circuit') {
+    player.nextTurnEnergyPenalty = (player.nextTurnEnergyPenalty ?? 0) + 1;
+    addEvent(battle, 'player', 'debuff', '短路：下回合算力 -1');
+  } else if (reaction.id === 'chassis_fire') {
+    dealPiercingToPlayerMut(battle, player, 12, '机箱起火');
+    if (player.hand.length > 0) {
+      const picked = pickOneDeterministic(player.hand, battle.rngState);
+      battle.rngState = picked.state;
+      player.hand = player.hand.filter((c) => c.uid !== picked.item.uid);
+      player.discardPile.push({ ...picked.item, tempCostOverride: undefined });
+    }
+    player.discardPile.push({
+      uid: makeUid(battle, 'cfn'),
+      defId: 'hallucination_noise',
+      upgraded: false,
+    });
+    addCardTransfer(battle, 'player', 'discard', 'hallucination_noise', 'status');
+  } else if (reaction.id === 'virus_spread') {
+    // Solo-target fallback: piercing damage + shuffle glue_pizza_token into discard
+    dealPiercingToPlayerMut(battle, player, 10, '病毒扩散');
+    player.discardPile.push({
+      uid: makeUid(battle, 'vsp'),
+      defId: 'glue_pizza_token',
+      upgraded: false,
+    });
+    addCardTransfer(battle, 'player', 'discard', 'glue_pizza_token', 'status');
+  }
+}
+
+function dealPiercingToPlayerMut(
+  battle: BattleState,
+  player: PlayerState,
+  dmg: number,
+  label: string
+): void {
+  if (dmg <= 0) return;
+  player.hp = Math.max(0, player.hp - dmg);
+  player.totalHpLostBattle += dmg;
+  if (
+    player.hp <= 0 &&
+    hasActiveRelic(player, 'backup_battery') &&
+    !player.exhaustedRelics.includes('backup_battery')
+  ) {
+    player.exhaustedRelics.push('backup_battery');
+    player.hp = Math.max(1, Math.round(getEffectivePlayerMaxHp(player) * 0.4));
+    player.negateHits += 1;
+    addEvent(battle, 'player', 'spark', 'UPS 备用电源触发！');
+  } else {
+    addEvent(battle, 'player', 'damage', `-${dmg} ${label}`);
+  }
+}
 
 export const MAX_HAND_SIZE = 10;
 export const DEFAULT_DRAW_COUNT = 5;
@@ -125,16 +296,26 @@ export function getIntentPreviewDamage(
 ): number {
   if (enemy.stunned) return 0;
   const intent = enemy.currentIntent;
-  if (
-    intent.type !== 'attack' &&
-    intent.type !== 'multi_attack' &&
-    intent.type !== 'attack_defend' &&
-    intent.type !== 'inject_status' &&
-    !(intent.type === 'throttle' && (intent.secondaryValue ?? 0) > 0)
-  ) {
+  const isPrimaryDmg =
+    intent.type === 'attack' ||
+    intent.type === 'multi_attack' ||
+    intent.type === 'attack_defend' ||
+    intent.type === 'inject_status' ||
+    intent.type === 'attack_element' ||
+    intent.type === 'invincible_wave' ||
+    intent.type === 'steal_card';
+  const isSecondaryDmg =
+    (intent.type === 'throttle' ||
+      intent.type === 'discard_hand' ||
+      intent.type === 'archive_draw' ||
+      intent.type === 'morph_hand' ||
+      intent.type === 'apply_dot' ||
+      intent.type === 'guard_allies') &&
+    (intent.secondaryValue ?? 0) > 0;
+  if (!isPrimaryDmg && !isSecondaryDmg) {
     return 0;
   }
-  const base = intent.type === 'throttle' ? intent.secondaryValue ?? 0 : intent.value;
+  const base = isSecondaryDmg ? intent.secondaryValue ?? 0 : intent.value;
   let clusterBonus = 0;
   const clusterTrait = enemy.traits.find((t) => t.id === 'cluster_sync');
   if (clusterTrait && allEnemies) {
@@ -142,6 +323,9 @@ export function getIntentPreviewDamage(
     clusterBonus = others * (clusterTrait.value ?? 2);
   }
   let dmg = base + enemy.overclock + clusterBonus;
+  if ((enemy.elements?.cryo ?? 0) > 0) {
+    dmg = Math.floor(dmg * 0.75);
+  }
   if (enemy.examMode && enemy.examPassed) {
     if (enemy.examMode === 'speed') dmg = Math.floor(dmg * 0.5);
     if (enemy.examMode === 'burst') dmg = Math.max(0, dmg - 10);
@@ -318,6 +502,15 @@ export function previewCardDamage(
     if (targetEnemy.exposeBonus > 0) {
       total += targetEnemy.exposeBonus;
     }
+    if ((targetEnemy.elements?.volt ?? 0) > 0) {
+      total = Math.round(total * 1.25);
+    }
+    if (targetEnemy.damageReductionPct && targetEnemy.damageReductionPct > 0) {
+      total = Math.floor(total * (1 - targetEnemy.damageReductionPct / 100));
+    }
+    if (targetEnemy.invincibleTurns && targetEnemy.invincibleTurns > 0) {
+      total = 0;
+    }
   }
 
   return hasDmg ? total : null;
@@ -331,6 +524,8 @@ function cloneBattle(battle: BattleState): BattleState {
       ...p,
       relics: [...p.relics],
       exhaustedRelics: [...(p.exhaustedRelics ?? [])],
+      mutedRelics: [...(p.mutedRelics ?? [])],
+      elements: { ...(p.elements ?? {}) },
       relicCharges: { ...(p.relicCharges ?? {}) },
       powers: { ...p.powers },
       counters: { ...p.counters },
@@ -342,6 +537,10 @@ function cloneBattle(battle: BattleState): BattleState {
     enemies: battle.enemies.map((e) => ({
       ...e,
       traits: (e.traits ?? []).map((t) => ({ ...t })),
+      elements: { ...(e.elements ?? {}) },
+      mutedRelics: e.mutedRelics ? [...e.mutedRelics] : undefined,
+      stolenCard: e.stolenCard ? { ...e.stolenCard } : e.stolenCard,
+      rewindSnapshot: e.rewindSnapshot ? { ...e.rewindSnapshot } : e.rewindSnapshot,
       currentIntent: { ...e.currentIntent },
     })),
     log: [...battle.log],
@@ -371,7 +570,7 @@ function triggerEnemyPhaseShiftMut(battle: BattleState, enemy: EnemyState): void
     enemy.exposeBonus = 3;
     enemy.intentIndex = 0;
     if (def.phase2Intents && def.phase2Intents.length > 0) {
-      enemy.currentIntent = scaleIntentForAct(def.phase2Intents[0], battle.act ?? 1);
+      enemy.currentIntent = scaleIntentForAct(def.phase2Intents[0], battle.act ?? 1, battle.loop ?? 1);
     }
     addEvent(battle, enemy.uid, 'spark', '二阶段·奖励黑客失控！');
     battle.log.push(`【${enemy.name}】切换至二阶段「奖励黑客失控态」：护栏反击清零，陷入暴露(3)，全面狂攻！`);
@@ -386,15 +585,33 @@ function dealDamageToEnemyMut(
 ): { hpLoss: number; killed: boolean } {
   if (!enemy.alive || amount <= 0) return { hpLoss: 0, killed: false };
 
-  // RLHF-Ω Phase 1 Guardrail
+  // Invincible survival wave enemies (e.g. 特工史密斯潮)
+  if (enemy.invincibleTurns && enemy.invincibleTurns > 0) {
+    addEvent(battle, enemy.uid, 'spark', '无敌 · 免疫伤害');
+    return { hpLoss: 0, killed: false };
+  }
+
+  // Hit-count cap per turn (e.g. 9.11＞9.9 固执体: max 3 hits/turn)
+  const hitCapTrait = enemy.traits.find((t) => t.id === 'max_hits_turn');
+  if (hitCapTrait) {
+    const cap = hitCapTrait.value ?? 3;
+    if ((enemy.hitsTakenThisTurn ?? 0) >= cap) {
+      addEvent(battle, enemy.uid, 'spark', `受击上限 ${cap}/${cap}`);
+      return { hpLoss: 0, killed: false };
+    }
+  }
+
+  // Guardrail (RLHF Phase 1 / 中文房间守门员 / CloseAI)
   if (enemy.negateHits > 0) {
     enemy.negateHits -= 1;
+    enemy.hitsTakenThisTurn = (enemy.hitsTakenThisTurn ?? 0) + 1;
     addEvent(battle, enemy.uid, 'spark', '敌方护栏抵消！');
     battle.log.push(`【${enemy.name}】的护栏抵消了本次伤害！`);
     return { hpLoss: 0, killed: false };
   }
 
-  let finalAmt = amount + (battle.players[0]?.counters.activeGradientDmg ?? 0);
+  const player = battle.players[0];
+  let finalAmt = amount + (player?.counters.activeGradientDmg ?? 0);
   // Hallucination Weaver shard damage mitigation
   if (
     enemy.defId === 'hallucination_weaver' &&
@@ -403,10 +620,33 @@ function dealDamageToEnemyMut(
     finalAmt = Math.floor(finalAmt * 0.5);
     if (finalAmt <= 0) return { hpLoss: 0, killed: false };
   }
+  // Percentage damage reduction (e.g. 感知机寒冬冰封体 75%, T-1000 Phase 2 50%)
+  if (enemy.damageReductionPct && enemy.damageReductionPct > 0) {
+    finalAmt = Math.floor(finalAmt * (1 - enemy.damageReductionPct / 100));
+    if (finalAmt <= 0) {
+      addEvent(battle, enemy.uid, 'block', `减伤 ${enemy.damageReductionPct}%`);
+      return { hpLoss: 0, killed: false };
+    }
+  }
   // Overheat expose / RLHF Phase 2 flat bonus damage
   if (enemy.exposeBonus > 0) {
     finalAmt += enemy.exposeBonus;
   }
+  // Elemental Volt (触电): +25% incoming damage
+  if ((enemy.elements?.volt ?? 0) > 0) {
+    finalAmt = Math.round(finalAmt * 1.25);
+  }
+  // Single-hit damage cap (e.g. 免费版限额试算机: max 8 dmg/hit)
+  const singleCapTrait = enemy.traits.find((t) => t.id === 'max_single_hit');
+  if (singleCapTrait) {
+    const cap = singleCapTrait.value ?? 8;
+    if (finalAmt > cap) {
+      finalAmt = cap;
+      addEvent(battle, enemy.uid, 'spark', `单伤截断 ≤${cap}`);
+    }
+  }
+
+  enemy.hitsTakenThisTurn = (enemy.hitsTakenThisTurn ?? 0) + 1;
 
   const prevBlock = enemy.block;
   const absorbed = opts?.ignoreBlock ? 0 : Math.min(enemy.block, finalAmt);
@@ -423,12 +663,24 @@ function dealDamageToEnemyMut(
     addEvent(battle, enemy.uid, 'block', `护甲抵消 ${absorbed}`);
   }
 
-  // Armor-break reactive traits: captcha_shield & oom_sleep
+  // Escalating thorns retaliation (e.g. 版权训练刺猬)
+  const escThorns = enemy.traits.find((t) => t.id === 'escalating_thorns');
+  if (escThorns && enemy.alive && player && opts?.isDirectCardHit !== false && enemy.thorns > 0) {
+    const retaliate = enemy.thorns;
+    enemy.thorns += escThorns.secondaryValue ?? 1;
+    dealDamageToPlayerMut(battle, player, retaliate);
+    addEvent(battle, 'player', 'debuff', `反伤 -${retaliate}`);
+  }
+
+  // Armor-break reactive traits: captcha_shield (+bounty!), oom_sleep, parental_lock (unmute relics!)
   if (prevBlock > 0 && enemy.block === 0 && enemy.alive) {
     if (enemy.traits.some((t) => t.id === 'captcha_shield') && !enemy.stunned) {
       enemy.stunned = true;
-      addEvent(battle, enemy.uid, 'spark', '校验破盾·眩晕！');
-      battle.log.push(`击破【${enemy.name}】的人机校验盾，本回合陷入眩晕跳过行动！`);
+      player.energy += 2;
+      drawCardsMut(battle, player, 2);
+      battle.bonusGoldEarned += 20;
+      addEvent(battle, enemy.uid, 'spark', '破盾赏金！+2算力/+2抽/+20金');
+      battle.log.push(`击破【${enemy.name}】护甲！眩晕 1 回合，奖励 +2 算力、抽 2 牌、+20 金币！`);
     }
     if (enemy.traits.some((t) => t.id === 'oom_sleep') && enemy.traitCounter > 0) {
       const def = getEnemyDef(enemy.defId);
@@ -438,6 +690,63 @@ function dealDamageToEnemyMut(
       addEvent(battle, enemy.uid, 'spark', '破盾强行唤醒！');
       battle.log.push(`击破护甲惊醒了【${enemy.name}】！`);
     }
+    if (enemy.mutedRelics && enemy.mutedRelics.length > 0) {
+      player.mutedRelics = (player.mutedRelics ?? []).filter(
+        (id) => !enemy.mutedRelics!.includes(id)
+      );
+      enemy.mutedRelics = [];
+      addEvent(battle, 'player', 'spark', '破盾解锁：插件已恢复！');
+    }
+  }
+
+  // Multi-HP bar overflow protection (zero overflow, clean phase shift!)
+  if (enemy.hp <= 0 && (enemy.hpBarsRemaining ?? 1) > 1) {
+    enemy.hpBarsRemaining = (enemy.hpBarsRemaining ?? 1) - 1;
+    enemy.hp = enemy.maxHp;
+    enemy.block = 12;
+    enemy.exposeBonus = 0;
+    enemy.stunned = false;
+    enemy.elements = {};
+    const def = getEnemyDef(enemy.defId);
+    const nextPhase = Math.min(3, enemy.phase + 1) as 1 | 2 | 3;
+    enemy.phase = nextPhase;
+    const phaseIntents =
+      nextPhase === 3 && def.phase3Intents?.length
+        ? def.phase3Intents
+        : nextPhase >= 2 && def.phase2Intents?.length
+          ? def.phase2Intents
+          : def.intents;
+    enemy.intentIndex = 0;
+    enemy.currentIntent = scaleIntentForAct(phaseIntents[0], battle.act ?? 1, battle.loop ?? 1);
+
+    // Boss-specific phase bar transitions
+    if (enemy.defId === 'boss_closeai_paywall') {
+      enemy.lockedRarity = null;
+      enemy.thorns = 3;
+      addEvent(battle, enemy.uid, 'spark', '二血条·Pro 200$ 狂暴！');
+    } else if (enemy.defId === 'boss_t1000') {
+      if (nextPhase === 2) {
+        enemy.lockedKind = null;
+        enemy.damageReductionPct = 50;
+        addEvent(battle, enemy.uid, 'spark', '二形态·AI 换脸（50%减伤）！');
+      } else {
+        enemy.damageReductionPct = 0;
+        player.counters.siphonCostTax = (player.counters.siphonCostTax ?? 0) + 2;
+        addEvent(battle, enemy.uid, 'spark', '三形态·液态重锤！');
+      }
+    } else if (enemy.defId === 'boss_hal_singularity') {
+      if (nextPhase === 2) {
+        enemy.lockedKind = 'skill';
+        addEvent(battle, enemy.uid, 'spark', '二阶段·舱门封锁（禁技能）！');
+      } else {
+        enemy.lockedKind = null;
+        enemy.rewindUsed = false;
+        addEvent(battle, enemy.uid, 'spark', '三阶段·红眼奇点过载！');
+      }
+    } else {
+      addEvent(battle, enemy.uid, 'spark', `切换血条 ${enemy.hpBarsRemaining}/${enemy.hpBarsTotal}！`);
+    }
+    return { hpLoss, killed: false };
   }
 
   let killed = false;
@@ -446,9 +755,83 @@ function dealDamageToEnemyMut(
     killed = true;
     battle.log.push(`${enemy.name} 已被瓦解。`);
     if (enemy.stolenGold > 0) {
-      battle.bonusGoldEarned += enemy.stolenGold;
-      addEvent(battle, 'player', 'spark', `追回金币 +${enemy.stolenGold}`);
+      const payout = enemy.traits.some((t) => t.id === 'gold_bandit_flee')
+        ? enemy.stolenGold * 2
+        : enemy.stolenGold;
+      battle.bonusGoldEarned += payout;
+      addEvent(battle, 'player', 'spark', `追回金币 +${payout}`);
       enemy.stolenGold = 0;
+    }
+    if (enemy.traits.some((t) => t.id === 'gold_bandit_flee')) {
+      battle.bonusGiftCardDefId = 'gift_cloud_credit';
+      addEvent(battle, 'player', 'spark', '缴获礼品卡：云算力充值卡！');
+    }
+    // Return stolen card at 0 cost!
+    if (enemy.stolenCard) {
+      if (player.hand.length < getMaxHandSize(player)) {
+        player.hand.push({ ...enemy.stolenCard, tempCostOverride: 0 });
+      } else {
+        player.discardPile.push({ ...enemy.stolenCard, tempCostOverride: 0 });
+      }
+      addEvent(battle, 'player', 'spark', `夺回「${getCardDef(enemy.stolenCard.defId).name}」(0费)`);
+      enemy.stolenCard = null;
+    }
+    // Unlock muted relics
+    if (enemy.mutedRelics && enemy.mutedRelics.length > 0) {
+      player.mutedRelics = (player.mutedRelics ?? []).filter(
+        (id) => !enemy.mutedRelics!.includes(id)
+      );
+      enemy.mutedRelics = [];
+      addEvent(battle, 'player', 'spark', '插件静音已解除！');
+    }
+    // Restore stolen player power
+    if (enemy.stolenPowerKey && enemy.stolenPowerValue) {
+      const pk = enemy.stolenPowerKey as keyof PlayerState['powers'];
+      if (typeof player.powers[pk] === 'number') {
+        (player.powers[pk] as number) += enemy.stolenPowerValue;
+      }
+      addEvent(battle, 'player', 'spark', '夺回被剥夺的能力！');
+      enemy.stolenPowerKey = null;
+      enemy.stolenPowerValue = 0;
+    }
+    // Elemental death splash (helps player chain reactions without changing old cards!)
+    if (enemy.innateElement) {
+      for (const other of battle.enemies) {
+        if (other.alive && other.uid !== enemy.uid) {
+          applyElementToEnemyMut(battle, other, enemy.innateElement, 2);
+        }
+      }
+    }
+    // Death curse (e.g. 黑墙腐蚀体)
+    const curseTrait = enemy.traits.find((t) => t.id === 'death_curse');
+    if (curseTrait) {
+      const count = curseTrait.value ?? 2;
+      for (let i = 0; i < count; i++) {
+        player.drawPile.unshift({
+          uid: makeUid(battle, 'bwc'),
+          defId: 'blackwall_shard_token',
+          upgraded: false,
+        });
+        addCardTransfer(battle, enemy.uid, 'draw', 'blackwall_shard_token', 'status');
+      }
+      for (const other of battle.enemies) {
+        if (other.alive && other.uid !== enemy.uid) {
+          other.overclock += 4;
+          addEvent(battle, other.uid, 'buff', '死亡诅咒 过载+4');
+        }
+      }
+      addEvent(battle, 'player', 'debuff', `死亡诅咒：黑墙残片 ×${count}`);
+    }
+    // Twin revive countdown (吉娃娃 / 蓝莓松饼)
+    if (enemy.traits.some((t) => t.id === 'twin_revive')) {
+      const partner = battle.enemies.find(
+        (other) => other.alive && other.uid !== enemy.uid && other.traits.some((t) => t.id === 'twin_revive')
+      );
+      if (partner) {
+        partner.reviveCountdown = 1;
+        partner.reviveDefId = enemy.defId;
+        addEvent(battle, partner.uid, 'spark', '1回合后将复活同伴！');
+      }
     }
   } else {
     triggerEnemyPhaseShiftMut(battle, enemy);
@@ -575,6 +958,10 @@ function drawCardsMut(
         pending += player.powers.busyDrawBonus;
         addEvent(battle, 'player', 'system', `自动重试 +${player.powers.busyDrawBonus}抽`);
       }
+    }
+    if (top.defId === 'glue_pizza_token') {
+      dealPiercingToPlayerMut(battle, player, 2, '胶水披萨');
+      if (pending < 3) pending += 1;
     }
   }
   return { drawn, drewBusy, busyCount };
@@ -803,6 +1190,16 @@ function dealDamageToPlayerMut(
       addCardTransfer(battle, attacker.uid, 'discard', 'hallucination_noise', 'status');
       addEvent(battle, 'player', 'debuff', '注入裂口 +乱码');
     }
+    // Blackwall temp max HP corrosion (restored automatically after battle!)
+    if (attacker.traits.some((t) => t.id === 'blackwall_corrode')) {
+      const maxLossCap = Math.max(0, player.maxHp - 10);
+      const added = Math.min(hpLoss, Math.max(0, maxLossCap - (player.tempMaxHpLoss ?? 0)));
+      if (added > 0) {
+        player.tempMaxHpLoss = (player.tempMaxHpLoss ?? 0) + added;
+        player.hp = Math.min(player.hp, getEffectivePlayerMaxHp(player));
+        addEvent(battle, 'player', 'debuff', `血上限 -${added}（战后复原）`);
+      }
+    }
   }
 
   const totalReflect =
@@ -843,48 +1240,89 @@ function checkBattleStatusMut(battle: BattleState): void {
     battle.log.push('生命耗尽，本次推演中止。');
     return;
   }
-  if (battle.enemies.every((e) => !e.alive)) {
+  if (battle.enemies.every((e) => !e.alive || e.escaped)) {
     battle.status = 'victory';
     battle.pendingHandChoice = null;
     battle.log.push('战场肃清！');
   }
 }
 
-function scaleIntentForAct(intent: EnemyIntent, act: ActNumber): EnemyIntent {
+function scaleIntentForAct(intent: EnemyIntent, act: ActNumber, loop = 1): EnemyIntent {
   const actDef = getActDef(act);
-  if (actDef.dmgBonus === 0 && actDef.multiHitDmgBonus === 0) return { ...intent };
+  const scaling = getEndlessLoopScaling(loop);
+  const extra = Math.max(0, loop - 1);
+  if (actDef.dmgBonus === 0 && actDef.multiHitDmgBonus === 0 && extra === 0) {
+    return { ...intent };
+  }
   if (intent.type === 'multi_attack') {
-    return { ...intent, value: intent.value + actDef.multiHitDmgBonus };
+    const base = intent.value + actDef.multiHitDmgBonus;
+    const scaled =
+      extra > 0 ? Math.max(base + extra, Math.round(base * scaling.dmgMult)) : base;
+    return { ...intent, value: scaled };
   }
   if (
     intent.type === 'attack' ||
     intent.type === 'attack_defend' ||
-    intent.type === 'inject_status'
+    intent.type === 'inject_status' ||
+    intent.type === 'attack_element' ||
+    intent.type === 'invincible_wave'
   ) {
-    return { ...intent, value: intent.value > 0 ? intent.value + actDef.dmgBonus : 0 };
+    if (intent.value <= 0) return { ...intent, value: 0 };
+    const base = intent.value + actDef.dmgBonus;
+    const scaled =
+      extra > 0 ? Math.max(base + extra, Math.round(base * scaling.dmgMult)) : base;
+    return { ...intent, value: scaled };
   }
   if (intent.type === 'throttle' && intent.secondaryValue && intent.secondaryValue > 0) {
-    return { ...intent, secondaryValue: intent.secondaryValue + actDef.dmgBonus };
+    const base = intent.secondaryValue + actDef.dmgBonus;
+    const scaled =
+      extra > 0 ? Math.max(base + extra, Math.round(base * scaling.dmgMult)) : base;
+    return { ...intent, secondaryValue: scaled };
   }
   return { ...intent };
 }
 
-function createEnemyInstance(defId: string, uid: string, act: ActNumber = 1): EnemyState {
+function createEnemyInstance(
+  defId: string,
+  uid: string,
+  act: ActNumber = 1,
+  loop = 1
+): EnemyState {
   const def = getEnemyDef(defId);
   const actDef = getActDef(act);
+  const scaling = getEndlessLoopScaling(loop);
   const hpScale =
-    def.tier === 'boss'
+    (def.tier === 'boss'
       ? actDef.bossHpScale
       : def.tier === 'elite'
         ? actDef.eliteHpScale
-        : actDef.normalHpScale;
+        : actDef.normalHpScale) * scaling.hpMult;
   const scaledMaxHp = Math.max(1, Math.round(def.maxHp * hpScale));
-  const scaledBlock = def.startingBlock ? Math.round(def.startingBlock * hpScale) : 0;
-  const firstIntent: EnemyIntent = scaleIntentForAct(def.intents[0], act);
+  const scaledBlock =
+    (def.startingBlock ? Math.round(def.startingBlock * hpScale) : 0) +
+    scaling.bonusBlock;
+  const firstIntent: EnemyIntent = scaleIntentForAct(def.intents[0], act, loop);
   const traits = (def.traits ?? []).map((t) => ({ ...t }));
   const oomTrait = traits.find((t) => t.id === 'oom_sleep');
   const isRlhf = traits.some((t) => t.id === 'rlhf_dual_phase');
   const isExam = traits.some((t) => t.id === 'benchmark_exam');
+  const guardrailTrait = traits.find((t) => t.id === 'guardrail_refresh');
+  const escThornsTrait = traits.find((t) => t.id === 'escalating_thorns');
+  const moeTrait = traits.find((t) => t.id === 'moe_fuse');
+  const bountyTrait = traits.find((t) => t.id === 'bounty_countdown');
+  const invTrait = traits.find((t) => t.id === 'invincible_survival');
+  const fleeTrait = traits.find((t) => t.id === 'gold_bandit_flee');
+  const coldTrait = traits.find((t) => t.id === 'cold_start_shell');
+  const hpBars = def.hpBars ?? 1;
+  const baseGuardrail = isRlhf
+    ? 1
+    : guardrailTrait
+      ? (guardrailTrait.value ?? 2)
+      : def.id === 'boss_closeai_paywall'
+        ? 1
+        : 0;
+  const loopGuardrail =
+    def.tier === 'elite' || def.tier === 'boss' ? scaling.eliteBossGuardrail : 0;
   return {
     uid,
     defId: def.id,
@@ -893,7 +1331,7 @@ function createEnemyInstance(defId: string, uid: string, act: ActNumber = 1): En
     hp: scaledMaxHp,
     maxHp: scaledMaxHp,
     block: scaledBlock,
-    overclock: 0,
+    overclock: def.tier === 'boss' ? scaling.bossOverclock : 0,
     intentIndex: 0,
     currentIntent: firstIntent,
     sprite: def.sprite,
@@ -906,13 +1344,32 @@ function createEnemyInstance(defId: string, uid: string, act: ActNumber = 1): En
     stunned: false,
     exposeBonus: 0,
     attentionStacks: 0,
-    negateHits: isRlhf ? 1 : 0,
-    thorns: isRlhf ? 4 : 0,
+    negateHits: baseGuardrail + loopGuardrail,
+    thorns: isRlhf ? 4 : escThornsTrait ? (escThornsTrait.value ?? 3) : 0,
     damageTakenThisTurn: 0,
     maxSingleHitThisTurn: 0,
     stolenGold: 0,
     examMode: isExam ? 'speed' : undefined,
     examPassed: isExam ? false : undefined,
+    hpBarsTotal: hpBars,
+    hpBarsRemaining: hpBars,
+    elements: def.innateElement ? { [def.innateElement]: 99 } : {},
+    innateElement: def.innateElement,
+    taunt: Boolean(def.taunt),
+    invincibleTurns: invTrait ? (invTrait.value ?? 4) : undefined,
+    bountyCountdown: bountyTrait ? (bountyTrait.value ?? 3) : undefined,
+    fleeCountdown: fleeTrait ? (fleeTrait.value ?? 3) : undefined,
+    hitsTakenThisTurn: 0,
+    exp: traits.some((t) => t.id === 'exp_level_up') ? 0 : undefined,
+    level: traits.some((t) => t.id === 'exp_level_up') ? 1 : undefined,
+    fuseCountdown: moeTrait ? (moeTrait.value ?? 3) : undefined,
+    lockedKind: def.id === 'boss_t1000' ? 'skill' : null,
+    lockedRarity: traits.some((t) => t.id === 'lock_rarity') ? 'common' : null,
+    kpiTask: traits.some((t) => t.id === 'moss_kpi') ? 'play_2_skills' : null,
+    damageReductionPct: coldTrait ? (coldTrait.value ?? 75) : 0,
+    rewindSnapshot: traits.some((t) => t.id === 'time_rewind' || t.id === 'hal_tri_singularity')
+      ? { hp: scaledMaxHp, block: scaledBlock }
+      : null,
   };
 }
 
@@ -920,6 +1377,7 @@ export interface StartBattleParams {
   seed: number;
   rngState: number;
   act?: ActNumber;
+  loop?: number;
   floor?: number;
   nodeType: 'battle' | 'elite' | 'boss';
   characterId: PlayableCharacterId;
@@ -937,6 +1395,7 @@ export interface StartBattleParams {
 export function startBattle(params: StartBattleParams): BattleState {
   const char = getCharacterDef(params.characterId);
   const act: ActNumber = params.act ?? 1;
+  const loop = Math.max(1, params.loop ?? 1);
   const energyBonus =
     (params.relics.includes('quant_core') ? 1 : 0) +
     (params.relics.includes('peak_hour_cluster') ? 1 : 0) +
@@ -1091,7 +1550,17 @@ export function startBattle(params: StartBattleParams): BattleState {
 
   let nextUid = 1;
   const enemies = params.enemyDefIds.map((id) => {
-    const e = createEnemyInstance(id, `e_${nextUid++}`, act);
+    const e = createEnemyInstance(id, `e_${nextUid++}`, act, loop);
+    if (e.traits.some((t) => t.id === 'deck_bloat_scale')) {
+      const extraSteps = Math.max(0, Math.floor((params.deck.length - 15) / 5));
+      if (extraSteps > 0) {
+        const bonusHp = extraSteps * 12;
+        const bonusAtk = extraSteps * 2;
+        e.maxHp += bonusHp;
+        e.hp += bonusHp;
+        e.overclock += bonusAtk;
+      }
+    }
     if (params.applyOneHpOpener) {
       e.hp = 1;
     }
@@ -1102,6 +1571,7 @@ export function startBattle(params: StartBattleParams): BattleState {
     seed: params.seed,
     rngState: shuffled.state,
     act,
+    loop,
     turn: 1,
     nodeType: params.nodeType,
     stageBg: resolveStageBackground(
@@ -1220,6 +1690,29 @@ export function startBattle(params: StartBattleParams): BattleState {
     battle.log.push('过载插件【开源权重模块】生效：首回合自动开源 2 张手牌。');
   }
 
+  // Initialize enemy battle-start disruptions (relic mute, power steal, gold bandit ambush)
+  for (const e of battle.enemies) {
+    if (!e.alive) continue;
+    const muteTrait = e.traits.find((t) => t.id === 'mute_relics');
+    if (muteTrait) {
+      const candidates = player.relics.filter(
+        (rid) => rid !== char.startingRelicId && !(player.mutedRelics ?? []).includes(rid)
+      );
+      const count = Math.min(muteTrait.value ?? 2, candidates.length);
+      const picked = candidates.slice(0, count);
+      if (picked.length > 0) {
+        e.mutedRelics = picked;
+        player.mutedRelics = [...(player.mutedRelics ?? []), ...picked];
+        addEvent(battle, 'player', 'debuff', `家长锁静音 ×${picked.length} 插件`);
+      }
+    }
+    if (e.traits.some((t) => t.id === 'gold_bandit_flee')) {
+      e.stolenGold += 25;
+      battle.bonusGoldEarned -= 25;
+      addEvent(battle, 'player', 'debuff', '矿匪抢走 25 金币！');
+    }
+  }
+
   player.turnStartSnapshot = {
     hp: player.hp,
     energy: player.energy,
@@ -1236,6 +1729,22 @@ export function canPlayCard(battle: BattleState, cardUid: string): boolean {
   if (!inst) return false;
   const card = resolveCard(inst);
   if (card.unplayable) return false;
+
+  // Enemy card-play restrictions (card_play_cap, lockedKind, lockedRarity)
+  for (const e of battle.enemies) {
+    if (!e.alive) continue;
+    const capTrait = e.traits.find((t) => t.id === 'card_play_cap');
+    if (capTrait && player.cardsPlayedThisTurn >= (capTrait.value ?? 4)) {
+      return false;
+    }
+    if (e.lockedKind && card.kind === e.lockedKind) {
+      return false;
+    }
+    if (e.lockedRarity && card.rarity === e.lockedRarity && card.kind !== 'status') {
+      return false;
+    }
+  }
+
   const effCost = getCardEffectiveCost(player, card);
   return player.energy >= effCost;
 }
@@ -1295,8 +1804,48 @@ function executeEffectsPassMut(
         break;
       }
       case 'block': {
-        player.block += eff.value;
-        addEvent(next, 'player', 'block', `护甲 +${eff.value}`);
+        addPlayerBlockMut(next, player, eff.value);
+        break;
+      }
+      case 'apply_element': {
+        if (!targetEnemy || !targetEnemy.alive) targetEnemy = next.enemies.find((e) => e.alive);
+        if (!targetEnemy || !eff.element) break;
+        dmgDealt += applyElementToEnemyMut(next, targetEnemy, eff.element, eff.value || 2);
+        break;
+      }
+      case 'apply_element_all': {
+        if (!eff.element) break;
+        for (const e of next.enemies) {
+          if (!e.alive) continue;
+          dmgDealt += applyElementToEnemyMut(next, e, eff.element, eff.value || 2);
+        }
+        break;
+      }
+      case 'damage_all_if_element': {
+        for (const e of next.enemies) {
+          if (!e.alive) continue;
+          if (hasAnyElement(e.elements)) {
+            dmgDealt += dealDamageToEnemyMut(next, e, eff.value, { ignoreBlock: true }).hpLoss;
+          }
+        }
+        break;
+      }
+      case 'cleanse_and_reflect_elements': {
+        addPlayerBlockMut(next, player, eff.value);
+        const curEls = (Object.keys(player.elements ?? {}) as ElementType[]).filter(
+          (k) => (player.elements?.[k] ?? 0) > 0
+        );
+        if (curEls.length > 0) {
+          if (!targetEnemy || !targetEnemy.alive) targetEnemy = next.enemies.find((e) => e.alive);
+          for (const el of curEls) {
+            const turns = player.elements?.[el] ?? 2;
+            delete player.elements![el];
+            if (targetEnemy && targetEnemy.alive) {
+              dmgDealt += applyElementToEnemyMut(next, targetEnemy, el, turns);
+            }
+          }
+          addEvent(next, 'player', 'spark', '元素导流反弹！');
+        }
         break;
       }
       case 'draw': {
@@ -1903,6 +2452,34 @@ function executeEffectsPassMut(
         player.negateHits += stacks;
         addEvent(next, 'player', 'spark', `护甲转护栏 +${stacks}`);
         next.log.push(`【${card.name}】消耗 ${spent} 点护甲，转化为 ${stacks} 层护栏！`);
+        break;
+      }
+      case 'archive_all_zero_hand_guardrail': {
+        const zeros: CardInstance[] = [];
+        const kept: CardInstance[] = [];
+        for (const c of player.hand) {
+          const r = resolveCard(c);
+          if (!r.unplayable && getCardEffectiveCost(player, r) === 0) {
+            zeros.push(c);
+          } else {
+            kept.push(c);
+          }
+        }
+        player.hand = kept;
+        if (zeros.length > 0) {
+          const stacks = zeros.length * Math.max(1, eff.value);
+          player.negateHits += stacks;
+          addEvent(next, 'player', 'spark', `风控拦截 ×${zeros.length} · 护栏 +${stacks}`);
+          for (const z of zeros) {
+            player.exhaustPile.push({ ...z, tempCostOverride: undefined });
+            if (z.defId === 'ds_busy_token') player.busyConsumedThisTurn += 1;
+            dmgDealt += triggerArchiveEchoMut(next, player, z.defId);
+          }
+          next.log.push(`【${card.name}】归档了 ${zeros.length} 张 0 费手牌，获得 ${stacks} 层护栏！`);
+        } else {
+          addEvent(next, 'player', 'system', '手牌无 0 费牌');
+          next.log.push(`【${card.name}】手牌中无 0 费牌，未获得护栏。`);
+        }
         break;
       }
       case 'gain_thorns_per_rice_turn': {
@@ -2720,9 +3297,12 @@ export function playCard(
   const card = resolveCard(inst);
 
   const livingEnemies = next.enemies.filter((e) => e.alive);
+  const tauntEnemy = livingEnemies.find((e) => e.taunt);
   const targetEnemy: EnemyState | undefined =
-    (targetEnemyUid && livingEnemies.find((e) => e.uid === targetEnemyUid)) ||
-    livingEnemies[0];
+    card.target === 'enemy' && tauntEnemy
+      ? tauntEnemy
+      : (targetEnemyUid && livingEnemies.find((e) => e.uid === targetEnemyUid)) ||
+        livingEnemies[0];
 
   if (card.target === 'enemy' && !targetEnemy) {
     return { battle, damageDealt: 0, played: false };
@@ -3228,11 +3808,38 @@ export function playCard(
         next.log.push(`【${e.name}】触发 QPS 熔断：获 14 护甲、过载 +2，并塞入 1 张${e.phase === 2 ? '开源' : ''}繁忙！`);
       }
     }
-    if (e.thorns > 0 && card.kind === 'attack') {
+    if (e.thorns > 0 && card.kind === 'attack' && !e.traits.some((t) => t.id === 'escalating_thorns')) {
       dealDamageToPlayerMut(next, player, e.thorns, e);
       addEvent(next, 'player', 'debuff', `反击 -${e.thorns}`);
     }
+    // EXP Level-Up (e.g. 16 小时学坏的 Tay / HAL-9000 P1)
+    const expTrait = e.traits.find((t) => t.id === 'exp_level_up');
+    if (expTrait) {
+      e.exp = (e.exp ?? 0) + 1;
+      const needed = expTrait.value ?? 4;
+      if (e.exp >= needed) {
+        e.exp -= needed;
+        e.level = (e.level ?? 1) + 1;
+        e.maxHp += 10;
+        e.hp = Math.min(e.maxHp, e.hp + 10);
+        e.overclock += 2;
+        addEvent(next, e.uid, 'spark', `升级 Lv.${e.level}！+10血/+2过载`);
+      }
+    }
+    // Cold-start 75% shell shatter (感知机寒冬冰封体: ≥5 cards in one turn!)
+    const coldTrait = e.traits.find((t) => t.id === 'cold_start_shell');
+    if (coldTrait && (e.damageReductionPct ?? 0) > 0 && player.cardsPlayedThisTurn >= (coldTrait.secondaryValue ?? 5)) {
+      e.damageReductionPct = 0;
+      e.stunned = true;
+      e.exposeBonus = 5;
+      addEvent(next, e.uid, 'spark', '寒冬破冰！眩晕+暴露5');
+    }
     evaluateBenchmarkExamMut(next, player, e);
+  }
+  // Skill cards cleanse 2 stacks of Gradient DoT!
+  if (card.kind === 'skill' && (player.dotStacks ?? 0) > 0) {
+    player.dotStacks = Math.max(0, (player.dotStacks ?? 0) - 2);
+    addEvent(next, 'player', 'buff', '打补丁：泄漏 -2');
   }
   if (card.kind !== 'status' && card.kind !== 'gift') {
     player.lastCardKindThisTurn = card.kind;
@@ -3494,9 +4101,19 @@ export function beginEndPlayerTurnPhase(battle: BattleState): BattleState {
       focusKeepUid = picked.item.uid;
     }
   }
+  // Hand end-of-turn status checks (`popup_ad_token` -4 HP, `glue_pizza_token` auto-archive)
   const retained: CardInstance[] = [];
   for (const c of player.hand) {
     const resolved = resolveCard(c);
+    if (c.defId === 'popup_ad_token') {
+      dealPiercingToPlayerMut(next, player, 4, '弹窗未关闭');
+      player.exhaustPile.push({ ...c, tempCostOverride: undefined });
+      continue;
+    }
+    if (c.defId === 'glue_pizza_token') {
+      player.exhaustPile.push({ ...c, tempCostOverride: undefined });
+      continue;
+    }
     if (c.uid === focusKeepUid) {
       const nextCost = Math.max(0, resolved.cost - 1);
       retained.push({ ...c, tempCostOverride: nextCost });
@@ -3508,6 +4125,74 @@ export function beginEndPlayerTurnPhase(battle: BattleState): BattleState {
     }
   }
   player.hand = retained;
+
+  // Player DoT (Gradient leak / 千年虫)
+  if ((player.dotStacks ?? 0) > 0) {
+    dealPiercingToPlayerMut(next, player, player.dotStacks!, '梯度泄漏');
+  }
+
+  // Player Elemental Thermal burn & duration decay
+  if (player.elements) {
+    const decayed = decayElements(player.elements);
+    player.elements = decayed.next;
+    if (decayed.thermalBurn > 0) {
+      const burn = Math.min(player.block, decayed.thermalBurn);
+      player.block -= burn;
+      const hpBurn = decayed.thermalBurn - burn;
+      if (hpBurn > 0) dealPiercingToPlayerMut(next, player, hpBurn, '过热伤害');
+      else addEvent(next, 'player', 'block', `护甲抵消过热 ${burn}`);
+    }
+  }
+
+  // Evaluate MOSS KPI task at player turn end
+  for (const e of next.enemies) {
+    if (!e.alive || !e.kpiTask) continue;
+    let passed = false;
+    if (e.kpiTask === 'keep_1_energy') {
+      passed = player.energy >= 1;
+    } else if (e.kpiTask === 'no_attack') {
+      passed = !player.playedCardRecordsThisTurn.some((r) => getCardDef(r.defId).kind === 'attack');
+    } else if (e.kpiTask === 'play_2_skills') {
+      passed =
+        player.playedCardRecordsThisTurn.filter((r) => getCardDef(r.defId).kind === 'skill').length >= 2;
+    }
+    if (passed) {
+      player.energy += 1;
+      dealDamageToEnemyMut(next, e, 18, { ignoreBlock: true, isDirectCardHit: false });
+      addEvent(next, e.uid, 'spark', 'KPI 达成！自损 18');
+    } else {
+      e.overclock += 2;
+      e.block += 10;
+      addEvent(next, e.uid, 'buff', 'KPI 未达标！过载+2/+10甲');
+    }
+  }
+
+  // Tick Bounty Countdown (TARS 校准舱) & Invincible Survival Countdown (特工史密斯潮)
+  for (const e of next.enemies) {
+    if (!e.alive) continue;
+    if (e.bountyCountdown !== undefined && e.bountyCountdown > 0) {
+      e.bountyCountdown -= 1;
+      if (e.bountyCountdown === 0) {
+        e.alive = false;
+        e.escaped = true;
+        next.bonusGoldEarned += 60;
+        next.bountyRefineGranted = true;
+        addEvent(next, 'player', 'spark', '校准完成！+60金 +精炼1牌！');
+      } else {
+        addEvent(next, e.uid, 'system', `空投倒计时 ${e.bountyCountdown}`);
+      }
+    }
+    if (e.invincibleTurns !== undefined && e.invincibleTurns > 0) {
+      e.invincibleTurns -= 1;
+      if (e.invincibleTurns === 0) {
+        e.alive = false;
+        e.escaped = true;
+        addEvent(next, 'player', 'spark', '存活满 4 回合！分身潮溃散');
+      }
+    }
+  }
+  checkBattleStatusMut(next);
+  if (next.status !== 'ongoing') return next;
 
   // Peak-Hour Cluster (`晚高峰满载集群`) tradeoff: if >= 3 cards remain in hand at end of turn, push 1 Rate-Limit Block!
   if (player.relics.includes('peak_hour_cluster') && player.hand.length >= 3) {
@@ -3588,6 +4273,105 @@ export function resolveSingleEnemyTurn(battle: BattleState, enemyUid: string): B
     enemy.exposeBonus = 0;
   }
 
+  // Enemy elemental thermal burn & decay (on enemy's own turn start)
+  if (enemy.elements) {
+    const decayed = decayElements(enemy.elements);
+    enemy.elements = decayed.next;
+    if (enemy.innateElement) enemy.elements[enemy.innateElement] = 99;
+    if (decayed.thermalBurn > 0) {
+      dealDamageToEnemyMut(next, enemy, decayed.thermalBurn, { isDirectCardHit: false });
+      if (!enemy.alive) {
+        checkBattleStatusMut(next);
+        return next;
+      }
+    }
+  }
+
+  // Twin Revive countdown (吉娃娃 / 蓝莓松饼)
+  if (enemy.reviveCountdown !== undefined && enemy.reviveCountdown > 0) {
+    enemy.reviveCountdown -= 1;
+    if (enemy.reviveCountdown === 0 && enemy.reviveDefId) {
+      const revived = createEnemyInstance(
+        enemy.reviveDefId,
+        `e_${next.nextUid++}`,
+        next.act ?? 1,
+        next.loop ?? 1
+      );
+      revived.hp = Math.max(1, Math.floor(revived.maxHp * 0.5));
+      next.enemies.push(revived);
+      enemy.reviveDefId = undefined;
+      addEvent(next, enemy.uid, 'spark', `观测复活：${revived.name}！`);
+    }
+  }
+
+  // MoE Voltron 3-turn merge check (套壳提示词核心)
+  if (enemy.fuseCountdown !== undefined && enemy.fuseCountdown > 0) {
+    enemy.fuseCountdown -= 1;
+    if (enemy.fuseCountdown === 0) {
+      const parts = next.enemies.filter(
+        (e) =>
+          e.alive &&
+          (e.defId === 'voltron_outsourcing' || e.defId === 'voltron_backend' || e.defId === 'voltron_ops')
+      );
+      if (parts.length >= 2) {
+        const sumHp = parts.reduce((acc, p) => acc + p.hp, 0);
+        for (const p of parts) p.alive = false;
+        const merged = createEnemyInstance(
+          'voltron_merged',
+          `e_${next.nextUid++}`,
+          next.act ?? 1,
+          next.loop ?? 1
+        );
+        merged.maxHp = Math.max(merged.maxHp, sumHp);
+        merged.hp = merged.maxHp;
+        next.enemies.push(merged);
+        addEvent(next, merged.uid, 'spark', '三体合体：超级套壳合体怪！');
+        checkBattleStatusMut(next);
+        return next;
+      }
+    }
+  }
+
+  // Time Rewind (西部世界回滚接待员 / HAL-9000 P3)
+  if (
+    (enemy.traits.some((t) => t.id === 'time_rewind') ||
+      (enemy.defId === 'boss_hal_singularity' && enemy.phase === 3 && !enemy.rewindUsed)) &&
+    !enemy.stunned &&
+    enemy.exposeBonus === 0 &&
+    enemy.rewindSnapshot &&
+    ((next.turn % 3 === 0) || (enemy.hp <= Math.floor(enemy.maxHp * 0.35) && !enemy.rewindUsed))
+  ) {
+    enemy.hp = Math.max(enemy.hp, enemy.rewindSnapshot.hp);
+    enemy.block = Math.max(enemy.block, enemy.rewindSnapshot.block);
+    enemy.rewindUsed = true;
+    addEvent(next, enemy.uid, 'spark', '时间回溯！恢复至上回合');
+  }
+  enemy.rewindSnapshot = { hp: enemy.hp, block: enemy.block };
+
+  // Puppeteer Power Steal (every 3 turns starting turn 1)
+  if (enemy.traits.some((t) => t.id === 'steal_power') && !enemy.stolenPowerKey) {
+    const stealable: Array<keyof PlayerState['powers']> = [
+      'zeroCostDmg',
+      'zeroCostBlock',
+      'openSourceBlock',
+      'openSourceAllDmg',
+      'cardPlayPingDmg',
+      'thinkEndTurnAllDmg',
+      'archiveEchoDmg',
+    ];
+    for (const key of stealable) {
+      const val = player.powers[key];
+      if (typeof val === 'number' && val > 0) {
+        (player.powers[key] as number) = 0;
+        enemy.stolenPowerKey = key;
+        enemy.stolenPowerValue = val;
+        enemy.overclock += 4;
+        addEvent(next, enemy.uid, 'debuff', '剥夺能力！过载+4');
+        break;
+      }
+    }
+  }
+
   // Captcha Shield Break Stun: skip this action completely!
   if (enemy.stunned) {
     enemy.stunned = false;
@@ -3607,7 +4391,11 @@ export function resolveSingleEnemyTurn(battle: BattleState, enemyUid: string): B
     addEvent(next, enemy.uid, 'system', `休眠倒计时 ${enemy.traitCounter}`);
     if (enemy.traitCounter === 0) {
       enemy.intentIndex = 1;
-      enemy.currentIntent = scaleIntentForAct(activeIntents[1] ?? activeIntents[0], next.act ?? 1);
+      enemy.currentIntent = scaleIntentForAct(
+        activeIntents[1] ?? activeIntents[0],
+        next.act ?? 1,
+        next.loop ?? 1
+      );
       addEvent(next, enemy.uid, 'spark', '显存黑洞苏醒！');
     }
     enemy.damageTakenThisTurn = 0;
@@ -3673,6 +4461,7 @@ export function resolveSingleEnemyTurn(battle: BattleState, enemyUid: string): B
   const hitPlayer = (rawBase: number) => {
     if (examSkipAttack) return;
     let dmg = Math.max(0, rawBase + enemy.overclock + clusterBonus - examFlatReduce);
+    if ((enemy.elements?.cryo ?? 0) > 0) dmg = Math.floor(dmg * 0.75);
     if (examHalveDmg) dmg = Math.floor(dmg * 0.5);
     dealDamageToPlayerMut(next, player, dmg, enemy);
   };
@@ -3724,24 +4513,143 @@ export function resolveSingleEnemyTurn(battle: BattleState, enemyUid: string): B
     case 'inject_status': {
       hitPlayer(intent.value);
       const statusId = intent.statusCardId ?? 'hallucination_noise';
+      const targetPile = intent.targetPile ?? 'discard';
       const autoOpenStatus = player.powers.allStatusCardsOpenSourced;
-      player.discardPile.push({
-        uid: makeUid(next, 'st'),
-        defId: statusId,
-        upgraded: false,
-        openSourced: autoOpenStatus || undefined,
-        permanentOpenSourced: autoOpenStatus || undefined,
-      });
-      if (autoOpenStatus) player.openSourceCount += 1;
-      addCardTransfer(next, enemy.uid, 'discard', statusId, 'status');
+      const count = targetPile === 'draw' ? 2 : 1;
+      for (let i = 0; i < count; i++) {
+        const token: CardInstance = {
+          uid: makeUid(next, 'st'),
+          defId: statusId,
+          upgraded: false,
+          openSourced: autoOpenStatus || undefined,
+          permanentOpenSourced: autoOpenStatus || undefined,
+        };
+        if (targetPile === 'hand' && player.hand.length < getMaxHandSize(player)) {
+          player.hand.push(token);
+          addCardTransfer(next, enemy.uid, 'hand', statusId, 'status');
+        } else if (targetPile === 'draw') {
+          const insertIdx = Math.min(player.drawPile.length, 1);
+          player.drawPile.splice(insertIdx, 0, token);
+          addCardTransfer(next, enemy.uid, 'draw', statusId, 'status');
+        } else {
+          player.discardPile.push(token);
+          addCardTransfer(next, enemy.uid, 'discard', statusId, 'status');
+        }
+        if (autoOpenStatus) player.openSourceCount += 1;
+      }
       addEvent(next, 'player', 'debuff', `塞入 ${getCardDef(statusId).name}`);
+      break;
+    }
+    case 'heal_ally': {
+      const allies = next.enemies.filter((e) => e.alive);
+      if (allies.length > 0) {
+        allies.sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp);
+        const target = allies[0];
+        const healed = Math.min(intent.value, target.maxHp - target.hp);
+        target.hp += healed;
+        if (target.stunned) target.stunned = false;
+        addEvent(next, target.uid, 'heal', `恢复 +${healed}`);
+      }
+      break;
+    }
+    case 'guard_allies': {
+      for (const ally of next.enemies) {
+        if (!ally.alive) continue;
+        ally.block += intent.value;
+        addEvent(next, ally.uid, 'block', `护甲 +${intent.value}`);
+      }
+      if (intent.secondaryValue) hitPlayer(intent.secondaryValue);
+      break;
+    }
+    case 'attack_element': {
+      hitPlayer(intent.value);
+      if (intent.element) {
+        applyElementToPlayerMut(next, player, intent.element, 2);
+      }
+      break;
+    }
+    case 'discard_hand': {
+      const dropCount = Math.min(intent.value || 1, player.hand.length);
+      let discardedHigh = false;
+      for (let i = 0; i < dropCount; i++) {
+        const dropped = player.hand.shift();
+        if (!dropped) break;
+        if (resolveCard(dropped).baseCost >= 2) discardedHigh = true;
+        player.discardPile.push({ ...dropped, tempCostOverride: undefined });
+        addEvent(next, 'player', 'debuff', `撤回「${getCardDef(dropped.defId).name}」`);
+      }
+      if (discardedHigh) {
+        enemy.block += 8;
+        addEvent(next, enemy.uid, 'block', '撤回高费 +8甲');
+      }
+      if (intent.secondaryValue) hitPlayer(intent.secondaryValue);
+      break;
+    }
+    case 'archive_draw': {
+      const n = Math.min(intent.value || 2, player.drawPile.length);
+      for (let i = 0; i < n; i++) {
+        const top = player.drawPile.shift();
+        if (!top) break;
+        player.exhaustPile.push(top);
+        addEvent(next, 'player', 'debuff', `归档牌库「${getCardDef(top.defId).name}」`);
+      }
+      if (intent.secondaryValue) hitPlayer(intent.secondaryValue);
+      break;
+    }
+    case 'morph_hand': {
+      const poolIds = ['ds_whale_leap', 'ds_deep_dive', 'neu_quick_ping', 'neu_gpu_overheat', 'neu_liquid_nitrogen'];
+      const morphTargets = player.hand.filter((c) => getCardDef(c.defId).kind !== 'status').slice(0, intent.value || 2);
+      for (const c of morphTargets) {
+        const p = pickOneDeterministic(poolIds, next.rngState);
+        next.rngState = p.state;
+        c.defId = p.item;
+        addEvent(next, 'player', 'debuff', '手牌被变形！');
+      }
+      if (intent.secondaryValue) hitPlayer(intent.secondaryValue);
+      break;
+    }
+    case 'steal_card': {
+      if (!enemy.stolenCard) {
+        const candidates = player.hand.filter((c) => getCardDef(c.defId).kind !== 'status');
+        if (candidates.length > 0) {
+          const picked = candidates[candidates.length - 1];
+          player.hand = player.hand.filter((c) => c.uid !== picked.uid);
+          enemy.stolenCard = { ...picked };
+          addEvent(next, enemy.uid, 'debuff', `窃取「${getCardDef(picked.defId).name}」`);
+        }
+      } else {
+        // Turn 4+: retaliate with player's stolen card!
+        dealDamageToPlayerMut(next, player, 12, enemy);
+      }
+      if (intent.value) hitPlayer(intent.value);
+      break;
+    }
+    case 'apply_dot': {
+      player.dotStacks = (player.dotStacks ?? 0) + (intent.value || 2);
+      addEvent(next, 'player', 'debuff', `梯度泄漏 +${intent.value || 2}`);
+      if (intent.secondaryValue) hitPlayer(intent.secondaryValue);
+      break;
+    }
+    case 'flee': {
+      enemy.alive = false;
+      enemy.escaped = true;
+      addEvent(next, enemy.uid, 'spark', '矿匪逃走了！');
+      break;
+    }
+    case 'invincible_wave': {
+      hitPlayer(intent.value);
       break;
     }
     case 'summon': {
       const aliveCount = next.enemies.filter((e) => e.alive).length;
       const toSpawn = Math.min(intent.value || 2, Math.max(0, 3 - aliveCount));
       for (let i = 0; i < toSpawn; i++) {
-        const shard = createEnemyInstance('hallucination_shard', `e_${next.nextUid++}`);
+        const shard = createEnemyInstance(
+          'hallucination_shard',
+          `e_${next.nextUid++}`,
+          next.act ?? 1,
+          next.loop ?? 1
+        );
         next.enemies.push(shard);
       }
       if (toSpawn > 0) {
@@ -3779,14 +4687,26 @@ export function resolveSingleEnemyTurn(battle: BattleState, enemyUid: string): B
     const hasShard = next.enemies.some((e) => e.alive && e.defId === 'hallucination_shard');
     enemy.intentIndex = (enemy.intentIndex + 1) % activeIntents.length;
     if (enemy.intentIndex === 0 && hasShard) enemy.intentIndex = 1;
-    enemy.currentIntent = scaleIntentForAct(activeIntents[enemy.intentIndex], next.act ?? 1);
+    enemy.currentIntent = scaleIntentForAct(
+      activeIntents[enemy.intentIndex],
+      next.act ?? 1,
+      next.loop ?? 1
+    );
   } else if (isOom) {
     const nextIdx = (enemy.intentIndex + 1) % activeIntents.length;
     enemy.intentIndex = nextIdx === 0 ? 1 : nextIdx;
-    enemy.currentIntent = scaleIntentForAct(activeIntents[enemy.intentIndex], next.act ?? 1);
+    enemy.currentIntent = scaleIntentForAct(
+      activeIntents[enemy.intentIndex],
+      next.act ?? 1,
+      next.loop ?? 1
+    );
   } else {
     enemy.intentIndex = (enemy.intentIndex + 1) % activeIntents.length;
-    enemy.currentIntent = scaleIntentForAct(activeIntents[enemy.intentIndex], next.act ?? 1);
+    enemy.currentIntent = scaleIntentForAct(
+      activeIntents[enemy.intentIndex],
+      next.act ?? 1,
+      next.loop ?? 1
+    );
   }
 
   // Rotate SOTA-0 Exam Mode for next turn
@@ -3921,15 +4841,46 @@ export function startNextPlayerTurn(battle: BattleState): BattleState {
   player.counters.reviewerFirstAtkTurn = 0;
   player.counters.errorDebuggerUsedTurn = 0;
 
-  // Refresh RLHF-Ω Phase 1 Guardrail & Counter each turn
+  // Refresh RLHF-Ω Phase 1 Guardrail & Counter + new ecosystem per-turn resets
+  let drawPenalty = 0;
   for (const e of next.enemies) {
-    if (e.alive && e.phase === 1 && e.traits.some((t) => t.id === 'rlhf_dual_phase')) {
+    if (!e.alive) continue;
+    e.hitsTakenThisTurn = 0;
+    if (e.phase === 1 && e.traits.some((t) => t.id === 'rlhf_dual_phase')) {
       e.negateHits = 1;
       e.thorns = 4;
+    }
+    const grTrait = e.traits.find((t) => t.id === 'guardrail_refresh');
+    if (grTrait) {
+      e.negateHits = grTrait.value ?? 2;
+    }
+    const escThorns = e.traits.find((t) => t.id === 'escalating_thorns');
+    if (escThorns) {
+      e.thorns = escThorns.value ?? 3;
+    }
+    if (e.traits.some((t) => t.id === 'cold_start_shell') && (e.damageReductionPct ?? 0) === 0 && next.turn % 2 === 0) {
+      e.damageReductionPct = 75;
+    }
+    if (e.mutedRelics && e.mutedRelics.length > 0) {
+      drawPenalty += 1;
+    }
+    if (e.traits.some((t) => t.id === 'moss_kpi')) {
+      const kpis: EnemyKpiTask[] = ['play_2_skills', 'no_attack', 'keep_1_energy'];
+      e.kpiTask = kpis[next.turn % kpis.length];
+      player.energy = Math.max(0, player.energy - 1);
+      addEvent(next, 'player', 'debuff', 'MOSS 暂扣 1 算力');
+    }
+    if (e.traits.some((t) => t.id === 'lock_rarity') && e.phase === 1) {
+      const rarities: CardRarity[] = ['common', 'rare', 'epic'];
+      e.lockedRarity = rarities[next.turn % rarities.length];
     }
     if (e.alive && e.examMode) {
       evaluateBenchmarkExamMut(next, player, e);
     }
+  }
+  if ((player.nextTurnEnergyPenalty ?? 0) > 0) {
+    player.energy = Math.max(0, player.energy - player.nextTurnEnergyPenalty!);
+    player.nextTurnEnergyPenalty = 0;
   }
 
   let nextDrawCount =
@@ -3938,7 +4889,8 @@ export function startNextPlayerTurn(battle: BattleState): BattleState {
     (backpropTriggered ? 1 : 0) +
     (player.relics.includes('overclock_bus') ? 2 : 0) -
     (player.relics.includes('truncated_sampler') ? 1 : 0) -
-    (player.relics.includes('virus_bandwidth_cap') ? 1 : 0);
+    (player.relics.includes('virus_bandwidth_cap') ? 1 : 0) -
+    drawPenalty;
   nextDrawCount = Math.max(1, nextDrawCount);
   drawCardsMut(next, player, nextDrawCount);
 

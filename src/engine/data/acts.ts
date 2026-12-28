@@ -63,3 +63,35 @@ export function getActDef(act: number): ActDef {
   if (act >= 3) return ACT_DEFS[3];
   return ACT_DEFS[1];
 }
+
+export function getGlobalActNumber(act: number, loop = 1): number {
+  return (Math.max(1, loop) - 1) * TOTAL_ACTS + Math.max(1, act);
+}
+
+export interface EndlessLoopScaling {
+  hpMult: number;
+  dmgMult: number;
+  bonusBlock: number;
+  bossOverclock: number;
+  eliteBossGuardrail: number;
+}
+
+export function getEndlessLoopScaling(loop = 1): EndlessLoopScaling {
+  if (loop <= 1) {
+    return {
+      hpMult: 1,
+      dmgMult: 1,
+      bonusBlock: 0,
+      bossOverclock: 0,
+      eliteBossGuardrail: 0,
+    };
+  }
+  const extra = loop - 1;
+  return {
+    hpMult: Number(Math.pow(1.4, extra).toFixed(3)),
+    dmgMult: Number((1 + 0.2 * extra).toFixed(2)),
+    bonusBlock: extra * 6,
+    bossOverclock: extra,
+    eliteBossGuardrail: loop >= 3 ? 1 : 0,
+  };
+}

@@ -11,7 +11,7 @@ import {
   SlidersHorizontal,
   Swords,
 } from 'lucide-react';
-import { getActDef, TOTAL_ACTS } from '../engine/data/acts';
+import { getActDef, getGlobalActNumber, TOTAL_ACTS } from '../engine/data/acts';
 import { getSelectableNodeIds, TOTAL_FLOORS } from '../engine/map';
 import type { MapNode, MapNodeType, RunState } from '../engine/types';
 import { useI18n } from '../i18n';
@@ -383,7 +383,9 @@ export function MapScreen({
             </span>
             <span className="h-4 w-[1.5px] bg-[#181A1F]/40" />
             <span className="font-mono-ui text-[12px] font-black text-[#181A1F] whitespace-nowrap">
-              {actDef.shortLabel}/{TOTAL_ACTS}
+              {run.mode === 'endless'
+                ? `L${run.loop ?? 1}·A${getGlobalActNumber(run.act, run.loop ?? 1)}`
+                : `${actDef.shortLabel}/${TOTAL_ACTS}`}
             </span>
           </div>
         </div>
@@ -475,7 +477,11 @@ export function MapScreen({
 
           <div className={`flex items-center ${isShortDesktop ? 'gap-2.5' : 'gap-4'}`}>
             <span className={`font-display font-black tracking-[0.08em] text-[#181A1F] whitespace-nowrap ${isShortDesktop ? 'text-[13px]' : 'text-[17px]'}`}>
-              {actDef.shortLabel}/{TOTAL_ACTS}
+              {run.mode === 'endless'
+                ? `LOOP ${run.loop ?? 1} · ACT ${getGlobalActNumber(run.act, run.loop ?? 1)}`
+                : run.mode === 'daily'
+                  ? `DAILY ${run.dailySeedLabel ?? ''} · ${actDef.shortLabel}`
+                  : `${actDef.shortLabel}/${TOTAL_ACTS}`}
             </span>
             <span className="h-4 w-[1.5px] bg-[#181A1F]/40" />
             <span className={`font-mono-ui font-bold tracking-[0.08em] text-[#181A1F] whitespace-nowrap ${isShortDesktop ? 'text-[11px]' : 'text-[13.5px]'}`}>

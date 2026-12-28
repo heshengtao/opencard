@@ -47,6 +47,9 @@ export type ArtMotif =
   | 'sota_crown'
   | 'quant_matrix';
 
+export type ElementType = 'thermal' | 'cryo' | 'volt' | 'entropy';
+export type ElementMap = Partial<Record<ElementType, number>>;
+
 /**
  * Clean, composable AI-native card effect primitives.
  * DeepSeek's 3-way synergy:
@@ -115,7 +118,8 @@ export interface CardEffect {
     | 'gain_halve_damage_turns' // 接下来 value 回合受到的所有攻击伤害减半
     | 'gain_thorns_turn' // 本回合每次受到攻击时，对攻击者反击 value 点伤害
     | 'gain_thorns_from_block_half' // 获得等同于当前护甲值一半的反击
-    | 'convert_block_to_guardrail' // 消耗全部护甲，每 value 点护甲获得 1 层护栏（至少 1 层）
+    | 'convert_block_to_guardrail' // 旧兼容：消耗全部护甲，每 value 点护甲获得 1 层护栏（至少 1 层）
+    | 'archive_all_zero_hand_guardrail' // 归档手牌中所有 0 费牌，每归档 1 张获得 value 层护栏
     // Burst / Turn Modifiers (爆发引擎开关)
     | 'set_ones_zero_turn' // 本回合手牌中所有基础 1 费牌变为 0 费
     | 'gain_draw_discount_turn' // 本回合后续每抽到 1 张牌，其费用 -value
@@ -197,12 +201,18 @@ export interface CardEffect {
     | 'retrieve_discard_zero'
     | 'damage_all_per_relic'
     | 'set_all_cards_zero_turn'
-    | 'power_first_card_double_any';
+    | 'power_first_card_double_any'
+    // Neutral Elemental Mechanics (pure debuffs + symmetric reactions)
+    | 'apply_element' // 对目标施加 element 元素异常（持续 value 回合）
+    | 'apply_element_all' // 对所有敌人施加 element 元素异常（持续 value 回合）
+    | 'damage_all_if_element' // 对所有已附着任意元素的敌人造成 value 点穿甲伤害
+    | 'cleanse_and_reflect_elements'; // 获得 value 点护甲；清除自身全部元素并反弹给目标
   value: number;
   times?: number;
   secondaryValue?: number;
   extra?: number;
   cardId?: string;
+  element?: ElementType;
   /**
    * 慢思考(X)：若设置，则仅当本回合在此前已打出至少 X 张牌（减去阈值减免）时才生效！
    */
@@ -333,7 +343,41 @@ export type EnemyTraitId =
   | 'qps_limiter'
   | 'rlhf_dual_phase'
   | 'benchmark_exam'
-  | 'shard_link';
+  | 'shard_link'
+  | 'popup_hand'
+  | 'max_hits_turn'
+  | 'max_single_hit'
+  | 'taunt_tank'
+  | 'ally_healer'
+  | 'multi_hp_bars'
+  | 'lock_rarity'
+  | 'poison_draw'
+  | 'escalating_thorns'
+  | 'guardrail_refresh'
+  | 'discard_hand'
+  | 'exp_level_up'
+  | 'gradient_dot'
+  | 'elemental_core'
+  | 'moe_fuse'
+  | 'mute_relics'
+  | 'twin_revive'
+  | 't1000_tri_form'
+  | 'archive_draw'
+  | 'deck_bloat_scale'
+  | 'steal_card'
+  | 'morph_hand'
+  | 'card_play_cap'
+  | 'cold_start_shell'
+  | 'blackwall_corrode'
+  | 'death_curse'
+  | 'bounty_countdown'
+  | 'time_rewind'
+  | 'steal_power'
+  | 'moss_kpi'
+  | 'invincible_survival'
+  | 'hal_tri_singularity'
+  | 'mimic_ambush'
+  | 'gold_bandit_flee';
 
 export interface EnemyTraitDef {
   id: EnemyTraitId;
@@ -342,6 +386,8 @@ export interface EnemyTraitDef {
 }
 
 export type EnemyExamMode = 'speed' | 'burst' | 'defense';
+
+export type EnemyKpiTask = 'no_attack' | 'play_2_skills' | 'keep_1_energy';
 
 export interface EnemyIntent {
   type:
@@ -353,11 +399,23 @@ export interface EnemyIntent {
     | 'attack_defend'
     | 'inject_status'
     | 'summon'
-    | 'sleep';
+    | 'sleep'
+    | 'heal_ally'
+    | 'guard_allies'
+    | 'attack_element'
+    | 'discard_hand'
+    | 'archive_draw'
+    | 'morph_hand'
+    | 'steal_card'
+    | 'apply_dot'
+    | 'flee'
+    | 'invincible_wave';
   value: number;
   times?: number;
   secondaryValue?: number;
   statusCardId?: string;
+  element?: ElementType;
+  targetPile?: 'hand' | 'draw' | 'discard';
   label: string;
 }
 
@@ -367,11 +425,16 @@ export interface EnemyDef {
   title: string;
   maxHp: number;
   tier: 'normal' | 'elite' | 'boss';
+  act?: ActNumber | 'special';
   sprite?: string;
   arenaBg?: string;
   startingBlock?: number;
+  hpBars?: number;
+  innateElement?: ElementType;
+  taunt?: boolean;
   traits?: EnemyTraitDef[];
   phase2Intents?: EnemyIntent[];
+  phase3Intents?: EnemyIntent[];
   motif:
     | 'grimoire'
     | 'page'
@@ -405,7 +468,7 @@ export interface EnemyState {
   alive: boolean;
   traits: EnemyTraitDef[];
   traitCounter: number;
-  phase: 1 | 2;
+  phase: 1 | 2 | 3;
   stunned: boolean;
   exposeBonus: number;
   attentionStacks: number;
@@ -416,6 +479,32 @@ export interface EnemyState {
   stolenGold: number;
   examMode?: EnemyExamMode;
   examPassed?: boolean;
+  // Extended v5 enemy ecosystem fields
+  hpBarsTotal?: number;
+  hpBarsRemaining?: number;
+  elements?: ElementMap;
+  innateElement?: ElementType;
+  taunt?: boolean;
+  invincibleTurns?: number;
+  bountyCountdown?: number;
+  fleeCountdown?: number;
+  hitsTakenThisTurn?: number;
+  exp?: number;
+  level?: number;
+  reviveCountdown?: number;
+  reviveDefId?: string;
+  fuseCountdown?: number;
+  stolenCard?: CardInstance | null;
+  mutedRelics?: string[];
+  stolenPowerKey?: string | null;
+  stolenPowerValue?: number;
+  rewindSnapshot?: { hp: number; block: number } | null;
+  rewindUsed?: boolean;
+  lockedKind?: CardKind | null;
+  lockedRarity?: CardRarity | null;
+  kpiTask?: EnemyKpiTask | null;
+  damageReductionPct?: number;
+  escaped?: boolean;
 }
 
 export interface PlayerPowers {
@@ -553,6 +642,12 @@ export interface PlayerState {
   turnStartSnapshot?: { hp: number; energy: number; hand: CardInstance[] };
   firstAttackUsedBattle: boolean;
   firstAttackUsedTurn1: boolean;
+  /** Elemental debuffs & extended enemy-counter states */
+  elements?: ElementMap;
+  dotStacks?: number;
+  tempMaxHpLoss?: number;
+  nextTurnEnergyPenalty?: number;
+  mutedRelics?: string[];
   /** Remaining charges for finite-use plugins (e.g. one_hp_opener, gradient_descent). */
   relicCharges?: Record<string, number>;
   /** Extensible numeric state bag reserved for future AI characters & community mods */
@@ -593,10 +688,13 @@ export interface PendingHandChoice {
 
 export type ActNumber = 1 | 2 | 3;
 
+export type GameMode = 'standard' | 'daily' | 'endless';
+
 export interface BattleState {
   seed: number;
   rngState: number;
   act?: ActNumber;
+  loop?: number;
   turn: number;
   nodeType: 'battle' | 'elite' | 'boss';
   stageBg: string;
@@ -608,6 +706,9 @@ export interface BattleState {
   events: CombatEvent[];
   cardTransfers: CardTransferEvent[];
   bonusGoldEarned: number;
+  isMimicBattle?: boolean;
+  bountyRefineGranted?: boolean;
+  bonusGiftCardDefId?: string;
   nextUid: number;
   nextEventId: number;
 }
@@ -648,6 +749,7 @@ export interface RewardState {
   isBossReward?: boolean;
   bossRelicChoices?: string[];
   nextActNumber?: ActNumber;
+  nextLoopNumber?: number;
   nextActHealPreview?: number;
 }
 
@@ -826,6 +928,7 @@ export interface TreasureState {
   relicId?: string;
   gold: number;
   bonusCardDefId?: string;
+  isMimic?: boolean;
 }
 
 export type AncientPioneerId =
@@ -874,6 +977,12 @@ export interface RunState {
   version: 4;
   seed: number;
   rngState: number;
+  mode?: GameMode;
+  loop?: number;
+  dailyDate?: string;
+  dailySeedLabel?: string;
+  startedAtMs?: number;
+  finishedAtMs?: number;
   phase: RunPhase;
   selectedCharacterId: CharacterId;
   characterId: PlayableCharacterId;
@@ -911,6 +1020,8 @@ export interface RunState {
     cardsPlayed: number;
     enemiesDefeated: number;
     damageDealt: number;
+    elitesDefeated?: number;
+    bossesDefeated?: number;
   };
 }
 

@@ -1,0 +1,186 @@
+import { describe, expect, it } from 'vitest';
+import { getEndlessLoopScaling, getGlobalActNumber } from '../data/acts';
+import { startBattle } from '../battle';
+import {
+  buildRunLeaderboardPayload,
+  computeRunScore,
+  formatCountdown,
+  getDailyChallengeConfig,
+  getDailyDateString,
+  getMsUntilNextDailyReset,
+  hashDateToSeed,
+} from '../modes';
+import {
+  advanceToNextAct,
+  continueRunIntoEndless,
+  createDailyRun,
+  createEndlessRun,
+  createInitialRun,
+} from '../run';
+import {
+  generateGuestCodename,
+  isValidGuestCodename,
+  splitGuestCodename,
+} from '../../shared/codenames';
+
+describe('Guest codenames', () => {
+  it('generates valid curated AI-meme codenames and rejects arbitrary text', () => {
+    for (let i = 0; i < 40; i++) {
+      const name = generateGuestCodename();
+      expect(isValidGuestCodename(name)).toBe(true);
+      const parts = splitGuestCodename(name);
+      expect(parts.label.length).toBeGreaterThan(2);
+      expect(parts.tag).toMatch(/^#\d{4}$/);
+    }
+    expect(isValidGuestCodename('evil_user #1234')).toBe(false);
+    expect(isValidGuestCodename('慢思考的鲸鱼')).toBe(false);
+    expect(isValidGuestCodename('慢思考的鲸鱼 #0123')).toBe(false);
+    expect(isValidGuestCodename('慢思考的鲸鱼 #1234 extra')).toBe(false);
+    expect(isValidGuestCodename('')).toBe(false);
+  });
+});
+
+describe('Daily Benchmark mode', () => {
+  it('computes UTC+8 daily dates and reset countdown accurately', () => {
+    // 2026-12-27 16:00:00 UTC === 2026-12-28 00:00:00 UTC+8
+    const midnightUtc8 = Date.UTC(2026, 11, 27, 16, 0, 0);
+    expect(getDailyDateString(midnightUtc8)).toBe('2026-12-28');
+    expect(getDailyDateString(midnightUtc8 - 1000)).toBe('2026-12-27');
+    expect(formatCountdown(getMsUntilNextDailyReset(midnightUtc8 + 3600_000))).toBe('23:00:00');
+  });
+
+  it('produces identical deterministic configs for the same date and varies across dates', () => {
+    const a1 = getDailyChallengeConfig('2026-12-28');
+    const a2 = getDailyChallengeConfig('2026-12-28');
+    const b = getDailyChallengeConfig('2026-12-29');
+
+    expect(a1).toEqual(a2);
+    expect(a1.startingDeckIds).toHaveLength(12);
+    expect(hashDateToSeed('2026-12-28')).not.toBe(hashDateToSeed('2026-12-29'));
+    expect(a1.seed).not.toBe(b.seed);
+
+    const run1 = createDailyRun('2026-12-28');
+    const run2 = createDailyRun('2026-12-28');
+    expect(run1.mode).toBe('daily');
+    expect(run1.dailyDate).toBe('2026-12-28');
+    expect(run1.seed).toBe(run2.seed);
+    expect(run1.relics).toEqual(run2.relics);
+    expect(run1.deck.map((c) => c.defId)).toEqual(run2.deck.map((c) => c.defId));
+    expect(run1.map.map((n) => `${n.id}:${n.type}`)).toEqual(
+      run2.map.map((n) => `${n.id}:${n.type}`)
+    );
+  });
+});
+
+describe('Endless Stress mode & scaling', () => {
+  it('wraps Act 3 -> Loop 2 Act 1 and continues standard victory into Endless', () => {
+    const endless = createEndlessRun('deepseek', 2026);
+    expect(endless.mode).toBe('endless');
+    expect(endless.loop).toBe(1);
+    const act3 = { ...endless, act: 3 as const };
+    const loop2 = advanceToNextAct(act3);
+    expect(loop2.loop).toBe(2);
+    expect(loop2.act).toBe(1);
+    expect(getGlobalActNumber(loop2.act, loop2.loop)).toBe(4);
+
+    const stdVictory = {
+      ...createInitialRun('deepseek', 2026),
+      act: 3 as const,
+      phase: 'victory' as const,
+      finishedAtMs: Date.now(),
+    };
+    const cont = continueRunIntoEndless(stdVictory);
+    expect(cont.mode).toBe('endless');
+    expect(cont.loop).toBe(2);
+    expect(cont.act).toBe(1);
+    expect(cont.phase).toBe('map');
+  });
+
+  it('scales enemy HP, attack, block, boss overclock, and loop 3+ guardrail cleanly', () => {
+    const sc1 = getEndlessLoopScaling(1);
+    const sc2 = getEndlessLoopScaling(2);
+    const sc3 = getEndlessLoopScaling(3);
+    expect(sc1.hpMult).toBe(1);
+    expect(sc2.hpMult).toBeGreaterThan(1.3);
+    expect(sc3.hpMult).toBeGreaterThan(sc2.hpMult);
+    expect(sc3.eliteBossGuardrail).toBe(1);
+
+    const baseRun = createInitialRun('deepseek', 77);
+    const b1 = startBattle({
+      seed: 77,
+      rngState: 77,
+      act: 1,
+      loop: 1,
+      nodeType: 'boss',
+      characterId: 'deepseek',
+      hp: baseRun.hp,
+      maxHp: baseRun.maxHp,
+      baseEnergy: 3,
+      deck: baseRun.deck,
+      relics: baseRun.relics,
+      enemyDefIds: ['boss_429'],
+    });
+    const b2 = startBattle({
+      seed: 77,
+      rngState: 77,
+      act: 1,
+      loop: 2,
+      nodeType: 'boss',
+      characterId: 'deepseek',
+      hp: baseRun.hp,
+      maxHp: baseRun.maxHp,
+      baseEnergy: 3,
+      deck: baseRun.deck,
+      relics: baseRun.relics,
+      enemyDefIds: ['boss_429'],
+    });
+    const b3 = startBattle({
+      seed: 77,
+      rngState: 77,
+      act: 1,
+      loop: 3,
+      nodeType: 'boss',
+      characterId: 'deepseek',
+      hp: baseRun.hp,
+      maxHp: baseRun.maxHp,
+      baseEnergy: 3,
+      deck: baseRun.deck,
+      relics: baseRun.relics,
+      enemyDefIds: ['boss_429'],
+    });
+
+    expect(b2.enemies[0].maxHp).toBeGreaterThan(b1.enemies[0].maxHp);
+    expect(b2.enemies[0].block).toBeGreaterThan(b1.enemies[0].block);
+    expect(b2.enemies[0].overclock).toBe(1);
+    expect(b3.enemies[0].negateHits).toBeGreaterThan(b2.enemies[0].negateHits);
+  });
+
+  it('computes monotonic leaderboard scores and compact loadout payloads', () => {
+    const run = {
+      ...createEndlessRun('deepseek', 99),
+      phase: 'defeat' as const,
+      loop: 2,
+      act: 2 as const,
+      floor: 6,
+      totalFloorsCleared: 21,
+      stats: {
+        turnsPlayed: 45,
+        cardsPlayed: 180,
+        enemiesDefeated: 30,
+        damageDealt: 1900,
+        elitesDefeated: 4,
+        bossesDefeated: 1,
+      },
+    };
+    const scoreDefeat = computeRunScore(run);
+    const scoreWin = computeRunScore({ ...run, phase: 'victory' as const });
+    expect(scoreDefeat.loopBonus).toBe(800);
+    expect(scoreWin.total).toBeGreaterThan(scoreDefeat.total);
+
+    const payload = buildRunLeaderboardPayload(run);
+    expect(payload.mode).toBe('endless');
+    expect(payload.score).toBe(scoreDefeat.total);
+    expect(payload.deckSummary.total).toBe(run.deck.length);
+    expect(payload.deckSummary.topCards.length).toBeLessThanOrEqual(8);
+  });
+});

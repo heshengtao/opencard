@@ -9,7 +9,9 @@ import { EventScreen } from './components/EventScreen';
 import { GameShell } from './components/GameShell';
 import { HomeScreen } from './components/HomeScreen';
 import { KnowledgeBaseScreen } from './components/KnowledgeBaseScreen';
+import { LeaderboardScreen } from './components/LeaderboardScreen';
 import { MapScreen } from './components/MapScreen';
+import { ModeSelectScreen } from './components/ModeSelectScreen';
 import { RewardModal } from './components/RewardModal';
 import { ResourceFxOverlay, RunChangeToastOverlay } from './components/RunChangeToastOverlay';
 import type { ResourceFxEvent, RunChangeBatch, RunChangeEvent } from './components/RunChangeToastOverlay';
@@ -29,6 +31,9 @@ import {
   chooseEventOption,
   claimRewardRelic,
   clearSave,
+  continueRunIntoEndless,
+  createDailyRun,
+  createEndlessRun,
   createInitialRun,
   enterMapNode,
   finalizeBattleIfEnded,
@@ -49,7 +54,22 @@ import {
   saveRun,
   skipRewardCards,
 } from './engine/run';
+import type { RunLeaderboardPayload } from './engine/modes';
 import type { CharacterId, PlayableCharacterId, RunState } from './engine/types';
+import {
+  loadIdentityState,
+  popPendingSubmission,
+  recordCodenameUse,
+  recordLocalRunStats,
+  rollNewGuestCodename,
+  selectHistoryCodename,
+  type IdentityState,
+} from './services/identity';
+import {
+  fetchAuthStatus,
+  logoutGithub,
+  type AuthUser,
+} from './services/leaderboardApi';
 
 const StudioApp = import.meta.env.DEV ? lazy(() => import('./studio/StudioApp')) : null;
 
@@ -119,18 +139,60 @@ function GameApp() {
   const [devSandbox] = useState<RunState | null>(() => buildDevSandboxRun());
   const [showBootIntro, setShowBootIntro] = useState<boolean>(() => !devSandbox);
   const [savedRun, setSavedRun] = useState<RunState | null>(() => loadRun());
-  const [phase, setPhase] = useState<'home' | 'select' | 'knowledge' | 'run'>(() =>
-    devSandbox ? 'run' : 'home'
-  );
+  const [phase, setPhase] = useState<
+    'home' | 'mode_select' | 'leaderboard' | 'select' | 'knowledge' | 'run'
+  >(() => (devSandbox ? 'run' : 'home'));
+  const [pendingRunMode, setPendingRunMode] = useState<'standard' | 'endless'>('standard');
   const [selectedChar, setSelectedChar] = useState<CharacterId>('deepseek');
   const [run, setRun] = useState<RunState | null>(() => devSandbox);
   const [showDeck, setShowDeck] = useState(false);
   const [showMapSettings, setShowMapSettings] = useState(false);
   const [showHomeSettings, setShowHomeSettings] = useState(false);
+  const [identity, setIdentity] = useState<IdentityState>(() => loadIdentityState());
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [githubOAuthEnabled, setGithubOAuthEnabled] = useState(false);
+  const [lbState, setLbState] = useState<{
+    mode: 'daily' | 'endless';
+    date?: string;
+    pendingSubmission: RunLeaderboardPayload | null;
+    returnPhase: 'mode_select' | 'run' | 'home';
+  }>({
+    mode: 'daily',
+    pendingSubmission: null,
+    returnPhase: 'mode_select',
+  });
   const prevRunRef = useRef<RunState | null>(null);
   const toastSeqRef = useRef(1);
   const [toastBatch, setToastBatch] = useState<RunChangeBatch | null>(null);
   const [resourceFxList, setResourceFxList] = useState<ResourceFxEvent[]>([]);
+
+  useEffect(() => {
+    fetchAuthStatus().then((res) => {
+      setGithubOAuthEnabled(res.githubOAuthEnabled);
+      setAuthUser(res.user);
+    });
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const authFlag = params.get('auth');
+    if (authFlag) {
+      params.delete('auth');
+      const nextUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ''}`;
+      window.history.replaceState({}, '', nextUrl);
+      if (authFlag === 'github_ok') {
+        const stashed = popPendingSubmission();
+        if (stashed) {
+          setLbState({
+            mode: stashed.mode,
+            date: stashed.dailyDate,
+            pendingSubmission: stashed,
+            returnPhase: 'mode_select',
+          });
+          setPhase('leaderboard');
+          setShowBootIntro(false);
+        }
+      }
+    }
+  }, []);
 
   useEffect(() => {
     const prev = prevRunRef.current;
@@ -236,9 +298,28 @@ function GameApp() {
 
   const startNewRun = (charId: PlayableCharacterId) => {
     clearSave();
-    const fresh = createInitialRun(charId);
+    const fresh =
+      pendingRunMode === 'endless'
+        ? createEndlessRun(charId)
+        : createInitialRun(charId);
     setRun(fresh);
     setPhase('run');
+  };
+
+  const startDailyRun = (dateStr: string) => {
+    clearSave();
+    const fresh = createDailyRun(dateStr);
+    setRun(fresh);
+    setPhase('run');
+  };
+
+  const handleLinkGithub = () => {
+    window.location.assign('/api/auth/github');
+  };
+
+  const handleLogoutGithub = async () => {
+    await logoutGithub();
+    setAuthUser(null);
   };
 
   const updateRun = (updater: (prev: RunState) => RunState) => {
@@ -251,7 +332,7 @@ function GameApp() {
         <>
           <HomeScreen
             hasSave={Boolean(savedRun)}
-            onStartNew={() => setPhase('select')}
+            onStartNew={() => setPhase('mode_select')}
             onContinue={() => {
               if (savedRun) {
                 setRun(savedRun);
@@ -275,12 +356,82 @@ function GameApp() {
       return <KnowledgeBaseScreen onBack={() => setPhase('home')} />;
     }
 
+    if (phase === 'mode_select') {
+      return (
+        <ModeSelectScreen
+          identity={identity}
+          authUser={authUser}
+          githubOAuthEnabled={githubOAuthEnabled}
+          onBack={() => setPhase('home')}
+          onSelectStandard={() => {
+            setPendingRunMode('standard');
+            setPhase('select');
+          }}
+          onStartDaily={startDailyRun}
+          onSelectEndless={() => {
+            setPendingRunMode('endless');
+            setPhase('select');
+          }}
+          onOpenLeaderboard={(mode, date) => {
+            setLbState({
+              mode,
+              date,
+              pendingSubmission: null,
+              returnPhase: 'mode_select',
+            });
+            setPhase('leaderboard');
+          }}
+          onRerollGuest={() => setIdentity((prev) => rollNewGuestCodename(prev))}
+          onSelectHistoryCodename={(name) =>
+            setIdentity((prev) => selectHistoryCodename(prev, name))
+          }
+          onLinkGithub={handleLinkGithub}
+          onLogoutGithub={handleLogoutGithub}
+        />
+      );
+    }
+
+    if (phase === 'leaderboard') {
+      return (
+        <LeaderboardScreen
+          initialMode={lbState.mode}
+          initialDate={lbState.date}
+          pendingSubmission={lbState.pendingSubmission}
+          identity={identity}
+          authUser={authUser}
+          githubOAuthEnabled={githubOAuthEnabled}
+          onBack={() => {
+            if (lbState.returnPhase === 'run' && run) {
+              setPhase('run');
+            } else if (lbState.returnPhase === 'home') {
+              setPhase('home');
+            } else {
+              setPhase('mode_select');
+            }
+          }}
+          onClearPendingSubmission={() =>
+            setLbState((prev) => ({ ...prev, pendingSubmission: null }))
+          }
+          onRerollGuest={() => setIdentity((prev) => rollNewGuestCodename(prev))}
+          onSelectHistoryCodename={(name) =>
+            setIdentity((prev) => selectHistoryCodename(prev, name))
+          }
+          onRecordCodenameUse={(name) =>
+            setIdentity((prev) => recordCodenameUse(prev, name))
+          }
+          onLinkGithub={handleLinkGithub}
+          onLogoutGithub={handleLogoutGithub}
+        />
+      );
+    }
+
     if (phase === 'select' || !run) {
       return (
         <CharacterSelectScreen
           selectedId={selectedChar}
+          mode={pendingRunMode}
           onSelect={setSelectedChar}
-          onBack={() => setPhase('home')}
+          onBack={() => setPhase('mode_select')}
           onStartRun={startNewRun}
         />
       );
@@ -399,13 +550,41 @@ function GameApp() {
         <RunEndScreen
           run={run}
           onRestart={() => {
-            setRun(null);
-            setPhase('select');
+            const nextMode = run.mode === 'daily' ? 'daily' : run.mode === 'endless' ? 'endless' : 'standard';
+            if (nextMode === 'daily') {
+              setRun(null);
+              setPhase('mode_select');
+            } else {
+              setPendingRunMode(nextMode);
+              setRun(null);
+              setPhase('select');
+            }
           }}
           onHome={() => {
             setRun(null);
             setPhase('home');
           }}
+          onRecordLocalStats={(finishedRun, score) => {
+            setIdentity((prev) => recordLocalRunStats(prev, finishedRun, score));
+          }}
+          onOpenSubmitLeaderboard={(payload) => {
+            setLbState({
+              mode: payload.mode,
+              date: payload.dailyDate,
+              pendingSubmission: payload,
+              returnPhase: 'run',
+            });
+            setPhase('leaderboard');
+          }}
+          onContinueEndless={
+            (run.mode ?? 'standard') === 'standard' && run.phase === 'victory'
+              ? () => {
+                  const endlessRun = continueRunIntoEndless(run);
+                  setRun(endlessRun);
+                  setPhase('run');
+                }
+              : undefined
+          }
         />
       );
     }

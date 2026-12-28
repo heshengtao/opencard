@@ -1,6 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "opencard",
+  "main": "worker/index.ts",
   "compatibility_date": "2026-12-25",
   "routes": [
     {
@@ -12,8 +13,18 @@
   "preview_urls": true,
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "single-page-application"
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
   },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "opencard-leaderboard",
+      "database_id": "2d94d0a1-e082-4b7e-8d65-add8da2e0f90",
+      "migrations_dir": "migrations"
+    }
+  ],
   "observability": {
     "enabled": true,
     "traces": {

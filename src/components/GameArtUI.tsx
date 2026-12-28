@@ -1586,6 +1586,193 @@ export function EnemyTraitBadges({
       color: '#FFFFFF',
     });
   }
+  if ((enemy.hpBarsTotal ?? 1) > 1) {
+    chips.push({
+      key: 'hpbars',
+      label: isEn
+        ? `BAR ${enemy.hpBarsRemaining ?? 1}/${enemy.hpBarsTotal}`
+        : `血条 ${enemy.hpBarsRemaining ?? 1}/${enemy.hpBarsTotal}`,
+      title: isEn ? 'Segmented HP' : '多段血条',
+      description: isEn
+        ? 'Excess damage does not carry over when a HP bar breaks; switches phase immediately.'
+        : '打空当前血条时溢出伤害归零，立刻切换下一阶段形态！',
+      bg: '#991B1B',
+      color: '#FDE047',
+    });
+  }
+  if (enemy.taunt) {
+    chips.push({
+      key: 'taunt',
+      label: isEn ? 'TAUNT' : '嘲讽',
+      title: isEn ? 'Taunt' : '嘲讽',
+      description: isEn
+        ? 'Single-target cards are forced to hit this unit first.'
+        : '存活期间，单体卡牌将强制优先攻击此目标。',
+      bg: '#1E293B',
+      color: '#FDE047',
+    });
+  }
+  if (enemy.elements) {
+    const metaMap = {
+      thermal: { ic: '🔥', zh: '过热', en: 'HEAT', bg: '#DC2626', fg: '#FFFFFF', dZh: '每回合 -1；回合末受 4 点伤害', dEn: '-1 per turn; 4 dmg at turn end' },
+      cryo: { ic: '❄️', zh: '冰冻', en: 'FREEZE', bg: '#0284C7', fg: '#FFFFFF', dZh: '每回合 -1；攻击伤害 -25%', dEn: '-1 per turn; attack dmg -25%' },
+      volt: { ic: '⚡', zh: '触电', en: 'SHOCK', bg: '#FACC15', fg: '#181A1F', dZh: '每回合 -1；受到伤害 +25%', dEn: '-1 per turn; damage taken +25%' },
+      entropy: { ic: '☣️', zh: '病毒', en: 'VIRUS', bg: '#15803D', fg: '#FFFFFF', dZh: '每回合 -1；获得护甲 -30%', dEn: '-1 per turn; armor gained -30%' },
+    } as const;
+    (['thermal', 'cryo', 'volt', 'entropy'] as const).forEach((el) => {
+      const t = enemy.elements?.[el] ?? 0;
+      if (t > 0) {
+        const m = metaMap[el];
+        chips.push({
+          key: `el_${el}`,
+          label: `${m.ic}${isEn ? m.en : m.zh}${t >= 50 ? '' : `(${t})`}`,
+          title: isEn ? m.en : m.zh,
+          description: isEn ? m.dEn : m.dZh,
+          bg: m.bg,
+          color: m.fg,
+        });
+      }
+    });
+  }
+  if ((enemy.invincibleTurns ?? 0) > 0) {
+    chips.push({
+      key: 'inv',
+      label: isEn ? `IMMUNE ${enemy.invincibleTurns}T` : `无敌 ${enemy.invincibleTurns}T`,
+      title: isEn ? 'Invincible Survival' : '无敌倒计时',
+      description: isEn
+        ? `Immune to all damage. Survive ${enemy.invincibleTurns} more turn(s) to win!`
+        : `免疫一切伤害！存活 ${enemy.invincibleTurns} 回合后自动胜利。`,
+      bg: '#EA580C',
+      color: '#FFFFFF',
+    });
+  }
+  if ((enemy.bountyCountdown ?? 0) > 0) {
+    chips.push({
+      key: 'bounty',
+      label: isEn ? `AIRDROP ${enemy.bountyCountdown}T` : `空投赏金 ${enemy.bountyCountdown}T`,
+      title: isEn ? 'Bounty Countdown' : '金色倒计时赏金',
+      description: isEn
+        ? 'Survive without killing it to win +60 Gold and 1 free card refine!'
+        : '忍住不杀并撑过倒计时归零，自动胜利并获 +60 金币与免费精炼 1 牌！',
+      bg: '#CA8A04',
+      color: '#181A1F',
+    });
+  }
+  if ((enemy.fleeCountdown ?? 0) > 0) {
+    chips.push({
+      key: 'flee',
+      label: isEn ? `FLEE ${enemy.fleeCountdown}T` : `逃跑 ${enemy.fleeCountdown}T`,
+      title: isEn ? 'Bandit Escape' : '劫匪逃跑倒计时',
+      description: isEn
+        ? 'Kill before it flees for 2× stolen Gold and a bonus Gift Card!'
+        : '逃跑前击杀可双倍追回赃款并缴获礼品卡！',
+      bg: '#B91C1C',
+      color: '#FFFFFF',
+    });
+  }
+  if ((enemy.damageReductionPct ?? 0) > 0) {
+    chips.push({
+      key: 'dmgred',
+      label: isEn ? `MITIGATE -${enemy.damageReductionPct}%` : `减伤 ${enemy.damageReductionPct}%`,
+      title: isEn ? 'Damage Mitigation' : '伤害减免',
+      description: isEn
+        ? `Incoming damage reduced by ${enemy.damageReductionPct}%.`
+        : `受到伤害降低 ${enemy.damageReductionPct}%。`,
+      bg: '#334155',
+      color: '#FFFFFF',
+    });
+  }
+  if (enemy.level !== undefined) {
+    chips.push({
+      key: 'exp',
+      label: `Lv.${enemy.level} (${enemy.exp ?? 0}/4)`,
+      title: isEn ? 'EXP Growth' : '经验升级',
+      description: isEn
+        ? 'Gains +1 EXP per card played. At 4 EXP levels up (+10 Max HP, +2 Overclock).'
+        : '每打 1 张牌获 1 EXP；满 4 升级（+10 血上限与 +2 过载）。',
+      bg: '#7C3AED',
+      color: '#FFFFFF',
+    });
+  }
+  if (enemy.stolenCard) {
+    chips.push({
+      key: 'stolen',
+      label: isEn ? 'CARD STOLEN' : '已偷牌',
+      title: isEn ? 'Stolen Card' : '被窃取卡牌',
+      description: isEn
+        ? 'Kill this unit to recover your card at 0 cost!'
+        : '击杀立即以 0 费归还被窃取的核心卡牌！',
+      bg: '#BE123C',
+      color: '#FFFFFF',
+    });
+  }
+  if (enemy.mutedRelics && enemy.mutedRelics.length > 0) {
+    chips.push({
+      key: 'mute',
+      label: isEn ? `MUTE ×${enemy.mutedRelics.length}` : `静音插件 ×${enemy.mutedRelics.length}`,
+      title: isEn ? 'Plugin Lock' : '插件静音锁',
+      description: isEn
+        ? 'Break Armor or kill to unlock muted plugins and restore draw.'
+        : '击破护甲或击杀后立即解锁被静音的插件与抽牌惩罚。',
+      bg: '#475569',
+      color: '#FDE047',
+    });
+  }
+  if (enemy.lockedKind || enemy.lockedRarity) {
+    const lk = enemy.lockedKind ?? enemy.lockedRarity;
+    chips.push({
+      key: 'lock',
+      label: isEn ? `BAN: ${lk}` : `禁出:${lk}`,
+      title: isEn ? 'Card Restriction' : '卡牌封锁',
+      description: isEn
+        ? `Cannot play ${lk} cards while this lock is active.`
+        : `当前封锁期间无法打出「${lk}」卡牌。`,
+      bg: '#7F1D1D',
+      color: '#FFFFFF',
+    });
+  }
+  if (enemy.kpiTask) {
+    const kLbl =
+      enemy.kpiTask === 'no_attack'
+        ? isEn ? 'KPI: NO ATK' : 'KPI:不出攻击'
+        : enemy.kpiTask === 'play_2_skills'
+          ? isEn ? 'KPI: 2 SKILLS' : 'KPI:打2技能'
+          : isEn ? 'KPI: SAVE 1E' : 'KPI:留1算力';
+    chips.push({
+      key: 'kpi',
+      label: kLbl,
+      title: isEn ? 'MOSS KPI' : 'MOSS 考核任务',
+      description: isEn
+        ? 'Pass to refund 1 Compute & deal 18 self-dmg; fail for +2 Overclock & +10 Armor.'
+        : '达成返还 1 算力并令其自损 18 血；未达成 +2 过载与 +10 护甲。',
+      bg: '#B45309',
+      color: '#FFFFFF',
+    });
+  }
+  if ((enemy.fuseCountdown ?? 0) > 0) {
+    chips.push({
+      key: 'fuse',
+      label: isEn ? `FUSE ${enemy.fuseCountdown}T` : `合体 ${enemy.fuseCountdown}T`,
+      title: isEn ? 'Merge Countdown' : '合体倒计时',
+      description: isEn
+        ? 'If parts remain alive when timer hits 0, they merge into a giant boss!'
+        : '倒计时归零若组件仍存活，将强行合体为超级套壳怪！',
+      bg: '#6D28D9',
+      color: '#FDE047',
+    });
+  }
+  if ((enemy.reviveCountdown ?? 0) > 0) {
+    chips.push({
+      key: 'rev',
+      label: isEn ? `REVIVE ${enemy.reviveCountdown}T` : `复活 ${enemy.reviveCountdown}T`,
+      title: isEn ? 'Twin Revive' : '双子观测复活',
+      description: isEn
+        ? 'Kill this twin before the timer hits 0 or its partner respawns at 50% HP!'
+        : '下回合结束前未击杀存活同伴，将立即以 50% 血量复活另一只！',
+      bg: '#0F766E',
+      color: '#FFFFFF',
+    });
+  }
   if (enemy.negateHits > 0) {
     chips.push({
       key: 'eneg',
@@ -1840,6 +2027,102 @@ export function EnemyTraitBadges({
             : '存活期间令「幻觉织网机」本体受到的所有伤害减半。',
           bg: '#6D28D9',
           color: '#FFFFFF',
+        });
+        break;
+      case 'max_hits_turn':
+        chips.push({
+          key: tr.id,
+          label: isEn ? `Hits ${enemy.hitsTakenThisTurn ?? 0}/${tr.value ?? 3}` : `限次 ${enemy.hitsTakenThisTurn ?? 0}/${tr.value ?? 3}`,
+          title: isEn ? 'Hit Cap' : '单回合受击上限',
+          description: isEn
+            ? `Takes at most ${tr.value ?? 3} hits per turn — big single hits excel!`
+            : `每回合最多承受 ${tr.value ?? 3} 次伤害，鼓励单次大伤害！`,
+          bg: '#1E3A8A',
+          color: '#FFFFFF',
+        });
+        break;
+      case 'max_single_hit':
+        chips.push({
+          key: tr.id,
+          label: isEn ? `Cap ≤${tr.value ?? 8}` : `单伤 ≤${tr.value ?? 8}`,
+          title: isEn ? 'Single-Hit Cap' : '单次受伤上限',
+          description: isEn
+            ? `Each hit capped at ${tr.value ?? 8} dmg — multi-hit & 0-cost excel!`
+            : `每次受伤最高不超过 ${tr.value ?? 8} 点，鼓励多段攻击！`,
+          bg: '#0369A1',
+          color: '#FFFFFF',
+        });
+        break;
+      case 'escalating_thorns':
+        chips.push({
+          key: tr.id,
+          label: isEn ? `Thorns ${enemy.thorns}` : `反伤 ${enemy.thorns}`,
+          title: isEn ? 'Escalating Thorns' : '递增反伤',
+          description: isEn
+            ? `Retaliates ${enemy.thorns} dmg on hit, escalating +1 per hit this turn.`
+            : `受击反伤 ${enemy.thorns} 点，且本回合每次受击后反伤 +1！`,
+          bg: '#9A3412',
+          color: '#FFFFFF',
+        });
+        break;
+      case 'card_play_cap':
+        chips.push({
+          key: tr.id,
+          label: isEn ? `Plays ${player.cardsPlayedThisTurn}/${tr.value ?? 4}` : `限出 ${player.cardsPlayedThisTurn}/${tr.value ?? 4}`,
+          title: isEn ? 'Card Play Limit' : '出牌数量限制',
+          description: isEn
+            ? `Max ${tr.value ?? 4} cards played per turn.`
+            : `每回合最多打出 ${tr.value ?? 4} 张牌！`,
+          bg: '#7F1D1D',
+          color: '#FDE047',
+        });
+        break;
+      case 'cold_start_shell':
+        chips.push({
+          key: tr.id,
+          label: isEn ? `Warm ${player.cardsPlayedThisTurn}/${tr.secondaryValue ?? 5}` : `破冰 ${player.cardsPlayedThisTurn}/${tr.secondaryValue ?? 5}`,
+          title: isEn ? 'Cold-Start Shell' : '寒冬冰封壳',
+          description: isEn
+            ? `Play ${tr.secondaryValue ?? 5} cards in one turn to shatter 75% mitigation & stun!`
+            : `单回合打出 ${tr.secondaryValue ?? 5} 张牌立即破冰、眩晕并暴露 5！`,
+          bg: '#0284C7',
+          color: '#FFFFFF',
+        });
+        break;
+      case 'death_curse':
+        chips.push({
+          key: tr.id,
+          label: isEn ? 'Death Curse' : '死亡诅咒',
+          title: isEn ? 'Death Curse' : '死亡诅咒',
+          description: isEn
+            ? 'On death: adds 2 Blackwall Shards & +4 Overclock to living allies.'
+            : '阵亡时向抽牌堆塞入 2 张黑墙残片并令余下敌人过载 +4。',
+          bg: '#4C1D95',
+          color: '#FFFFFF',
+        });
+        break;
+      case 'deck_bloat_scale':
+        chips.push({
+          key: tr.id,
+          label: isEn ? 'Slim Deck' : '惩罚大牌库',
+          title: isEn ? 'Model Collapse' : '模型坍塌',
+          description: isEn
+            ? 'Gains +12 HP & +2 Overclock per 5 deck cards over 15.'
+            : '牌库每超过 15 张，每多 5 张牌获得 +12 血量与 +2 过载。',
+          bg: '#374151',
+          color: '#FFFFFF',
+        });
+        break;
+      case 'mimic_ambush':
+        chips.push({
+          key: tr.id,
+          label: isEn ? 'UPGRADED LOOT' : '宝箱怪·高阶奖励',
+          title: isEn ? 'Mimic Ambush' : '拟态宝箱怪',
+          description: isEn
+            ? 'Defeat for +50 bonus Gold and a guaranteed Rare plugin!'
+            : '击败必获额外 50 金币与稀有插件！',
+          bg: '#CA8A04',
+          color: '#181A1F',
         });
         break;
     }

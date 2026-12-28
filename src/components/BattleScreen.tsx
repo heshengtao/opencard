@@ -13,7 +13,7 @@ import {
   isCardThinkReady,
   previewCardDamage,
 } from '../engine/battle';
-import { getActDef, TOTAL_ACTS } from '../engine/data/acts';
+import { getActDef, getEndlessLoopScaling, getGlobalActNumber, TOTAL_ACTS } from '../engine/data/acts';
 import { resolveCard } from '../engine/data/cards';
 import type { BattleState, CardInstance, EnemyState, RunState } from '../engine/types';
 import { useI18n } from '../i18n';
@@ -1079,10 +1079,27 @@ export function BattleScreen({
               >
                 <span
                   className="px-1.5 py-[1px] font-mono-ui text-[9px] font-black tracking-[0.1em] text-[#FFFFFF]"
-                  style={{ backgroundColor: getActDef(run.act ?? 1).accentColor }}
+                  style={{
+                    backgroundColor:
+                      (battle.loop ?? 1) >= 2
+                        ? '#E04832'
+                        : run.mode === 'daily'
+                          ? '#2563EB'
+                          : getActDef(run.act ?? 1).accentColor,
+                  }}
                 >
-                  {getActDef(run.act ?? 1).shortLabel}/{TOTAL_ACTS}
+                  {run.mode === 'endless'
+                    ? `L${battle.loop ?? 1}·A${getGlobalActNumber(run.act ?? 1, battle.loop ?? 1)}`
+                    : `${getActDef(run.act ?? 1).shortLabel}/${TOTAL_ACTS}`}
                 </span>
+                {(battle.loop ?? 1) >= 2 && (() => {
+                  const sc = getEndlessLoopScaling(battle.loop ?? 1);
+                  return (
+                    <span className="border border-[#E04832] bg-[#FEF2F2] px-1.5 py-[1px] font-mono-ui text-[9px] font-black text-[#B91C1C]">
+                      HP×{sc.hpMult} · ATK×{sc.dmgMult}
+                    </span>
+                  );
+                })()}
                 <span>
                   {String(floor).padStart(2, '0')} <span className="text-[#5B606B]">//</span>{' '}
                   {battle.nodeType === 'boss'
@@ -1161,9 +1178,18 @@ export function BattleScreen({
           <div className="flex min-w-0 items-center gap-1.5">
             <span
               className="shrink-0 px-1.5 py-0.5 font-mono-ui text-[8.5px] font-black text-[#FFFFFF]"
-              style={{ backgroundColor: getActDef(run.act ?? 1).accentColor }}
+              style={{
+                backgroundColor:
+                  (battle.loop ?? 1) >= 2
+                    ? '#E04832'
+                    : run.mode === 'daily'
+                      ? '#2563EB'
+                      : getActDef(run.act ?? 1).accentColor,
+              }}
             >
-              {getActDef(run.act ?? 1).shortLabel.replace('ACT ', '')}/{TOTAL_ACTS}
+              {run.mode === 'endless'
+                ? `L${battle.loop ?? 1}·A${getGlobalActNumber(run.act ?? 1, battle.loop ?? 1)}`
+                : `${getActDef(run.act ?? 1).shortLabel.replace('ACT ', '')}/${TOTAL_ACTS}`}
             </span>
             <span className="min-w-0 truncate font-display text-[12.5px] font-bold text-[#181A1F]">
               {String(floor).padStart(2, '0')}·{battle.nodeType === 'boss' ? ui.battle.bossTitle : battle.nodeType === 'elite' ? ui.battle.eliteTitle : ui.battle.normalTitle}
@@ -1606,6 +1632,55 @@ export function BattleScreen({
           );
         })}
       </div>
+
+      {/* Player elemental / DoT / temp-max-HP / muted-plugin alert strip */}
+      {((player.dotStacks ?? 0) > 0 ||
+        (player.tempMaxHpLoss ?? 0) > 0 ||
+        (player.mutedRelics?.length ?? 0) > 0 ||
+        (['thermal', 'cryo', 'volt', 'entropy'] as const).some((el) => (player.elements?.[el] ?? 0) > 0)) && (
+        <div
+          data-player-status-effects
+          className="pointer-events-none absolute left-4 z-30 flex flex-wrap items-center gap-1"
+          style={{ bottom: compactLandscape ? handBoxCssHeight + 10 : handBoxCssHeight + 68 }}
+        >
+          {(player.dotStacks ?? 0) > 0 && (
+            <span className="border border-[#181A1F] bg-[#7C2D12] px-2 py-0.5 text-[10px] font-black text-[#FDE047]">
+              {`泄漏 ${player.dotStacks}`}
+            </span>
+          )}
+          {(player.tempMaxHpLoss ?? 0) > 0 && (
+            <span className="border border-[#181A1F] bg-[#334155] px-2 py-0.5 text-[10px] font-black text-[#FCA5A5]">
+              {`血上限 -${player.tempMaxHpLoss}`}
+            </span>
+          )}
+          {(player.mutedRelics?.length ?? 0) > 0 && (
+            <span className="border border-[#181A1F] bg-[#475569] px-2 py-0.5 text-[10px] font-black text-[#FDE047]">
+              {`静音插件 ×${player.mutedRelics?.length}`}
+            </span>
+          )}
+          {(['thermal', 'cryo', 'volt', 'entropy'] as const).map((el) => {
+            const t = player.elements?.[el] ?? 0;
+            if (t <= 0) return null;
+            const meta =
+              el === 'thermal'
+                ? { ic: '🔥', lbl: '过热', bg: '#DC2626', fg: '#FFFFFF' }
+                : el === 'cryo'
+                  ? { ic: '❄️', lbl: '冰冻', bg: '#0284C7', fg: '#FFFFFF' }
+                  : el === 'volt'
+                    ? { ic: '⚡', lbl: '触电', bg: '#FACC15', fg: '#181A1F' }
+                    : { ic: '☣️', lbl: '病毒', bg: '#15803D', fg: '#FFFFFF' };
+            return (
+              <span
+                key={el}
+                className="border border-[#181A1F] px-2 py-0.5 text-[10px] font-black"
+                style={{ backgroundColor: meta.bg, color: meta.fg }}
+              >
+                {`${meta.ic}${meta.lbl}(${t})`}
+              </span>
+            );
+          })}
+        </div>
+      )}
 
       {/* Invisible cast-zone geometry marker (geometry checks also read handZoneRef directly). */}
       <div

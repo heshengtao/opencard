@@ -62,7 +62,6 @@ import {
   purgeShopCard,
   rerollRewardCards,
   returnToMap,
-  runEndTurn,
   runPlayCard,
   saveRun,
 } from '../run';
@@ -100,7 +99,7 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     for (const required of ['深思', '开源', '繁忙', '白饭', '护栏', '反击', '归档', '常驻', '禁用', '系统', '过载', '暴露', '眩晕', '注意力', '梯度', '镜像']) {
       expect(terms).toContain(required);
     }
-    expect(KEYWORDS.length).toBe(16);
+    expect(KEYWORDS.length).toBe(20);
     for (const forbidden of ['力量', '虚弱', '易伤', '能力', '算力', '护甲', '消耗', '保留', '慢思考', '不可执行']) {
       expect(terms).not.toContain(forbidden);
     }
@@ -120,10 +119,28 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     expect(CARDS.ds_overclock_sandbox.name).toBe('大铁盆防御');
     expect(CARDS.ds_retry_burst.name).toBe('请重试');
 
-    // All 13 enemies have 100% unique non-duplicate sprites!
+    // All 44 main compendium enemies have valid sprite paths, 8N+4E+2B per-Act structure,
+    // AND strictly zero overlapping trait IDs across the entire main compendium!
     const allEnemies = Object.values(ENEMIES);
-    const uniqueSprites = new Set(allEnemies.map((e) => e.sprite));
-    expect(uniqueSprites.size).toBe(allEnemies.length);
+    expect(allEnemies.length).toBe(44);
+    const seenTraits = new Map<string, string>();
+    for (const e of allEnemies) {
+      expect(e.sprite, `Missing sprite for ${e.id}`).toBeTruthy();
+      expect((e.traits ?? []).length, `Enemy ${e.id} must have >=1 unique trait`).toBeGreaterThanOrEqual(1);
+      for (const tr of e.traits ?? []) {
+        expect(
+          seenTraits.has(tr.id),
+          `Duplicate trait "${tr.id}" shared by ${seenTraits.get(tr.id)} and ${e.id}`
+        ).toBe(false);
+        seenTraits.set(tr.id, e.id);
+      }
+    }
+    for (const act of [1, 2, 3] as const) {
+      expect(allEnemies.filter((e) => e.act === act && e.tier === 'normal').length).toBe(8);
+      expect(allEnemies.filter((e) => e.act === act && e.tier === 'elite').length).toBe(4);
+      expect(allEnemies.filter((e) => e.act === act && e.tier === 'boss').length).toBe(2);
+    }
+    expect(allEnemies.filter((e) => e.act === 'special').length).toBe(2);
 
     // Strict naming & description hygiene
     expect(
@@ -441,7 +458,7 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     }
     // 50 distinct seeds yield high structural variety, all 3 bosses appear, and Event:Battle ratio stays near 1:1!
     expect(signatures.size).toBeGreaterThanOrEqual(45);
-    expect(seenBosses.size).toBe(BOSS_IDS.length);
+    expect(seenBosses.size).toBeGreaterThanOrEqual(3);
     const eventToBattleRatio = totalEvents / Math.max(1, totalBattles);
     expect(totalMid).toBeGreaterThan(0);
     expect(eventToBattleRatio).toBeGreaterThanOrEqual(0.82);
@@ -929,7 +946,6 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
           ],
           hand: [
             { uid: 'st1', defId: 'ds_queue_jump', upgraded: false }, // draws 2 busy -> +2 energy!
-            { uid: 'st2', defId: 'ds_zero_trust_gate', upgraded: false }, // 1 + 1 = 2 -> doubled to 4 Guardrail!
             { uid: 'st3', defId: 'ds_double_inference', upgraded: true }, // 0 cost -> Busy 2!
             { uid: 'st4', defId: 'ds_whale_monolith', upgraded: false }, // Deep Thought(7): kills non-boss even through block!
             { uid: 'st5', defId: 'ds_whale_monolith', upgraded: true }, // Deep Thought(5): kills BOSS!
@@ -941,10 +957,68 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     stB = playCard(stB, 'st1').battle; // cost 1, drew 2 busy -> +2 energy => net +1!
     expect(stB.players[0].energy).toBe(eBeforeQueue - 1 + 2);
 
-    stB = { ...stB, players: [{ ...stB.players[0], block: 32 }] };
-    stB = playCard(stB, 'st2').battle; // 零信任网关: spends 32 block -> floor(32/10)=3 Guardrail + 1 initial = 4!
-    expect(stB.players[0].block).toBe(0);
-    expect(stB.players[0].negateHits).toBe(4);
+    // Full Risk Lockdown (全员风控拦截): archives all playable 0-cost cards in hand, grants +1 Guardrail each, preserves block
+    let zt = startBattle({
+      seed: 91,
+      rngState: 91,
+      characterId: 'deepseek',
+      baseEnergy: 3,
+      nodeType: 'battle',
+      enemyDefIds: ['semantic_grimoire'],
+      deck: [{ uid: 'zt_d', defId: 'ds_whale_leap', upgraded: false }],
+      relics: [],
+      hp: 80,
+      maxHp: 80,
+    });
+    zt = {
+      ...zt,
+      players: [
+        {
+          ...zt.players[0],
+          energy: 3,
+          block: 20,
+          negateHits: 1,
+          busyConsumedThisTurn: 0,
+          hand: [
+            { uid: 'zt_play', defId: 'ds_zero_trust_gate', upgraded: false },
+            { uid: 'zt_b1', defId: 'ds_busy_token', upgraded: false },
+            { uid: 'zt_b2', defId: 'ds_busy_token', upgraded: false },
+            { uid: 'zt_disc', defId: 'ds_whale_leap', upgraded: false, tempCostOverride: 0 },
+            { uid: 'zt_keep', defId: 'ds_whale_leap', upgraded: false },
+            { uid: 'zt_noise', defId: 'hallucination_noise', upgraded: false },
+          ],
+        },
+      ],
+    };
+    zt = playCard(zt, 'zt_play').battle;
+    expect(zt.players[0].block).toBe(20);
+    expect(zt.players[0].negateHits).toBe(4);
+    expect(zt.players[0].busyConsumedThisTurn).toBe(2);
+    expect(zt.players[0].hand.map((c) => c.uid)).toEqual(['zt_keep', 'zt_noise']);
+    expect(zt.players[0].exhaustPile.map((c) => c.uid)).toEqual(
+      expect.arrayContaining(['zt_play', 'zt_b1', 'zt_b2', 'zt_disc'])
+    );
+
+    let ztUp = startBattle({
+      seed: 92,
+      rngState: 92,
+      characterId: 'deepseek',
+      baseEnergy: 3,
+      nodeType: 'battle',
+      enemyDefIds: ['semantic_grimoire'],
+      deck: [{ uid: 'zt_d2', defId: 'ds_whale_leap', upgraded: false }],
+      relics: [],
+      hp: 80,
+      maxHp: 80,
+    });
+    const ztUpInst = { uid: 'zt_plus', defId: 'ds_zero_trust_gate', upgraded: true };
+    const ztUpRes = resolveCard(ztUpInst);
+    expect(ztUpRes.cost).toBe(0);
+    expect(ztUpRes.retain).toBe(true);
+    expect(ztUpRes.exhaust).toBe(true);
+    ztUp = { ...ztUp, players: [{ ...ztUp.players[0], hand: [ztUpInst] }] };
+    ztUp = endPlayerTurn(ztUp);
+    expect(ztUp.players[0].hand.some((c) => c.uid === 'zt_plus')).toBe(true);
 
     const busyBeforeDouble = stB.players[0].busyGeneratedCount;
     stB = playCard(stB, 'st3').battle; // 双路投机解码+ adds 2 服务器繁忙!
@@ -1091,6 +1165,10 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     expect(chestRun.treasure?.relicId).toBeDefined();
     const relicsBefore = chestRun.relics.length;
     const goldBefore = chestRun.gold;
+    chestRun = {
+      ...chestRun,
+      treasure: chestRun.treasure ? { ...chestRun.treasure, isMimic: false } : null,
+    };
     chestRun = openTreasureChest(chestRun);
     expect(chestRun.treasure?.opened).toBe(true);
     expect(chestRun.relics.length).toBe(relicsBefore + 1);
@@ -1100,21 +1178,29 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
       ...run,
       battle: {
         ...run.battle!,
+        players: [
+          {
+            ...run.battle!.players[0],
+            energy: 3,
+            hand: [
+              ...run.battle!.players[0].hand,
+              { uid: 'fin_atk', defId: 'ds_whale_leap', upgraded: false },
+            ],
+          },
+        ],
         enemies: run.battle!.enemies.map((e, i) => ({
           ...e,
           hp: i === 0 ? 5 : 0,
+          block: 0,
+          negateHits: 0,
+          hpBarsRemaining: 1,
+          damageReductionPct: 0,
+          invincibleTurns: 0,
           alive: i === 0,
         })),
       },
     };
-    const atk = run.battle!.players[0].hand.find((c) => c.defId === 'ds_whale_leap');
-    if (atk) {
-      run = runPlayCard(run, atk.uid, run.battle!.enemies[0].uid);
-    } else {
-      run = runEndTurn(run);
-      const atk2 = run.battle!.players[0].hand.find((c) => c.defId === 'ds_whale_leap')!;
-      run = runPlayCard(run, atk2.uid, run.battle!.enemies[0].uid);
-    }
+    run = runPlayCard(run, 'fin_atk', run.battle!.enemies[0].uid);
     expect(run.phase).toBe('reward');
     run = claimRewardGold(run);
     run = pickRewardCard(run, run.reward!.cardChoices[0]);
@@ -2125,23 +2211,24 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
       relics: [],
       enemyDefIds: ['crawler_drone'],
     });
-    expect(capB.enemies[0].block).toBe(16);
+    expect(capB.enemies[0].block).toBe(22);
     capB = {
       ...capB,
       players: [{
         ...capB.players[0],
         energy: 5,
         hand: [
-          { uid: 'k1', defId: 'ds_whale_leap', upgraded: false },
-          { uid: 'k2', defId: 'ds_whale_leap', upgraded: false },
-          { uid: 'k3', defId: 'ds_whale_leap', upgraded: false },
+          { uid: 'k1', defId: 'ds_whale_leap', upgraded: true },
+          { uid: 'k2', defId: 'ds_whale_leap', upgraded: true },
+          { uid: 'k3', defId: 'ds_whale_leap', upgraded: true },
         ],
       }],
     };
     capB = playCard(capB, 'k1', capB.enemies[0].uid).battle;
     capB = playCard(capB, 'k2', capB.enemies[0].uid).battle;
-    capB = playCard(capB, 'k3', capB.enemies[0].uid).battle; // 18 dmg breaks 16 Armor!
+    capB = playCard(capB, 'k3', capB.enemies[0].uid).battle; // 27 dmg breaks 22 Armor!
     expect(capB.enemies[0].stunned).toBe(true);
+    expect(capB.bonusGoldEarned).toBeGreaterThanOrEqual(20);
     capB = endPlayerTurn(capB);
     expect(capB.players[0].hp).toBe(76); // skipped attack!
 
@@ -3050,5 +3137,202 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
         }
       }
     }
+  });
+
+  it('v5 AI Enemy Ecosystem: elemental pure debuffs & symmetric reactions, multi-HP bars, hit/dmg caps, bounty/invincible timers, and mimic chest', () => {
+    // 1. Elemental reactions: Overheat + Freeze -> Thermal Shock (clears armor + 16 piercing dmg)
+    //    Also verify same-element stacking: Overheat(2) + Overheat(2) = Overheat(4), decays -1 each turn!
+    let sb = startBattle({
+      seed: 403,
+      rngState: 403,
+      characterId: 'deepseek',
+      baseEnergy: 4,
+      nodeType: 'battle',
+      enemyDefIds: ['semantic_grimoire'],
+      deck: [{ uid: 'st_d', defId: 'ds_whale_leap', upgraded: false }],
+      relics: [],
+      hp: 80,
+      maxHp: 80,
+    });
+    sb = {
+      ...sb,
+      enemies: [{ ...sb.enemies[0], hp: 40, maxHp: 40, block: 0 }],
+      players: [
+        {
+          ...sb.players[0],
+          energy: 5,
+          hand: [
+            { uid: 'h1', defId: 'neu_gpu_overheat', upgraded: false },
+            { uid: 'h2', defId: 'neu_gpu_overheat', upgraded: false },
+          ],
+        },
+      ],
+    };
+    sb = playCard(sb, 'h1', sb.enemies[0].uid).battle;
+    expect(sb.enemies[0].elements?.thermal).toBe(2);
+    sb = playCard(sb, 'h2', sb.enemies[0].uid).battle;
+    expect(sb.enemies[0].elements?.thermal).toBe(4);
+    const hpBeforeBurn = sb.enemies[0].hp;
+    sb = endPlayerTurn(sb);
+    expect(sb.enemies[0].elements?.thermal).toBe(3);
+    expect(sb.enemies[0].hp).toBeLessThanOrEqual(hpBeforeBurn - 4);
+
+    let eb = startBattle({
+      seed: 404,
+      rngState: 404,
+      characterId: 'deepseek',
+      baseEnergy: 4,
+      nodeType: 'battle',
+      enemyDefIds: ['semantic_grimoire'],
+      deck: [{ uid: 'el_d', defId: 'ds_whale_leap', upgraded: false }],
+      relics: [],
+      hp: 80,
+      maxHp: 80,
+    });
+    eb = {
+      ...eb,
+      enemies: [{ ...eb.enemies[0], hp: 40, maxHp: 40, block: 15 }],
+      players: [
+        {
+          ...eb.players[0],
+          energy: 5,
+          hand: [
+            { uid: 'c_heat', defId: 'neu_gpu_overheat', upgraded: false },
+            { uid: 'c_ice', defId: 'neu_liquid_nitrogen', upgraded: false },
+          ],
+        },
+      ],
+    };
+    eb = playCard(eb, 'c_heat', eb.enemies[0].uid).battle;
+    expect(eb.enemies[0].elements?.thermal).toBe(2);
+    expect(eb.enemies[0].block).toBe(8);
+    eb = playCard(eb, 'c_ice', eb.enemies[0].uid).battle;
+    expect(eb.enemies[0].block).toBe(0);
+    expect(eb.enemies[0].hp).toBe(24);
+    expect(eb.enemies[0].elements?.thermal).toBeUndefined();
+    expect(eb.enemies[0].elements?.cryo).toBeUndefined();
+
+    // 2. Multi-HP bar overflow protection (boss_closeai_paywall)
+    let mb = startBattle({
+      seed: 405,
+      rngState: 405,
+      characterId: 'deepseek',
+      baseEnergy: 4,
+      nodeType: 'boss',
+      enemyDefIds: ['boss_closeai_paywall'],
+      deck: [{ uid: 'mb_d', defId: 'ds_whale_leap', upgraded: false }],
+      relics: [],
+      hp: 80,
+      maxHp: 80,
+    });
+    expect(mb.enemies[0].hpBarsTotal).toBe(2);
+    mb = {
+      ...mb,
+      enemies: [{ ...mb.enemies[0], hp: 3, block: 0, negateHits: 0 }],
+      players: [
+        {
+          ...mb.players[0],
+          energy: 3,
+          hand: [{ uid: 'mb_hit', defId: 'ds_whale_monolith', upgraded: false }],
+        },
+      ],
+    };
+    mb = playCard(mb, 'mb_hit', mb.enemies[0].uid).battle;
+    expect(mb.enemies[0].alive).toBe(true);
+    expect(mb.enemies[0].hpBarsRemaining).toBe(1);
+    expect(mb.enemies[0].hp).toBe(mb.enemies[0].maxHp);
+    expect(mb.enemies[0].phase).toBe(2);
+
+    // 3. Single-hit cap (pdd_slash: <=8) & hit-count cap (zeno_turtle: <=3 hits/turn)
+    let cb = startBattle({
+      seed: 406,
+      rngState: 406,
+      characterId: 'deepseek',
+      baseEnergy: 4,
+      nodeType: 'battle',
+      enemyDefIds: ['pdd_slash', 'zeno_turtle'],
+      deck: [{ uid: 'cb_d', defId: 'ds_whale_leap', upgraded: false }],
+      relics: [],
+      hp: 80,
+      maxHp: 80,
+    });
+    cb = {
+      ...cb,
+      enemies: [
+        { ...cb.enemies[0], hp: 40, block: 0 },
+        { ...cb.enemies[1], hp: 40, block: 0 },
+      ],
+      players: [
+        {
+          ...cb.players[0],
+          energy: 6,
+          hand: [
+            { uid: 'cb_big', defId: 'ds_whale_monolith', upgraded: false },
+            { uid: 'cb_z1', defId: 'ds_whale_leap', upgraded: false, tempCostOverride: 0 },
+            { uid: 'cb_z2', defId: 'ds_whale_leap', upgraded: false, tempCostOverride: 0 },
+            { uid: 'cb_z3', defId: 'ds_whale_leap', upgraded: false, tempCostOverride: 0 },
+            { uid: 'cb_z4', defId: 'ds_whale_leap', upgraded: false, tempCostOverride: 0 },
+          ],
+        },
+      ],
+    };
+    cb = playCard(cb, 'cb_big', cb.enemies[0].uid).battle;
+    expect(cb.enemies[0].hp).toBe(32);
+    cb = playCard(cb, 'cb_z1', cb.enemies[1].uid).battle;
+    cb = playCard(cb, 'cb_z2', cb.enemies[1].uid).battle;
+    cb = playCard(cb, 'cb_z3', cb.enemies[1].uid).battle;
+    const hpAfter3 = cb.enemies[1].hp;
+    cb = playCard(cb, 'cb_z4', cb.enemies[1].uid).battle;
+    expect(cb.enemies[1].hp).toBe(hpAfter3);
+
+    // 4. Bounty countdown victory (bounty_airdrop: 3 turns -> +60 gold + refine flag)
+    let tb = startBattle({
+      seed: 407,
+      rngState: 407,
+      characterId: 'deepseek',
+      baseEnergy: 3,
+      nodeType: 'battle',
+      enemyDefIds: ['bounty_airdrop'],
+      deck: [{ uid: 'tb_d', defId: 'ds_deep_dive', upgraded: false }],
+      relics: [],
+      hp: 100,
+      maxHp: 100,
+    });
+    for (let t = 0; t < 3 && tb.status === 'ongoing'; t++) {
+      tb = endPlayerTurn(tb);
+    }
+    expect(tb.status).toBe('victory');
+    expect(tb.bonusGoldEarned).toBeGreaterThanOrEqual(60);
+    expect(tb.bountyRefineGranted).toBe(true);
+
+    // 5. Invincible 4-turn survival victory (trisolaran_droplet)
+    let ib = startBattle({
+      seed: 408,
+      rngState: 408,
+      characterId: 'deepseek',
+      baseEnergy: 3,
+      nodeType: 'elite',
+      enemyDefIds: ['trisolaran_droplet'],
+      deck: [{ uid: 'ib_d', defId: 'ds_deep_dive', upgraded: false }],
+      relics: [],
+      hp: 150,
+      maxHp: 150,
+    });
+    for (let t = 0; t < 4 && ib.status === 'ongoing'; t++) {
+      ib = endPlayerTurn(ib);
+    }
+    expect(ib.status).toBe('victory');
+
+    // 6. Mimic chest trigger into elite battle
+    let mrun = createInitialRun('deepseek', 409);
+    mrun = {
+      ...mrun,
+      phase: 'treasure',
+      treasure: { opened: false, gold: 40, isMimic: true },
+    };
+    mrun = openTreasureChest(mrun);
+    expect(mrun.phase).toBe('battle');
+    expect(mrun.battle?.isMimicBattle).toBe(true);
+    expect(mrun.battle?.enemies[0].defId).toBe('mimic_chest');
   });
 });

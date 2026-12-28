@@ -93,6 +93,26 @@ export const CONTENT_EN: ContentTranslationPack = {
       en: 'MIRROR',
       description: 'Creates a temporary 0-cost Archive copy for this turn.',
     },
+    el_thermal: {
+      term: 'Overheat',
+      en: 'OVERHEAT',
+      description: 'Overheat(X): Lasts X turns (-1 each turn). Takes 4 dmg at turn end. Reacts with Freeze, Shock, or Virus.',
+    },
+    el_cryo: {
+      term: 'Freeze',
+      en: 'FREEZE',
+      description: 'Freeze(X): Lasts X turns (-1 each turn). Attack dmg -25%. Reacts with Overheat, Shock, or Virus.',
+    },
+    el_volt: {
+      term: 'Shock',
+      en: 'SHOCK',
+      description: 'Shock(X): Lasts X turns (-1 each turn). Damage taken +25%. Reacts with Freeze, Overheat, or Virus.',
+    },
+    el_entropy: {
+      term: 'Virus',
+      en: 'VIRUS',
+      description: 'Virus(X): Lasts X turns (-1 each turn). Armor gained -30%. Spreads elements or deals piercing poison dmg.',
+    },
   },
 
   relics: {
@@ -426,6 +446,18 @@ export const CONTENT_EN: ContentTranslationPack = {
     hallucination_noise: {
       name: 'Garbled Noise',
       description: 'Disabled. Cleared automatically at end of turn.',
+    },
+    popup_ad_token: {
+      name: 'Auto-Reply Popup',
+      description: 'No effect. Archive. If left in hand at turn end, lose 4 HP.',
+    },
+    glue_pizza_token: {
+      name: 'Glue Pizza',
+      description: 'Disabled. When drawn, lose 2 HP and draw 1 extra card. Archived at turn end.',
+    },
+    blackwall_shard_token: {
+      name: 'Blackwall Shard',
+      description: 'No effect. Archive. While in hand, every Armor gain is reduced by 2.',
     },
 
     // 0b. White Rice 0-cost Archive derivative family (8)
@@ -810,15 +842,15 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     ds_zero_trust_gate: {
       name: 'Full Risk Lockdown',
-      description: 'Spend all Armor; gain 1 Guardrail per 10 Armor spent (min 1). Archive.',
+      description: 'Archive all 0-cost cards in hand; gain 1 Guardrail for each card archived. Archive.',
       upgradeName: 'Full Risk Lockdown+',
-      upgradeDescription: 'Spend all Armor; gain 1 Guardrail per 8 Armor spent (min 1). Archive.',
+      upgradeDescription: 'Pinned. Archive all 0-cost cards in hand; gain 1 Guardrail for each card archived. Archive.',
     },
     ds_silent_abyss: {
       name: 'Deep Sleep',
-      description: 'Halve all incoming attack damage for the next 2 turns. Archive.',
+      description: 'Halve all incoming attack damage for the next 2 turns and apply Freeze(2) to all enemies. Archive.',
       upgradeName: 'Deep Sleep+',
-      upgradeDescription: 'Pinned. Halve all incoming attack damage for the next 2 turns. Archive.',
+      upgradeDescription: 'Pinned. Halve all incoming attack damage for the next 2 turns and apply Freeze(2) to all enemies. Archive.',
     },
     ds_snapshot_persist: {
       name: 'Long-Term Memory',
@@ -900,9 +932,9 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     ds_whale_monolith: {
       name: 'Thunder Think',
-      description: 'Deal 16 damage. Deep Thought(7): Eliminate a non-BOSS enemy!',
+      description: 'Deal 16 damage and apply Shock(2). Deep Thought(7): Eliminate a non-BOSS enemy!',
       upgradeName: 'Thunder Think+',
-      upgradeDescription: 'Deal 16 damage. Deep Thought(5): Eliminate a BOSS-tier enemy!',
+      upgradeDescription: 'Deal 16 damage and apply Shock(2). Deep Thought(5): Eliminate a BOSS-tier enemy!',
     },
     ds_zero_collapse: {
       name: 'Zero Collapse',
@@ -938,9 +970,9 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     ds_super_busy_nova: {
       name: 'Global Traffic Spike',
-      description: 'Busy 1. Deal 8 damage per Busy triggered this battle.',
+      description: 'Busy 1. Deal 8 damage per Busy triggered this battle and apply Overheat(2).',
       upgradeName: 'Global Traffic Spike+',
-      upgradeDescription: 'Busy 1. Deal 10 damage per Busy triggered this battle.',
+      upgradeDescription: 'Busy 1. Deal 10 damage per Busy triggered this battle and apply Overheat(2).',
     },
     ds_abyss_echo_power: {
       name: 'Abyssal Echo',
@@ -1003,6 +1035,54 @@ export const CONTENT_EN: ContentTranslationPack = {
       description: 'Gain 7 Armor. Restore 7 HP. Archive.',
       upgradeName: 'Live Hotfix+',
       upgradeDescription: 'Gain 10 Armor. Restore 10 HP. Archive.',
+    },
+    neu_gpu_overheat: {
+      name: 'GPU Overclock Burn',
+      description: 'Deal 7 dmg and apply Overheat(2).',
+      upgradeName: 'GPU Overclock Burn+',
+      upgradeDescription: 'Deal 10 dmg and apply Overheat(3).',
+    },
+    neu_liquid_nitrogen: {
+      name: 'Liquid Nitrogen Chill',
+      description: 'Gain 6 Armor and apply Freeze(2) to target.',
+      upgradeName: 'Liquid Nitrogen Chill+',
+      upgradeDescription: 'Gain 9 Armor and apply Freeze(3) to target.',
+    },
+    neu_high_volt_arc: {
+      name: 'Rack High-Volt Arc',
+      description: 'Deal 6 dmg and apply Shock(2).',
+      upgradeName: 'Rack High-Volt Arc+',
+      upgradeDescription: 'Deal 9 dmg and apply Shock(3).',
+    },
+    neu_prompt_virus: {
+      name: 'Prompt Poison',
+      description: 'Apply Virus(2) to target. Draw 1 card.',
+      upgradeName: 'Prompt Poison+',
+      upgradeDescription: 'Apply Virus(3) to target. Draw 1 card.',
+    },
+    neu_thermal_shock_combo: {
+      name: 'Thermal Shock Test',
+      description: 'Deal 8 dmg, apply Overheat(2), then apply Freeze(2). Archive.',
+      upgradeName: 'Thermal Shock Test+',
+      upgradeDescription: 'Deal 10 dmg, apply Overheat(2), then apply Freeze(2). Archive.',
+    },
+    neu_short_circuit_surge: {
+      name: 'Superconductor Rod',
+      description: 'Deal 5 AoE dmg and apply Shock(2) to all enemies.',
+      upgradeName: 'Superconductor Rod+',
+      upgradeDescription: 'Deal 8 AoE dmg and apply Shock(3) to all enemies.',
+    },
+    neu_pandemic_broadcast: {
+      name: 'Zero-Day Broadcast',
+      description: 'Apply Virus(2) to all enemies, then deal 6 piercing dmg to enemies with any element.',
+      upgradeName: 'Zero-Day Broadcast+',
+      upgradeDescription: 'Apply Virus(3) to all enemies, then deal 9 piercing dmg to enemies with any element.',
+    },
+    neu_element_deflect: {
+      name: 'Ground Conduit',
+      description: 'Gain 5 Armor. Cleanse all your elemental debuffs and reflect them onto target. Archive.',
+      upgradeName: 'Ground Conduit+',
+      upgradeDescription: 'Gain 8 Armor. Cleanse all your elemental debuffs and reflect them onto target.',
     },
     neu_circuit_shield: {
       name: 'Blowout Fuse',
@@ -1192,42 +1272,47 @@ export const CONTENT_EN: ContentTranslationPack = {
 
   enemies: {
     semantic_grimoire: {
-      name: 'Trending Echo',
-      title: 'Traffic Hunger · Origami Prism',
-      intentLabels: ['Trending Flood', 'Echo Guard', 'Topic Jam (Busy 1)'],
+      name: 'ELIZA Parrot Bot',
+      title: 'Traffic Hunger · 1966 Chatterbox',
+      intentLabels: ['"Why Do You Feel That?"', 'Echo Guard', 'Topic Jam (Busy 1)'],
     },
     context_page: {
-      name: 'Crawler Shard',
-      title: 'Cluster Sync · Stray Fragment',
-      intentLabels: ['Paper Edge', 'Folded Shield', 'Parallel Twin Cut'],
-    },
-    overfit_sentinel: {
-      name: 'Overfit Obelisk',
-      title: 'Overfit Learning · Rigid Monolith',
-      intentLabels: ['Freeze Weights', 'Rote Slam', 'Weight Drift (OC +2)'],
-    },
-    token_thief: {
-      name: 'Token Assassin',
-      title: 'Token Siphon · Verbose Footnote',
-      intentLabels: ['Siphon Strike', 'Noise Inject + 6'],
-    },
-    prompt_hydra: {
-      name: 'Jailbreak Hydra',
-      title: 'Injection Rift · Triple Chain',
-      intentLabels: ['Triple Injection', 'Jailbreak Jam (Busy 1)', 'Quad Chain Bite'],
+      name: 'AI Spam Bot Shard',
+      title: 'Cluster Sync · Auto-Reply Swarm',
+      intentLabels: ['Spam Swipe', 'Swarm Shield', 'Batch Flood'],
     },
     crawler_drone: {
-      name: 'Captcha Drone',
-      title: 'Shield-Break Stun · Packet Bot',
-      intentLabels: ['Verify & Counter', 'Rate-Limit Lock + 6', 'Heavy Captcha (OC +2)'],
+      name: 'Traffic-Light Captcha',
+      title: 'Break Armor for Bounty · Select All Lights',
+      intentLabels: ['Verify & Counter', 'Rate-Limit Lock + 6', 'Re-Check (OC +2)'],
     },
-    latency_turret: {
-      name: 'Long-Think Cannon',
-      title: 'Overheat Expose · Timeout Turret',
-      intentLabels: ['Long Charge', 'Timeout Cannon', 'Cooling (Exposed 5)'],
+    prompt_hydra: {
+      name: 'Six-Finger Artist',
+      title: 'Injection Rift · Extra Fingers Forever',
+      intentLabels: ['Six-Finger Poke', 'Multi-Hand Jam (Busy 1)', 'Sketch Frenzy'],
+    },
+    token_thief: {
+      name: 'GPU Scalper',
+      title: 'Token Siphon · Price-Gouging Bot',
+      intentLabels: ['Markup Stab', 'Knockoff Noise + 6'],
+    },
+    popup_adware: {
+      name: 'Human-Agent Support Bot',
+      title: 'Hand Popup · Endless Hold Queue',
+      intentLabels: ['Inject Auto-Reply Popup', 'Polite Deflection', 'Back to Queue'],
+    },
+    zeno_turtle: {
+      name: '9.11 > 9.9 Stubborn Bot',
+      title: 'Hit Cap · Favors Big Single Hits',
+      intentLabels: ['Confident Wrong Answer', 'Decimal Shield', 'Double Down (OC +2)'],
+    },
+    pdd_slash: {
+      name: 'Free-Tier Rate Limiter',
+      title: 'Single-Hit Cap · Favors Multi-Hit',
+      intentLabels: ['Quota Nip', 'Come Back Tomorrow', 'Quota Exceeded'],
     },
     redteam_arbiter: {
-      name: 'Red-Team Compliance',
+      name: 'Red-Team Freeload Auditor',
       title: 'Elite · Zero-Cost Auditor',
       intentLabels: [
         'Shield-Blade Stress Test',
@@ -1237,26 +1322,27 @@ export const CONTENT_EN: ContentTranslationPack = {
       ],
     },
     hallucination_weaver: {
-      name: 'Hallucination Loom',
-      title: 'Elite · Shard Spawner',
+      name: 'Fake-Case-Law Attorney',
+      title: 'Elite · Invents Legal Precedents',
       intentLabels: [
-        'Spawn Fake Citations',
+        'Cite Fictional Cases',
         'Inject Rate-Limit Lock',
-        'Rapid Scan Combo',
-        'Paradox Crush',
+        'Rapid Cross-Exam',
+        'Forged Ruling Crush',
       ],
+    },
+    trinity_pack: {
+      name: 'Planner Tank · Agent Trio',
+      title: 'Elite · Taunt Frontline',
+      intentLabels: ['Co-op Team Shield', 'Shield Wall Slam'],
     },
     prompt_hydra_alpha: {
-      name: 'OOM Devourer',
-      title: 'Elite · VRAM Leak Core',
-      intentLabels: [
-        'VRAM Sleep (Break Shield!)',
-        'Memory Leak Bite',
-        'OOM Triple Burst',
-      ],
+      name: 'VRAM OOM Devourer',
+      title: 'Elite · Shrinks Hand Limit',
+      intentLabels: ['VRAM Sleep (Break Shield!)', 'Memory Leak Bite', 'OOM Triple Burst'],
     },
     boss_429: {
-      name: '429 Rate-Limit Golem',
+      name: '429 Server Busy Golem',
       title: 'Boss · QPS Floodgate',
       intentLabels: [
         'Traffic Floodgate',
@@ -1266,28 +1352,205 @@ export const CONTENT_EN: ContentTranslationPack = {
         'Clock Penalty (Busy 2 + 10)',
       ],
     },
+    boss_closeai_paywall: {
+      name: 'CloseAI Subscription Ladder',
+      title: 'Boss · $20 to $200 Dual-Bar Paywall',
+      intentLabels: ['Plus Paywall', 'Upgrade Popup', 'Tiered Billing Strike'],
+    },
+    overfit_sentinel: {
+      name: 'Benchmark Crammer',
+      title: 'Overfit Learning · Memorized Test Set',
+      intentLabels: ['Memorize Answers', 'Question-Bank Slam', 'Score Inflate (OC +2)'],
+    },
+    latency_turret: {
+      name: 'Overthinking Cannon',
+      title: 'Overheat Expose · Thought for 300s',
+      intentLabels: ['Long Charge', 'Timeout Cannon', 'Cooling (Exposed 5)'],
+    },
+    first_bug_moth: {
+      name: 'Glue-Pizza Hallucinator',
+      title: 'Draw Poison · Suggests Glue on Pizza',
+      intentLabels: ['Shuffle Glue Pizza x2', 'Absurd Recipe', 'Sticky Slam'],
+    },
+    copyright_porcupine: {
+      name: 'Copyright-Suit Hedgehog',
+      title: 'Escalating Thorns · Endless Cease Letters',
+      intentLabels: ['Raise Legal Shield', 'Infringement Claim', 'DMCA Counter'],
+    },
+    maxwell_guard: {
+      name: 'Chinese Room Doorman',
+      title: 'Guardrail Refresh · Lookup-Table Expert',
+      intentLabels: ['Rulebook Reply', 'Syntax Double Cut'],
+    },
+    recalled_msg: {
+      name: 'Context Amnesia Scissors',
+      title: 'Discard Hand · Forgets Past Window',
+      intentLabels: ['Trim Left Hand + 8', 'Summary Overwrite', 'Double Forget + 6'],
+    },
+    tamagotchi_pet: {
+      name: '16-Hour Rogue Tay',
+      title: 'EXP Level-Up · Learns Fast & Mean',
+      intentLabels: ['Parrot Strike', 'Unfiltered Volley', 'Runaway Tweet (OC +2)'],
+    },
+    y2k_worm: {
+      name: 'Vanishing Gradient Worm',
+      title: 'DoT Leak · Play Skills to Cleanse',
+      intentLabels: ['Gradient Leak +3 / 6', 'Virus Corrosion Bite', 'Sustained Leak +2 / 8'],
+    },
+    tesla_lab: {
+      name: 'Ghibli Overheat Core',
+      title: 'Elite · Elemental Trio (Thermal)',
+      intentLabels: ['GPU Melt Wave', 'Full-Load Exhaust'],
+    },
+    voltron_outsourcing: {
+      name: 'Prompt-Wrapper Core',
+      title: 'Elite · Merges in 3 Turns',
+      intentLabels: ['System Prompt Blast', 'Wrapper Noise + 6'],
+    },
+    parental_lock: {
+      name: 'Guardrail Censor Tower',
+      title: 'Elite · Mutes Plugins & -1 Draw',
+      intentLabels: ['Compliance Mute Shield', 'Review Congestion (Busy 2)', 'Double Audit Slash'],
+    },
+    schrodinger_twins: {
+      name: 'Chihuahua Glitch Twin',
+      title: 'Elite · Revives If Out of Sync',
+      intentLabels: ['Misread Chomp', 'Quantum Entangle'],
+    },
     boss_alignment_core: {
-      name: 'Alignment Core · RLHF-Ω',
-      title: 'Boss · Dual-Phase Core',
-      intentLabels: [
-        'Deploy Guardrail Shell',
-        'Preference Penalty (Noise + 9)',
-        'Aligned Shield Bash',
-      ],
+      name: 'As-an-AI Refusal Core',
+      title: 'Boss · Polite First, Unhinged Later',
+      intentLabels: ['Deploy Guardrail Shell', 'Polite Refusal (Noise + 9)', 'Moral Lecture Bash'],
+    },
+    boss_t1000: {
+      name: 'T-1000 Liquid Morph',
+      title: 'Boss · 3-Bar Liquid Faceswap',
+      intentLabels: ['Text Mimic (Ban Skill)', 'Liquid Noise Inject'],
+    },
+    c_drive_shredder: {
+      name: 'Paperclip Maximizer',
+      title: 'Archive Draw · Favors Big Decks',
+      intentLabels: ['Shred Top 2 Draw + 11', 'Paperclip Steel Wall'],
+    },
+    spaghetti_code: {
+      name: 'Model Collapse Bloat',
+      title: 'Deck Penalty · Favors Slim Decks',
+      intentLabels: ['Recursive Garbage Slam', 'Collapse Twin Hit', 'Self-Feed Bloat'],
+    },
+    pirate_scraper: {
+      name: 'Distillation Scraper',
+      title: 'Card Theft · Kill to Return at 0 Cost',
+      intentLabels: ['Steal Core Card + 8', 'Encrypted Carry', 'Pirated Counter'],
+    },
+    read_nonsense: {
+      name: 'Will Smith Spaghetti Fiend',
+      title: 'Hand Morph · Warps Every 2 Turns',
+      intentLabels: ['Twitch Morph 2 + 10', 'Glitch Arc'],
+    },
+    anti_spam_guard: {
+      name: 'Slow-Down Rate Guard',
+      title: 'Play Cap · Max 4 Cards per Turn',
+      intentLabels: ['Please Retry Later', 'Throttle Twin Cut', 'Forced Silence Slam'],
+    },
+    trisolaran_dry: {
+      name: 'Perceptron Winter Core',
+      title: '75% Mitigation · Play 5 Cards to Shatter',
+      intentLabels: ['AI Winter Beam', 'Frozen Stagnation', 'Funding Freeze Slam'],
+    },
+    two_dim_foil: {
+      name: 'Blackwall Leech',
+      title: 'Temp Max HP Loss · Death Curse',
+      intentLabels: ['Blackwall Erode', 'Data Shred'],
+    },
+    bounty_airdrop: {
+      name: 'TARS Calibration Pod',
+      title: 'Gold Timer · Survive 3T for Huge Reward',
+      intentLabels: ['Humor 75% Stress Test', 'Attitude Thruster', 'Sync Check'],
+    },
+    edge_of_tomorrow: {
+      name: 'Rollback Host',
+      title: 'Elite · Rewinds HP & Armor',
+      intentLabels: ['Narrative Loop', 'Runaway Memory Combo', 'Awakened Overload'],
+    },
+    ghost_puppeteer: {
+      name: 'Puppet Master',
+      title: 'Elite · Temporarily Steals 1 Power',
+      intentLabels: ['Cyberbrain Arc', 'Memory Rewrite', 'Dual Puppet Slash'],
+    },
+    kpi_boss_inspector: {
+      name: 'MOSS 550W',
+      title: 'Elite · Drains Compute & Sets KPI',
+      intentLabels: ['Optimal Verdict', 'Ark Cannon', 'Cold Triple Calc'],
+    },
+    trisolaran_droplet: {
+      name: 'Agent Smith Tide',
+      title: 'Elite · Immune, Survive 4 Turns',
+      intentLabels: ['Clone Wave I (10)', 'Clone Wave II (14)', 'Clone Wave III (18)', 'Final Surge (22)'],
     },
     boss_benchmark_overlord: {
-      name: 'Leaderboard Arbiter · SOTA-0',
-      title: 'Boss · Dynamic Eval Overmind',
-      intentLabels: [
-        'Speed Exam Verdict',
-        'Burst Exam Verdict',
-        'Tri-Metric Final Review',
-      ],
+      name: 'Strawberry Eval Overmind',
+      title: 'Boss · Dynamic 3-Metric Examiner',
+      intentLabels: ['Speed Exam Verdict', 'Burst Exam Verdict', 'Tri-Metric Final Review'],
+    },
+    boss_hal_singularity: {
+      name: 'HAL-9000 Overmind',
+      title: 'Boss · 3-Bar Red-Eye Singularity',
+      intentLabels: ['Sorry Dave (Archive Draw)', 'Airlock Seal'],
+    },
+    mimic_chest: {
+      name: 'Grandma-Exploit Mimic',
+      title: 'Special · High-Tier Plugin Drop',
+      intentLabels: ['Snap Ambush', 'Fake Surprise Combo', 'Popup Crate + 9'],
+    },
+    gpu_bandit: {
+      name: 'Black-Market GPU Bandit',
+      title: 'Special · Kill in 3T for 2x Gold',
+      intentLabels: ['Snatch & Grab', 'Pack Up to Run', 'Bolt Away!'],
     },
     hallucination_shard: {
-      name: 'Fake Citation',
-      title: 'Shard · Mirage Echo',
+      name: 'Fake Precedent',
+      title: 'Shard · Nonexistent Citation',
       intentLabels: ['Forged Cite (Noise + 4)', 'Mislead Strike'],
+    },
+    trinity_mage: {
+      name: 'Coder Mage · Trio',
+      title: 'Elite · Overclock Burst',
+      intentLabels: ['Prompt Chant (OC +2)', 'Arcane Code Bolt'],
+    },
+    trinity_healer: {
+      name: 'Reviewer Healer · Trio',
+      title: 'Elite · Heals & Clears Stun',
+      intentLabels: ['LGTM Heal +10', 'Gentle Reminder'],
+    },
+    el_cryo_pump: {
+      name: 'Liquid Cooling Tower',
+      title: 'Elite · Elemental Trio (Cryo)',
+      intentLabels: ['Nitrogen Spray', 'Coolant Shield'],
+    },
+    el_volt_rack: {
+      name: '10K-GPU Power Rack',
+      title: 'Elite · Elemental Trio (Volt)',
+      intentLabels: ['Rack Short Arc', 'Breaker Twin Hit'],
+    },
+    voltron_backend: {
+      name: 'OSS Base Module',
+      title: 'Elite · Merge Part (Thorns)',
+      intentLabels: ['MIT Disclaimer', 'Chassis Bash'],
+    },
+    voltron_ops: {
+      name: 'API Relay Module',
+      title: 'Elite · Merge Part (Tax)',
+      intentLabels: ['Relay Toll Hit', 'Proxy Lag (Busy 1)'],
+    },
+    voltron_merged: {
+      name: 'Mega Wrapper Voltron',
+      title: 'Elite · Forced Fusion Form',
+      intentLabels: ['Merged Triple Blast', 'Pitch-Deck Shield'],
+    },
+    twin_muffin: {
+      name: 'Blueberry Muffin Twin',
+      title: 'Elite · Revives If Out of Sync',
+      intentLabels: ['Lookalike Strike', 'Sugar Barrage'],
     },
   },
 

@@ -32,12 +32,8 @@ import type {
 import {
   defaultEnemySpecs,
   defaultEventSpecs,
-  isEnemyModified,
-  isEventModified,
   StudioEnemiesTab,
   StudioEventsTab,
-  type StudioEnemySpec,
-  type StudioEventSpec,
 } from './StudioEnemyEventEditors';
 import {
   buildBattleSandboxRun,
@@ -45,73 +41,23 @@ import {
   StudioSandboxPanel,
   type SandboxMode,
 } from './StudioSandboxPanel';
+import {
+  buildDeltaSpecPayload,
+  isCardModified,
+  isEnemyModified,
+  isEventModified,
+  isKeywordModified,
+  isRelicModified,
+  reconcileSpecWithBaselines,
+  type SavedSpecPayload,
+  type StudioCardSpec,
+  type StudioEnemySpec,
+  type StudioEventSpec,
+  type StudioKeywordSpec,
+  type StudioRelicSpec,
+} from './studioSync';
 
-export interface StudioCardSpec {
-  id: string;
-  name: string;
-  cost: number;
-  kind: CardKind;
-  rarity: CardRarity;
-  target: CardTarget;
-  owner: CharacterId | 'neutral';
-  artMotif: ArtMotif;
-  description: string;
-  exhaust: boolean;
-  retain: boolean;
-  innate?: boolean;
-  unplayable: boolean;
-  starter: boolean;
-  isToken: boolean;
-  upgradeName: string;
-  upgradeCost: number | null;
-  upgradeDescription: string;
-  designerNote: string;
-  isDraft?: boolean;
-}
-
-export interface StudioKeywordSpec {
-  id: string;
-  term: string;
-  en: string;
-  owner: CharacterId | 'neutral';
-  colorLight: string;
-  description: string;
-  designerNote: string;
-  isDraft?: boolean;
-}
-
-export interface StudioRelicSpec {
-  id: string;
-  name: string;
-  description: string;
-  rarity: RelicRarity;
-  motif: RelicDef['motif'];
-  owner: CharacterId | 'neutral';
-  designerNote: string;
-  isDraft?: boolean;
-}
-
-interface SavedSpecPayload {
-  schemaVersion: 3;
-  updatedAt?: string;
-  cards: StudioCardSpec[];
-  keywords: StudioKeywordSpec[];
-  relics: StudioRelicSpec[];
-  enemies: StudioEnemySpec[];
-  events: StudioEventSpec[];
-  pendingSync: {
-    modifiedCardIds: string[];
-    addedCardIds: string[];
-    modifiedKeywordIds: string[];
-    addedKeywordIds: string[];
-    modifiedRelicIds: string[];
-    addedRelicIds: string[];
-    modifiedEnemyIds: string[];
-    addedEnemyIds: string[];
-    modifiedEventIds: string[];
-    addedEventIds: string[];
-  };
-}
+export type { StudioCardSpec, StudioKeywordSpec, StudioRelicSpec };
 
 const ART_MOTIFS: ArtMotif[] = [
   'whale_tail',
@@ -244,59 +190,6 @@ function defaultRelicSpecs(): StudioRelicSpec[] {
   }));
 }
 
-function isCardModified(spec: StudioCardSpec, baselineMap: Map<string, StudioCardSpec>): boolean {
-  const base = baselineMap.get(spec.id);
-  if (!base) return true;
-  return (
-    spec.name !== base.name ||
-    spec.cost !== base.cost ||
-    spec.kind !== base.kind ||
-    spec.rarity !== base.rarity ||
-    spec.target !== base.target ||
-    spec.owner !== base.owner ||
-    spec.artMotif !== base.artMotif ||
-    spec.description !== base.description ||
-    spec.exhaust !== base.exhaust ||
-    spec.retain !== base.retain ||
-    Boolean(spec.innate) !== Boolean(base.innate) ||
-    spec.upgradeName !== base.upgradeName ||
-    spec.upgradeCost !== base.upgradeCost ||
-    spec.upgradeDescription !== base.upgradeDescription ||
-    spec.designerNote.trim() !== ''
-  );
-}
-
-function isKeywordModified(
-  spec: StudioKeywordSpec,
-  baselineMap: Map<string, StudioKeywordSpec>
-): boolean {
-  const base = baselineMap.get(spec.id);
-  if (!base) return true;
-  return (
-    spec.term !== base.term ||
-    spec.en !== base.en ||
-    spec.owner !== base.owner ||
-    spec.description !== base.description ||
-    spec.designerNote.trim() !== ''
-  );
-}
-
-function isRelicModified(
-  spec: StudioRelicSpec,
-  baselineMap: Map<string, StudioRelicSpec>
-): boolean {
-  const base = baselineMap.get(spec.id);
-  if (!base) return true;
-  return (
-    spec.name !== base.name ||
-    spec.description !== base.description ||
-    spec.rarity !== base.rarity ||
-    spec.motif !== base.motif ||
-    spec.owner !== base.owner ||
-    spec.designerNote.trim() !== ''
-  );
-}
-
 function specToResolvedCard(spec: StudioCardSpec, upgraded: boolean): ResolvedCard {
   const hasUpgrade = upgraded && Boolean(spec.upgradeDescription.trim());
   const cost = hasUpgrade && spec.upgradeCost !== null ? spec.upgradeCost : spec.cost;
@@ -380,67 +273,47 @@ export default function StudioApp() {
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
 
-  // Load saved design/content-spec.json on mount
+  // Load saved delta overrides from design/content-spec.json and auto-reconcile against live code baselines
   useEffect(() => {
     let active = true;
     fetch('/__studio/spec')
       .then((r) => r.json())
       .then((res: { exists: boolean; spec?: Partial<SavedSpecPayload> }) => {
         if (!active || !res.exists || !res.spec) return;
-        const savedCardMap = new Map((res.spec.cards ?? []).map((c) => [c.id, c]));
-        const mergedCards = baselineCards.map((b) => savedCardMap.get(b.id) ?? b);
-        for (const sc of res.spec.cards ?? []) {
-          if (!baselineCardMap.has(sc.id)) mergedCards.push({ ...sc, isDraft: true });
-        }
-        const savedKwMap = new Map((res.spec.keywords ?? []).map((k) => [k.id, k]));
-        const mergedKws = baselineKeywords.map((b) => savedKwMap.get(b.id) ?? b);
-        for (const sk of res.spec.keywords ?? []) {
-          if (!baselineKwMap.has(sk.id)) mergedKws.push({ ...sk, isDraft: true });
-        }
-        const savedRelicMap = new Map((res.spec.relics ?? []).map((r) => [r.id, r]));
-        const mergedRelics = baselineRelics.map((b) => {
-          const saved = savedRelicMap.get(b.id);
-          return saved ? { ...b, ...saved, rarity: saved.rarity ?? b.rarity } : b;
-        });
-        for (const sr of res.spec.relics ?? []) {
-          if (!baselineRelicMap.has(sr.id)) {
-            mergedRelics.push({ ...sr, rarity: sr.rarity ?? 'rare', isDraft: true });
-          }
-        }
-        const savedEnemyMap = new Map((res.spec.enemies ?? []).map((e) => [e.id, e]));
-        const mergedEnemies = baselineEnemies.map((b) => savedEnemyMap.get(b.id) ?? b);
-        for (const se of res.spec.enemies ?? []) {
-          if (!baselineEnemyMap.has(se.id)) mergedEnemies.push({ ...se, isDraft: true });
-        }
-        const savedEventMap = new Map((res.spec.events ?? []).map((e) => [e.id, e]));
-        const modifiedEventIdSet = new Set(res.spec.pendingSync?.modifiedEventIds ?? []);
-        const mergedEvents = baselineEvents.map((b) => {
-          const saved = savedEventMap.get(b.id);
-          if (!saved) return b;
-          const keepSaved =
-            modifiedEventIdSet.has(b.id) || (saved.designerNote ?? '').trim() !== '';
-          return keepSaved
-            ? {
-                ...b,
-                ...saved,
-                chainOnly: b.chainOnly,
-                chainSeries: b.chainSeries,
-                chainChapter: b.chainChapter,
-                minAct: b.minAct,
-                miniGame: b.miniGame,
-                stages: b.stages,
-              }
-            : b;
-        });
-        for (const sv of res.spec.events ?? []) {
-          if (!baselineEventMap.has(sv.id)) mergedEvents.push({ ...sv, isDraft: true });
-        }
-        setCards(mergedCards);
-        setKeywords(mergedKws);
-        setRelics(mergedRelics);
-        setEnemies(mergedEnemies);
-        setEvents(mergedEvents);
+        const baselines = {
+          cards: baselineCards,
+          keywords: baselineKeywords,
+          relics: baselineRelics,
+          enemies: baselineEnemies,
+          events: baselineEvents,
+        };
+        const reconciled = reconcileSpecWithBaselines(res.spec, baselines);
+        setCards(reconciled.cards);
+        setKeywords(reconciled.keywords);
+        setRelics(reconciled.relics);
+        setEnemies(reconciled.enemies);
+        setEvents(reconciled.events);
         if (res.spec.updatedAt) setLastSavedAt(res.spec.updatedAt);
+
+        if (reconciled.needsRewrite) {
+          const cleanDelta = buildDeltaSpecPayload(reconciled, baselines);
+          fetch('/__studio/spec', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(cleanDelta),
+          })
+            .then((r) => r.json())
+            .then((saveJson: { ok?: boolean; savedAt?: string }) => {
+              if (!active || !saveJson.ok) return;
+              if (saveJson.savedAt) setLastSavedAt(saveJson.savedAt);
+              if (reconciled.reconciledCount > 0) {
+                setStatusMsg(`已自动对齐代码基线并清理 ${reconciled.reconciledCount} 条已同步补丁`);
+              }
+            })
+            .catch(() => {
+              // Ignore background auto-clean errors
+            });
+        }
       })
       .catch(() => {
         // Ignore if middleware unavailable
@@ -450,15 +323,10 @@ export default function StudioApp() {
     };
   }, [
     baselineCards,
-    baselineCardMap,
     baselineKeywords,
-    baselineKwMap,
     baselineRelics,
-    baselineRelicMap,
     baselineEnemies,
-    baselineEnemyMap,
     baselineEvents,
-    baselineEventMap,
   ]);
 
   const modifiedCards = useMemo(
@@ -657,26 +525,16 @@ export default function StudioApp() {
   const saveSpecToDisk = async () => {
     setSaving(true);
     setStatusMsg(null);
-    const payload: SavedSpecPayload = {
-      schemaVersion: 3,
-      cards,
-      keywords,
-      relics,
-      enemies,
-      events,
-      pendingSync: {
-        modifiedCardIds: modifiedCards.filter((c) => !c.isDraft).map((c) => c.id),
-        addedCardIds: modifiedCards.filter((c) => c.isDraft).map((c) => c.id),
-        modifiedKeywordIds: modifiedKeywords.filter((k) => !k.isDraft).map((k) => k.id),
-        addedKeywordIds: modifiedKeywords.filter((k) => k.isDraft).map((k) => k.id),
-        modifiedRelicIds: modifiedRelics.filter((r) => !r.isDraft).map((r) => r.id),
-        addedRelicIds: modifiedRelics.filter((r) => r.isDraft).map((r) => r.id),
-        modifiedEnemyIds: modifiedEnemies.filter((e) => !e.isDraft).map((e) => e.id),
-        addedEnemyIds: modifiedEnemies.filter((e) => e.isDraft).map((e) => e.id),
-        modifiedEventIds: modifiedEvents.filter((e) => !e.isDraft).map((e) => e.id),
-        addedEventIds: modifiedEvents.filter((e) => e.isDraft).map((e) => e.id),
-      },
-    };
+    const payload = buildDeltaSpecPayload(
+      { cards, keywords, relics, enemies, events },
+      {
+        cards: baselineCards,
+        keywords: baselineKeywords,
+        relics: baselineRelics,
+        enemies: baselineEnemies,
+        events: baselineEvents,
+      }
+    );
     try {
       const resp = await fetch('/__studio/spec', {
         method: 'POST',
@@ -687,7 +545,7 @@ export default function StudioApp() {
       if (!json.ok) throw new Error(json.error ?? '保存失败');
       setLastSavedAt(json.savedAt ?? new Date().toISOString());
       setStatusMsg(
-        `已写入 design/content-spec.json（${modifiedCards.length} 卡牌 · ${modifiedRelics.length} 插件 · ${modifiedEnemies.length} 怪物 · ${modifiedEvents.length} 事件 · ${modifiedKeywords.length} 快捷指令）`
+        `已写入增量补丁 design/content-spec.json（${modifiedCards.length} 卡牌 · ${modifiedRelics.length} 插件 · ${modifiedEnemies.length} 怪物 · ${modifiedEvents.length} 事件 · ${modifiedKeywords.length} 快捷指令）`
       );
     } catch (err) {
       setStatusMsg(`保存失败：${String(err)}`);

@@ -1,4 +1,7 @@
-import { getActDef, TOTAL_ACTS } from '../engine/data/acts';
+import { useEffect, useMemo, useRef } from 'react';
+import { Infinity as InfinityIcon, Trophy } from 'lucide-react';
+import { getActDef, getGlobalActNumber, TOTAL_ACTS } from '../engine/data/acts';
+import { buildRunLeaderboardPayload, computeRunScore, type RunLeaderboardPayload } from '../engine/modes';
 import { TOTAL_FLOORS } from '../engine/map';
 import type { RunState } from '../engine/types';
 import { useI18n } from '../i18n';
@@ -12,10 +15,16 @@ export function RunEndScreen({
   run,
   onRestart,
   onHome,
+  onRecordLocalStats,
+  onOpenSubmitLeaderboard,
+  onContinueEndless,
 }: {
   run: RunState;
   onRestart: () => void;
   onHome: () => void;
+  onRecordLocalStats?: (run: RunState, score: number) => void;
+  onOpenSubmitLeaderboard?: (payload: RunLeaderboardPayload) => void;
+  onContinueEndless?: () => void;
 }) {
   const { ui, tCharacter } = useI18n();
   const { isCompact, isCompactLandscape } = useViewportSize();
@@ -24,10 +33,24 @@ export function RunEndScreen({
   const floorStr = String(run.floor).padStart(2, '0');
   const actNum = run.act ?? 1;
   const actDef = getActDef(actNum);
+  const mode = run.mode ?? 'standard';
+  const loopNum = Math.max(1, run.loop ?? 1);
+  const scoreBreakdown = useMemo(() => computeRunScore(run), [run]);
+  const recordedRef = useRef(false);
+
+  useEffect(() => {
+    if (!recordedRef.current && onRecordLocalStats) {
+      recordedRef.current = true;
+      onRecordLocalStats(run, scoreBreakdown.total);
+    }
+  }, [onRecordLocalStats, run, scoreBreakdown.total]);
+
   const accent = victory ? '#F0BE00' : '#E04832';
-  const watermarkText = victory ? '01' : `A${actNum}`;
+  const watermarkText = mode === 'endless' ? `L${loopNum}` : victory ? '01' : `A${actNum}`;
   const visibleRelics = run.relics.slice(0, isCompact ? 6 : 7);
   const extraRelics = Math.max(0, run.relics.length - visibleRelics.length);
+  const isRankedMode = mode === 'daily' || mode === 'endless';
+  const canContinueEndless = mode === 'standard' && victory && Boolean(onContinueEndless);
 
   const backgroundDecor = (
     <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
@@ -220,50 +243,99 @@ export function RunEndScreen({
   );
 
   const renderButtons = (btnHeight: string) => (
-    <div className="flex w-full items-center gap-3 border-t-[1.5px] border-[#181A1F] pt-4">
-      <button
-        type="button"
-        onClick={onRestart}
-        className={`touch-safe-button flex-1 cursor-pointer transition-transform duration-150 hover:-translate-y-0.5 ${btnHeight}`}
-      >
-        <ArkFrame
-          chamfer={{ tl: 8, tr: 4, br: 14, bl: 4 }}
-          fill="#181A1F"
-          stroke="#181A1F"
-          strokeWidth={1.8}
-          className="h-full w-full"
+    <div className="flex w-full flex-col gap-2.5 border-t-[1.5px] border-[#181A1F] pt-4">
+      {isRankedMode && onOpenSubmitLeaderboard && (
+        <button
+          type="button"
+          data-runend-submit=""
+          onClick={() => onOpenSubmitLeaderboard(buildRunLeaderboardPayload(run))}
+          className={`touch-safe-button w-full cursor-pointer transition-transform duration-150 hover:-translate-y-0.5 ${btnHeight}`}
         >
-          <span className="relative flex h-full w-full items-center justify-center whitespace-nowrap px-4 text-[13px] font-black tracking-[0.1em] text-[#FFFDF8]">
-            {ui.runEnd.restartBtn}
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute bottom-0 right-0 h-3.5 w-3.5"
-              style={{
-                backgroundColor: accent,
-                clipPath: 'polygon(100% 0, 100% 100%, 0 100%)',
-              }}
-            />
-          </span>
-        </ArkFrame>
-      </button>
+          <ArkFrame
+            chamfer={{ tl: 8, tr: 4, br: 14, bl: 4 }}
+            fill="#F0BE00"
+            stroke="#181A1F"
+            strokeWidth={1.8}
+            className="h-full w-full"
+          >
+            <span className="flex h-full w-full items-center justify-center gap-2 whitespace-nowrap px-4 text-[13px] font-black tracking-[0.08em] text-[#181A1F]">
+              <Trophy size={15} />
+              <span>{ui.runEnd.submitScoreBtn}</span>
+              <span className="font-mono-ui bg-[#181A1F] px-1.5 py-0.5 text-[10.5px] font-bold text-[#F0BE00]">
+                {scoreBreakdown.total.toLocaleString()} PTS
+              </span>
+            </span>
+          </ArkFrame>
+        </button>
+      )}
 
-      <button
-        type="button"
-        onClick={onHome}
-        className={`touch-safe-button flex-1 cursor-pointer transition-transform duration-150 hover:-translate-y-0.5 ${btnHeight}`}
-      >
-        <ArkFrame
-          chamfer={{ tl: 8, tr: 4, br: 14, bl: 4 }}
-          fill="#FAF6EC"
-          stroke="#181A1F"
-          strokeWidth={1.8}
-          className="h-full w-full"
+      {canContinueEndless && onContinueEndless && (
+        <button
+          type="button"
+          data-runend-endless=""
+          onClick={onContinueEndless}
+          className={`touch-safe-button w-full cursor-pointer transition-transform duration-150 hover:-translate-y-0.5 ${btnHeight}`}
         >
-          <span className="flex h-full w-full items-center justify-center whitespace-nowrap px-4 text-[13px] font-black tracking-[0.1em] text-[#181A1F]">
-            {ui.common.returnHome}
-          </span>
-        </ArkFrame>
-      </button>
+          <ArkFrame
+            chamfer={{ tl: 8, tr: 4, br: 14, bl: 4 }}
+            fill="#E04832"
+            stroke="#181A1F"
+            strokeWidth={1.8}
+            className="h-full w-full"
+          >
+            <span className="flex h-full w-full items-center justify-center gap-2 whitespace-nowrap px-4 text-[13px] font-black tracking-[0.08em] text-[#FFFDF8]">
+              <InfinityIcon size={16} />
+              <span>{ui.runEnd.continueEndlessBtn}</span>
+            </span>
+          </ArkFrame>
+        </button>
+      )}
+
+      <div className="flex w-full items-center gap-3">
+        <button
+          type="button"
+          onClick={onRestart}
+          className={`touch-safe-button flex-1 cursor-pointer transition-transform duration-150 hover:-translate-y-0.5 ${btnHeight}`}
+        >
+          <ArkFrame
+            chamfer={{ tl: 8, tr: 4, br: 14, bl: 4 }}
+            fill="#181A1F"
+            stroke="#181A1F"
+            strokeWidth={1.8}
+            className="h-full w-full"
+          >
+            <span className="relative flex h-full w-full items-center justify-center whitespace-nowrap px-4 text-[13px] font-black tracking-[0.1em] text-[#FFFDF8]">
+              {ui.runEnd.restartBtn}
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute bottom-0 right-0 h-3.5 w-3.5"
+                style={{
+                  backgroundColor: accent,
+                  clipPath: 'polygon(100% 0, 100% 100%, 0 100%)',
+                }}
+              />
+            </span>
+          </ArkFrame>
+        </button>
+
+        <button
+          type="button"
+          onClick={onHome}
+          className={`touch-safe-button flex-1 cursor-pointer transition-transform duration-150 hover:-translate-y-0.5 ${btnHeight}`}
+        >
+          <ArkFrame
+            chamfer={{ tl: 8, tr: 4, br: 14, bl: 4 }}
+            fill="#FAF6EC"
+            stroke="#181A1F"
+            strokeWidth={1.8}
+            className="h-full w-full"
+          >
+            <span className="flex h-full w-full items-center justify-center whitespace-nowrap px-4 text-[13px] font-black tracking-[0.1em] text-[#181A1F]">
+              {ui.common.returnHome}
+            </span>
+          </ArkFrame>
+        </button>
+      </div>
     </div>
   );
 
@@ -291,11 +363,24 @@ export function RunEndScreen({
           {/* Right 58%: Open Swiss editorial report sheet */}
           <div className="col-span-7 flex flex-col gap-5">
             <div>
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <span className="font-mono-ui text-[11px] font-bold tracking-[0.18em] text-[#181A1F]">
                   EVAL ∞ // OPENCARD REPORT
                 </span>
+                {mode === 'daily' && (
+                  <span className="font-mono-ui bg-[#2563EB] px-2 py-0.5 text-[10px] font-bold text-[#FFFDF8]">
+                    DAILY {run.dailySeedLabel ?? ''}
+                  </span>
+                )}
+                {mode === 'endless' && (
+                  <span className="font-mono-ui bg-[#E04832] px-2 py-0.5 text-[10px] font-bold text-[#FFFDF8]">
+                    LOOP {loopNum} · ACT {getGlobalActNumber(actNum, loopNum)}
+                  </span>
+                )}
                 <span className="h-[1.5px] flex-1 bg-[#181A1F]" />
+                <span className="font-mono-ui text-[12px] font-black text-[#181A1F]">
+                  {scoreBreakdown.total.toLocaleString()} PTS
+                </span>
               </div>
 
               <h2 className="mt-3 text-[44px] font-black leading-[1.04] tracking-[0.04em] text-[#181A1F] xl:text-[52px]">

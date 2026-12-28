@@ -32,7 +32,7 @@ export function TreasureScreen({
     preloadAsset('/assets/decor/supply_crate_open.webp');
   }, []);
   if (!run.treasure) return null;
-  const { opened, relicId, gold, bonusCardDefId } = run.treasure;
+  const { opened, relicId, gold, bonusCardDefId, isMimic } = run.treasure;
   const relic = relicId ? tRelic(relicId) : null;
 
   if (isCompact) {
@@ -74,11 +74,12 @@ export function TreasureScreen({
                       src={assetUrl(opened ? '/assets/decor/supply_crate_open.webp' : '/assets/decor/supply_crate.webp')}
                       alt={ui.treasure.topTitle}
                       data-treasure-crate-state={opened ? 'open' : 'closed'}
+                      data-mimic-hint={isMimic && !opened ? 'true' : undefined}
                       decoding="async"
                       draggable={false}
                       style={{ height: `${cratePx}px` }}
                       className={`max-h-[170px] w-auto max-w-[78vw] object-contain transition-all duration-300 sm:max-h-[200px] ${
-                        opened ? 'scale-105' : 'animate-float'
+                        opened ? 'scale-105' : isMimic ? 'animate-pulse drop-shadow-[0_0_16px_rgba(220,38,38,0.45)]' : 'animate-float'
                       }`}
                     />
                   </button>
@@ -426,34 +427,44 @@ export function TreasureScreen({
         {/* Bottom Action Row */}
         <div className="mt-6 flex flex-wrap items-center justify-center gap-4">
           {!opened ? (
-            <button
-              onClick={onOpenChest}
-              className="cursor-pointer transition-transform duration-150 hover:-translate-y-0.5"
-            >
-              <ArkFrame
-                chamfer={{ tl: 12, tr: 6, br: 12, bl: 6 }}
-                fill="#181A1F"
-                stroke="#181A1F"
-                strokeWidth={1.8}
-                cornerAccent="yellow-tl-stripes"
-                shadow="drop-shadow(0 12px 24px rgba(24,26,31,0.25))"
-                className="h-[54px] min-w-[260px]"
+            <>
+              <button
+                onClick={onOpenChest}
+                className="cursor-pointer transition-transform duration-150 hover:-translate-y-0.5"
               >
-                <div className="flex items-center justify-between gap-4 pl-6 pr-3">
-                  <div className="text-left">
-                    <div className="text-[17px] font-black leading-tight tracking-[0.08em] text-[#F0BE00]">
-                      {ui.treasure.openBtnTitle}
+                <ArkFrame
+                  chamfer={{ tl: 12, tr: 6, br: 12, bl: 6 }}
+                  fill="#181A1F"
+                  stroke="#181A1F"
+                  strokeWidth={1.8}
+                  cornerAccent="yellow-tl-stripes"
+                  shadow="drop-shadow(0 12px 24px rgba(24,26,31,0.25))"
+                  className="h-[54px] min-w-[260px]"
+                >
+                  <div className="flex items-center justify-between gap-4 pl-6 pr-3">
+                    <div className="text-left">
+                      <div className="text-[17px] font-black leading-tight tracking-[0.08em] text-[#F0BE00]">
+                        {ui.treasure.openBtnTitle}
+                      </div>
+                      <div className="font-mono-ui text-[9px] font-bold tracking-[0.18em] text-[#FFFDF8]/75">
+                        {ui.treasure.openBtnSub}
+                      </div>
                     </div>
-                    <div className="font-mono-ui text-[9px] font-bold tracking-[0.18em] text-[#FFFDF8]/75">
-                      {ui.treasure.openBtnSub}
-                    </div>
+                    <span className="flex h-9 w-9 items-center justify-center bg-[#F0BE00] font-black text-[#181A1F]">
+                      <ArrowRight size={18} strokeWidth={2.6} />
+                    </span>
                   </div>
-                  <span className="flex h-9 w-9 items-center justify-center bg-[#F0BE00] font-black text-[#181A1F]">
-                    <ArrowRight size={18} strokeWidth={2.6} />
-                  </span>
-                </div>
-              </ArkFrame>
-            </button>
+                </ArkFrame>
+              </button>
+              {isMimic && (
+                <button
+                  onClick={onLeave}
+                  className="cursor-pointer border-[1.6px] border-[#181A1F]/40 bg-[#FFFDF8]/90 px-4 py-3 text-xs font-black tracking-[0.06em] text-[#181A1F]/80 transition-colors hover:border-[#DC2626] hover:text-[#DC2626]"
+                >
+                  {ui.common.returnToRoute}
+                </button>
+              )}
+            </>
           ) : (
             <button
               onClick={onLeave}

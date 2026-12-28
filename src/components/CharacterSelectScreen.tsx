@@ -14,11 +14,13 @@ import { RelicBadge } from './GameArtUI';
 
 export function CharacterSelectScreen({
   selectedId,
+  mode = 'standard',
   onSelect,
   onBack,
   onStartRun,
 }: {
   selectedId: CharacterId;
+  mode?: 'standard' | 'endless';
   onSelect: (id: CharacterId) => void;
   onBack: () => void;
   onStartRun: (id: PlayableCharacterId) => void;
@@ -452,6 +454,11 @@ export function CharacterSelectScreen({
         </button>
 
         <div className="flex min-w-0 items-center justify-end gap-2 font-mono-ui text-[10px] font-bold tracking-[0.1em] text-[#181A1F] sm:gap-3 sm:text-xs sm:tracking-[0.18em]">
+          {mode === 'endless' && (
+            <span className="shrink-0 bg-[#E04832] px-2 py-0.5 text-[9.5px] font-black tracking-[0.1em] text-[#FFFDF8]">
+              ENDLESS // LOOP ∞
+            </span>
+          )}
           <span className="inline-block h-3.5 w-[5px] bg-[#F0BE00]" />
           <span className="whitespace-nowrap">
             <span className="hidden sm:inline">AI GIJINKA </span>ARCHIVE // {String(idx).padStart(2, '0')} / {String(CHARACTER_ORDER.length).padStart(2, '0')}

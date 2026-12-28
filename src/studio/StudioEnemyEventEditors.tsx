@@ -4,46 +4,23 @@ import { CARDS } from '../engine/data/cards';
 import { ENEMIES, resolveStageBackground } from '../engine/data/enemies';
 import { EVENTS } from '../engine/data/events';
 import type {
-  ActNumber,
   EnemyDef,
   EnemyIntent,
   EventChoice,
-  EventMiniGameKind,
-  EventStage,
 } from '../engine/types';
+import {
+  isEnemyModified,
+  isEventModified,
+  type StudioEnemySpec,
+  type StudioEventSpec,
+} from './studioSync';
 
-export interface StudioEnemySpec {
-  id: string;
-  name: string;
-  title: string;
-  maxHp: number;
-  tier: EnemyDef['tier'];
-  sprite: string;
-  arenaBg: string;
-  motif: EnemyDef['motif'];
-  intents: EnemyIntent[];
-  designerNote: string;
-  isDraft?: boolean;
-}
-
-export interface StudioEventSpec {
-  id: string;
-  title: string;
-  subtitle: string;
-  code: string;
-  accentColor: string;
-  backdrop: string;
-  body: string;
-  choices: EventChoice[];
-  chainOnly?: boolean;
-  chainSeries?: string;
-  chainChapter?: number;
-  minAct?: ActNumber;
-  miniGame?: EventMiniGameKind;
-  stages?: Record<string, EventStage>;
-  designerNote: string;
-  isDraft?: boolean;
-}
+export {
+  isEnemyModified,
+  isEventModified,
+  type StudioEnemySpec,
+  type StudioEventSpec,
+};
 
 export const AVAILABLE_ENEMY_SPRITES = [
   { label: '语义窥探者 (origami_sentinel_v3)', value: '/assets/enemies/origami_sentinel_v3.webp' },
@@ -126,6 +103,16 @@ const INTENT_TYPES: Array<{ value: EnemyIntent['type']; label: string }> = [
   { value: 'inject_status', label: '塞入干扰牌' },
   { value: 'summon', label: '召唤增殖分片' },
   { value: 'sleep', label: '休眠 / 过热散热' },
+  { value: 'heal_ally', label: '治疗友军 / 解眩晕' },
+  { value: 'guard_allies', label: '全体构甲' },
+  { value: 'attack_element', label: '元素攻击' },
+  { value: 'discard_hand', label: '弃掉手牌' },
+  { value: 'archive_draw', label: '归档抽牌堆' },
+  { value: 'morph_hand', label: '手牌变形' },
+  { value: 'steal_card', label: '窃取卡牌' },
+  { value: 'apply_dot', label: '持续伤害 DoT' },
+  { value: 'flee', label: '逃跑' },
+  { value: 'invincible_wave', label: '无敌波次冲击' },
 ];
 
 const TIER_BADGE: Record<EnemyDef['tier'], { label: string; bg: string; color: string }> = {
@@ -170,42 +157,6 @@ export function defaultEventSpecs(): StudioEventSpec[] {
     stages: ev.stages,
     designerNote: '',
   }));
-}
-
-export function isEnemyModified(
-  spec: StudioEnemySpec,
-  baseMap: Map<string, StudioEnemySpec>
-): boolean {
-  const base = baseMap.get(spec.id);
-  if (!base) return true;
-  return (
-    spec.name !== base.name ||
-    spec.title !== base.title ||
-    spec.maxHp !== base.maxHp ||
-    spec.tier !== base.tier ||
-    spec.sprite !== base.sprite ||
-    spec.arenaBg !== base.arenaBg ||
-    JSON.stringify(spec.intents) !== JSON.stringify(base.intents) ||
-    spec.designerNote.trim() !== ''
-  );
-}
-
-export function isEventModified(
-  spec: StudioEventSpec,
-  baseMap: Map<string, StudioEventSpec>
-): boolean {
-  const base = baseMap.get(spec.id);
-  if (!base) return true;
-  return (
-    spec.title !== base.title ||
-    spec.subtitle !== base.subtitle ||
-    spec.code !== base.code ||
-    spec.accentColor !== base.accentColor ||
-    spec.backdrop !== base.backdrop ||
-    spec.body !== base.body ||
-    JSON.stringify(spec.choices) !== JSON.stringify(base.choices) ||
-    spec.designerNote.trim() !== ''
-  );
 }
 
 export function StudioEnemiesTab({
@@ -574,6 +525,9 @@ export function StudioEnemiesTab({
                         <option value="hallucination_noise">乱码噪点</option>
                         <option value="rate_limit_block">限流阻塞</option>
                         <option value="ds_busy_token">服务器繁忙</option>
+                        <option value="popup_ad_token">自动回复弹窗</option>
+                        <option value="glue_pizza_token">胶水披萨</option>
+                        <option value="blackwall_shard_token">黑墙残片</option>
                       </select>
                     </label>
                   )}

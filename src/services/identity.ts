@@ -1,0 +1,246 @@
+import type { RunLeaderboardPayload } from '../engine/modes';
+import { getStorageAdapter } from '../engine/storage';
+import type { RunState } from '../engine/types';
+import { generateGuestCodename, isValidGuestCodename } from '../shared/codenames';
+
+export const IDENTITY_STORAGE_KEY = 'opencard_identity_v1';
+const PENDING_SUBMIT_KEY = 'opencard_pending_submit_v1';
+const MAX_HISTORY = 10;
+
+export interface CodenameHistoryEntry {
+  codename: string;
+  uses: number;
+  lastUsedAt: number;
+}
+
+export interface LocalDailyBest {
+  score: number;
+  victory: boolean;
+  attempts: number;
+}
+
+export interface LocalEndlessBest {
+  score: number;
+  loopNum: number;
+  actNum: number;
+  floorNum: number;
+  attempts: number;
+}
+
+export interface IdentityState {
+  guestToken: string;
+  activeCodename: string;
+  historyCodenames: CodenameHistoryEntry[];
+  localStats: {
+    standardClears: number;
+    dailyBests: Record<string, LocalDailyBest>;
+    endlessBest?: LocalEndlessBest;
+  };
+}
+
+function makeGuestToken(): string {
+  try {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      return `g_${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`;
+    }
+  } catch {
+    // fallback
+  }
+  const part1 = Math.random().toString(36).slice(2, 12);
+  const part2 = Date.now().toString(36);
+  return `g_${part1}${part2}`.slice(0, 22);
+}
+
+function createDefaultIdentity(): IdentityState {
+  const codename = generateGuestCodename();
+  return {
+    guestToken: makeGuestToken(),
+    activeCodename: codename,
+    historyCodenames: [{ codename, uses: 0, lastUsedAt: Date.now() }],
+    localStats: {
+      standardClears: 0,
+      dailyBests: {},
+    },
+  };
+}
+
+export function loadIdentityState(): IdentityState {
+  const storage = getStorageAdapter();
+  try {
+    const raw = storage.getItem(IDENTITY_STORAGE_KEY);
+    if (!raw) {
+      const fresh = createDefaultIdentity();
+      saveIdentityState(fresh);
+      return fresh;
+    }
+    const parsed = JSON.parse(raw) as Partial<IdentityState>;
+    const guestToken =
+      typeof parsed.guestToken === 'string' && /^[a-zA-Z0-9_-]{8,64}$/.test(parsed.guestToken)
+        ? parsed.guestToken
+        : makeGuestToken();
+    const activeCodename =
+      typeof parsed.activeCodename === 'string' && isValidGuestCodename(parsed.activeCodename)
+        ? parsed.activeCodename
+        : generateGuestCodename();
+    const rawHistory = Array.isArray(parsed.historyCodenames) ? parsed.historyCodenames : [];
+    const historyCodenames = rawHistory
+      .filter(
+        (h): h is CodenameHistoryEntry =>
+          Boolean(h && typeof h.codename === 'string' && isValidGuestCodename(h.codename))
+      )
+      .slice(0, MAX_HISTORY);
+    if (!historyCodenames.some((h) => h.codename === activeCodename)) {
+      historyCodenames.unshift({ codename: activeCodename, uses: 0, lastUsedAt: Date.now() });
+    }
+    const state: IdentityState = {
+      guestToken,
+      activeCodename,
+      historyCodenames: historyCodenames.slice(0, MAX_HISTORY),
+      localStats: {
+        standardClears:
+          typeof parsed.localStats?.standardClears === 'number'
+            ? parsed.localStats.standardClears
+            : 0,
+        dailyBests:
+          parsed.localStats?.dailyBests && typeof parsed.localStats.dailyBests === 'object'
+            ? parsed.localStats.dailyBests
+            : {},
+        endlessBest: parsed.localStats?.endlessBest,
+      },
+    };
+    return state;
+  } catch {
+    const fresh = createDefaultIdentity();
+    saveIdentityState(fresh);
+    return fresh;
+  }
+}
+
+export function saveIdentityState(state: IdentityState): void {
+  getStorageAdapter().setItem(IDENTITY_STORAGE_KEY, JSON.stringify(state));
+}
+
+export function getGuestIdentityKey(state: IdentityState): string {
+  return `guest:${state.guestToken}:${state.activeCodename}`;
+}
+
+export function rollNewGuestCodename(prev: IdentityState): IdentityState {
+  let nextName = generateGuestCodename();
+  for (let i = 0; i < 6 && nextName === prev.activeCodename; i++) {
+    nextName = generateGuestCodename();
+  }
+  const existing = prev.historyCodenames.find((h) => h.codename === nextName);
+  const history = existing
+    ? [
+        { ...existing, lastUsedAt: Date.now() },
+        ...prev.historyCodenames.filter((h) => h.codename !== nextName),
+      ]
+    : [{ codename: nextName, uses: 0, lastUsedAt: Date.now() }, ...prev.historyCodenames];
+  const updated: IdentityState = {
+    ...prev,
+    activeCodename: nextName,
+    historyCodenames: history.slice(0, MAX_HISTORY),
+  };
+  saveIdentityState(updated);
+  return updated;
+}
+
+export function selectHistoryCodename(prev: IdentityState, codename: string): IdentityState {
+  if (!isValidGuestCodename(codename)) return prev;
+  const existing = prev.historyCodenames.find((h) => h.codename === codename);
+  const history = existing
+    ? [
+        { ...existing, lastUsedAt: Date.now() },
+        ...prev.historyCodenames.filter((h) => h.codename !== codename),
+      ]
+    : [{ codename, uses: 0, lastUsedAt: Date.now() }, ...prev.historyCodenames];
+  const updated: IdentityState = {
+    ...prev,
+    activeCodename: codename,
+    historyCodenames: history.slice(0, MAX_HISTORY),
+  };
+  saveIdentityState(updated);
+  return updated;
+}
+
+export function recordCodenameUse(prev: IdentityState, codename: string): IdentityState {
+  if (!isValidGuestCodename(codename)) return prev;
+  const existing = prev.historyCodenames.find((h) => h.codename === codename);
+  const nextEntry: CodenameHistoryEntry = {
+    codename,
+    uses: (existing?.uses ?? 0) + 1,
+    lastUsedAt: Date.now(),
+  };
+  const updated: IdentityState = {
+    ...prev,
+    activeCodename: codename,
+    historyCodenames: [
+      nextEntry,
+      ...prev.historyCodenames.filter((h) => h.codename !== codename),
+    ].slice(0, MAX_HISTORY),
+  };
+  saveIdentityState(updated);
+  return updated;
+}
+
+export function recordLocalRunStats(prev: IdentityState, run: RunState, score: number): IdentityState {
+  const mode = run.mode ?? 'standard';
+  const nextLocal = {
+    standardClears: prev.localStats.standardClears,
+    dailyBests: { ...prev.localStats.dailyBests },
+    endlessBest: prev.localStats.endlessBest,
+  };
+  if (mode === 'standard' && run.phase === 'victory') {
+    nextLocal.standardClears += 1;
+  } else if (mode === 'daily' && run.dailyDate) {
+    const old = nextLocal.dailyBests[run.dailyDate];
+    nextLocal.dailyBests[run.dailyDate] = {
+      score: Math.max(old?.score ?? 0, score),
+      victory: Boolean(old?.victory || run.phase === 'victory'),
+      attempts: (old?.attempts ?? 0) + 1,
+    };
+  } else if (mode === 'endless') {
+    const old = nextLocal.endlessBest;
+    const isBetter = !old || score > old.score;
+    nextLocal.endlessBest = isBetter
+      ? {
+          score,
+          loopNum: Math.max(1, run.loop ?? 1),
+          actNum: Math.max(1, run.act),
+          floorNum: Math.max(0, run.floor),
+          attempts: (old?.attempts ?? 0) + 1,
+        }
+      : {
+          ...old,
+          attempts: old.attempts + 1,
+        };
+  }
+  const updated: IdentityState = {
+    ...prev,
+    localStats: nextLocal,
+  };
+  saveIdentityState(updated);
+  return updated;
+}
+
+export function stashPendingSubmission(payload: RunLeaderboardPayload): void {
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.setItem(PENDING_SUBMIT_KEY, JSON.stringify(payload));
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export function popPendingSubmission(): RunLeaderboardPayload | null {
+  try {
+    if (typeof sessionStorage === 'undefined') return null;
+    const raw = sessionStorage.getItem(PENDING_SUBMIT_KEY);
+    if (!raw) return null;
+    sessionStorage.removeItem(PENDING_SUBMIT_KEY);
+    return JSON.parse(raw) as RunLeaderboardPayload;
+  } catch {
+    return null;
+  }
+}

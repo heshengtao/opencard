@@ -256,6 +256,10 @@ export function RunChangeToastOverlay({
     (it) => it.kind === 'relic_gain' || it.kind === 'relic_remove' || it.kind === 'relic_exhaust'
   );
   const shown = batch.items.slice(0, hasRelic ? 3 : 4);
+  const hasCard = shown.some(
+    (it) => it.kind === 'card_gain' || it.kind === 'card_remove' || it.kind === 'card_upgrade'
+  );
+  const isMixedCardAndRelic = hasCard && hasRelic;
   const hasRemove = shown.some(
     (it) => it.kind === 'card_remove' || it.kind === 'relic_remove' || it.kind === 'relic_exhaust'
   );
@@ -392,7 +396,9 @@ export function RunChangeToastOverlay({
       <div
         data-toast-row="true"
         style={{ gap: `${gapPx}px` }}
-        className="flex max-w-[96vw] flex-nowrap items-start justify-center"
+        className={`flex max-w-[96vw] flex-nowrap justify-center ${
+          isMixedCardAndRelic ? 'items-center' : 'items-start'
+        }`}
       >
         {shown.map((item) => {
           const isGain = item.kind === 'card_gain' || item.kind === 'card_upgrade' || item.kind === 'relic_gain';
@@ -515,7 +521,10 @@ export function RunChangeToastOverlay({
               data-toast-item={item.kind}
               data-toast-relic={item.relicId}
               onClick={startExit}
-              style={{ width: `${relicColW}px` }}
+              style={{
+                width: `${relicColW}px`,
+                marginTop: isMixedCardAndRelic ? (isCompact ? '20px' : '30px') : undefined,
+              }}
               className="pointer-events-auto relative flex shrink-0 cursor-pointer flex-col items-center gap-2.5 text-center select-none"
             >
               {/* Floating Relic Icon (top) */}

@@ -367,6 +367,92 @@ export interface UIMessages {
     statEnemies: string;
     statDamage: string;
     restartBtn: string;
+    submitScoreBtn: string;
+    viewLeaderboardBtn: string;
+    continueEndlessBtn: string;
+    scoreLabel: string;
+  };
+  identity: {
+    linkGithub: string;
+    githubBadge: string;
+    guestBadge: string;
+    rerollBtn: string;
+    historyTitle: string;
+    historyEmpty: string;
+    logoutBtn: string;
+    githubNotConfigured: string;
+    currentTag: string;
+    usedTimes: (n: number) => string;
+  };
+  modeSelect: {
+    topTitle: string;
+    subHeader: string;
+    subHeaderEn: string;
+    stdTitle: string;
+    stdDesc: string;
+    stdCta: string;
+    stdTag: string;
+    stdCleared: string;
+    stdUnlocked: string;
+    dailyTitle: string;
+    dailyDesc: string;
+    dailyResetPrefix: string;
+    dailyLoadoutLabel: string;
+    dailyCharLabel: string;
+    dailyRelicLabel: string;
+    dailyDeckLabel: string;
+    dailyDeckValue: (n: number) => string;
+    dailyParticipants: string;
+    dailyClearRate: string;
+    dailyMyBest: string;
+    dailyStartCta: string;
+    dailyBoardCta: string;
+    endlessTitle: string;
+    endlessDesc: string;
+    endlessBestLabel: string;
+    endlessBestScore: string;
+    endlessStartCta: string;
+    endlessBoardCta: string;
+    protocolFooter: string;
+    inspectDailyDeckTitle: string;
+  };
+  leaderboard: {
+    topTitle: string;
+    tabToday: (md: string) => string;
+    tabYesterday: string;
+    tabHistory: string;
+    tabEndless: string;
+    recordsSuffix: (total: number, clears: number, rate: number) => string;
+    endlessSummary: (total: number) => string;
+    colRank: string;
+    colPlayer: string;
+    colStatus: string;
+    colTurnsTime: string;
+    colScore: string;
+    statusClear: string;
+    statusFailed: (act: number, floor: number) => string;
+    meTag: string;
+    emptyState: string;
+    submitHeader: string;
+    submitScoreLabel: string;
+    newBestTag: string;
+    guestSectionTitle: string;
+    guestZeroRiskBadge: string;
+    guestHistoryHint: string;
+    submitGuestCta: string;
+    orDivider: string;
+    githubSectionTitle: string;
+    linkGithubSubmitCta: string;
+    submitGithubCta: (login: string) => string;
+    githubPerks: [string, string, string];
+    submittedImproved: (rank: number, attempts: number) => string;
+    submittedKeptBest: (rank: number, attempts: number) => string;
+    submittedError: (err: string) => string;
+    attemptsLabel: (n: number) => string;
+    deckHeader: (total: number, upgraded: number) => string;
+    elitesLabel: (n: number) => string;
+    hpLeftLabel: (hp: number, maxHp: number) => string;
+    closeHistory: string;
   };
 }
 
@@ -791,6 +877,96 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       statEnemies: '击败敌人',
       statDamage: '总伤害',
       restartBtn: '重新选择模型',
+      submitScoreBtn: '成绩留名 / 提交排行榜',
+      viewLeaderboardBtn: '查看排行榜',
+      continueEndlessBtn: '继续无尽压测 (LOOP 2) →',
+      scoreLabel: '本次盲测得分',
+    },
+    identity: {
+      linkGithub: '关联 GitHub',
+      githubBadge: 'GitHub',
+      guestBadge: '游客',
+      rerollBtn: '换一个',
+      historyTitle: '历史使用过的代号（点击复用刷榜）',
+      historyEmpty: '暂无历史记录',
+      logoutBtn: '断开 GitHub',
+      githubNotConfigured: '当前环境尚未配置 GitHub OAuth 密钥，请先使用游客摇骰子模式（部署后配置 GITHUB_CLIENT_ID / SECRET 即可开启）。',
+      currentTag: '当前 ✓',
+      usedTimes: (n) => `已用 ${n} 次`,
+    },
+    modeSelect: {
+      topTitle: '盲测模式选择',
+      subHeader: '选择本次评估协议',
+      subHeaderEn: 'SELECT EVALUATION PROTOCOL',
+      stdTitle: '标准盲测',
+      stdDesc: '经典三章评估流程。自由选择模型角色、探索随机地图与流派构筑，突破最终压测基准。',
+      stdCta: '选择模型开局',
+      stdTag: 'CLASSIC',
+      stdCleared: '历史通关',
+      stdUnlocked: '已解锁角色',
+      dailyTitle: '每日挑战',
+      dailyDesc: '每日零点刷新统一地图种子。全服玩家使用相同的随机角色、初始插件与初始卡组同台竞速刷榜。',
+      dailyResetPrefix: '重置',
+      dailyLoadoutLabel: "TODAY'S FIXED LOADOUT // 今日固定开局",
+      dailyCharLabel: '随机角色',
+      dailyRelicLabel: '随机插件',
+      dailyDeckLabel: '随机卡组',
+      dailyDeckValue: (n) => `${n} 张混合`,
+      dailyParticipants: '今日参与',
+      dailyClearRate: '通关率',
+      dailyMyBest: '我的最佳',
+      dailyStartCta: '开始今日挑战',
+      dailyBoardCta: '今日榜单',
+      endlessTitle: '无尽压测',
+      endlessDesc: '通关第 3 章后无缝进入 ACT 4+ 无尽循环。敌方数值随轮次无限膨胀，挑战构筑极限。',
+      endlessBestLabel: '个人最高纪录',
+      endlessBestScore: '最高压测分',
+      endlessStartCta: '选择模型压测',
+      endlessBoardCta: '无尽榜单',
+      protocolFooter: 'PROTOCOL // 游客随机代号可复用刷榜 · 关联 GitHub 账号可展示真实 ID 并跨设备同步战绩',
+      inspectDailyDeckTitle: '今日每日挑战 · 固定初始卡组 (12 张)',
+    },
+    leaderboard: {
+      topTitle: '盲测排行榜',
+      tabToday: (md) => `今日榜 ${md}`,
+      tabYesterday: '昨日',
+      tabHistory: '历史日期',
+      tabEndless: '无尽压测榜',
+      recordsSuffix: (total, clears, rate) => `${total} 次记录 · ${clears} 通关 · ${rate}%`,
+      endlessSummary: (total) => `共 ${total} 条无尽压测记录`,
+      colRank: 'RANK',
+      colPlayer: 'PLAYER / IDENTITY',
+      colStatus: 'STATUS',
+      colTurnsTime: 'TURNS / TIME',
+      colScore: 'SCORE',
+      statusClear: '通关',
+      statusFailed: (act, floor) => `阵亡 A${act}·F${floor}`,
+      meTag: '我',
+      emptyState: '当前榜单暂无记录，快来拿下第一名吧！',
+      submitHeader: 'SUBMIT RECORD // 成绩留名',
+      submitScoreLabel: '本次盲测得分',
+      newBestTag: 'NEW BEST',
+      guestSectionTitle: 'A. 快速留名（游客模式）',
+      guestZeroRiskBadge: '零门槛 · 零风控',
+      guestHistoryHint: '历史使用过的代号（点击即可复用刷榜）',
+      submitGuestCta: '以该代号提交成绩',
+      orDivider: 'OR // 升级自定义 ID',
+      githubSectionTitle: 'B. 登录留名（GitHub 模式）',
+      linkGithubSubmitCta: '关联 GitHub 账号并留名',
+      submitGithubCta: (login) => `以 @${login} 提交成绩`,
+      githubPerks: [
+        '展示真实 GitHub ID 与专属认证徽章',
+        '跨设备自动同步所有刷榜与无尽纪录',
+        '授权后自动继承本次待提交成绩',
+      ],
+      submittedImproved: (rank, attempts) => `已刷新纪录！当前第 #${rank} 名（累计尝试 ${attempts} 次）`,
+      submittedKeptBest: (rank, attempts) => `已记录本次挑战，保留更高纪录 #${rank} 名（累计尝试 ${attempts} 次）`,
+      submittedError: (err) => `提交失败：${err}`,
+      attemptsLabel: (n) => `尝试第 ${n} 次`,
+      deckHeader: (total, upgraded) => `DECK (${total} · 精炼${upgraded})`,
+      elitesLabel: (n) => `精英 ×${n}`,
+      hpLeftLabel: (hp, maxHp) => `剩余 HP ${hp}/${maxHp}`,
+      closeHistory: '收起',
     },
   },
 
@@ -1232,6 +1408,96 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       statEnemies: 'Units Defeated',
       statDamage: 'Damage Dealt',
       restartBtn: 'Reselect Model',
+      submitScoreBtn: 'Submit to Leaderboard',
+      viewLeaderboardBtn: 'Leaderboard',
+      continueEndlessBtn: 'Continue Endless (LOOP 2) →',
+      scoreLabel: 'Run Score',
+    },
+    identity: {
+      linkGithub: 'Link GitHub',
+      githubBadge: 'GitHub',
+      guestBadge: 'Guest',
+      rerollBtn: 'Reroll',
+      historyTitle: 'Previously used codenames (click to reuse)',
+      historyEmpty: 'No history yet',
+      logoutBtn: 'Unlink GitHub',
+      githubNotConfigured: 'GitHub OAuth secrets are not configured in this environment yet. Use Guest codename mode for now (set GITHUB_CLIENT_ID / SECRET in Wrangler to enable).',
+      currentTag: 'ACTIVE ✓',
+      usedTimes: (n) => `${n} runs`,
+    },
+    modeSelect: {
+      topTitle: 'MODE SELECT',
+      subHeader: 'Select Evaluation Protocol',
+      subHeaderEn: 'SELECT EVALUATION PROTOCOL',
+      stdTitle: 'Standard Eval',
+      stdDesc: 'Classic 3-Act run. Pick any model freely, draft builds, and beat the final benchmark boss.',
+      stdCta: 'Choose Model',
+      stdTag: 'CLASSIC',
+      stdCleared: 'Clears',
+      stdUnlocked: 'Unlocked',
+      dailyTitle: 'Daily Benchmark',
+      dailyDesc: 'Fresh shared map seed daily at UTC+8 00:00. Everyone runs the same random model, plugin, and 12-card deck.',
+      dailyResetPrefix: 'Reset',
+      dailyLoadoutLabel: "TODAY'S FIXED LOADOUT",
+      dailyCharLabel: 'Model',
+      dailyRelicLabel: 'Plugin',
+      dailyDeckLabel: 'Deck',
+      dailyDeckValue: (n) => `${n} Cards`,
+      dailyParticipants: 'Players',
+      dailyClearRate: 'Clear Rate',
+      dailyMyBest: 'My Best',
+      dailyStartCta: 'Start Daily',
+      dailyBoardCta: 'Daily Rank',
+      endlessTitle: 'Endless Stress',
+      endlessDesc: 'After Act 3, loop infinitely into Act 4+. Enemy stats scale endlessly each cycle.',
+      endlessBestLabel: 'Personal Best',
+      endlessBestScore: 'Best Score',
+      endlessStartCta: 'Select & Push',
+      endlessBoardCta: 'Endless Rank',
+      protocolFooter: 'PROTOCOL // Guest codenames are reusable · Link GitHub for real ID & cross-device sync',
+      inspectDailyDeckTitle: 'Daily Challenge · Starting Deck (12 Cards)',
+    },
+    leaderboard: {
+      topTitle: 'EVAL LEADERBOARD',
+      tabToday: (md) => `Today ${md}`,
+      tabYesterday: 'Yesterday',
+      tabHistory: 'Archive',
+      tabEndless: 'Endless Rank',
+      recordsSuffix: (total, clears, rate) => `${total} runs · ${clears} clears · ${rate}%`,
+      endlessSummary: (total) => `${total} endless records`,
+      colRank: 'RANK',
+      colPlayer: 'PLAYER / IDENTITY',
+      colStatus: 'STATUS',
+      colTurnsTime: 'TURNS / TIME',
+      colScore: 'SCORE',
+      statusClear: 'CLEAR',
+      statusFailed: (act, floor) => `KO A${act}·F${floor}`,
+      meTag: 'ME',
+      emptyState: 'No runs recorded yet. Claim #1!',
+      submitHeader: 'SUBMIT RECORD',
+      submitScoreLabel: 'Run Score',
+      newBestTag: 'NEW BEST',
+      guestSectionTitle: 'A. Quick Submit (Guest)',
+      guestZeroRiskBadge: 'Zero Friction',
+      guestHistoryHint: 'Recent codenames (click to reuse)',
+      submitGuestCta: 'Submit with Codename',
+      orDivider: 'OR // CUSTOM ID',
+      githubSectionTitle: 'B. Sign In (GitHub)',
+      linkGithubSubmitCta: 'Link GitHub & Submit',
+      submitGithubCta: (login) => `Submit as @${login}`,
+      githubPerks: [
+        'Display your real GitHub handle with verified badge',
+        'Sync best runs across devices seamlessly',
+        'Automatically carries over your pending score',
+      ],
+      submittedImproved: (rank, attempts) => `New personal best! Rank #${rank} (${attempts} attempts)`,
+      submittedKeptBest: (rank, attempts) => `Run logged. Kept higher rank #${rank} (${attempts} attempts)`,
+      submittedError: (err) => `Submit failed: ${err}`,
+      attemptsLabel: (n) => `Attempt #${n}`,
+      deckHeader: (total, upgraded) => `DECK (${total} · +${upgraded})`,
+      elitesLabel: (n) => `Elites ×${n}`,
+      hpLeftLabel: (hp, maxHp) => `HP ${hp}/${maxHp}`,
+      closeHistory: 'Close',
     },
   },
 };

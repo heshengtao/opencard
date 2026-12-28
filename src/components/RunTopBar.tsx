@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { BookOpen, Map as MapIcon, Package, ScrollText, X } from 'lucide-react';
-import { getActDef, TOTAL_ACTS } from '../engine/data/acts';
+import { getActDef, getGlobalActNumber, TOTAL_ACTS } from '../engine/data/acts';
 import type { RunQuest, RunState } from '../engine/types';
 import { useI18n } from '../i18n';
 import { useViewportSize } from '../ui/useViewportSize';
@@ -181,9 +181,18 @@ export function RunTopBar({
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
           <span
             className="shrink-0 px-1 py-[2px] font-mono-ui text-[8px] font-black tracking-[0.04em] text-[#FFFFFF]"
-            style={{ backgroundColor: actDef.accentColor }}
+            style={{
+              backgroundColor:
+                (run.mode ?? 'standard') === 'endless' && (run.loop ?? 1) >= 2
+                  ? '#E04832'
+                  : run.mode === 'daily'
+                    ? '#2563EB'
+                    : actDef.accentColor,
+            }}
           >
-            {actDef.shortLabel.replace('ACT ', '')}/{TOTAL_ACTS}
+            {run.mode === 'endless'
+              ? `L${run.loop ?? 1}·A${getGlobalActNumber(run.act, run.loop ?? 1)}`
+              : `${actDef.shortLabel.replace('ACT ', '')}/${TOTAL_ACTS}`}
           </span>
           <span className="min-w-0 flex-1 truncate font-display text-[12px] font-black tracking-[0.02em] text-[#181A1F]">
             {String(Math.max(0, run.floor)).padStart(2, '0')}·{title}
@@ -273,9 +282,20 @@ export function RunTopBar({
             >
               <span
                 className="px-1.5 py-[1px] font-mono-ui text-[9px] font-black tracking-[0.08em] text-[#FFFFFF]"
-                style={{ backgroundColor: actDef.accentColor }}
+                style={{
+                  backgroundColor:
+                    (run.mode ?? 'standard') === 'endless' && (run.loop ?? 1) >= 2
+                      ? '#E04832'
+                      : run.mode === 'daily'
+                        ? '#2563EB'
+                        : actDef.accentColor,
+                }}
               >
-                {actDef.shortLabel}/{TOTAL_ACTS}
+                {run.mode === 'endless'
+                  ? `LOOP ${run.loop ?? 1} · ACT ${getGlobalActNumber(run.act, run.loop ?? 1)}`
+                  : run.mode === 'daily'
+                    ? `DAILY ${run.dailySeedLabel ?? ''} · ${actDef.shortLabel}`
+                    : `${actDef.shortLabel}/${TOTAL_ACTS}`}
               </span>
               <span className={`font-display font-black tracking-[0.06em] text-[#F0BE00] ${isShortDesktop ? 'text-[13.5px]' : 'text-[16px]'}`}>
                 {String(Math.max(0, run.floor)).padStart(2, '0')}

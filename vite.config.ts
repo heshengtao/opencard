@@ -4,6 +4,7 @@ import type { Plugin } from 'vite';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import { isValidGuestCodename } from './src/shared/codenames';
 
 /**
  * Dev-only middleware for the local Card & Keyword Authoring Studio (`/?studio=1`).
@@ -70,8 +71,270 @@ function opencardStudioPlugin(): Plugin {
   };
 }
 
+/**
+ * Dev-only mock API for `/api/auth/*` and `/api/leaderboard/*` so Mode Select
+ * and Leaderboard flows work seamlessly against `npm run dev` without needing
+ * a remote Worker deployment. Persisted to `node_modules/.cache/opencard-dev-lb.json`.
+ */
+function opencardLeaderboardDevPlugin(): Plugin {
+  const storePath = path.resolve(process.cwd(), 'node_modules/.cache/opencard-dev-lb.json');
+  type DevRow = {
+    boardKey: string;
+    mode: 'daily' | 'endless';
+    dailyDate: string | null;
+    identityKey: string;
+    authType: 'guest' | 'github';
+    displayName: string;
+    avatarUrl: string | null;
+    githubLogin: string | null;
+    characterId: string;
+    victory: boolean;
+    score: number;
+    loopNum: number;
+    actNum: number;
+    floorNum: number;
+    totalFloors: number;
+    turnsPlayed: number;
+    durationSec: number;
+    hp: number;
+    maxHp: number;
+    elitesDefeated: number;
+    bossesDefeated: number;
+    attempts: number;
+    relics: string[];
+    deckSummary: { total: number; upgraded: number; topCards: Array<{ defId: string; upgraded: boolean }> };
+    scoreBreakdown: Record<string, number>;
+    createdAt: number;
+    updatedAt: number;
+  };
+
+  const loadRows = (): DevRow[] => {
+    try {
+      if (fs.existsSync(storePath)) {
+        return JSON.parse(fs.readFileSync(storePath, 'utf-8')) as DevRow[];
+      }
+    } catch {
+      // ignore corrupted dev cache
+    }
+    return [];
+  };
+
+  const saveRows = (rows: DevRow[]) => {
+    try {
+      fs.mkdirSync(path.dirname(storePath), { recursive: true });
+      fs.writeFileSync(storePath, JSON.stringify(rows, null, 2), 'utf-8');
+    } catch {
+      // ignore
+    }
+  };
+
+  const sortRows = (rows: DevRow[]) =>
+    [...rows].sort((a, b) => {
+      if (a.score !== b.score) return b.score - a.score;
+      if (a.totalFloors !== b.totalFloors) return b.totalFloors - a.totalFloors;
+      if (a.turnsPlayed !== b.turnsPlayed) return a.turnsPlayed - b.turnsPlayed;
+      return a.updatedAt - b.updatedAt;
+    });
+
+  const getTodayUtc8 = () => {
+    const shifted = new Date(Date.now() + 8 * 60 * 60 * 1000);
+    return `${shifted.getUTCFullYear()}-${String(shifted.getUTCMonth() + 1).padStart(2, '0')}-${String(
+      shifted.getUTCDate()
+    ).padStart(2, '0')}`;
+  };
+
+  return {
+    name: 'opencard-leaderboard-dev-api',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use('/api/', (req, res) => {
+        const url = new URL(req.originalUrl || req.url || '/', 'http://localhost');
+        const rawGuestHeader = String(req.headers['x-guest-identity'] || '').trim();
+        let guestHeader = rawGuestHeader;
+        try {
+          guestHeader = decodeURIComponent(rawGuestHeader);
+        } catch {
+          guestHeader = rawGuestHeader;
+        }
+        const activeIdentity = guestHeader.startsWith('guest:') && guestHeader.length <= 160 ? guestHeader : null;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+
+        const send = (status: number, payload: unknown) => {
+          res.statusCode = status;
+          res.end(JSON.stringify(payload));
+        };
+
+        if (url.pathname === '/api/auth/me' && req.method === 'GET') {
+          return send(200, { authenticated: false, githubOAuthEnabled: false, user: null });
+        }
+        if (url.pathname === '/api/auth/logout' && req.method === 'POST') {
+          return send(200, { ok: true });
+        }
+        if (url.pathname === '/api/auth/github' && req.method === 'GET') {
+          res.statusCode = 302;
+          res.setHeader('Location', '/?auth=github_unconfigured');
+          res.end();
+          return;
+        }
+        if (url.pathname === '/api/leaderboard/summary' && req.method === 'GET') {
+          const dailyDate = url.searchParams.get('date') || getTodayUtc8();
+          const boardKey = `daily:${dailyDate}`;
+          const rows = loadRows();
+          const dailyRows = rows.filter((r) => r.boardKey === boardKey);
+          const myDaily = activeIdentity
+            ? dailyRows.find((r) => r.identityKey === activeIdentity)
+            : undefined;
+          const myEndless = activeIdentity
+            ? rows.find((r) => r.boardKey === 'endless' && r.identityKey === activeIdentity)
+            : undefined;
+          return send(200, {
+            dailyDate,
+            dailyTotal: dailyRows.length,
+            dailyClears: dailyRows.filter((r) => r.victory).length,
+            myDailyBest: myDaily
+              ? { score: myDaily.score, victory: myDaily.victory, attempts: myDaily.attempts }
+              : null,
+            myEndlessBest: myEndless
+              ? {
+                  score: myEndless.score,
+                  loopNum: myEndless.loopNum,
+                  actNum: myEndless.actNum,
+                  floorNum: myEndless.floorNum,
+                  attempts: myEndless.attempts,
+                }
+              : null,
+          });
+        }
+        if (url.pathname === '/api/leaderboard' && req.method === 'GET') {
+          const mode = url.searchParams.get('mode') === 'endless' ? 'endless' : 'daily';
+          const dailyDate = mode === 'daily' ? url.searchParams.get('date') || getTodayUtc8() : null;
+          const boardKey = mode === 'endless' ? 'endless' : `daily:${dailyDate}`;
+          const limit = Math.max(1, Math.min(100, Number(url.searchParams.get('limit') || 50)));
+          const boardRows = sortRows(loadRows().filter((r) => r.boardKey === boardKey));
+          const entries = boardRows.slice(0, limit).map((r, i) => ({
+            ...r,
+            rank: i + 1,
+            isMe: Boolean(activeIdentity && r.identityKey === activeIdentity),
+          }));
+          const myEntry = activeIdentity
+            ? entries.find((e) => e.isMe) ??
+              (() => {
+                const idx = boardRows.findIndex((r) => r.identityKey === activeIdentity);
+                return idx >= 0 ? { ...boardRows[idx], rank: idx + 1, isMe: true } : null;
+              })()
+            : null;
+          return send(200, {
+            boardKey,
+            mode,
+            date: dailyDate,
+            totalEntries: boardRows.length,
+            clearCount: boardRows.filter((r) => r.victory).length,
+            entries,
+            myEntry,
+          });
+        }
+        if (url.pathname === '/api/leaderboard/submit' && req.method === 'POST') {
+          let raw = '';
+          req.on('data', (chunk) => {
+            raw += String(chunk);
+          });
+          req.on('end', () => {
+            try {
+              const body = JSON.parse(raw) as Record<string, unknown>;
+              const mode = body.mode === 'endless' ? 'endless' : body.mode === 'daily' ? 'daily' : null;
+              if (!mode) return send(400, { ok: false, error: 'invalid_mode' });
+              const dailyDate = mode === 'daily' ? String(body.dailyDate || getTodayUtc8()) : null;
+              if (body.authType !== 'guest') {
+                return send(401, { ok: false, error: 'github_auth_required' });
+              }
+              const guestToken = String(body.guestToken || '').trim();
+              const displayName = String(body.displayName || '').trim();
+              if (!/^[a-zA-Z0-9_-]{8,64}$/.test(guestToken) || !isValidGuestCodename(displayName)) {
+                return send(400, { ok: false, error: 'invalid_guest_codename' });
+              }
+              const boardKey = mode === 'endless' ? 'endless' : `daily:${dailyDate}`;
+              const identityKey = `guest:${guestToken}:${displayName}`;
+              const rows = loadRows();
+              const existingIdx = rows.findIndex(
+                (r) => r.boardKey === boardKey && r.identityKey === identityKey
+              );
+              const now = Date.now();
+              const nextData: DevRow = {
+                boardKey,
+                mode,
+                dailyDate,
+                identityKey,
+                authType: 'guest',
+                displayName,
+                avatarUrl: null,
+                githubLogin: null,
+                characterId: String(body.characterId || 'deepseek'),
+                victory: body.victory === true,
+                score: Math.max(0, Math.round(Number(body.score || 0))),
+                loopNum: Math.max(1, Math.round(Number(body.loopNum || 1))),
+                actNum: Math.max(1, Math.round(Number(body.actNum || 1))),
+                floorNum: Math.max(0, Math.round(Number(body.floorNum || 0))),
+                totalFloors: Math.max(0, Math.round(Number(body.totalFloors || 0))),
+                turnsPlayed: Math.max(0, Math.round(Number(body.turnsPlayed || 0))),
+                durationSec: Math.max(1, Math.round(Number(body.durationSec || 1))),
+                hp: Math.max(0, Math.round(Number(body.hp || 0))),
+                maxHp: Math.max(1, Math.round(Number(body.maxHp || 1))),
+                elitesDefeated: Math.max(0, Math.round(Number(body.elitesDefeated || 0))),
+                bossesDefeated: Math.max(0, Math.round(Number(body.bossesDefeated || 0))),
+                attempts: 1,
+                relics: Array.isArray(body.relics) ? (body.relics as string[]).slice(0, 60) : [],
+                deckSummary: (body.deckSummary as DevRow['deckSummary']) || {
+                  total: 0,
+                  upgraded: 0,
+                  topCards: [],
+                },
+                scoreBreakdown: (body.scoreBreakdown as Record<string, number>) || {},
+                createdAt: now,
+                updatedAt: now,
+              };
+              let improved = true;
+              let saved: DevRow;
+              if (existingIdx < 0) {
+                rows.push(nextData);
+                saved = nextData;
+              } else {
+                const prev = rows[existingIdx];
+                const isBetter =
+                  nextData.score !== prev.score
+                    ? nextData.score > prev.score
+                    : nextData.totalFloors !== prev.totalFloors
+                      ? nextData.totalFloors > prev.totalFloors
+                      : nextData.turnsPlayed < prev.turnsPlayed;
+                improved = isBetter;
+                saved = isBetter
+                  ? { ...nextData, attempts: prev.attempts + 1, createdAt: prev.createdAt }
+                  : { ...prev, attempts: prev.attempts + 1 };
+                rows[existingIdx] = saved;
+              }
+              saveRows(rows);
+              const ranked = sortRows(rows.filter((r) => r.boardKey === boardKey));
+              const rank = ranked.findIndex((r) => r.identityKey === identityKey) + 1;
+              return send(200, {
+                ok: true,
+                improved,
+                attempts: saved.attempts,
+                rank: rank || 1,
+                entry: { ...saved, rank: rank || 1, isMe: true },
+              });
+            } catch (err) {
+              return send(400, { ok: false, error: String(err) });
+            }
+          });
+          return;
+        }
+        return send(404, { ok: false, error: 'not_found' });
+      });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), opencardStudioPlugin()],
+  plugins: [react(), tailwindcss(), opencardStudioPlugin(), opencardLeaderboardDevPlugin()],
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts'],

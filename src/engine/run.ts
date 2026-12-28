@@ -7,7 +7,7 @@ import {
   startBattle,
   startNextPlayerTurn,
 } from './battle';
-import { getActDef, TOTAL_ACTS } from './data/acts';
+import { TOTAL_ACTS } from './data/acts';
 import {
   CARDS,
   GIFT_CARD_IDS,
@@ -24,12 +24,14 @@ import {
   getCheckpointOptionsForPioneerAndSlot,
 } from './data/checkpoints';
 import {
-  ELITE_ENCOUNTERS,
+  getBossPoolForAct,
+  getEliteEncounterPool,
   getNormalEncounterPool,
 } from './data/enemies';
 import { EVENTS, getEventDef } from './data/events';
 import { getEligibleRelicsForRun, getRelicDef } from './data/relics';
 import { generateActMap, getSelectableNodeIds } from './map';
+import { getDailyChallengeConfig, getDailyDateString } from './modes';
 import { nextRand, pickOneDeterministic, randInt, shuffleDeterministic } from './rng';
 import { getStorageAdapter } from './storage';
 import type {
@@ -44,6 +46,7 @@ import type {
   Context21State,
   EventChoice,
   EventOutcomePayload,
+  GameMode,
   PlayableCharacterId,
   RewardState,
   RunQuest,
@@ -56,31 +59,48 @@ import type {
 
 export const SAVE_KEY = 'opencard_run_save_v4';
 
+export interface CreateRunOptions {
+  mode?: GameMode;
+  dailyDate?: string;
+  dailySeedLabel?: string;
+  startingRelicId?: string;
+  startingDeckIds?: string[];
+}
+
 export function createInitialRun(
   characterId: PlayableCharacterId = 'deepseek',
-  seed = Date.now() & 0xffffffff
+  seed = Date.now() & 0xffffffff,
+  opts?: CreateRunOptions
 ): RunState {
   const char = getCharacterDef(characterId);
   let nextUid = 1;
-  const deck: CardInstance[] = char.startingDeck.map((defId) => ({
+  const deckIds = opts?.startingDeckIds ?? char.startingDeck;
+  const deck: CardInstance[] = deckIds.map((defId) => ({
     uid: `d_${nextUid++}`,
     defId,
     upgraded: false,
   }));
+  const startingRelicId = opts?.startingRelicId ?? char.startingRelicId;
+  const maxHp = char.maxHp + (startingRelicId === 'arch_seal' ? 6 : 0);
 
   return {
     version: 4,
     seed,
     rngState: seed >>> 0 || 1337,
+    mode: opts?.mode ?? 'standard',
+    loop: 1,
+    dailyDate: opts?.dailyDate,
+    dailySeedLabel: opts?.dailySeedLabel,
+    startedAtMs: Date.now(),
     phase: 'map',
     selectedCharacterId: characterId,
     characterId,
-    hp: char.maxHp,
-    maxHp: char.maxHp,
+    hp: maxHp,
+    maxHp,
     baseEnergy: char.baseEnergy,
     gold: 95,
     deck,
-    relics: [char.startingRelicId],
+    relics: [startingRelicId],
     exhaustedRelics: [],
     relicCharges: {},
     freeShopPurgeAvailable: false,
@@ -108,8 +128,38 @@ export function createInitialRun(
       cardsPlayed: 0,
       enemiesDefeated: 0,
       damageDealt: 0,
+      elitesDefeated: 0,
+      bossesDefeated: 0,
     },
   };
+}
+
+export function createDailyRun(dateStr: string = getDailyDateString()): RunState {
+  const cfg = getDailyChallengeConfig(dateStr);
+  return createInitialRun(cfg.characterId, cfg.seed, {
+    mode: 'daily',
+    dailyDate: cfg.dateStr,
+    dailySeedLabel: cfg.seedLabel,
+    startingRelicId: cfg.startingRelicId,
+    startingDeckIds: cfg.startingDeckIds,
+  });
+}
+
+export function createEndlessRun(
+  characterId: PlayableCharacterId = 'deepseek',
+  seed = Date.now() & 0xffffffff
+): RunState {
+  return createInitialRun(characterId, seed, { mode: 'endless' });
+}
+
+export function continueRunIntoEndless(run: RunState): RunState {
+  const transitioned: RunState = {
+    ...run,
+    mode: 'endless',
+    finishedAtMs: undefined,
+    loop: Math.max(1, run.loop ?? 1),
+  };
+  return advanceToNextAct(transitioned);
 }
 
 function makeDeckCard(run: RunState, defId: string, upgraded = false): CardInstance {
@@ -506,7 +556,17 @@ function buildReward(
 
   const rerollsRemaining = run.relics.includes('free_reroll_chip') ? 2 : 1;
   const isBossReward = nodeType === 'boss';
-  const nextActNumber = isBossReward ? (Math.min(TOTAL_ACTS, run.act + 1) as ActNumber) : undefined;
+  const isEndlessLoopWrap = isBossReward && (run.mode ?? 'standard') === 'endless' && run.act >= TOTAL_ACTS;
+  const nextActNumber = isBossReward
+    ? isEndlessLoopWrap
+      ? (1 as ActNumber)
+      : (Math.min(TOTAL_ACTS, run.act + 1) as ActNumber)
+    : undefined;
+  const nextLoopNumber = isBossReward
+    ? isEndlessLoopWrap
+      ? (run.loop ?? 1) + 1
+      : (run.loop ?? 1)
+    : undefined;
   const nextActHealPreview = isBossReward
     ? Math.max(20, Math.round((run.maxHp - run.hp) * 0.75))
     : undefined;
@@ -525,6 +585,7 @@ function buildReward(
       isBossReward,
       bossRelicChoices,
       nextActNumber,
+      nextLoopNumber,
       nextActHealPreview,
     },
     state: s,
@@ -687,11 +748,14 @@ export function enterMapNode(run: RunState, nodeId: string): RunState {
   if (node.type === 'battle' || node.type === 'elite' || node.type === 'boss') {
     let enemyDefIds: string[];
     if (node.type === 'boss') {
-      enemyDefIds = [node.bossId ?? getActDef(next.act).bossId];
+      const bossPool = getBossPoolForAct(next.act);
+      const pickedBoss = pickOneDeterministic(bossPool, next.rngState);
+      next.rngState = pickedBoss.state;
+      enemyDefIds = [node.bossId && bossPool.includes(node.bossId) ? node.bossId : pickedBoss.item];
     } else {
       const encPool =
         node.type === 'elite'
-          ? ELITE_ENCOUNTERS
+          ? getEliteEncounterPool(next.act)
           : getNormalEncounterPool(next.act, node.floor);
       const picked = pickOneDeterministic(encPool, next.rngState);
       next.rngState = picked.state;
@@ -718,6 +782,7 @@ export function enterMapNode(run: RunState, nodeId: string): RunState {
       seed: next.seed,
       rngState: next.rngState,
       act: next.act,
+      loop: next.loop ?? 1,
       floor: node.floor,
       nodeType: node.type,
       characterId: next.characterId,
@@ -772,11 +837,16 @@ export function enterMapNode(run: RunState, nodeId: string): RunState {
       bonusCardDefId = rolled.choices[0];
     }
 
+    const mimicRoll = nextRand(next.rngState);
+    next.rngState = mimicRoll.state;
+    const isMimic = mimicRoll.value < 0.25;
+
     next.treasure = {
       opened: false,
       relicId,
       gold,
       bonusCardDefId,
+      isMimic,
     };
     next.phase = 'treasure';
     return next;
@@ -880,6 +950,7 @@ export function finalizeBattleIfEnded(run: RunState): RunState {
 
   if (b.status === 'defeat') {
     updated.phase = 'defeat';
+    updated.finishedAtMs = Date.now();
     return updated;
   }
 
@@ -909,17 +980,33 @@ export function finalizeBattleIfEnded(run: RunState): RunState {
         winState.exhaustedRelics = [...winState.exhaustedRelics, 'gradient_descent'];
       }
     }
-    winState.gold = Math.max(0, winState.gold + b.bonusGoldEarned);
+    winState.gold = Math.max(0, winState.gold + b.bonusGoldEarned + (b.isMimicBattle ? 50 : 0));
+    if (b.bountyRefineGranted) {
+      const upgradable = winState.deck.filter((c) => !c.upgraded && getCardDef(c.defId).upgrade);
+      if (upgradable.length > 0) {
+        const upPick = pickOneDeterministic(upgradable, winState.rngState);
+        winState.rngState = upPick.state;
+        winState.deck = winState.deck.map((c) =>
+          c.uid === upPick.item.uid ? { ...c, upgraded: true } : c
+        );
+      }
+    }
+    if (b.bonusGiftCardDefId && CARDS[b.bonusGiftCardDefId]) {
+      winState = addCardToRunDeck(winState, b.bonusGiftCardDefId);
+    }
     winState.stats = {
       ...winState.stats,
       enemiesDefeated: winState.stats.enemiesDefeated + b.enemies.length,
+      elitesDefeated: (winState.stats.elitesDefeated ?? 0) + (b.nodeType === 'elite' ? 1 : 0),
+      bossesDefeated: (winState.stats.bossesDefeated ?? 0) + (b.nodeType === 'boss' ? 1 : 0),
     };
     winState = advanceQuests(winState, 'battles_won', 1);
     winState = advanceQuests(winState, 'enemies_defeated', b.enemies.length);
     if (b.nodeType === 'boss') {
-      if (winState.act >= TOTAL_ACTS) {
+      if ((winState.mode ?? 'standard') !== 'endless' && winState.act >= TOTAL_ACTS) {
         winState.battle = null;
         winState.phase = 'victory';
+        winState.finishedAtMs = Date.now();
         return winState;
       }
       const r = buildReward(winState, 'boss');
@@ -930,6 +1017,13 @@ export function finalizeBattleIfEnded(run: RunState): RunState {
       return winState;
     }
     const r = buildReward(winState, b.nodeType === 'elite' ? 'elite' : 'battle');
+    if (b.isMimicBattle && !r.reward.relicId) {
+      const mRelic = rollWeightedRelic(winState.characterId, winState.relics, r.state, [
+        { rarity: 'rare', weight: 100 },
+      ]);
+      r.state = mRelic.state;
+      if (mRelic.relicId) r.reward.relicId = mRelic.relicId;
+    }
     winState.reward = r.reward;
     winState.rngState = r.state;
     winState.battle = null;
@@ -1088,11 +1182,23 @@ export function advanceToNextAct(run: RunState): RunState {
     next = claimRewardGold(next);
   }
   const healAmt = Math.max(20, Math.round((next.maxHp - next.hp) * 0.75));
-  const nextAct = Math.min(TOTAL_ACTS, next.act + 1) as ActNumber;
-  const actSeed = ((next.seed ^ (nextAct * 0x9e3779b1)) >>> 0) || nextAct * 1337;
+  const isEndlessLoopWrap = (next.mode ?? 'standard') === 'endless' && next.act >= TOTAL_ACTS;
+  const nextAct: ActNumber = isEndlessLoopWrap
+    ? 1
+    : (Math.min(TOTAL_ACTS, next.act + 1) as ActNumber);
+  const nextLoop = isEndlessLoopWrap ? (next.loop ?? 1) + 1 : (next.loop ?? 1);
+  const nextVisitedPioneers =
+    isEndlessLoopWrap && next.visitedPioneers.length >= ANCIENT_PIONEER_ORDER.length
+      ? []
+      : next.visitedPioneers;
+  const actSeed =
+    ((next.seed ^ ((nextLoop * 17 + nextAct) * 0x9e3779b1)) >>> 0) ||
+    (nextLoop * 100 + nextAct) * 1337;
   return {
     ...next,
     act: nextAct,
+    loop: nextLoop,
+    visitedPioneers: nextVisitedPioneers,
     hp: Math.min(next.maxHp, next.hp + healAmt),
     map: generateActMap(actSeed, nextAct),
     currentNodeId: null,
@@ -1717,12 +1823,13 @@ function transitionToWarpPhase(
     return next;
   }
   // elite_battle
-  const encPick = pickOneDeterministic(ELITE_ENCOUNTERS, next.rngState);
+  const encPick = pickOneDeterministic(getEliteEncounterPool(next.act), next.rngState);
   next.rngState = encPick.state;
   next.battle = startBattle({
     seed: next.seed,
     rngState: next.rngState,
     act: next.act,
+    loop: next.loop ?? 1,
     floor: next.floor,
     nodeType: 'elite',
     characterId: next.characterId,
@@ -2124,6 +2231,33 @@ export function chooseEventOption(run: RunState, choiceId: string): RunState {
 
 export function openTreasureChest(run: RunState): RunState {
   if (run.phase !== 'treasure' || !run.treasure || run.treasure.opened) return run;
+  if (run.treasure.isMimic) {
+    const mimicBattle = startBattle({
+      seed: run.seed,
+      rngState: run.rngState,
+      act: run.act,
+      loop: run.loop ?? 1,
+      floor: run.floor,
+      nodeType: 'elite',
+      characterId: run.characterId,
+      hp: run.hp,
+      maxHp: run.maxHp,
+      baseEnergy: run.baseEnergy,
+      deck: run.deck,
+      relics: run.relics,
+      exhaustedRelics: run.exhaustedRelics ?? [],
+      relicCharges: run.relicCharges ?? {},
+      enemyDefIds: ['mimic_chest'],
+    });
+    mimicBattle.isMimicBattle = true;
+    return {
+      ...run,
+      rngState: mimicBattle.rngState,
+      treasure: null,
+      battle: mimicBattle,
+      phase: 'battle',
+    };
+  }
   let next: RunState = {
     ...run,
     gold: run.gold + run.treasure.gold,

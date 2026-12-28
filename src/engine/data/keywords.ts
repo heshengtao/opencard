@@ -162,6 +162,43 @@ export const KEYWORDS: KeywordDef[] = [
     colorDark: '#C4B5FD',
     description: '生成 1 张本回合 0 费且归档的临时复制品。',
   },
+  // ===== 四象机房元素异常（全部为纯负面 Debuff · 敌我对称）=====
+  {
+    id: 'el_thermal',
+    term: '过热',
+    en: 'OVERHEAT',
+    owner: 'neutral',
+    colorLight: '#DC2626',
+    colorDark: '#FCA5A5',
+    description: '过热(X)：持续 X 回合（每回合-1），回合末受 4 点伤害。',
+  },
+  {
+    id: 'el_cryo',
+    term: '冰冻',
+    en: 'FREEZE',
+    owner: 'neutral',
+    colorLight: '#0284C7',
+    colorDark: '#7DD3FC',
+    description: '冰冻(X)：持续 X 回合（每回合-1），攻击伤害 -25%。',
+  },
+  {
+    id: 'el_volt',
+    term: '触电',
+    en: 'SHOCK',
+    owner: 'neutral',
+    colorLight: '#CA8A04',
+    colorDark: '#FDE047',
+    description: '触电(X)：持续 X 回合（每回合-1），受到伤害 +25%。',
+  },
+  {
+    id: 'el_entropy',
+    term: '病毒',
+    en: 'VIRUS',
+    owner: 'neutral',
+    colorLight: '#15803D',
+    colorDark: '#86EFAC',
+    description: '病毒(X)：持续 X 回合（每回合-1），获得护甲 -30%。',
+  },
 ];
 
 export const KEYWORD_BY_TERM: Record<string, KeywordDef> = Object.fromEntries(
