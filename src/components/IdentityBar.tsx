@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Dices, LogOut } from 'lucide-react';
+import { ChevronDown, Dices, LogOut, X } from 'lucide-react';
 import { useI18n } from '../i18n';
 import type { IdentityState } from '../services/identity';
 import type { AuthUser } from '../services/leaderboardApi';
@@ -28,6 +28,7 @@ export function IdentityBar({
   compact = false,
   onRerollGuest,
   onSelectHistoryCodename,
+  onDeleteHistoryCodename,
   onLinkGithub,
   onLogoutGithub,
 }: {
@@ -37,6 +38,7 @@ export function IdentityBar({
   compact?: boolean;
   onRerollGuest: () => void;
   onSelectHistoryCodename: (name: string) => void;
+  onDeleteHistoryCodename?: (name: string) => void;
   onLinkGithub: () => void;
   onLogoutGithub: () => void;
 }) {
@@ -246,35 +248,51 @@ export function IdentityBar({
                     const active = item.codename === identity.activeCodename;
                     const parts = splitGuestCodename(item.codename);
                     return (
-                      <button
-                        key={item.codename}
-                        type="button"
-                        onClick={() => {
-                          onSelectHistoryCodename(item.codename);
-                          setOpen(false);
-                        }}
-                        className={`flex cursor-pointer items-center justify-between px-2.5 py-1.5 text-left text-[11px] transition-colors ${
-                          active
-                            ? 'border-[1.5px] border-[#181A1F] bg-[#FFFBEF] font-black text-[#181A1F]'
-                            : 'border border-[#CBD5E1] bg-[#F8FAFC] font-bold text-[#334155] hover:border-[#181A1F]'
-                        }`}
-                      >
-                        <span className="truncate">
-                          {parts.label}{' '}
-                          <span className="font-mono-ui text-[10px] font-bold text-[#64748B]">
-                            {parts.tag}
+                      <div key={item.codename} className="flex items-stretch gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onSelectHistoryCodename(item.codename);
+                            setOpen(false);
+                          }}
+                          className={`flex min-w-0 flex-1 cursor-pointer items-center justify-between px-2.5 py-1.5 text-left text-[11px] transition-colors ${
+                            active
+                              ? 'border-[1.5px] border-[#181A1F] bg-[#FFFBEF] font-black text-[#181A1F]'
+                              : 'border border-[#CBD5E1] bg-[#F8FAFC] font-bold text-[#334155] hover:border-[#181A1F]'
+                          }`}
+                        >
+                          <span className="truncate">
+                            {parts.label}{' '}
+                            <span className="font-mono-ui text-[10px] font-bold text-[#64748B]">
+                              {parts.tag}
+                            </span>
                           </span>
-                        </span>
-                        {active ? (
-                          <span className="font-mono-ui ml-2 shrink-0 bg-[#F0BE00] px-1.5 py-0.5 text-[9px] font-black text-[#181A1F]">
-                            {ui.identity.currentTag}
-                          </span>
-                        ) : (
-                          <span className="font-mono-ui ml-2 shrink-0 text-[9.5px] text-[#64748B]">
-                            {ui.identity.usedTimes(item.uses)}
-                          </span>
+                          {active ? (
+                            <span className="font-mono-ui ml-2 shrink-0 bg-[#F0BE00] px-1.5 py-0.5 text-[9px] font-black text-[#181A1F]">
+                              {ui.identity.currentTag}
+                            </span>
+                          ) : (
+                            <span className="font-mono-ui ml-2 shrink-0 text-[9.5px] text-[#64748B]">
+                              {ui.identity.usedTimes(item.uses)}
+                            </span>
+                          )}
+                        </button>
+                        {onDeleteHistoryCodename && (
+                          <button
+                            type="button"
+                            data-delete-codename={item.codename}
+                            title={ui.identity.deleteCodenameTitle}
+                            aria-label={ui.identity.deleteCodenameTitle}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onDeleteHistoryCodename(item.codename);
+                            }}
+                            className="flex w-7 shrink-0 cursor-pointer items-center justify-center border border-[#CBD5E1] bg-[#F8FAFC] text-[#64748B] transition-colors hover:border-[#E04832] hover:bg-[#FEF2F2] hover:text-[#B91C1C]"
+                          >
+                            <X size={12} strokeWidth={2.4} />
+                          </button>
                         )}
-                      </button>
+                      </div>
                     );
                   })
                 )}

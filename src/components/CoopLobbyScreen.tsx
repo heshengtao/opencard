@@ -21,6 +21,7 @@ export function CoopLobbyScreen({
   onEnterRoom,
   onRerollGuest,
   onSelectHistoryCodename,
+  onDeleteHistoryCodename,
   onLinkGithub,
   onLogoutGithub,
 }: {
@@ -31,6 +32,7 @@ export function CoopLobbyScreen({
   onEnterRoom: (roomCode: string) => void;
   onRerollGuest: () => void;
   onSelectHistoryCodename: (name: string) => void;
+  onDeleteHistoryCodename?: (name: string) => void;
   onLinkGithub: () => void;
   onLogoutGithub: () => void;
 }) {
@@ -188,6 +190,7 @@ export function CoopLobbyScreen({
           compact={portraitMode}
           onRerollGuest={onRerollGuest}
           onSelectHistoryCodename={onSelectHistoryCodename}
+          onDeleteHistoryCodename={onDeleteHistoryCodename}
           onLinkGithub={onLinkGithub}
           onLogoutGithub={onLogoutGithub}
         />

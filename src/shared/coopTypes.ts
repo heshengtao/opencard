@@ -104,7 +104,6 @@ export type CoopClientAction =
   | { type: 'toggle_ready' }
   | { type: 'start_run' }
   | { type: 'vote_node'; nodeId: string }
-  | { type: 'confirm_node'; nodeId?: string }
   | { type: 'play_card'; cardUid: string; targetEnemyUid?: string }
   | { type: 'resolve_hand_choice'; selectedUids: string[] }
   | { type: 'assist_ally'; targetSlot: number }

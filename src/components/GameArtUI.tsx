@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import type { ReactNode, RefObject, PointerEvent as ReactPointerEvent, MouseEvent as ReactMouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  Archive,
   Award,
   BatteryCharging,
   BookOpen,
@@ -12,13 +11,10 @@ import {
   Crown,
   Fan,
   Feather,
-  Flame,
-  Globe,
   Hourglass,
   KeyRound,
   Lock,
   Orbit,
-  RefreshCw,
   Shield,
   Skull,
   Sparkles,
@@ -27,8 +23,9 @@ import {
   Utensils,
   Zap,
 } from 'lucide-react';
+import { CUSTOM_CARD_ART_IDS } from '../engine/data/customCardArt';
 import { RELIC_RARITY_COLOR } from '../engine/data/relics';
-import type { EnemyState, PlayerState } from '../engine/types';
+import type { ArtMotif, EnemyState, PlayerState } from '../engine/types';
 import { useI18n } from '../i18n';
 import { assetUrl } from '../ui/assetUrl';
 import { isFinePointer } from '../ui/pointerEnv';
@@ -316,13 +313,14 @@ function RelicTooltipPortal({
   );
 }
 
-/** Octagonal chamfered relic tile with closed SVG outline (supports exhausted state & remaining charges). */
+/** Octagonal chamfered relic tile with closed SVG outline (supports exhausted state, remaining charges & desktop trigger burst). */
 export function RelicBadge({
   relicId,
   size = 48,
   showTooltip = true,
   exhausted = false,
   charges,
+  triggerGen = 0,
   onClick,
   className = '',
 }: {
@@ -331,6 +329,7 @@ export function RelicBadge({
   showTooltip?: boolean;
   exhausted?: boolean;
   charges?: number;
+  triggerGen?: number;
   onClick?: () => void;
   className?: string;
 }) {
@@ -339,6 +338,16 @@ export function RelicBadge({
   const isVirus = def.rarity === 'virus';
   const ref = useRef<HTMLDivElement | null>(null);
   const [tipPos, setTipPos] = useState<{ left: number; top: number } | null>(null);
+  const [activeBurstGen, setActiveBurstGen] = useState(0);
+
+  useEffect(() => {
+    if (triggerGen <= 0) return;
+    setActiveBurstGen(triggerGen);
+    const t = window.setTimeout(() => {
+      setActiveBurstGen((curr) => (curr === triggerGen ? 0 : curr));
+    }, 700);
+    return () => window.clearTimeout(t);
+  }, [triggerGen]);
 
   const openTip = () => {
     if (!showTooltip || !ref.current) return;
@@ -358,6 +367,8 @@ export function RelicBadge({
   useTouchTooltipDismiss(Boolean(tipPos), () => setTipPos(null), ref);
 
   const cut = Math.max(6, Math.round(size * 0.16));
+  const clipPoly = `polygon(${cut}px 0, calc(100% - ${cut}px) 0, 100% ${cut}px, 100% calc(100% - ${cut}px), calc(100% - ${cut}px) 100%, ${cut}px 100%, 0 calc(100% - ${cut}px), 0 ${cut}px)`;
+  const burstActive = activeBurstGen > 0;
 
   const interactiveProps =
     showTooltip || onClick
@@ -375,6 +386,7 @@ export function RelicBadge({
       <div
         ref={ref}
         data-relic-badge={relicId}
+        data-relic-triggered={burstActive ? 'true' : undefined}
         role={onClick ? 'button' : undefined}
         tabIndex={onClick ? 0 : undefined}
         onKeyDown={
@@ -393,21 +405,75 @@ export function RelicBadge({
         {...interactiveProps}
         style={{ width: `${size}px`, height: `${size}px` }}
         className={`relative shrink-0 transition-transform duration-150 ${
+          burstActive ? 'z-30' : ''
+        } ${
           showTooltip || onClick ? 'hover:scale-106' : ''
         } ${exhausted ? 'opacity-50 grayscale' : ''} ${
           onClick ? 'touch-safe-button cursor-pointer' : showTooltip ? 'cursor-help' : ''
         } ${className}`}
       >
-        <ArkFrame
-          chamfer={{ tl: cut, tr: cut, br: cut, bl: cut }}
-          fill={exhausted ? '#E2E0DC' : isVirus ? '#FFF0F3' : '#F9F6EE'}
-          stroke={exhausted ? '#991B1B' : isVirus ? '#BE123C' : 'rgba(24,26,31,0.38)'}
-          strokeWidth={exhausted || isVirus ? 1.6 : 1.3}
-          shadow="drop-shadow(0 2px 4px rgba(24,26,31,0.08))"
-          className="h-full w-full"
+        {burstActive && (
+          <span
+            key={`ring-${activeBurstGen}`}
+            aria-hidden="true"
+            className="animate-relic-ring pointer-events-none absolute -inset-[3px]"
+            style={{
+              clipPath: clipPoly,
+              backgroundColor: isVirus ? 'rgba(224,72,50,0.28)' : 'rgba(240,190,0,0.34)',
+              boxShadow: isVirus
+                ? 'inset 0 0 0 2.5px #E04832'
+                : 'inset 0 0 0 2.5px #F0BE00',
+            }}
+          />
+        )}
+        <div
+          key={`tile-${activeBurstGen}`}
+          className={`relative h-full w-full ${
+            burstActive
+              ? isVirus
+                ? 'animate-relic-trigger-virus'
+                : 'animate-relic-trigger'
+              : ''
+          }`}
         >
-          <RelicVectorGlyph relicId={relicId} size={Math.round(size * 0.56)} />
-        </ArkFrame>
+          <ArkFrame
+            chamfer={{ tl: cut, tr: cut, br: cut, bl: cut }}
+            fill={exhausted ? '#E2E0DC' : isVirus ? '#FFF0F3' : '#F9F6EE'}
+            stroke={
+              burstActive
+                ? isVirus
+                  ? '#E04832'
+                  : '#F0BE00'
+                : exhausted
+                  ? '#991B1B'
+                  : isVirus
+                    ? '#BE123C'
+                    : 'rgba(24,26,31,0.38)'
+            }
+            strokeWidth={burstActive ? 2.4 : exhausted || isVirus ? 1.6 : 1.3}
+            shadow="drop-shadow(0 2px 4px rgba(24,26,31,0.08))"
+            className="h-full w-full"
+          >
+            <RelicVectorGlyph relicId={relicId} size={Math.round(size * 0.56)} />
+          </ArkFrame>
+          {burstActive && (
+            <span
+              key={`shine-${activeBurstGen}`}
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 overflow-hidden"
+              style={{ clipPath: clipPoly }}
+            >
+              <span
+                className="animate-relic-shine absolute inset-y-[-20%] left-0 w-[62%]"
+                style={{
+                  background: isVirus
+                    ? 'linear-gradient(90deg, transparent 0%, rgba(255,220,220,0.88) 50%, transparent 100%)'
+                    : 'linear-gradient(90deg, transparent 0%, rgba(255,253,220,0.92) 50%, transparent 100%)',
+                }}
+              />
+            </span>
+          )}
+        </div>
         {isVirus && !exhausted && (
           <span
             aria-hidden="true"
@@ -462,7 +528,7 @@ export function OrnateHpBar({
   delayedHp?: number;
   block?: number;
   width?: number;
-  tone?: 'player' | 'enemy' | 'boss';
+  tone?: 'player' | 'ally' | 'enemy' | 'boss';
   showHeart?: boolean;
   className?: string;
 }) {
@@ -473,7 +539,7 @@ export function OrnateHpBar({
   );
 
   const fillColor =
-    tone === 'boss' ? '#C8321F' : '#E04832';
+    tone === 'boss' ? '#C8321F' : tone === 'ally' ? '#2563EB' : '#E04832';
 
   return (
     <div className={`flex items-center gap-2.5 select-none ${className}`}>
@@ -499,8 +565,8 @@ export function OrnateHpBar({
         >
           <div className="h-[28%] w-full bg-white/18" />
         </div>
-        {/* Crisp white heart on left inside player bar */}
-        {showHeart && tone === 'player' && (
+        {/* Crisp white heart on left inside player/ally bar */}
+        {showHeart && (tone === 'player' || tone === 'ally') && (
           <svg
             viewBox="0 0 20 20"
             width={15}
@@ -1020,8 +1086,254 @@ export function AllyStatusChip({
   );
 }
 
+const COUNTER_ART_MOTIF_MAP: Record<ArtMotif, string> = {
+  whale_tail: 'whale_tail',
+  deep_wave: 'deep_wave',
+  book_tea: 'book_tea',
+  whale_star: 'whale_star',
+  pages: 'pages',
+  compass: 'compass',
+  knot: 'knot',
+  shield: 'shield',
+  spark: 'spark',
+  prism: 'counter_prism',
+  hourglass: 'hourglass',
+  circuit: 'circuit',
+  eclipse: 'zero_core',
+  feather: 'lora_branch',
+  glitch: 'glitch',
+  guardrail_wall: 'guardrail_wall',
+  counter_prism: 'counter_prism',
+  zero_core: 'zero_core',
+  server_cluster: 'server_cluster',
+  root_terminal: 'root_terminal',
+  lora_branch: 'lora_branch',
+  sota_crown: 'sota_crown',
+  quant_matrix: 'quant_matrix',
+};
+
+export function getCounterArtUrl(
+  artCardId?: string,
+  artMotif: ArtMotif = 'circuit'
+): { primary: string; fallback: string } {
+  const motifFile = COUNTER_ART_MOTIF_MAP[artMotif] ?? 'circuit';
+  const fallback = assetUrl(`/assets/cards/${motifFile}.webp`);
+  const primary =
+    artCardId && CUSTOM_CARD_ART_IDS.has(artCardId)
+      ? assetUrl(`/assets/cards/art/${artCardId}.webp`)
+      : fallback;
+  return { primary, fallback };
+}
+
+/**
+ * Compact chamfered square status/power counter tile:
+ * displays the triggering card's illustration (or motif fallback) inside a chamfered frame
+ * with a bold white number outlined in black (`paint-order: stroke fill`).
+ */
+export function StatusCounterBadge({
+  value,
+  title,
+  category = '状态',
+  description,
+  liveNote,
+  enNote,
+  artCardId,
+  artMotif = 'circuit',
+  accentColor = '#F0BE00',
+  strokeColor = '#181A1F',
+  size = 32,
+  dimmed = false,
+  dataAttr,
+}: {
+  value: string;
+  title: string;
+  category?: string;
+  description: string;
+  liveNote?: string;
+  enNote?: string;
+  artCardId?: string;
+  artMotif?: ArtMotif;
+  accentColor?: string;
+  strokeColor?: string;
+  size?: number;
+  dimmed?: boolean;
+  dataAttr?: Record<string, string>;
+}) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [tipPos, setTipPos] = useState<{ left: number; top: number } | null>(null);
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [artCardId, artMotif]);
+
+  const { primary, fallback } = getCounterArtUrl(artCardId, artMotif);
+  const imgSrc = imgFailed ? fallback : primary;
+
+  const openTip = () => {
+    if (!ref.current) return;
+    const rect = ref.current.getBoundingClientRect();
+    const tipW = 264;
+    const tipH = 118;
+    const left = Math.max(
+      12,
+      Math.min(rect.left + rect.width / 2 - tipW / 2, window.innerWidth - tipW - 12)
+    );
+    const preferAbove = rect.top > tipH + 36;
+    const top = preferAbove
+      ? Math.max(12, rect.top - tipH - 8)
+      : Math.min(window.innerHeight - tipH - 12, rect.bottom + 8);
+    setTipPos({ left, top });
+  };
+
+  useEffect(() => () => setTipPos(null), []);
+  useTouchTooltipDismiss(Boolean(tipPos), () => setTipPos(null), ref);
+
+  const cut = Math.max(5, Math.round(size * 0.22));
+  const clipPoly = `polygon(${cut}px 0, 100% 0, 100% calc(100% - ${cut}px), calc(100% - ${cut}px) 100%, 0 100%, 0 ${cut}px)`;
+  const isSmall = size <= 26;
+  const fontSize =
+    value.length >= 4
+      ? isSmall
+        ? 8.5
+        : 10
+      : value.length === 3
+        ? isSmall
+          ? 9.5
+          : 11
+        : isSmall
+          ? 11.5
+          : 13.5;
+
+  return (
+    <>
+      <div
+        ref={ref}
+        {...dataAttr}
+        onMouseEnter={() => { if (isFinePointer()) openTip(); }}
+        onMouseLeave={() => { if (isFinePointer() && Date.now() - lastTouchPointerTs > 700) setTipPos(null); }}
+        {...touchTipHandlers(Boolean(tipPos), openTip, () => setTipPos(null))}
+        style={{ width: `${size}px`, height: `${size}px` }}
+        className={`relative shrink-0 cursor-help select-none transition-transform duration-150 hover:scale-110 ${
+          dimmed ? 'opacity-60 grayscale-[0.45]' : ''
+        }`}
+      >
+        <ArkFrame
+          chamfer={{ tl: cut, tr: 2, br: cut, bl: 2 }}
+          fill="#181A1F"
+          stroke={strokeColor}
+          strokeWidth={1.6}
+          strokeOnTop
+          shadow="drop-shadow(0 2px 5px rgba(24,26,31,0.28))"
+          className="h-full w-full"
+        >
+          <div className="relative h-full w-full overflow-hidden bg-[#1D2026]" style={{ clipPath: clipPoly }}>
+            <img
+              src={imgSrc}
+              alt={title}
+              draggable={false}
+              decoding="async"
+              onError={() => setImgFailed(true)}
+              className="h-full w-full object-cover"
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0"
+              style={{
+                background:
+                  'linear-gradient(to top, rgba(24,26,31,0.62) 0%, rgba(24,26,31,0.16) 55%, rgba(24,26,31,0.08) 100%)',
+              }}
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute right-0 top-0"
+              style={{
+                width: Math.max(5, Math.round(size * 0.22)),
+                height: Math.max(5, Math.round(size * 0.22)),
+                backgroundColor: accentColor,
+                clipPath: 'polygon(0 0, 100% 0, 100% 100%)',
+              }}
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 bottom-0"
+              style={{ height: 2.5, backgroundColor: accentColor }}
+            />
+            <span
+              className={`pointer-events-none absolute inset-0 flex items-center justify-center font-display font-black leading-none tracking-[-0.02em] ${
+                isSmall ? 'status-counter-num-sm' : 'status-counter-num'
+              }`}
+              style={{ fontSize: `${fontSize}px` }}
+            >
+              {value}
+            </span>
+          </div>
+        </ArkFrame>
+      </div>
+
+      {tipPos &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="pointer-events-none fixed z-[150] w-[264px]"
+            style={{
+              left: tipPos.left,
+              top: tipPos.top,
+              filter: 'drop-shadow(0 14px 28px rgba(24,26,31,0.3))',
+            }}
+          >
+            <div className="overflow-hidden border-[1.8px] border-[#181A1F] bg-[#FFFDF8]">
+              <div className="flex items-center justify-between gap-2 bg-[#181A1F] px-3 py-1.5">
+                <span className="flex min-w-0 items-center gap-2 text-[12px] font-bold tracking-[0.04em] text-[#FFFDF8]">
+                  <span className="truncate">{title}</span>
+                  <span className="shrink-0 font-display text-[11px] font-black text-[#F0BE00]">
+                    {value}
+                  </span>
+                </span>
+                <span className="shrink-0 bg-[#F0BE00] px-1.5 py-0.5 font-mono-ui text-[8.5px] font-black text-[#181A1F]">
+                  {category}
+                </span>
+              </div>
+              <div className="flex items-start gap-2.5 bg-[#FFFDF8] px-3 py-2.5">
+                <div
+                  className="h-10 w-10 shrink-0 overflow-hidden border-[1.4px] border-[#181A1F] bg-[#1D2026]"
+                  style={{
+                    clipPath:
+                      'polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px)',
+                  }}
+                >
+                  <img
+                    src={imgSrc}
+                    alt=""
+                    draggable={false}
+                    className="h-full w-full object-cover"
+                  />
+                </div>
+                <div className="min-w-0 flex-1 space-y-1">
+                  <p className="m-0 text-[11.2px] font-medium leading-[1.48] text-[#181A1F]">
+                    {description}
+                  </p>
+                  {(liveNote || enNote) && (
+                    <div className="flex items-center justify-between gap-2 border-t border-[#181A1F]/12 pt-1 font-mono-ui text-[9px] font-bold text-[#5B606B]">
+                      <span className="truncate">{liveNote ?? ''}</span>
+                      {enNote && <span className="shrink-0 text-[#B45309]">{enNote}</span>}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+    </>
+  );
+}
+
 export interface ActivePowerDisplay {
   id: string;
+  artCardId?: string;
+  artMotif?: ArtMotif;
+  dimmed?: boolean;
   name: string;
   en: string;
   badgeValue: string;
@@ -1108,6 +1420,7 @@ export function getActivePlayerPowers(
   if (p.allStatusCardsOpenSourced) {
     list.push({
       id: 'ds_open_manifesto_status',
+      artCardId: 'ds_open_manifesto',
       name: isEn ? 'Open Manifesto' : '开源宣言',
       en: 'OPEN ERRORS ∞',
       badgeValue: '∞',
@@ -1216,7 +1529,8 @@ export function getActivePlayerPowers(
       id: 'ds_abyss_echo_power',
       name: isEn ? 'Abyssal Echo' : '深海共鸣',
       en: 'ABYSSAL ECHO',
-      badgeValue: player.firstZeroDoubledThisTurn ? 'USED' : '2×',
+      badgeValue: player.firstZeroDoubledThisTurn ? '✓' : '2×',
+      dimmed: player.firstZeroDoubledThisTurn,
       accentColor: '#38BDF8',
       icon: 'orbit',
       description: isEn
@@ -1236,7 +1550,7 @@ export function getActivePlayerPowers(
       id: 'ds_infinite_context',
       name: isEn ? 'Million-Token Memory' : '百万上下文记忆',
       en: '1M CONTEXT',
-      badgeValue: `MAX ${p.infiniteContextHandMax}`,
+      badgeValue: `${p.infiniteContextHandMax}`,
       accentColor: '#A78BFA',
       icon: 'lock',
       description: isEn
@@ -1336,6 +1650,7 @@ export function getActivePlayerPowers(
   if (p.cardPlayPingDmg > 0) {
     list.push({
       id: 'power_card_play_ping',
+      artMotif: 'quant_matrix',
       name: isEn ? 'HF Market Engine' : '高频做市引擎',
       en: 'HF ENGINE',
       badgeValue: `${p.cardPlayPingDmg}`,
@@ -1354,10 +1669,9 @@ export function getActivePlayerPowers(
       icon: 'sparkles',
       accentColor: '#F43F5E',
       badgeValue: player.agiTriggeredThisTurn
-        ? isEn
-          ? 'DONE'
-          : '已涌现'
+        ? '✓'
         : `${Math.min(player.cardsPlayedThisTurn, p.agiSingularityThreshold)}/${p.agiSingularityThreshold}`,
+      dimmed: player.agiTriggeredThisTurn,
       description: isEn
         ? `On your ${p.agiSingularityThreshold}th card played each turn: +1 Compute, draw 2, and gain a 0-cost copy of that card.`
         : `每回合当你累计打出第 ${p.agiSingularityThreshold} 张牌时，回复 1 点算力、抽 2 张牌，并获得该牌的 0 费镜像。`,
@@ -1383,7 +1697,8 @@ export function getActivePlayerPowers(
       en: 'MYTHIC POWER',
       icon: 'sparkles',
       accentColor: '#F43F5E',
-      badgeValue: player.agiMirroredThisTurn ? (isEn ? 'USED' : '已镜像') : `×${p.agiFirstCardMirrors}`,
+      badgeValue: player.agiMirroredThisTurn ? '✓' : `×${p.agiFirstCardMirrors}`,
+      dimmed: player.agiMirroredThisTurn,
       description: isEn
         ? `The 1st card played each turn creates ${p.agiFirstCardMirrors} Mirror(s) in your hand.`
         : `每回合你打出的第 1 张牌，立即在手牌中生成 ${p.agiFirstCardMirrors} 张它的镜像。`,
@@ -1396,7 +1711,8 @@ export function getActivePlayerPowers(
       en: 'MYTHIC POWER',
       icon: 'globe',
       accentColor: '#F59E0B',
-      badgeValue: player.forkOpenDoubledThisTurn ? (isEn ? 'USED' : '已分叉') : '+1',
+      badgeValue: player.forkOpenDoubledThisTurn ? '✓' : '+1',
+      dimmed: player.forkOpenDoubledThisTurn,
       description: isEn
         ? 'The 1st card played each turn becomes Open-Source and shuffles 1 Mirror into your Draw Pile.'
         : '每回合你打出的第 1 张牌变为开源，并向抽牌堆洗入 1 张它的镜像。',
@@ -1405,6 +1721,8 @@ export function getActivePlayerPowers(
   if (p.gradientPerTrigger > 0) {
     list.push({
       id: 'neutral_gradient',
+      artCardId: 'myth_gradient_explosion',
+      artMotif: 'spark',
       name: isEn ? `Gradient (${p.gradientPerTrigger})` : `梯度 (${p.gradientPerTrigger})`,
       en: 'GRADIENT',
       icon: 'flame',
@@ -1471,7 +1789,7 @@ export function getActivePlayerPowers(
       en: 'MYTHIC POWER',
       icon: 'shield',
       accentColor: '#059669',
-      badgeValue: `+${p.mctsTurnGuardrail}/R${p.mctsCounter}`,
+      badgeValue: `${p.mctsCounter}`,
       description: isEn
         ? `Start of turn: +${p.mctsTurnGuardrail} Guardrail & Counter(${p.mctsCounter}). Each Guardrail negate deals ${p.mctsGuardrailAoE} AoE.`
         : `每回合开始获得 ${p.mctsTurnGuardrail} 层护栏与反击(${p.mctsCounter})；每次护栏抵消伤害时，对所有敌人造成 ${p.mctsGuardrailAoE} 点伤害。`,
@@ -1484,7 +1802,8 @@ export function getActivePlayerPowers(
       en: 'MYTHIC POWER',
       icon: 'zap',
       accentColor: '#7C3AED',
-      badgeValue: player.firstHeavyDoubledThisTurn ? (isEn ? 'USED' : '已触发') : '2×',
+      badgeValue: player.firstHeavyDoubledThisTurn ? '✓' : '2×',
+      dimmed: player.firstHeavyDoubledThisTurn,
       description: isEn
         ? 'The 1st card costing ≥2 played each turn triggers twice, grants +1 Compute, and draws 1.'
         : '每回合你打出的第 1 张基础费用 ≥2 的牌触发两次，并回复 1 点算力、抽 1 张牌。',
@@ -1497,7 +1816,8 @@ export function getActivePlayerPowers(
       en: 'MYTHIC POWER',
       icon: 'globe',
       accentColor: '#F59E0B',
-      badgeValue: player.forkOpenDoubledThisTurn ? (isEn ? 'USED' : '已分叉') : '2×',
+      badgeValue: player.forkOpenDoubledThisTurn ? '✓' : '2×',
+      dimmed: player.forkOpenDoubledThisTurn,
       description: isEn
         ? 'The first Open-Source card played each turn triggers twice & puts a 0-cost copy on top of your Draw Pile.'
         : '每回合你打出的第 1 张已开源的牌触发两次，并将 1 张它的 0 费副本置入抽牌堆顶。',
@@ -1513,11 +1833,12 @@ export function getActivePlayerPowers(
   if (p.turnStartEnergyBonus > 0 || p.turnStartDrawBonus > 0) {
     list.push({
       id: 'myth_agi_singularity_legacy',
+      artCardId: 'myth_agi_singularity',
       name: isEn ? 'AGI Singularity' : 'AGI 奇点时刻',
       en: 'MYTHIC POWER',
       icon: 'sparkles',
       accentColor: '#F43F5E',
-      badgeValue: `+${p.turnStartEnergyBonus}E/+${p.turnStartDrawBonus}D`,
+      badgeValue: `+${p.turnStartEnergyBonus}`,
       description: isEn
         ? `At the start of each turn, gain +${p.turnStartEnergyBonus} Compute and draw +${p.turnStartDrawBonus} extra card(s).`
         : `每回合开始时，额外获得 +${p.turnStartEnergyBonus} 点算力并多抽 ${p.turnStartDrawBonus} 张牌。`,
@@ -1526,11 +1847,13 @@ export function getActivePlayerPowers(
   if (p.firstAnyCardDouble > 0) {
     list.push({
       id: 'myth_fork_universe_legacy',
+      artCardId: 'myth_fork_universe',
       name: isEn ? 'Open-Source Multiverse' : '开源分叉宇宙',
       en: 'MYTHIC POWER',
       icon: 'globe',
       accentColor: '#F59E0B',
-      badgeValue: player.firstAnyCardDoubledThisTurn ? (isEn ? 'USED' : '已双发') : '2×',
+      badgeValue: player.firstAnyCardDoubledThisTurn ? '✓' : '2×',
+      dimmed: player.firstAnyCardDoubledThisTurn,
       description: isEn
         ? 'The first non-Error card you play each turn triggers twice.'
         : '每回合你打出的第 1 张非干扰牌触发两次。',
@@ -2146,123 +2469,34 @@ export function EnemyTraitBadges({
   );
 }
 
-function PowerGlyph({ icon, color }: { icon: ActivePowerDisplay['icon']; color: string }) {
-  const props = { size: 15, strokeWidth: 2.3, color };
-  switch (icon) {
-    case 'orbit':
-      return <Orbit {...props} />;
-    case 'cpu':
-      return <Cpu {...props} />;
-    case 'zap':
-      return <Zap {...props} />;
-    case 'shield':
-      return <Shield {...props} />;
-    case 'sparkles':
-      return <Sparkles {...props} />;
-    case 'refresh':
-      return <RefreshCw {...props} />;
-    case 'flame':
-      return <Flame {...props} />;
-    case 'archive':
-      return <Archive {...props} />;
-    case 'lock':
-      return <Lock {...props} />;
-    case 'globe':
-      return <Globe {...props} />;
-  }
-}
-
 /**
- * Iconic matte-black & gold Arknights active Power badge shown beside the ally status bar
- * once a Power card is played, with an instant 100% opaque hover tooltip detailing live effects.
+ * Compact chamfered square active Power counter badge showing the Power card's art
+ * and live numeric/state readout in white with black outline.
  */
-export function ActivePowerBadge({ power }: { power: ActivePowerDisplay }) {
+export function ActivePowerBadge({
+  power,
+  size = 32,
+}: {
+  power: ActivePowerDisplay;
+  size?: number;
+}) {
   const { ui } = useI18n();
-  const ref = useRef<HTMLDivElement | null>(null);
-  const [tipPos, setTipPos] = useState<{ left: number; top: number } | null>(null);
-
-  const openTip = () => {
-    if (!ref.current) return;
-    const rect = ref.current.getBoundingClientRect();
-    const containerRight = ref.current.parentElement?.getBoundingClientRect().right ?? rect.right;
-    const anchorRight = Math.max(rect.right, containerRight);
-    const tipW = 264;
-    const rightFits = anchorRight + tipW + 20 < window.innerWidth;
-    const left = rightFits
-      ? anchorRight + 12
-      : Math.max(12, rect.left - tipW - 12);
-    const top = Math.max(66, Math.min(rect.top - 8, window.innerHeight - 148));
-    setTipPos({ left, top });
-  };
-
-  useEffect(() => () => setTipPos(null), []);
-  useTouchTooltipDismiss(Boolean(tipPos), () => setTipPos(null), ref);
-
   return (
-    <>
-      <div
-        ref={ref}
-        data-power-badge={power.id}
-        onMouseEnter={() => { if (isFinePointer()) openTip(); }}
-        onMouseLeave={() => { if (isFinePointer() && Date.now() - lastTouchPointerTs > 700) setTipPos(null); }}
-        {...touchTipHandlers(Boolean(tipPos), openTip, () => setTipPos(null))}
-        className="relative flex h-[28px] cursor-help items-center transition-transform duration-150 hover:scale-106"
-      >
-        <ArkFrame
-          chamfer={{ tl: 5, tr: 5, br: 5, bl: 5 }}
-          fill="#181A1F"
-          stroke="#F0BE00"
-          strokeWidth={1.5}
-          shadow="drop-shadow(0 3px 8px rgba(24,26,31,0.26))"
-          className="h-full"
-        >
-          <div className="flex items-center gap-1.5 px-2">
-            <PowerGlyph icon={power.icon} color={power.accentColor} />
-            <span className="whitespace-nowrap text-[10px] font-bold tracking-[0.02em] text-[#FFFDF8]">
-              {power.name}
-            </span>
-            <span className="bg-[#F0BE00] px-1 py-[0.5px] font-mono-ui text-[9px] font-black leading-none text-[#181A1F]">
-              {power.badgeValue}
-            </span>
-          </div>
-        </ArkFrame>
-      </div>
-
-      {tipPos &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            className="pointer-events-none fixed z-[150] w-[264px]"
-            style={{
-              left: tipPos.left,
-              top: tipPos.top,
-              filter: 'drop-shadow(0 14px 28px rgba(24,26,31,0.3))',
-            }}
-          >
-            <div className="overflow-hidden border-[1.8px] border-[#181A1F] bg-[#FFFDF8]">
-              <div className="flex items-center justify-between gap-2 bg-[#181A1F] px-3.5 py-2">
-                <span className="flex items-center gap-2 text-[12.5px] font-bold tracking-[0.04em] text-[#FFFDF8]">
-                  <PowerGlyph icon={power.icon} color={power.accentColor} />
-                  {power.name}
-                </span>
-                <span className="bg-[#F0BE00] px-1.5 py-0.5 font-mono-ui text-[8.5px] font-black text-[#181A1F]">
-                  {ui.battle.catPower}
-                </span>
-              </div>
-              <div className="space-y-1.5 bg-[#FFFDF8] px-3.5 py-2.5">
-                <p className="m-0 text-[11.5px] font-medium leading-[1.5] text-[#181A1F]">
-                  {power.description}
-                </p>
-                <div className="flex items-center justify-between border-t border-[#181A1F]/12 pt-1.5 font-mono-ui text-[9.5px] font-bold text-[#5B606B]">
-                  <span>{power.liveNote ?? ui.battle.powerActiveDefaultNote}</span>
-                  <span className="text-[#B45309]">{power.en}</span>
-                </div>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
-    </>
+    <StatusCounterBadge
+      value={power.badgeValue}
+      title={power.name}
+      category={ui.battle.catPower}
+      description={power.description}
+      liveNote={power.liveNote ?? ui.battle.powerActiveDefaultNote}
+      enNote={power.en}
+      artCardId={power.artCardId ?? power.id}
+      artMotif={power.artMotif ?? 'circuit'}
+      accentColor={power.accentColor}
+      strokeColor="#F0BE00"
+      size={size}
+      dimmed={power.dimmed}
+      dataAttr={{ 'data-power-badge': power.id }}
+    />
   );
 }
 

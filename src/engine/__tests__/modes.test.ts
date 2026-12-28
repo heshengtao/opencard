@@ -18,25 +18,76 @@ import {
   createInitialRun,
 } from '../run';
 import {
+  deleteHistoryCodename,
+  rollNewGuestCodename,
+  type IdentityState,
+} from '../../services/identity';
+import {
   generateGuestCodename,
   isValidGuestCodename,
   splitGuestCodename,
 } from '../../shared/codenames';
 
 describe('Guest codenames', () => {
-  it('generates valid curated AI-meme codenames and rejects arbitrary text', () => {
+  it('generates valid curated AI-meme codenames (ZH & EN) and rejects arbitrary text', () => {
     for (let i = 0; i < 40; i++) {
       const name = generateGuestCodename();
       expect(isValidGuestCodename(name)).toBe(true);
       const parts = splitGuestCodename(name);
       expect(parts.label.length).toBeGreaterThan(2);
       expect(parts.tag).toMatch(/^#\d{4}$/);
+
+      const enName = generateGuestCodename('en');
+      expect(isValidGuestCodename(enName)).toBe(true);
+      expect(enName).toMatch(/^[A-Za-z0-9 -]+ #\d{4}$/);
+      const enParts = splitGuestCodename(enName);
+      expect(enParts.label.length).toBeGreaterThan(3);
+      expect(enParts.tag).toMatch(/^#\d{4}$/);
     }
     expect(isValidGuestCodename('evil_user #1234')).toBe(false);
+    expect(isValidGuestCodename('Bad Name #1234')).toBe(false);
+    expect(isValidGuestCodename('Slow-Thinking Whale')).toBe(false);
+    expect(isValidGuestCodename('Slow-Thinking Whale #0123')).toBe(false);
     expect(isValidGuestCodename('慢思考的鲸鱼')).toBe(false);
     expect(isValidGuestCodename('慢思考的鲸鱼 #0123')).toBe(false);
     expect(isValidGuestCodename('慢思考的鲸鱼 #1234 extra')).toBe(false);
     expect(isValidGuestCodename('')).toBe(false);
+  });
+
+  it('deletes history codenames cleanly and replaces active name when needed', () => {
+    const first = generateGuestCodename('en');
+    const second = generateGuestCodename('en');
+    const base: IdentityState = {
+      guestToken: 'g_testtoken12345',
+      activeCodename: first,
+      historyCodenames: [
+        { codename: first, uses: 2, lastUsedAt: 2 },
+        { codename: second, uses: 1, lastUsedAt: 1 },
+      ],
+      localStats: { standardClears: 0, dailyBests: {} },
+    };
+
+    // Delete inactive entry
+    const afterInactive = deleteHistoryCodename(base, second, 'en');
+    expect(afterInactive.activeCodename).toBe(first);
+    expect(afterInactive.historyCodenames.map((h) => h.codename)).toEqual([first]);
+
+    // Delete active entry when another exists -> promotes remaining entry
+    const afterPromote = deleteHistoryCodename(base, first, 'en');
+    expect(afterPromote.activeCodename).toBe(second);
+    expect(afterPromote.historyCodenames.map((h) => h.codename)).toEqual([second]);
+
+    // Delete sole remaining entry -> generates fresh valid EN replacement
+    const afterSole = deleteHistoryCodename(afterInactive, first, 'en');
+    expect(afterSole.activeCodename).not.toBe(first);
+    expect(isValidGuestCodename(afterSole.activeCodename)).toBe(true);
+    expect(afterSole.activeCodename).toMatch(/^[A-Za-z0-9 -]+ #\d{4}$/);
+    expect(afterSole.historyCodenames).toHaveLength(1);
+
+    // Reroll with EN locale yields English name
+    const rerolled = rollNewGuestCodename(afterSole, 'en');
+    expect(isValidGuestCodename(rerolled.activeCodename)).toBe(true);
+    expect(rerolled.activeCodename).toMatch(/^[A-Za-z0-9 -]+ #\d{4}$/);
   });
 });
 

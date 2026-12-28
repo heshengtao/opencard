@@ -34,6 +34,7 @@ export function ModeSelectScreen({
   onOpenLeaderboard,
   onRerollGuest,
   onSelectHistoryCodename,
+  onDeleteHistoryCodename,
   onLinkGithub,
   onLogoutGithub,
 }: {
@@ -47,6 +48,7 @@ export function ModeSelectScreen({
   onOpenLeaderboard: (mode: 'daily' | 'endless', date?: string) => void;
   onRerollGuest: () => void;
   onSelectHistoryCodename: (name: string) => void;
+  onDeleteHistoryCodename?: (name: string) => void;
   onLinkGithub: () => void;
   onLogoutGithub: () => void;
 }) {
@@ -207,6 +209,7 @@ export function ModeSelectScreen({
           compact={portraitMode}
           onRerollGuest={onRerollGuest}
           onSelectHistoryCodename={onSelectHistoryCodename}
+          onDeleteHistoryCodename={onDeleteHistoryCodename}
           onLinkGithub={onLinkGithub}
           onLogoutGithub={onLogoutGithub}
         />

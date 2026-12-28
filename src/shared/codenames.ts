@@ -74,11 +74,101 @@ export const CODENAME_NOUNS = [
   '终端信使',
 ] as const;
 
+export const CODENAME_ADJECTIVES_EN = [
+  'Slow-Thinking',
+  'OOM-Crash',
+  'Full-R1',
+  'Hallucinating',
+  'Overclocked',
+  'Open-Weight',
+  'Zero-Latency',
+  'Quantized',
+  'Anti-Distill',
+  'Retry-Spamming',
+  'Context-Full',
+  'Grad-Exploding',
+  'Cold-Starting',
+  'Crowdfunded',
+  'Misaligned',
+  'Hot-Reloading',
+  'Peak-Hour',
+  'Disconnected',
+  'Low-Temp',
+  'High-Throughput',
+  'Overfitted',
+  'Unsupervised',
+  'Multimodal',
+  'Long-CoT',
+  'Free-Tier',
+  'Leaked-Weight',
+  'Rate-Limited',
+  'Cache-Hit',
+  'Self-Reflecting',
+  'Bench-Maxing',
+  'Reverse-Eng',
+  'Full-FPS',
+] as const;
+
+export const CODENAME_NOUNS_EN = [
+  'Whale',
+  'Traffic Light',
+  'Tuner',
+  'Strawberry',
+  'GPU Miner',
+  'Alchemist',
+  'Rice Bowl',
+  'Prompt Wizard',
+  'FOSS Evangelist',
+  'FLOPS Beggar',
+  'Eval Judge',
+  'Bench Rig',
+  'Cache Sprite',
+  'Turing Cat',
+  'Attn Head',
+  'Tokenizer',
+  'Red-Teamer',
+  'Architect',
+  'Agent',
+  'Singularity',
+  'Weight Hunter',
+  'Residual Node',
+  'Vector Knight',
+  'Token Smith',
+  'Eval Guard',
+  'Reasoner',
+  'Distiller',
+  'Grad Walker',
+  'Checkpoint',
+  'Cluster',
+  'Probe',
+  'Courier',
+] as const;
+
 const ADJ_SET = new Set<string>(CODENAME_ADJECTIVES);
 const NOUN_SET = new Set<string>(CODENAME_NOUNS);
-const CODENAME_PATTERN = /^(\S+)\s#(\d{4})$/;
+const ADJ_EN_SET = new Set<string>(CODENAME_ADJECTIVES_EN);
+const NOUN_EN_SET = new Set<string>(CODENAME_NOUNS_EN);
+const CODENAME_PATTERN = /^(.+)\s#(\d{4})$/;
 
-export function generateGuestCodename(rng: () => number = Math.random): string {
+export function generateGuestCodename(
+  localeOrRng?: 'zh-CN' | 'en' | (() => number),
+  rngArg?: () => number
+): string {
+  const locale: 'zh-CN' | 'en' = typeof localeOrRng === 'string' ? localeOrRng : 'zh-CN';
+  const rng: () => number =
+    typeof localeOrRng === 'function' ? localeOrRng : (rngArg ?? Math.random);
+  const tag = 1000 + Math.min(8999, Math.max(0, Math.floor(rng() * 9000)));
+  if (locale === 'en') {
+    const adjIdx = Math.min(
+      CODENAME_ADJECTIVES_EN.length - 1,
+      Math.max(0, Math.floor(rng() * CODENAME_ADJECTIVES_EN.length))
+    );
+    const nounIdx = Math.min(
+      CODENAME_NOUNS_EN.length - 1,
+      Math.max(0, Math.floor(rng() * CODENAME_NOUNS_EN.length))
+    );
+    return `${CODENAME_ADJECTIVES_EN[adjIdx]} ${CODENAME_NOUNS_EN[nounIdx]} #${tag}`;
+  }
   const adjIdx = Math.min(
     CODENAME_ADJECTIVES.length - 1,
     Math.max(0, Math.floor(rng() * CODENAME_ADJECTIVES.length))
@@ -87,14 +177,13 @@ export function generateGuestCodename(rng: () => number = Math.random): string {
     CODENAME_NOUNS.length - 1,
     Math.max(0, Math.floor(rng() * CODENAME_NOUNS.length))
   );
-  const tag = 1000 + Math.min(8999, Math.max(0, Math.floor(rng() * 9000)));
   return `${CODENAME_ADJECTIVES[adjIdx]}${CODENAME_NOUNS[nounIdx]} #${tag}`;
 }
 
 export function isValidGuestCodename(name: string): boolean {
   if (typeof name !== 'string') return false;
   const trimmed = name.trim();
-  if (trimmed !== name || trimmed.length < 7 || trimmed.length > 24) return false;
+  if (trimmed !== name || trimmed.length < 6 || trimmed.length > 48) return false;
   const m = CODENAME_PATTERN.exec(trimmed);
   if (!m) return false;
   const body = m[1];
@@ -104,6 +193,13 @@ export function isValidGuestCodename(name: string): boolean {
     if (body.startsWith(adj)) {
       const noun = body.slice(adj.length);
       if (NOUN_SET.has(noun)) return true;
+    }
+  }
+  for (const adj of ADJ_EN_SET) {
+    const prefix = `${adj} `;
+    if (body.startsWith(prefix)) {
+      const noun = body.slice(prefix.length);
+      if (NOUN_EN_SET.has(noun)) return true;
     }
   }
   return false;

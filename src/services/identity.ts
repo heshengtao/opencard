@@ -51,8 +51,8 @@ function makeGuestToken(): string {
   return `g_${part1}${part2}`.slice(0, 22);
 }
 
-function createDefaultIdentity(): IdentityState {
-  const codename = generateGuestCodename();
+function createDefaultIdentity(locale: 'zh-CN' | 'en' = 'zh-CN'): IdentityState {
+  const codename = generateGuestCodename(locale);
   return {
     guestToken: makeGuestToken(),
     activeCodename: codename,
@@ -64,12 +64,12 @@ function createDefaultIdentity(): IdentityState {
   };
 }
 
-export function loadIdentityState(): IdentityState {
+export function loadIdentityState(locale: 'zh-CN' | 'en' = 'zh-CN'): IdentityState {
   const storage = getStorageAdapter();
   try {
     const raw = storage.getItem(IDENTITY_STORAGE_KEY);
     if (!raw) {
-      const fresh = createDefaultIdentity();
+      const fresh = createDefaultIdentity(locale);
       saveIdentityState(fresh);
       return fresh;
     }
@@ -81,7 +81,7 @@ export function loadIdentityState(): IdentityState {
     const activeCodename =
       typeof parsed.activeCodename === 'string' && isValidGuestCodename(parsed.activeCodename)
         ? parsed.activeCodename
-        : generateGuestCodename();
+        : generateGuestCodename(locale);
     const rawHistory = Array.isArray(parsed.historyCodenames) ? parsed.historyCodenames : [];
     const historyCodenames = rawHistory
       .filter(
@@ -124,10 +124,13 @@ export function getGuestIdentityKey(state: IdentityState): string {
   return `guest:${state.guestToken}:${state.activeCodename}`;
 }
 
-export function rollNewGuestCodename(prev: IdentityState): IdentityState {
-  let nextName = generateGuestCodename();
+export function rollNewGuestCodename(
+  prev: IdentityState,
+  locale: 'zh-CN' | 'en' = 'zh-CN'
+): IdentityState {
+  let nextName = generateGuestCodename(locale);
   for (let i = 0; i < 6 && nextName === prev.activeCodename; i++) {
-    nextName = generateGuestCodename();
+    nextName = generateGuestCodename(locale);
   }
   const existing = prev.historyCodenames.find((h) => h.codename === nextName);
   const history = existing
@@ -158,6 +161,35 @@ export function selectHistoryCodename(prev: IdentityState, codename: string): Id
     ...prev,
     activeCodename: codename,
     historyCodenames: history.slice(0, MAX_HISTORY),
+  };
+  saveIdentityState(updated);
+  return updated;
+}
+
+export function deleteHistoryCodename(
+  prev: IdentityState,
+  codename: string,
+  locale: 'zh-CN' | 'en' = 'zh-CN'
+): IdentityState {
+  const remaining = prev.historyCodenames.filter((h) => h.codename !== codename);
+  let nextActive = prev.activeCodename;
+  let nextHistory = remaining;
+  if (codename === prev.activeCodename) {
+    if (remaining.length > 0) {
+      nextActive = remaining[0].codename;
+    } else {
+      let replacement = generateGuestCodename(locale);
+      for (let i = 0; i < 6 && replacement === codename; i++) {
+        replacement = generateGuestCodename(locale);
+      }
+      nextActive = replacement;
+      nextHistory = [{ codename: replacement, uses: 0, lastUsedAt: Date.now() }];
+    }
+  }
+  const updated: IdentityState = {
+    ...prev,
+    activeCodename: nextActive,
+    historyCodenames: nextHistory,
   };
   saveIdentityState(updated);
   return updated;

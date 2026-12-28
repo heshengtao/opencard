@@ -650,6 +650,8 @@ export interface PlayerState {
   mutedRelics?: string[];
   /** Remaining charges for finite-use plugins (e.g. one_hp_opener, gradient_descent). */
   relicCharges?: Record<string, number>;
+  /** Last card defId that applied each turn/status counter (for card-art counter badges). */
+  counterCardSources?: Record<string, string>;
   /** Extensible numeric state bag reserved for future AI characters & community mods */
   counters: Record<string, number>;
   drawPile: CardInstance[];
@@ -663,6 +665,12 @@ export interface CombatEvent {
   target: 'player' | string;
   kind: 'damage' | 'block' | 'heal' | 'buff' | 'debuff' | 'spark' | 'system';
   text: string;
+}
+
+export interface RelicTriggerEvent {
+  id: number;
+  relicId: string;
+  playerId?: string;
 }
 
 export interface CardTransferEvent {
@@ -705,6 +713,7 @@ export interface BattleState {
   log: string[];
   events: CombatEvent[];
   cardTransfers: CardTransferEvent[];
+  relicTriggers?: RelicTriggerEvent[];
   bonusGoldEarned: number;
   isMimicBattle?: boolean;
   bountyRefineGranted?: boolean;

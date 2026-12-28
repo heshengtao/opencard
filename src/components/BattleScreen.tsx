@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
-import { Archive, BookOpen, ChevronsRight, Layers, Map as MapIcon, RotateCcw, Settings } from 'lucide-react';
+import { Archive, BookOpen, ChevronsRight, Layers, Map as MapIcon, MessageSquare, RotateCcw, Settings, Shield, Zap } from 'lucide-react';
 import { computeArrowGeometry, computeArrowHeadPoints, computeHandFanLayout } from '../ui/mobileLayout';
 import { assetUrl } from '../ui/assetUrl';
 import { isFinePointer } from '../ui/pointerEnv';
@@ -15,22 +15,29 @@ import {
 } from '../engine/battle';
 import { getActDef, getEndlessLoopScaling, getGlobalActNumber, TOTAL_ACTS } from '../engine/data/acts';
 import { resolveCard } from '../engine/data/cards';
-import type { BattleState, CardInstance, EnemyState, RunState } from '../engine/types';
+import type { ArtMotif, BattleState, CardInstance, EnemyState, RunState } from '../engine/types';
+import {
+  COOP_QUICK_PINGS,
+  COOP_SLOT_COLORS,
+  type CoopQuickPingId,
+  type CoopRoomState,
+} from '../shared/coopTypes';
 import { useI18n } from '../i18n';
 import { ArkFrame, PORTRAIT_CROP } from './ArkShapes';
 import { CARD_BASE_H, CARD_BASE_W, CardView } from './CardView';
+import { CoopCardQueue } from './CoopCardQueue';
 import { ScaledBox } from './ScaledBox';
 import { DeckModal } from './DeckModal';
 import { ShardIcon } from './EditorialDecor';
 import {
   ActivePowerBadge,
-  AllyStatusChip,
   EnemyIntentBadge,
   EnemyTraitBadges,
   EnergyDisplay,
   getActivePlayerPowers,
   OrnateHpBar,
   RelicBadge,
+  StatusCounterBadge,
 } from './GameArtUI';
 import { MapScreen } from './MapScreen';
 import { RelicsModal } from './RelicsModal';
@@ -85,6 +92,16 @@ const DEATH_SHARDS: Array<{ sx: string; sy: string; sr: string; color: string; s
 
 const DEATH_HOLD_MS = 860;
 
+export interface BattleCoopConfig {
+  room: CoopRoomState;
+  myPlayerId: string;
+  mySlot: number;
+  onAssistAlly: (targetSlot: number) => void;
+  onRebootAlly: (targetSlot: number) => void;
+  onSendPing: (pingId: CoopQuickPingId) => void;
+  onToggleEndTurn: () => void;
+}
+
 export function BattleScreen({
   run,
   battle,
@@ -100,6 +117,7 @@ export function BattleScreen({
   onFinalizeBattle,
   onReturnHome,
   onRestartRun,
+  coop,
 }: {
   run: RunState;
   battle: BattleState;
@@ -115,9 +133,21 @@ export function BattleScreen({
   onFinalizeBattle?: () => void;
   onReturnHome: () => void;
   onRestartRun: () => void;
+  coop?: BattleCoopConfig;
 }) {
   const { locale, ui, tCard, tCharacter, tEnemy, tCombatPopup, tKeywords } = useI18n();
   const player = battle.players[0];
+  const coopBattle = coop?.room.battle ?? null;
+  const coopEndedMap = coopBattle?.coopEndedTurn ?? {};
+  const coopMyEnded = Boolean(coop && coopEndedMap[coop.mySlot]);
+  const coopAssistUsed = Boolean(coop && coopBattle?.coopAssistUsed?.[coop.mySlot]);
+  const coopAliveMembers = coop
+    ? coop.room.members.filter((m) => m.connected && (coopBattle?.players[m.slot]?.hp ?? 0) > 0)
+    : [];
+  const coopDoneCount = coopAliveMembers.filter((m) => Boolean(coopEndedMap[m.slot])).length;
+  const coopTeammates = coop ? coop.room.members.filter((m) => m.slot !== coop.mySlot) : [];
+  const coopLatestPing = coop?.room.pings[coop.room.pings.length - 1];
+  const [showCoopPings, setShowCoopPings] = useState(false);
   const char = tCharacter(player.characterId);
   const livingEnemies = battle.enemies.filter((e) => e.alive);
   const kwDeepThought = tKeywords().find((k) => k.id === 'deep_thought')?.term ?? 'Deep Thought';
@@ -153,6 +183,9 @@ export function BattleScreen({
   const [flyingCards, setFlyingCards] = useState<FlyingCard[]>([]);
   const [transferCards, setTransferCards] = useState<TransferCardFx[]>([]);
   const seenTransferIdsRef = useRef<Set<number>>(new Set());
+  const seenRelicTriggerIdsRef = useRef<Set<number>>(new Set());
+  const [relicTriggerGens, setRelicTriggerGens] = useState<Record<string, number>>({});
+  const lastBattleSeedRef = useRef<number>(battle.seed);
   const [drawPilePulse, setDrawPilePulse] = useState<'none' | 'gold' | 'warn'>('none');
   const [discardPilePulse, setDiscardPilePulse] = useState<'none' | 'gold' | 'warn'>('none');
   const [turnBanner, setTurnBanner] = useState<TurnBannerFx | null>(null);
@@ -319,6 +352,36 @@ export function BattleScreen({
     }
   }, [battle.cardTransfers]);
 
+  // Trigger noticeable desktop plugin (Relic) icon animations when plugins fire in battle.
+  useEffect(() => {
+    if (lastBattleSeedRef.current !== battle.seed) {
+      lastBattleSeedRef.current = battle.seed;
+      seenRelicTriggerIdsRef.current.clear();
+      setRelicTriggerGens({});
+    }
+    const triggers = battle.relicTriggers ?? [];
+    if (triggers.length === 0) return;
+    const unseen = triggers.filter((tr) => !seenRelicTriggerIdsRef.current.has(tr.id));
+    if (unseen.length === 0) return;
+    const matchedIds: string[] = [];
+    for (const tr of unseen) {
+      seenRelicTriggerIdsRef.current.add(tr.id);
+      if (isCompact) continue;
+      if (!tr.playerId || tr.playerId === player.id || tr.playerId === 'player') {
+        matchedIds.push(tr.relicId);
+      }
+    }
+    if (matchedIds.length > 0) {
+      setRelicTriggerGens((prev) => {
+        const next = { ...prev };
+        for (const rid of matchedIds) {
+          next[rid] = (next[rid] ?? 0) + 1;
+        }
+        return next;
+      });
+    }
+  }, [battle.relicTriggers, battle.seed, isCompact, player.id]);
+
   useEffect(() => {
     const onResize = () => {
       setViewportW(window.innerWidth);
@@ -459,13 +522,14 @@ export function BattleScreen({
     handleCardPointerDown,
     handleEnemyClick,
     handleArenaClick,
-    confirmAim,
   } = useBattleCardInteraction({
     battle,
     endingTurn,
     enabled:
       battle.status === 'ongoing' &&
       !battle.pendingHandChoice &&
+      !coopMyEnded &&
+      player.hp > 0 &&
       pileView === null &&
       !showSettings &&
       !showRelics &&
@@ -506,6 +570,13 @@ export function BattleScreen({
     });
 
   const handleEndTurnClick = async () => {
+    if (coop) {
+      if (battle.status !== 'ongoing' || battle.pendingHandChoice || player.hp <= 0) return;
+      clearInteraction();
+      setHoveredIdx(null);
+      coop.onToggleEndTurn();
+      return;
+    }
     if (endingTurn || battle.status !== 'ongoing' || battle.pendingHandChoice) return;
     setEndingTurn(true);
     clearInteraction();
@@ -622,177 +693,190 @@ export function BattleScreen({
             ? fullDeck
             : [];
 
-  // Build active turn/defense status chips (all hoverable with crisp localized tooltips!)
+  // Build active turn/defense status counters (compact chamfered card-art squares with white-on-black numbers!)
+  const counterSources = player.counterCardSources ?? {};
   const mechanicBadges: {
     key: string;
-    label: string;
+    value: string;
     title: string;
     category?: string;
     description: string;
-    bg: string;
-    color: string;
+    accentColor: string;
+    artCardId?: string;
+    artMotif: ArtMotif;
   }[] = [];
   const carriedThink = player.carriedThinkPlaysFromPrevTurn ?? 0;
   const effectiveThinkPlays = getEffectiveThinkPlayCount(player);
   mechanicBadges.push({
     key: 'played',
-    label:
+    value:
       carriedThink > 0
-        ? ui.battle.playedCarriedLabel(player.cardsPlayedThisTurn, carriedThink)
-        : ui.battle.playedLabel(player.cardsPlayedThisTurn),
+        ? `${player.cardsPlayedThisTurn}+${carriedThink}`
+        : `${player.cardsPlayedThisTurn}`,
     title: ui.battle.playedTitle,
     category: kwDeepThought,
     description:
       carriedThink > 0
         ? ui.battle.playedCarriedDesc(player.cardsPlayedThisTurn, carriedThink)
         : ui.battle.playedDesc(player.cardsPlayedThisTurn),
-    bg: effectiveThinkPlays >= 2 ? '#1D4ED8' : '#334155',
-    color: '#FFFFFF',
+    accentColor: effectiveThinkPlays >= 2 ? '#3B82F6' : '#94A3B8',
+    artCardId: 'ds_r1_think',
+    artMotif: 'hourglass',
   });
   if (player.zeroCostPlayedThisTurn > 0) {
     mechanicBadges.push({
       key: 'zturn',
-      label: ui.battle.zeroTurnLabel(player.zeroCostPlayedThisTurn),
+      value: `${player.zeroCostPlayedThisTurn}`,
       title: ui.battle.zeroTurnTitle,
       category: ui.battle.zeroTurnCat,
       description: ui.battle.zeroTurnDesc(player.zeroCostPlayedThisTurn),
-      bg: '#F0BE00',
-      color: '#181A1F',
+      accentColor: '#F0BE00',
+      artMotif: 'zero_core',
     });
   }
   if (player.openSourceCount > 0) {
     mechanicBadges.push({
       key: 'os',
-      label: ui.battle.openCountLabel(player.openSourceCount),
+      value: `${player.openSourceCount}`,
       title: ui.battle.openCountTitle,
       category: kwOpenSource,
       description: ui.battle.openCountDesc(player.openSourceCount),
-      bg: '#0369A1',
-      color: '#FFFFFF',
+      accentColor: '#0EA5E9',
+      artCardId: 'ds_mit_license',
+      artMotif: 'lora_branch',
     });
   }
   if (player.openSourceAllHandDiscountTurn || player.openSourceNoConsumeTurn) {
     mechanicBadges.push({
       key: 'prom',
-      label: ui.battle.singularityChipLabel,
+      value: '∞',
       title: ui.battle.prometheusTitle,
       category: ui.battle.catThisTurn,
       description: ui.battle.singularityPureDesc,
-      bg: '#EA580C',
-      color: '#FFFFFF',
+      accentColor: '#EA580C',
+      artCardId: counterSources.prom ?? 'ds_open_singularity',
+      artMotif: 'spark',
     });
   } else if (player.openSourceTurnDmg > 0) {
     mechanicBadges.push({
       key: 'prom',
-      label: ui.battle.prometheusLabel(player.openSourceTurnDmg),
+      value: `${player.openSourceTurnDmg}`,
       title: ui.battle.prometheusTitle,
       category: ui.battle.catThisTurn,
       description: ui.battle.prometheusDesc(player.openSourceTurnDmg),
-      bg: '#EA580C',
-      color: '#FFFFFF',
+      accentColor: '#EA580C',
+      artCardId: counterSources.prom ?? 'ds_prometheus',
+      artMotif: 'spark',
     });
   }
   if (player.negateHits > 0) {
     mechanicBadges.push({
       key: 'neg',
-      label: ui.battle.guardrailLabel(player.negateHits),
+      value: `${player.negateHits}`,
       title: ui.battle.guardrailTitle,
       category: ui.battle.catDefense,
       description: ui.battle.guardrailDesc(player.negateHits),
-      bg: '#047857',
-      color: '#FFFFFF',
+      accentColor: '#10B981',
+      artCardId: counterSources.neg,
+      artMotif: 'guardrail_wall',
     });
   }
   if (player.damageCapThisTurn !== null) {
     mechanicBadges.push({
       key: 'cap',
-      label: ui.battle.capLabel(player.damageCapThisTurn),
+      value: `≤${player.damageCapThisTurn}`,
       title: ui.battle.capTitle,
       category: ui.battle.catDefense,
       description: ui.battle.capDesc(player.damageCapThisTurn),
-      bg: '#0F766E',
-      color: '#FFFFFF',
+      accentColor: '#14B8A6',
+      artCardId: counterSources.cap ?? 'ds_sandbox_cap',
+      artMotif: 'shield',
     });
   }
   if (player.halveDamageTurns > 0) {
     mechanicBadges.push({
       key: 'half',
-      label: ui.battle.halveLabel(player.halveDamageTurns),
+      value: `${player.halveDamageTurns}`,
       title: ui.battle.halveTitle,
       category: ui.battle.catDefense,
       description: ui.battle.halveDesc(player.halveDamageTurns),
-      bg: '#6D28D9',
-      color: '#FFFFFF',
+      accentColor: '#8B5CF6',
+      artCardId: counterSources.half,
+      artMotif: 'shield',
     });
   }
   if (player.thornsThisTurn > 0) {
     mechanicBadges.push({
       key: 'th',
-      label: ui.battle.counterLabel(player.thornsThisTurn),
+      value: `${player.thornsThisTurn}`,
       title: ui.battle.counterTitle,
       category: ui.battle.catDefense,
       description: ui.battle.counterDesc(player.thornsThisTurn),
-      bg: '#B45309',
-      color: '#FFFFFF',
+      accentColor: '#D97706',
+      artCardId: counterSources.th,
+      artMotif: 'counter_prism',
     });
   }
   if (player.zeroCostOnesThisTurn) {
     mechanicBadges.push({
       key: 'z1',
-      label: ui.battle.onesZeroLabel,
+      value: '0',
       title: ui.battle.onesZeroTitle,
       category: ui.battle.catThisTurn,
       description: ui.battle.onesZeroDesc,
-      bg: '#F0BE00',
-      color: '#181A1F',
+      accentColor: '#F0BE00',
+      artCardId: counterSources.z1 ?? 'ds_cheap_api',
+      artMotif: 'zero_core',
     });
   }
   if (player.allCardsZeroThisTurn) {
     mechanicBadges.push({
       key: 'zall',
-      label: ui.battle.allZeroLabel,
+      value: '0',
       title: ui.battle.allZeroTitle,
       category: ui.battle.catThisTurn,
       description: ui.battle.allZeroDesc,
-      bg: '#BE123C',
-      color: '#FDE047',
+      accentColor: '#F43F5E',
+      artCardId: counterSources.zall ?? 'myth_free_compute_ticket',
+      artMotif: 'zero_core',
     });
   }
   if (player.drawCostReduceThisTurn > 0) {
     mechanicBadges.push({
       key: 'dc',
-      label: ui.battle.drawDiscountLabel(player.drawCostReduceThisTurn),
+      value: `-${player.drawCostReduceThisTurn}`,
       title: ui.battle.drawDiscountTitle,
       category: ui.battle.catThisTurn,
       description: ui.battle.drawDiscountDesc(player.drawCostReduceThisTurn),
-      bg: '#F0BE00',
-      color: '#181A1F',
+      accentColor: '#F0BE00',
+      artCardId: counterSources.dc,
+      artMotif: 'pages',
     });
   }
   if (player.hotReloadDrawThisTurn > 0) {
     mechanicBadges.push({
       key: 'hr',
-      label: ui.battle.hotReloadLabel(player.cardsPlayedThisTurn),
+      value: `+${player.hotReloadDrawThisTurn}`,
       title: ui.battle.hotReloadTitle,
       category: ui.battle.catThisTurn,
       description: ui.battle.hotReloadDesc(player.hotReloadDrawThisTurn),
-      bg: '#EA580C',
-      color: '#FFFFFF',
+      accentColor: '#EA580C',
+      artCardId: counterSources.hr ?? 'ds_hot_reload_loop',
+      artMotif: 'circuit',
     });
   }
   if (player.nextCardDouble > 0) {
     mechanicBadges.push({
       key: 'dbl',
-      label: player.nextCardFree
-        ? ui.battle.doubleFreeLabel(player.nextCardDouble)
-        : ui.battle.doubleLabel(player.nextCardDouble),
+      value: `×${player.nextCardDouble}`,
       title: ui.battle.doubleTitle,
       category: ui.battle.catThisTurn,
       description: player.nextCardFree
         ? ui.battle.doubleFreeDesc(player.nextCardDouble)
         : ui.battle.doubleDesc(player.nextCardDouble),
-      bg: '#E04832',
-      color: '#FFFFFF',
+      accentColor: '#E04832',
+      artCardId: counterSources.dbl ?? 'ds_double_inference',
+      artMotif: 'spark',
     });
   }
 
@@ -880,7 +964,10 @@ export function BattleScreen({
   const hudBottomOffsetPx = compactLandscape
     ? 60
     : fanBottomOffsetPx + portraitFanAnchorPx + 8;
-  const portraitEnemyClearancePx = viewportH < 700 ? 16 : 28;
+  const portraitEnemyClearancePx =
+    viewportH < 700
+      ? 34
+      : Math.min(114, Math.round((viewportH - 640) * 0.4) + 34);
   const visibleEnemies = battle.enemies.filter((e) => e.alive || dyingUntil[e.uid] !== undefined);
 
   // Exact desktop OrnateHpBar (native 25px height, unshrunk text) on row 1; EnergyDisplay row-scaled on row 2.
@@ -893,9 +980,10 @@ export function BattleScreen({
   const avatarCrop =
     PORTRAIT_CROP[(run.characterId || 'deepseek') as keyof typeof PORTRAIT_CROP] ??
     PORTRAIT_CROP.deepseek;
-  const hudStatusBadges = mechanicBadges.length > 0
-    ? mechanicBadges.slice(0, 3).map((b) => ({ kind: 'm' as const, b }))
-    : activePowers.slice(0, 2).map((pw) => ({ kind: 'p' as const, pw }));
+  const hudStatusBadges = [
+    ...mechanicBadges.map((b) => ({ kind: 'm' as const, b })),
+    ...activePowers.map((pw) => ({ kind: 'p' as const, pw })),
+  ];
 
   // Single real hand-card lift/drag (no clones, no ghost slots): press and drag share identical scale & continuous offset.
   const COMPACT_PRESS_SCALE = 1.34;
@@ -1001,12 +1089,39 @@ export function BattleScreen({
           </div>
         </ArkFrame>
       </button>
-      <button type="button" data-dock-control="true" onClick={(e) => { e.stopPropagation(); handleEndTurnClick(); }} disabled={endingTurn || Boolean(battle.pendingHandChoice) || battle.status !== 'ongoing'} className="group relative flex cursor-pointer items-center transition-transform duration-150 hover:-translate-y-1 active:translate-y-0 disabled:cursor-wait disabled:opacity-65">
-        <ArkFrame chamfer={{ tl: 8, tr: 12, br: 12, bl: 6 }} fill="#181A1F" stroke="#181A1F" strokeWidth={1.8} className="h-[76px] w-[154px]">
+      <button
+        type="button"
+        data-dock-control="true"
+        data-coop-end-turn={coop ? '' : undefined}
+        onClick={(e) => { e.stopPropagation(); handleEndTurnClick(); }}
+        disabled={
+          coop
+            ? Boolean(battle.pendingHandChoice) || battle.status !== 'ongoing' || player.hp <= 0
+            : endingTurn || Boolean(battle.pendingHandChoice) || battle.status !== 'ongoing'
+        }
+        className="group relative flex cursor-pointer items-center transition-transform duration-150 hover:-translate-y-1 active:translate-y-0 disabled:cursor-wait disabled:opacity-65"
+      >
+        <ArkFrame
+          chamfer={{ tl: 8, tr: 12, br: 12, bl: 6 }}
+          fill={coop && coopMyEnded ? '#0D9488' : '#181A1F'}
+          stroke="#181A1F"
+          strokeWidth={1.8}
+          className="h-[76px] w-[154px]"
+        >
           <div className="flex h-full w-full flex-col items-center justify-center px-3">
-            <ChevronsRight size={18} strokeWidth={2.6} className="text-[#F0BE00]" />
-            <span className="text-[16px] font-black leading-tight text-[#F0BE00]">{endingTurn ? ui.battle.resolvingTurn : ui.battle.endTurn}</span>
-            <span className="mt-0.5 font-mono-ui text-[8.5px] font-bold tracking-[0.18em] text-[#FFFFFF]/80">END TURN</span>
+            <ChevronsRight size={18} strokeWidth={2.6} className={coop && coopMyEnded ? 'text-[#FFFDF8]' : 'text-[#F0BE00]'} />
+            <span className={`text-[15px] font-black leading-tight ${coop && coopMyEnded ? 'text-[#FFFDF8]' : 'text-[#F0BE00]'}`}>
+              {coop
+                ? coopMyEnded
+                  ? ui.coop.cancelWaitBtn
+                  : ui.coop.endTurnBtn
+                : endingTurn
+                  ? ui.battle.resolvingTurn
+                  : ui.battle.endTurn}
+            </span>
+            <span className="mt-0.5 font-mono-ui text-[8.5px] font-bold tracking-[0.16em] text-[#FFFFFF]/85">
+              {coop ? `${coopDoneCount}/${coopAliveMembers.length} DONE` : 'END TURN'}
+            </span>
           </div>
         </ArkFrame>
         <span className="pointer-events-none -ml-2.5 h-[76px] w-[18px] bg-[#F0BE00]" style={{ clipPath: 'polygon(0 0, calc(100% - 10px) 0, 100% 14px, 100% 100%, 0 100%)' }} />
@@ -1119,7 +1234,7 @@ export function BattleScreen({
               </span>
             </div>
 
-            <div data-relics-btn="true" className="flex min-w-0 items-center gap-1 overflow-x-auto no-scrollbar">
+            <div data-relics-btn="true" className="flex h-full min-w-0 items-center gap-1.5 overflow-x-auto px-2 no-scrollbar">
               {player.relics.map((rid) => (
                 <RelicBadge
                   key={rid}
@@ -1127,6 +1242,7 @@ export function BattleScreen({
                   size={isShortDesktop ? 26 : 36}
                   exhausted={(player.exhaustedRelics ?? []).includes(rid)}
                   charges={player.relicCharges?.[rid]}
+                  triggerGen={relicTriggerGens[rid] ?? 0}
                   onClick={() => setShowRelics(true)}
                 />
               ))}
@@ -1140,6 +1256,21 @@ export function BattleScreen({
                 {gold + battle.bonusGoldEarned}
               </span>
             </div>
+            {coop && (
+              <>
+                <span className="border border-[#181A1F] bg-[#2563EB] px-2 py-0.5 font-mono-ui text-[9.5px] font-black text-[#FFFDF8] whitespace-nowrap">
+                  CO-OP {coop.room.members.length}P · {coopDoneCount}/{coopAliveMembers.length}
+                </span>
+                <button
+                  type="button"
+                  onClick={(e) => { e.stopPropagation(); setShowCoopPings((v) => !v); }}
+                  title={locale === 'en' ? 'Quick Ping' : '快捷指令'}
+                  className={`flex shrink-0 cursor-pointer items-center justify-center border-[1.5px] border-[#181A1F] bg-[#FFFDF8] text-[#181A1F] transition-colors hover:bg-[#181A1F] hover:text-[#F0BE00] ${isShortDesktop ? 'h-7 w-7' : 'h-8 w-8'}`}
+                >
+                  <MessageSquare size={isShortDesktop ? 13 : 15} strokeWidth={2.4} />
+                </button>
+              </>
+            )}
             <span className={`w-[1.5px] bg-[#181A1F]/28 ${isShortDesktop ? 'h-4' : 'h-6'}`} />
             <button type="button" onClick={(e) => { e.stopPropagation(); setShowMapPreview(true); }} className="cursor-pointer transition-transform hover:-translate-y-0.5">
               <ArkFrame chamfer={{ tl: 6, tr: 6, br: 6, bl: 6 }} fill="#FFFDF8" stroke="#181A1F" strokeWidth={1.5} className={isShortDesktop ? 'h-[28px]' : 'h-[36px]'}>
@@ -1204,6 +1335,16 @@ export function BattleScreen({
               <ShardIcon size={14} />
               {gold + battle.bonusGoldEarned}
             </span>
+            {coop && (
+              <button
+                type="button"
+                onClick={(e) => { e.stopPropagation(); setShowCoopPings((v) => !v); }}
+                aria-label={locale === 'en' ? 'Quick Ping' : '快捷指令'}
+                className="touch-safe-button flex h-8 w-8 items-center justify-center border border-[#181A1F]/40 bg-[#FFFDF8] text-[#181A1F]"
+              >
+                <MessageSquare size={14} strokeWidth={2.3} />
+              </button>
+            )}
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); setShowMapPreview(true); }}
@@ -1266,19 +1407,21 @@ export function BattleScreen({
                 }}
               />
             ))}
-            {mechanicBadges.slice(0, 4).map((b) => (
-              <AllyStatusChip
+            {mechanicBadges.map((b) => (
+              <StatusCounterBadge
                 key={b.key}
-                label={b.label}
+                value={b.value}
                 title={b.title}
                 category={b.category}
                 description={b.description}
-                bg={b.bg}
-                color={b.color}
+                artCardId={b.artCardId}
+                artMotif={b.artMotif}
+                accentColor={b.accentColor}
+                size={26}
               />
             ))}
-            {activePowers.slice(0, 4).map((power) => (
-              <ActivePowerBadge key={power.id} power={power} />
+            {activePowers.map((power) => (
+              <ActivePowerBadge key={power.id} power={power} size={26} />
             ))}
           </div>
         </div>
@@ -1286,95 +1429,144 @@ export function BattleScreen({
 
       {/* ===== DESKTOP HERO COLUMN (compact uses avatar inside player HUD strip instead of full-body sprite) ===== */}
       {!isCompact && (
-        <div
-          ref={heroStageRef}
-          style={
-            desktopUiScale < 0.99
-              ? {
-                  bottom: `${Math.round(Math.max(40, handBoxCssHeight * 0.42 + desktopHandBottomPx))}px`,
-                  left: '2%',
-                  width: `${Math.round(Math.min(390, Math.max(185, 360 * desktopUiScale)))}px`,
-                }
-              : undefined
-          }
-          className={`ark-enter-left pointer-events-none absolute z-20 flex flex-col items-center ${
-            desktopUiScale < 0.99 ? '' : 'bottom-[5.5%] left-[2.5%] w-[32vw] max-w-[390px]'
-          }`}
-        >
+        <>
           <div
-            data-battle-hud="true"
-            className="pointer-events-auto relative z-30 mb-2 flex flex-col items-center gap-1.5"
+            ref={heroStageRef}
             style={
               desktopUiScale < 0.99
-                ? { transform: `scale(${Math.max(0.62, desktopUiScale).toFixed(3)})`, transformOrigin: '50% 100%', marginBottom: 4 }
+                ? {
+                    bottom: `${Math.round(Math.max(40, handBoxCssHeight * 0.42 + desktopHandBottomPx))}px`,
+                    left: '2%',
+                    width: `${Math.round(Math.min(390, Math.max(185, 360 * desktopUiScale)))}px`,
+                  }
                 : undefined
             }
+            className={`ark-enter-left pointer-events-none absolute z-22 flex flex-col items-center ${
+              desktopUiScale < 0.99
+                ? ''
+                : coop && coopTeammates.length > 0
+                  ? 'bottom-[5.5%] left-[1.2%] w-[24vw] max-w-[330px]'
+                  : 'bottom-[5.5%] left-[2.5%] w-[32vw] max-w-[390px]'
+            }`}
           >
-            <div className="flex max-w-[375px] flex-wrap items-center justify-center gap-1.5">
-              <span className="border-l-[4px] border-[#F0BE00] bg-[#FFFDF8]/92 px-2.5 py-0.5 text-[12px] font-black tracking-[0.06em] text-[#181A1F] shadow-xs">
-                {char.name}
-              </span>
-              {mechanicBadges.map((b) => (
-                <AllyStatusChip
-                  key={b.key}
-                  label={b.label}
-                  title={b.title}
-                  category={b.category}
-                  description={b.description}
-                  bg={b.bg}
-                  color={b.color}
-                />
-              ))}
-            </div>
-            <OrnateHpBar hp={player.hp} maxHp={player.maxHp} block={player.block} width={208} tone="player" />
-            <EnergyDisplay energy={player.energy} maxEnergy={player.maxEnergy} />
-            {activePowers.length > 0 && (
-              <div className="mt-0.5 flex max-w-[380px] flex-wrap items-center justify-center gap-1.5">
-                {activePowers.map((pw) => (
-                  <ActivePowerBadge key={pw.id} power={pw} />
+            <div
+              data-battle-hud="true"
+              className="pointer-events-auto relative z-30 mb-2 flex flex-col items-center gap-1.5"
+              style={
+                desktopUiScale < 0.99
+                  ? { transform: `scale(${Math.max(0.62, desktopUiScale).toFixed(3)})`, transformOrigin: '50% 100%', marginBottom: 4 }
+                  : undefined
+              }
+            >
+              <div className="flex max-w-[375px] flex-wrap items-center justify-center gap-1.5">
+                <span className="border-l-[4px] border-[#F0BE00] bg-[#FFFDF8]/92 px-2.5 py-0.5 text-[12px] font-black tracking-[0.06em] text-[#181A1F] shadow-xs">
+                  {coop ? `P${coop.mySlot + 1} · ${char.name}` : char.name}
+                </span>
+                {mechanicBadges.map((b) => (
+                  <StatusCounterBadge
+                    key={b.key}
+                    value={b.value}
+                    title={b.title}
+                    category={b.category}
+                    description={b.description}
+                    artCardId={b.artCardId}
+                    artMotif={b.artMotif}
+                    accentColor={b.accentColor}
+                    size={32}
+                  />
                 ))}
               </div>
-            )}
+              <OrnateHpBar hp={player.hp} maxHp={player.maxHp} block={player.block} width={208} tone="player" />
+              <EnergyDisplay energy={player.energy} maxEnergy={player.maxEnergy} />
+              {activePowers.length > 0 && (
+                <div className="mt-0.5 flex max-w-[380px] flex-wrap items-center justify-center gap-1.5">
+                  {activePowers.map((pw) => (
+                    <ActivePowerBadge key={pw.id} power={pw} size={32} />
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div
+              style={desktopUiScale < 0.99 ? { height: `${Math.round(Math.min(455, viewportH * 0.44))}px` } : undefined}
+              className={`relative flex w-full items-end justify-center ${
+                desktopUiScale < 0.99 ? '' : 'h-[53vh] max-h-[455px]'
+              } ${playerHit ? 'animate-player-hit' : playerLunge ? 'animate-player-lunge' : ''}`}
+            >
+              <svg viewBox="0 0 380 124" className="pointer-events-none absolute -bottom-5 w-[100%] opacity-95" fill="none">
+                <ellipse cx="190" cy="64" rx="174" ry="48" stroke="#2B303A" strokeWidth="4" strokeOpacity="0.58" />
+                <ellipse cx="190" cy="64" rx="142" ry="37" fill="#323844" fillOpacity="0.18" />
+                <ellipse cx="190" cy="64" rx="148" ry="39" stroke="#F0BE00" strokeWidth="7" strokeDasharray="62 24 38 22" />
+                <ellipse cx="190" cy="64" rx="106" ry="26" stroke="#181A1F" strokeWidth="2" strokeOpacity="0.45" strokeDasharray="8 6" />
+              </svg>
+              <img
+                src={assetUrl(char.sprites?.battle ?? char.sprite)}
+                alt={char.name}
+                data-player-sprite="true"
+                draggable={false}
+                decoding="async"
+                className="animate-float relative z-10 w-auto max-w-full object-contain object-bottom drop-shadow-[0_18px_24px_rgba(24,26,31,0.22)]"
+                style={{ height: '100%' }}
+              />
+              {battle.events
+                .filter((ev) => ev.target === 'player')
+                .map((ev, idx) => (
+                  <div
+                    key={ev.id}
+                    className="animate-pop-float pointer-events-none absolute left-[88%] z-40 whitespace-nowrap font-display text-base font-bold tracking-wider lg:text-lg"
+                    style={{
+                      top: `${12 + idx * 10}%`,
+                      color: ev.kind === 'damage' ? '#E04832' : ev.kind === 'block' ? '#2563EB' : ev.kind === 'spark' ? '#7C3AED' : '#B45309',
+                      textShadow: '0 2px 0 #FFFDF8, 0 -1px 0 #FFFDF8, 1px 0 0 #FFFDF8, -1px 0 0 #FFFDF8, 0 4px 10px rgba(24,26,31,0.28)',
+                    }}
+                  >
+                    {tCombatPopup(ev.text)}
+                  </div>
+                ))}
+            </div>
           </div>
 
-          <div
-            style={desktopUiScale < 0.99 ? { height: `${Math.round(Math.min(455, viewportH * 0.44))}px` } : undefined}
-            className={`relative flex w-full items-end justify-center ${
-              desktopUiScale < 0.99 ? '' : 'h-[53vh] max-h-[455px]'
-            } ${playerHit ? 'animate-player-hit' : playerLunge ? 'animate-player-lunge' : ''}`}
-          >
-            <svg viewBox="0 0 380 124" className="pointer-events-none absolute -bottom-5 w-[100%] opacity-95" fill="none">
-              <ellipse cx="190" cy="64" rx="174" ry="48" stroke="#2B303A" strokeWidth="4" strokeOpacity="0.58" />
-              <ellipse cx="190" cy="64" rx="142" ry="37" fill="#323844" fillOpacity="0.18" />
-              <ellipse cx="190" cy="64" rx="148" ry="39" stroke="#F0BE00" strokeWidth="7" strokeDasharray="62 24 38 22" />
-              <ellipse cx="190" cy="64" rx="106" ry="26" stroke="#181A1F" strokeWidth="2" strokeOpacity="0.45" strokeDasharray="8 6" />
-            </svg>
-            <img
-              src={assetUrl(char.sprites?.battle ?? char.sprite)}
-              alt={char.name}
-              data-player-sprite="true"
-              draggable={false}
-              decoding="async"
-              className="animate-float relative z-10 w-auto max-w-full object-contain object-bottom drop-shadow-[0_18px_24px_rgba(24,26,31,0.22)]"
-              style={{ height: '100%' }}
-            />
-            {battle.events
-              .filter((ev) => ev.target === 'player')
-              .map((ev, idx) => (
+          {/* Full-size Co-op teammate sprites (status cards unified in top-left corner) */}
+          {coop && coopBattle && coopTeammates.map((m, idx) => {
+            const tp = coopBattle.players[m.slot];
+            if (!tp) return null;
+            const tChar = tCharacter(m.characterId);
+            const tDown = tp.hp <= 0;
+            const slotPos = [
+              { left: '17.8%', bottom: '12.5%', z: 18 },
+              { left: '29.5%', bottom: '7.5%', z: 16 },
+              { left: '9.5%', bottom: '19.5%', z: 15 },
+            ][idx] ?? { left: '18%', bottom: '12.5%', z: 16 };
+
+            return (
+              <div
+                key={m.playerId}
+                data-coop-ally-stage={m.slot}
+                style={{ left: slotPos.left, bottom: slotPos.bottom, zIndex: slotPos.z }}
+                className="pointer-events-none absolute flex w-[22vw] max-w-[300px] flex-col items-center"
+              >
+                {/* FULL-SIZE teammate sprite matching player height */}
                 <div
-                  key={ev.id}
-                  className="animate-pop-float pointer-events-none absolute left-[88%] z-40 whitespace-nowrap font-display text-base font-bold tracking-wider lg:text-lg"
-                  style={{
-                    top: `${12 + idx * 10}%`,
-                    color: ev.kind === 'damage' ? '#E04832' : ev.kind === 'block' ? '#2563EB' : ev.kind === 'spark' ? '#7C3AED' : '#B45309',
-                    textShadow: '0 2px 0 #FFFDF8, 0 -1px 0 #FFFDF8, 1px 0 0 #FFFDF8, -1px 0 0 #FFFDF8, 0 4px 10px rgba(24,26,31,0.28)',
-                  }}
+                  style={desktopUiScale < 0.99 ? { height: `${Math.round(Math.min(430, viewportH * 0.42))}px` } : undefined}
+                  className={`relative flex w-full items-end justify-center ${
+                    desktopUiScale < 0.99 ? '' : 'h-[50vh] max-h-[425px]'
+                  }`}
                 >
-                  {tCombatPopup(ev.text)}
+                  <img
+                    src={assetUrl(tChar.sprites?.battle ?? tChar.sprite)}
+                    alt={m.displayName}
+                    draggable={false}
+                    decoding="async"
+                    className={`w-auto max-w-full object-contain object-bottom ${
+                      tDown ? 'opacity-45 grayscale' : 'drop-shadow-[0_16px_22px_rgba(24,26,31,0.2)]'
+                    }`}
+                    style={{ height: '100%' }}
+                  />
                 </div>
-              ))}
-          </div>
-        </div>
+              </div>
+            );
+          })}
+        </>
       )}
 
       {/* ===== UNIFIED ENEMIES (same VFX, target reticles, preview and data-enemy-uid on all sizes) ===== */}
@@ -1391,7 +1583,7 @@ export function BattleScreen({
           : desktopUiScale < 0.99
             ? {
                 right: '4%',
-                top: isShortDesktop ? '48px' : '12%',
+                top: isShortDesktop ? '44px' : '8.5%',
                 width: '54vw',
                 gap: `${Math.round(28 * desktopUiScale)}px`,
               }
@@ -1402,7 +1594,7 @@ export function BattleScreen({
             ? 'ark-enter-right absolute z-20 flex flex-wrap items-end justify-center content-end'
             : desktopUiScale < 0.99
               ? 'ark-enter-right absolute z-20 flex flex-wrap items-end justify-around'
-              : 'ark-enter-right absolute right-[4%] top-[12%] z-20 flex w-[54vw] max-w-[740px] flex-wrap items-end justify-center gap-8 md:right-[6%] md:top-[13%] md:justify-around'
+              : 'ark-enter-right absolute right-[4%] top-[8%] z-20 flex w-[54vw] max-w-[740px] flex-wrap items-end justify-center gap-8 md:right-[6%] md:top-[8.5%] md:justify-around'
         }
       >
         {visibleEnemies.map((enemy) => {
@@ -1488,7 +1680,24 @@ export function BattleScreen({
                 </div>
               )}
 
-              {enemy.alive && <EnemyIntentBadge enemy={enemy} player={player} intentDmg={intentDmg} compact={isCompact} />}
+              {enemy.alive && (
+                <div className="flex items-center justify-center gap-1">
+                  <EnemyIntentBadge enemy={enemy} player={player} intentDmg={intentDmg} compact={isCompact} />
+                  {coop && coopBattle?.coopEnemyTargets?.[enemy.uid] !== undefined && (() => {
+                    const tgt = coopBattle.coopEnemyTargets![enemy.uid];
+                    const isAll = tgt === 'all';
+                    const tColor = isAll ? '#E04832' : COOP_SLOT_COLORS[tgt % COOP_SLOT_COLORS.length];
+                    return (
+                      <span
+                        className={`font-mono-ui border border-[#181A1F] px-1.5 py-0.5 font-black ${isCompact ? 'text-[8px]' : 'text-[9.5px]'}`}
+                        style={{ backgroundColor: tColor, color: tColor === '#F0BE00' ? '#181A1F' : '#FFFDF8' }}
+                      >
+                        ▸ {isAll ? 'ALL' : `P${tgt + 1}`}
+                      </span>
+                    );
+                  })()}
+                </div>
+              )}
 
               {!isCompact && (
                 <div
@@ -1811,24 +2020,25 @@ export function BattleScreen({
 
               <div
                 data-player-status-badges="true"
-                style={{ width: compactLandscape ? 178 : Math.min(250, viewportW - 30) }}
-                className="mt-1.5 flex flex-nowrap items-center gap-1"
+                style={{ width: compactLandscape ? 190 : Math.min(340, viewportW - 20) }}
+                className="mt-1 flex flex-nowrap items-center gap-1 overflow-x-auto no-scrollbar"
               >
                 {hudStatusBadges.length > 0 ? (
                   hudStatusBadges.map((item) =>
                     item.kind === 'm' ? (
-                      <span key={item.b.key} className="shrink-0 whitespace-nowrap">
-                        <AllyStatusChip
-                          label={item.b.label}
-                          title={item.b.title}
-                          category={item.b.category}
-                          description={item.b.description}
-                          bg={item.b.bg}
-                          color={item.b.color}
-                        />
-                      </span>
+                      <StatusCounterBadge
+                        key={item.b.key}
+                        value={item.b.value}
+                        title={item.b.title}
+                        category={item.b.category}
+                        description={item.b.description}
+                        artCardId={item.b.artCardId}
+                        artMotif={item.b.artMotif}
+                        accentColor={item.b.accentColor}
+                        size={24}
+                      />
                     ) : (
-                      <ActivePowerBadge key={item.pw.id} power={item.pw} />
+                      <ActivePowerBadge key={item.pw.id} power={item.pw} size={24} />
                     )
                   )
                 ) : (
@@ -1916,7 +2126,7 @@ export function BattleScreen({
         {player.hand.map((inst, idx) => {
           const resolved = resolveCard(inst);
           const effCost = getCardEffectiveCost(player, resolved);
-          const playable = !endingTurn && canPlayCard(battle, inst.uid);
+          const playable = !endingTurn && !coopMyEnded && player.hp > 0 && canPlayCard(battle, inst.uid);
           const selected = gesture?.cardUid === inst.uid && (gesturePhase === 'aiming' || gesturePhase === 'pressing' || gesturePhase === 'dragging');
           const isHovered = hoveredIdx === idx && !gesture && !endingTurn;
           const isDraggingSource = gesture?.cardUid === inst.uid && gesturePhase === 'dragging';
@@ -2059,49 +2269,173 @@ export function BattleScreen({
         })}
       </div>
 
-      {/* Contextual cast / target hint pill (floating, compact; no permanent instruction bar). */}
-      {activeGesture && activeResolved && (
+      {/* ===== CO-OP OVERLAYS (zero impact on single-player when `coop` is undefined) ===== */}
+      {coop && coopBattle && coopTeammates.length > 0 && (
         <div
-          data-aim-hint="true"
-          className="pointer-events-none fixed left-1/2 z-[58] flex w-full max-w-[430px] -translate-x-1/2 items-center justify-center px-2"
+          data-coop-teammates-hud="true"
+          data-coop-mobile-teammates={isCompact ? 'true' : undefined}
           style={{
-            top: compactLandscape
-              ? 'calc(64px + env(safe-area-inset-top, 0px))'
-              : `calc(${isCompact ? 74 : 72}px + env(safe-area-inset-top, 0px))`,
+            top: isCompact
+              ? 'calc(78px + env(safe-area-inset-top, 0px))'
+              : isShortDesktop
+                ? 46
+                : 64,
           }}
+          className={`pointer-events-auto absolute z-35 flex ${
+            isCompact
+              ? 'left-2 right-2 flex-row items-start gap-1'
+              : 'left-3 w-[204px] flex-col gap-1.5'
+          }`}
         >
-          <div className="pointer-events-auto flex max-w-full items-center gap-2 border border-[#181A1F]/60 bg-[#FFFDF8]/95 px-2.5 py-1.5 shadow-md backdrop-blur-xs" onClick={(e) => e.stopPropagation()}>
-            <span className="h-3 w-1 shrink-0 bg-[#F0BE00]" />
-            <span className="truncate text-[10.5px] font-bold text-[#181A1F]">
-              {activeCardRaw?.target === 'enemy'
-                ? gesturePhase === 'aiming'
-                  ? isCompact
-                    ? `轻点怪物释放「${activeResolved.name}」`
-                    : ui.battle.clickEnemyHint(activeResolved.name)
-                  : activeGesture.targetEnemyUid
-                    ? ui.battle.dropRelease(activeResolved.name)
-                    : isCompact
-                      ? '拖到怪物身上释放'
-                      : ui.battle.dragUpHint(activeResolved.name)
-                : gesturePhase === 'aiming'
-                  ? isCompact
-                    ? '轻点战场空白或确认释放'
-                    : ui.battle.clickArenaHint(activeResolved.name)
-                  : activeGesture.inCastZone
-                    ? ui.battle.dropRelease(activeResolved.name)
-                    : ui.battle.dragUpHint(activeResolved.name)}
-            </span>
-            {gesturePhase === 'aiming' && activeCardRaw?.target !== 'enemy' && (
-              <button
-                type="button"
-                data-aim-confirm="true"
-                onClick={(e) => { e.stopPropagation(); confirmAim(); }}
-                className="touch-safe-button shrink-0 bg-[#181A1F] px-2.5 py-1 text-[10.5px] font-black text-[#F0BE00]"
+          {coopTeammates.map((m) => {
+            const tp = coopBattle.players[m.slot];
+            if (!tp) return null;
+            const tColor = COOP_SLOT_COLORS[m.slot % COOP_SLOT_COLORS.length];
+            const tChar = tCharacter(m.characterId);
+            const tDown = tp.hp <= 0;
+            const tHpPct = Math.max(0, Math.min(100, Math.round((tp.hp / Math.max(1, tp.maxHp)) * 100)));
+            const tTargeted = Object.values(coopBattle.coopEnemyTargets ?? {}).some(
+              (t) => t === m.slot || t === 'all'
+            );
+            const tEnded = Boolean(coopEndedMap[m.slot]);
+            return (
+              <div
+                key={m.playerId}
+                className={isCompact ? 'min-w-0 flex-1 max-w-[126px]' : 'w-full'}
               >
-                {isCompact ? '释放' : '确认施放'}
-              </button>
-            )}
-          </div>
+                <ArkFrame
+                  chamfer={{ tl: isCompact ? 5 : 8, tr: 3, br: isCompact ? 5 : 8, bl: 3 }}
+                  fill="rgba(255,253,248,0.95)"
+                  stroke={tDown || tTargeted ? '#E04832' : '#181A1F'}
+                  strokeWidth={1.4}
+                  strokeOnTop
+                  shadow="drop-shadow(0 3px 8px rgba(24,26,31,0.14))"
+                  className="w-full"
+                >
+                  <div
+                    className={`flex w-full items-center ${isCompact ? 'gap-1 px-1 py-[2px]' : 'gap-2 px-1.5 py-1'}`}
+                    style={{ borderLeft: `${isCompact ? 3 : 4}px solid ${tColor}` }}
+                  >
+                    <img
+                      src={assetUrl(tChar.sprites?.portrait ?? tChar.sprite)}
+                      alt={m.displayName}
+                      className={`shrink-0 bg-[#1D2026] object-cover object-[50%_10%] ${
+                        isCompact ? 'h-4 w-4' : 'h-7 w-7'
+                      } ${tDown ? 'grayscale' : ''}`}
+                      style={{ clipPath: 'polygon(3px 0, 100% 0, 100% calc(100% - 3px), calc(100% - 3px) 100%, 0 100%, 0 3px)' }}
+                    />
+                    <div className="min-w-0 flex-1 leading-none">
+                      <div className={`flex items-center justify-between gap-0.5 font-black ${isCompact ? 'text-[7.5px]' : 'text-[10.5px]'}`}>
+                        <span className="truncate text-[#181A1F]">
+                          P{m.slot + 1} {m.displayName.replace(/\s*#\d+$/, '')}
+                        </span>
+                        <div className="flex shrink-0 items-center gap-0.5">
+                          <span className={tDown ? 'text-[#E04832]' : tEnded ? 'text-[#0D9488]' : 'text-[#2563EB]'}>
+                            {tDown ? 'KO' : tEnded ? '✓' : '▸'}
+                          </span>
+                          {!coopMyEnded && player.hp > 0 && tDown && player.energy >= 2 && (
+                            <button
+                              type="button"
+                              onClick={(e) => { e.stopPropagation(); coop.onRebootAlly(m.slot); }}
+                              className={`flex cursor-pointer items-center gap-0.5 bg-[#E04832] font-black text-[#FFFDF8] ${
+                                isCompact ? 'px-0.5 py-[0.5px] text-[6px]' : 'px-1.5 py-[1px] text-[8.5px]'
+                              }`}
+                            >
+                              <Zap size={isCompact ? 6 : 8} />
+                              <span>{ui.coop.rebootBtn}</span>
+                            </button>
+                          )}
+                          {!coopMyEnded && player.hp > 0 && !tDown && player.energy >= 1 && !coopAssistUsed && (
+                            <button
+                              type="button"
+                              data-coop-assist={m.slot}
+                              onClick={(e) => { e.stopPropagation(); coop.onAssistAlly(m.slot); }}
+                              className={`flex cursor-pointer items-center gap-0.5 bg-[#2563EB] font-black text-[#FFFDF8] ${
+                                isCompact ? 'px-0.5 py-[0.5px] text-[6px]' : 'px-1.5 py-[1px] text-[8.5px]'
+                              }`}
+                            >
+                              <Shield size={isCompact ? 6 : 8} />
+                              <span>+8</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      <div className={`flex items-center gap-1 ${isCompact ? 'mt-[2px]' : 'mt-1'}`}>
+                        <div className={`min-w-0 flex-1 overflow-hidden bg-[#E2E8F0] ${isCompact ? 'h-[3.5px]' : 'h-[6px]'}`}>
+                          <div
+                            className="h-full"
+                            style={{ width: `${tHpPct}%`, backgroundColor: tDown ? '#E04832' : '#2563EB' }}
+                          />
+                        </div>
+                        <span className={`shrink-0 font-mono-ui font-bold text-[#334155] ${isCompact ? 'text-[6.5px]' : 'text-[9px]'}`}>
+                          {tp.hp}/{tp.maxHp}
+                        </span>
+                        {tp.block > 0 && (
+                          <span
+                            className={`inline-flex shrink-0 items-center gap-0.5 border border-[#181A1F]/40 bg-[#FFFDF8] font-mono-ui font-black text-[#181A1F] ${
+                              isCompact ? 'px-[2px] py-0 text-[6px]' : 'px-1 py-[0.5px] text-[8.5px]'
+                            }`}
+                          >
+                            <Shield size={isCompact ? 6 : 8} strokeWidth={2.5} />
+                            {tp.block}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </ArkFrame>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {coop && coop.room.cardQueue.length > 0 && (
+        <div
+          style={
+            isCompact
+              ? {
+                  bottom: `calc(${Math.round(hudBottomOffsetPx + hudStripHeightPx + 8)}px + env(safe-area-inset-bottom, 0px))`,
+                }
+              : undefined
+          }
+          className={`pointer-events-none fixed z-35 -translate-x-1/2 ${
+            isCompact ? 'left-1/2' : 'left-[61%] top-[40%]'
+          }`}
+        >
+          <CoopCardQueue entries={coop.room.cardQueue} compact={isCompact} />
+        </div>
+      )}
+
+      {coop && showCoopPings && (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="fixed right-3 top-[60px] z-[65] grid grid-cols-2 gap-1.5 border-[1.6px] border-[#181A1F] bg-[#FFFDF8] p-2 shadow-lg"
+        >
+          {COOP_QUICK_PINGS.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => {
+                coop.onSendPing(p.id);
+                setShowCoopPings(false);
+              }}
+              className="cursor-pointer border border-[#181A1F] bg-[#F5EFE0] px-2.5 py-1 text-[11px] font-black text-[#181A1F] hover:bg-[#F0BE00]"
+            >
+              {locale === 'en' ? p.en : p.zh}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {coop && coopLatestPing && Date.now() - coopLatestPing.timestamp < 4500 && (
+        <div className="pointer-events-none fixed left-1/2 top-[68px] z-[62] -translate-x-1/2 border-[1.5px] border-[#181A1F] bg-[#FFFDF8]/95 px-3 py-1 text-[11px] font-black shadow-md">
+          P{coopLatestPing.slot + 1}:{' '}
+          <span className="text-[#2563EB]">
+            {locale === 'en'
+              ? COOP_QUICK_PINGS.find((x) => x.id === coopLatestPing.pingId)?.en
+              : COOP_QUICK_PINGS.find((x) => x.id === coopLatestPing.pingId)?.zh}
+          </span>
         </div>
       )}
 

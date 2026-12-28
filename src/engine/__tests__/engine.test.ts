@@ -3340,4 +3340,42 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     expect(mrun.battle?.isMimicBattle).toBe(true);
     expect(mrun.battle?.enemies[0].defId).toBe('mimic_chest');
   });
+
+  it('emits relicTriggers on battle start / card play and records counterCardSources', () => {
+    let b = startBattle({
+      seed: 901,
+      rngState: 901,
+      characterId: 'deepseek',
+      baseEnergy: 4,
+      nodeType: 'battle',
+      enemyDefIds: ['semantic_grimoire'],
+      deck: makeDeck(['ds_whale_leap', 'ds_deep_dive', 'ds_whale_leap', 'ds_deep_dive']),
+      relics: ['kv_cache', 'deep_weights', 'golden_citation', 'think_crystal'],
+      hp: 70,
+      maxHp: 70,
+    });
+    const startRelicIds = (b.relicTriggers ?? []).map((t) => t.relicId);
+    expect(startRelicIds).toContain('kv_cache');
+    expect(startRelicIds).toContain('deep_weights');
+
+    b = {
+      ...b,
+      players: [
+        {
+          ...b.players[0],
+          energy: 6,
+          hand: [
+            { uid: 'rt_pwr', defId: 'ds_zero_ping_power', upgraded: false },
+            { uid: 'rt_cap', defId: 'ds_sandbox_cap', upgraded: false },
+          ],
+        },
+      ],
+    };
+    b = playCard(b, 'rt_pwr').battle;
+    expect((b.relicTriggers ?? []).map((t) => t.relicId)).toContain('golden_citation');
+
+    b = playCard(b, 'rt_cap').battle;
+    expect(b.players[0].damageCapThisTurn).not.toBeNull();
+    expect(b.players[0].counterCardSources?.cap).toBe('ds_sandbox_cap');
+  });
 });

@@ -152,6 +152,13 @@ function TowerWireframeMobile() {
   );
 }
 
+export interface MapNodeVoteChip {
+  slot: number;
+  color: string;
+  label: string;
+  isMe: boolean;
+}
+
 export function MapScreen({
   run,
   onEnterNode,
@@ -160,6 +167,8 @@ export function MapScreen({
   onOpenSettings,
   previewMode = false,
   onClosePreview,
+  coopNodeVotes,
+  coopStatusText,
 }: {
   run: RunState;
   onEnterNode: (nodeId: string) => void;
@@ -168,6 +177,8 @@ export function MapScreen({
   onOpenSettings?: () => void;
   previewMode?: boolean;
   onClosePreview?: () => void;
+  coopNodeVotes?: Record<string, MapNodeVoteChip[]>;
+  coopStatusText?: string;
 }) {
   const { locale, ui, tCharacter, tMapNodeLabel } = useI18n();
   const isEn = locale === 'en';
@@ -387,6 +398,14 @@ export function MapScreen({
                 ? `L${run.loop ?? 1}·A${getGlobalActNumber(run.act, run.loop ?? 1)}`
                 : `${actDef.shortLabel}/${TOTAL_ACTS}`}
             </span>
+            {coopStatusText && (
+              <span
+                data-coop-map-status="true"
+                className="truncate bg-[#1D2026] px-1.5 py-0.5 font-mono-ui text-[8.5px] font-black text-[#F0BE00]"
+              >
+                {coopStatusText}
+              </span>
+            )}
           </div>
         </div>
 
@@ -499,6 +518,14 @@ export function MapScreen({
                   </svg>
                 ))}
               </div>
+            )}
+            {coopStatusText && (
+              <span
+                data-coop-map-status="true"
+                className="border border-[#181A1F] bg-[#1D2026] px-2 py-0.5 font-mono-ui text-[10px] font-black text-[#F0BE00] whitespace-nowrap"
+              >
+                {coopStatusText}
+              </span>
             )}
           </div>
         </div>
@@ -709,6 +736,32 @@ export function MapScreen({
                       <span className="absolute right-0 top-0 h-2.5 w-2.5 border-r-2 border-t-2 border-[#E04832]" />
                       <span className="absolute bottom-0 left-0 h-2.5 w-2.5 border-b-2 border-l-2 border-[#E04832]" />
                       <span className="absolute bottom-0 right-0 h-2.5 w-2.5 border-b-2 border-r-2 border-[#E04832]" />
+                    </span>
+                  )}
+
+                  {/* Co-op node-anchored P1/P2/P3/P4 vote tags */}
+                  {coopNodeVotes?.[node.id] && coopNodeVotes[node.id].length > 0 && (
+                    <span className="pointer-events-none absolute -top-5 left-1/2 z-40 flex -translate-x-1/2 items-center gap-0.5 whitespace-nowrap">
+                      {coopNodeVotes[node.id].map((v) => {
+                        const textFg = v.color === '#F0BE00' ? '#181A1F' : '#FFFDF8';
+                        return (
+                          <span
+                            key={`vote_p${v.slot}`}
+                            data-node-vote-tag={v.label}
+                            className={`font-mono-ui px-1.5 py-[1px] font-black leading-tight shadow ${
+                              isCompact ? 'text-[8.5px]' : 'text-[9.5px]'
+                            }`}
+                            style={{
+                              backgroundColor: v.color,
+                              color: textFg,
+                              border: v.isMe ? '1.5px solid #181A1F' : '1px solid #181A1F',
+                              clipPath: 'polygon(4px 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 4px)',
+                            }}
+                          >
+                            {v.label}
+                          </span>
+                        );
+                      })}
                     </span>
                   )}
 

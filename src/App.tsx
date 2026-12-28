@@ -57,8 +57,13 @@ import {
   skipRewardCards,
 } from './engine/run';
 import type { RunLeaderboardPayload } from './engine/modes';
+import { createCoopRoomState, joinCoopRoom } from './engine/coop';
+import { startCoopBattle } from './engine/battle';
+import type { CoopRoomState } from './shared/coopTypes';
 import type { CharacterId, PlayableCharacterId, RunState } from './engine/types';
+import { useI18n } from './i18n';
 import {
+  deleteHistoryCodename,
   loadIdentityState,
   popPendingSubmission,
   recordCodenameUse,
@@ -120,6 +125,139 @@ function buildDevSandboxRun(): RunState | null {
   };
 }
 
+function buildDevCoop4Sandbox(): { run: RunState; room: CoopRoomState; myPlayerId: string } | null {
+  if (!import.meta.env.DEV || typeof window === 'undefined') return null;
+  const mode = new URLSearchParams(window.location.search).get('sandbox');
+  if (mode !== 'coop4') return null;
+
+  const baseRun = createInitialRun('deepseek', 4092);
+  const profiles = [
+    { playerId: 'p_host', displayName: 'DeepSeekHost', authType: 'guest' as const },
+    { playerId: 'p_ally1', displayName: 'AlphaZero', authType: 'guest' as const },
+    { playerId: 'p_ally2', displayName: 'TokenHunter', authType: 'guest' as const },
+    { playerId: 'p_ally3', displayName: 'PromptNinja', authType: 'guest' as const },
+  ];
+  let room = createCoopRoomState('COOP4X', profiles[0], true, 4092);
+  for (let i = 1; i < profiles.length; i++) {
+    room = joinCoopRoom(room, profiles[i]).state;
+  }
+  const hostRelics = ['deep_weights', 'think_crystal', 'zero_capacitor', 'mit_scroll', 'kv_cache'];
+  const coopBattle = startCoopBattle({
+    seed: 4092,
+    rngState: 91234,
+    act: 1,
+    loop: 1,
+    floor: 3,
+    nodeType: 'elite',
+    enemyDefIds: ['prompt_hydra', 'hallucination_crawler'],
+    hpScale: 3.15,
+    players: profiles.map((pr, idx) => ({
+      playerId: pr.playerId,
+      name: pr.displayName,
+      characterId: 'deepseek' as PlayableCharacterId,
+      hp: idx === 0 ? 64 : idx === 1 ? 58 : idx === 2 ? 41 : 70,
+      maxHp: 72,
+      baseEnergy: 4,
+      deck: baseRun.deck,
+      relics: idx === 0 ? hostRelics : ['deep_weights'],
+    })),
+  });
+  coopBattle.turn = 3;
+  coopBattle.players[0] = {
+    ...coopBattle.players[0],
+    energy: 3,
+    maxEnergy: 4,
+    block: 14,
+    cardsPlayedThisTurn: 3,
+    zeroCostPlayedThisTurn: 2,
+    openSourceCount: 4,
+    negateHits: 2,
+    thornsThisTurn: 6,
+    halveDamageTurns: 1,
+    counterCardSources: {
+      neg: 'ds_think_barrier',
+      th: 'ds_quant_reflex',
+      half: 'ds_thought_shield',
+    },
+    powers: {
+      ...coopBattle.players[0].powers,
+      zeroCostDmg: 4,
+      openSourceBlock: 3,
+      thinkThresholdReduce: 1,
+    },
+    hand: [
+      { uid: 'c4_1', defId: 'ds_whale_leap', upgraded: false },
+      { uid: 'c4_2', defId: 'ds_open_slash', upgraded: true, openSourced: true },
+      { uid: 'c4_3', defId: 'ds_cheap_api', upgraded: false },
+      { uid: 'c4_4', defId: 'ds_r1_think', upgraded: false },
+      { uid: 'c4_5', defId: 'ds_mit_license', upgraded: false },
+    ],
+  };
+  coopBattle.players[1] = { ...coopBattle.players[1], block: 18 };
+  coopBattle.players[2] = { ...coopBattle.players[2], block: 6 };
+  coopBattle.players[3] = { ...coopBattle.players[3], block: 10 };
+  coopBattle.coopEndedTurn = { 1: true };
+  coopBattle.coopEnemyTargets = {
+    [coopBattle.enemies[0]?.uid ?? 'e_1']: 0,
+    [coopBattle.enemies[1]?.uid ?? 'e_2']: 2,
+  };
+
+  room = {
+    ...room,
+    phase: 'battle',
+    floor: 3,
+    battle: coopBattle,
+    cardQueue: [
+      {
+        seq: 1,
+        slot: 1,
+        playerName: 'AlphaZero',
+        defId: 'ds_whale_leap',
+        cardName: '鲸尾突袭',
+        cost: 1,
+        upgraded: true,
+        summary: 'DMG',
+        timestamp: Date.now() - 1500,
+      },
+      {
+        seq: 2,
+        slot: 2,
+        playerName: 'TokenHunter',
+        defId: 'ds_open_slash',
+        cardName: '开源斩击',
+        cost: 1,
+        upgraded: false,
+        summary: 'OPEN',
+        timestamp: Date.now() - 900,
+      },
+      {
+        seq: 3,
+        slot: 3,
+        playerName: 'PromptNinja',
+        defId: 'ds_r1_think',
+        cardName: 'R1 深思',
+        cost: 1,
+        upgraded: false,
+        summary: 'THINK',
+        timestamp: Date.now() - 300,
+      },
+    ],
+    nextQueueSeq: 4,
+  };
+
+  return {
+    run: {
+      ...baseRun,
+      floor: 3,
+      phase: 'battle',
+      relics: hostRelics,
+      battle: coopBattle,
+    },
+    room,
+    myPlayerId: 'p_host',
+  };
+}
+
 export default function App() {
   if (isStudioMode() && StudioApp) {
     return (
@@ -138,8 +276,10 @@ export default function App() {
 }
 
 function GameApp() {
+  const { locale } = useI18n();
+  const [devCoop4] = useState(() => buildDevCoop4Sandbox());
   const [devSandbox] = useState<RunState | null>(() => buildDevSandboxRun());
-  const [showBootIntro, setShowBootIntro] = useState<boolean>(() => !devSandbox);
+  const [showBootIntro, setShowBootIntro] = useState<boolean>(() => !devSandbox && !devCoop4);
   const [savedRun, setSavedRun] = useState<RunState | null>(() => loadRun());
   const [phase, setPhase] = useState<
     'home' | 'mode_select' | 'leaderboard' | 'coop_lobby' | 'coop_room' | 'select' | 'knowledge' | 'run'
@@ -151,7 +291,7 @@ function GameApp() {
   const [showDeck, setShowDeck] = useState(false);
   const [showMapSettings, setShowMapSettings] = useState(false);
   const [showHomeSettings, setShowHomeSettings] = useState(false);
-  const [identity, setIdentity] = useState<IdentityState>(() => loadIdentityState());
+  const [identity, setIdentity] = useState<IdentityState>(() => loadIdentityState(locale));
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [githubOAuthEnabled, setGithubOAuthEnabled] = useState(false);
   const [lbState, setLbState] = useState<{
@@ -383,9 +523,12 @@ function GameApp() {
             setActiveCoopRoomCode(code);
             setPhase('coop_room');
           }}
-          onRerollGuest={() => setIdentity((prev) => rollNewGuestCodename(prev))}
+          onRerollGuest={() => setIdentity((prev) => rollNewGuestCodename(prev, locale))}
           onSelectHistoryCodename={(name) =>
             setIdentity((prev) => selectHistoryCodename(prev, name))
+          }
+          onDeleteHistoryCodename={(name) =>
+            setIdentity((prev) => deleteHistoryCodename(prev, name, locale))
           }
           onLinkGithub={handleLinkGithub}
           onLogoutGithub={handleLogoutGithub}
@@ -432,9 +575,12 @@ function GameApp() {
             });
             setPhase('leaderboard');
           }}
-          onRerollGuest={() => setIdentity((prev) => rollNewGuestCodename(prev))}
+          onRerollGuest={() => setIdentity((prev) => rollNewGuestCodename(prev, locale))}
           onSelectHistoryCodename={(name) =>
             setIdentity((prev) => selectHistoryCodename(prev, name))
+          }
+          onDeleteHistoryCodename={(name) =>
+            setIdentity((prev) => deleteHistoryCodename(prev, name, locale))
           }
           onLinkGithub={handleLinkGithub}
           onLogoutGithub={handleLogoutGithub}
@@ -463,9 +609,12 @@ function GameApp() {
           onClearPendingSubmission={() =>
             setLbState((prev) => ({ ...prev, pendingSubmission: null }))
           }
-          onRerollGuest={() => setIdentity((prev) => rollNewGuestCodename(prev))}
+          onRerollGuest={() => setIdentity((prev) => rollNewGuestCodename(prev, locale))}
           onSelectHistoryCodename={(name) =>
             setIdentity((prev) => selectHistoryCodename(prev, name))
+          }
+          onDeleteHistoryCodename={(name) =>
+            setIdentity((prev) => deleteHistoryCodename(prev, name, locale))
           }
           onRecordCodenameUse={(name) =>
             setIdentity((prev) => recordCodenameUse(prev, name))
@@ -675,7 +824,30 @@ function GameApp() {
     <>
       <GameShell>
         <div key={activeViewKey} className="game-screen ark-enter-screen">
-          {renderScreen()}
+          {devCoop4 && devCoop4.room.battle ? (
+            <BattleScreen
+              run={devCoop4.run}
+              battle={devCoop4.room.battle}
+              fullDeck={devCoop4.run.deck}
+              floor={devCoop4.room.floor}
+              gold={devCoop4.run.gold}
+              onPlayCard={() => {}}
+              onEndTurn={() => {}}
+              onReturnHome={() => {}}
+              onRestartRun={() => {}}
+              coop={{
+                room: devCoop4.room,
+                myPlayerId: devCoop4.myPlayerId,
+                mySlot: 0,
+                onAssistAlly: () => {},
+                onRebootAlly: () => {},
+                onSendPing: () => {},
+                onToggleEndTurn: () => {},
+              }}
+            />
+          ) : (
+            renderScreen()
+          )}
         </div>
       </GameShell>
       <ArkTransitionCurtain

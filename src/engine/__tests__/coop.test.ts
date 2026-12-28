@@ -321,31 +321,79 @@ describe('Co-op scaling, simultaneous battle, assist, reboot & FIFO queue', () =
     }
   });
 
-  it('supports host confirm_node override and parallel node waiting barrier', () => {
+  it('supports non-blocking pre-voting after finish_node and democratic majority / tie-random voting (no host privilege)', () => {
+    // 1. Pre-voting from finished node + 2P unanimous auto-enter when teammate finishes
     let state = makeTwoPlayerReadyRoom();
     state = applyCoopAction(state, 'p1', { type: 'start_run' });
-    const selectable = getSelectableNodeIds(state.map, state.currentNodeId);
-    const nonBattle = state.map.find(
-      (n) => selectable.includes(n.id) && n.type !== 'battle' && n.type !== 'elite' && n.type !== 'boss'
-    );
-    const chosenId = nonBattle?.id ?? selectable[0];
+    const f0Id = getSelectableNodeIds(state.map, state.currentNodeId)[0];
+    state = applyCoopAction(state, 'p1', { type: 'vote_node', nodeId: f0Id });
+    state = applyCoopAction(state, 'p2', { type: 'vote_node', nodeId: f0Id });
+    expect(state.phase).toBe('node');
 
-    // Non-host cannot confirm_node
-    state = applyCoopAction(state, 'p2', { type: 'confirm_node', nodeId: chosenId });
+    const f1Selectable = getSelectableNodeIds(state.map, state.currentNodeId);
+    expect(f1Selectable.length).toBeGreaterThanOrEqual(2);
+    const nA = f1Selectable[0];
+    const nB = f1Selectable[1];
+
+    // P1 finishes checkpoint early and immediately pre-votes nA while P2 is still inside node
+    state = applyCoopAction(state, 'p1', { type: 'finish_node' });
+    expect(state.phase).toBe('node');
+    state = applyCoopAction(state, 'p1', { type: 'vote_node', nodeId: nA });
+    expect(state.mapVotes.p1).toBe(nA);
+    // Unfinished P2 cannot vote yet
+    state = applyCoopAction(state, 'p2', { type: 'vote_node', nodeId: nB });
+    expect(state.mapVotes.p2).toBeUndefined();
+
+    // P2 finishes checkpoint -> back to map, preserving P1's vote!
+    state = applyCoopAction(state, 'p2', { type: 'finish_node' });
     expect(state.phase).toBe('map');
+    expect(state.mapVotes.p1).toBe(nA);
 
-    // Host overrides into node
-    state = applyCoopAction(state, 'p1', { type: 'confirm_node', nodeId: chosenId });
-    if (nonBattle) {
-      expect(state.phase).toBe('node');
-      // Only P1 finishes -> still waiting
-      state = applyCoopAction(state, 'p1', { type: 'finish_node' });
-      expect(state.phase).toBe('node');
-      // P2 finishes -> back to map
-      state = applyCoopAction(state, 'p2', { type: 'finish_node' });
-      expect(state.phase).toBe('map');
-    } else {
-      expect(state.phase).toBe('battle');
+    // 2P tie (1 vs 1) -> everyone voted -> randomly enters either nA or nB!
+    state = applyCoopAction(state, 'p2', { type: 'vote_node', nodeId: nB });
+    expect(['battle', 'node']).toContain(state.phase);
+    expect([nA, nB]).toContain(state.currentNodeId);
+
+    // 2. 3P strict majority (2/3) enters immediately without waiting for P3
+    let three = createCoopRoomState('EV0003', makeProfile('p1'), true, 303);
+    three = joinCoopRoom(three, makeProfile('p2')).state;
+    three = joinCoopRoom(three, makeProfile('p3')).state;
+    for (const id of ['p1', 'p2', 'p3']) three = applyCoopAction(three, id, { type: 'toggle_ready' });
+    three = applyCoopAction(three, 'p1', { type: 'start_run' });
+    // Clear Floor 0 checkpoint
+    const cp3 = getSelectableNodeIds(three.map, three.currentNodeId)[0];
+    three = applyCoopAction(three, 'p1', { type: 'vote_node', nodeId: cp3 });
+    three = applyCoopAction(three, 'p2', { type: 'vote_node', nodeId: cp3 }); // 2/3 majority!
+    expect(three.phase).toBe('node');
+    for (const id of ['p1', 'p2', 'p3']) three = applyCoopAction(three, id, { type: 'finish_node' });
+    expect(three.phase).toBe('map');
+    const f1Three = getSelectableNodeIds(three.map, three.currentNodeId);
+    three = applyCoopAction(three, 'p1', { type: 'vote_node', nodeId: f1Three[0] });
+    expect(three.phase).toBe('map');
+    three = applyCoopAction(three, 'p2', { type: 'vote_node', nodeId: f1Three[0] }); // 2/3 majority!
+    expect(three.currentNodeId).toBe(f1Three[0]);
+    expect(['battle', 'node']).toContain(three.phase);
+
+    // 3. 4P unique plurality when everyone votes (2-1-1) picks the 2-vote node
+    let four = createCoopRoomState('EV0044', makeProfile('p1'), true, 404);
+    for (const id of ['p2', 'p3', 'p4']) four = joinCoopRoom(four, makeProfile(id)).state;
+    for (const id of ['p1', 'p2', 'p3', 'p4']) four = applyCoopAction(four, id, { type: 'toggle_ready' });
+    four = applyCoopAction(four, 'p1', { type: 'start_run' });
+    const cp4 = getSelectableNodeIds(four.map, four.currentNodeId)[0];
+    four = applyCoopAction(four, 'p1', { type: 'vote_node', nodeId: cp4 });
+    four = applyCoopAction(four, 'p2', { type: 'vote_node', nodeId: cp4 });
+    expect(four.phase).toBe('map'); // 2/4 is NOT strictly > half!
+    four = applyCoopAction(four, 'p3', { type: 'vote_node', nodeId: cp4 });
+    expect(four.phase).toBe('node'); // 3/4 IS strictly > half!
+    for (const id of ['p1', 'p2', 'p3', 'p4']) four = applyCoopAction(four, id, { type: 'finish_node' });
+    const f1Four = getSelectableNodeIds(four.map, four.currentNodeId);
+    if (f1Four.length >= 3) {
+      four = applyCoopAction(four, 'p1', { type: 'vote_node', nodeId: f1Four[0] });
+      four = applyCoopAction(four, 'p2', { type: 'vote_node', nodeId: f1Four[1] });
+      four = applyCoopAction(four, 'p3', { type: 'vote_node', nodeId: f1Four[1] });
+      expect(four.phase).toBe('map'); // 2/4 not yet > half
+      four = applyCoopAction(four, 'p4', { type: 'vote_node', nodeId: f1Four[2] });
+      expect(four.currentNodeId).toBe(f1Four[1]); // plurality wins (2-1-1)
     }
   });
 });

@@ -271,54 +271,63 @@ function enterNodeForSquad(state: CoopRoomState, nodeId: string): CoopRoomState 
   };
 }
 
+function maybeResolveMapVote(state: CoopRoomState): CoopRoomState {
+  if (state.phase !== 'map') return state;
+  const connected = state.members.filter((m) => m.connected);
+  if (connected.length === 0) return state;
+
+  const selectable = new Set(getSelectableNodeIds(state.map, state.currentNodeId));
+  const counts = new Map<string, number>();
+  let totalVoted = 0;
+
+  for (const m of connected) {
+    const v = state.mapVotes[m.playerId];
+    if (v && selectable.has(v)) {
+      totalVoted++;
+      counts.set(v, (counts.get(v) ?? 0) + 1);
+    }
+  }
+  if (totalVoted === 0) return state;
+
+  let maxVotes = 0;
+  let topNodes: string[] = [];
+  for (const [nodeId, c] of counts.entries()) {
+    if (c > maxVotes) {
+      maxVotes = c;
+      topNodes = [nodeId];
+    } else if (c === maxVotes) {
+      topNodes.push(nodeId);
+    }
+  }
+
+  // Strictly more than half of connected players picked the same node -> auto-enter!
+  if (maxVotes > connected.length / 2) {
+    return enterNodeForSquad(state, topNodes[0]);
+  }
+
+  // Everyone has voted -> pick unique plurality or break ties deterministically at random.
+  if (totalVoted >= connected.length) {
+    if (topNodes.length === 1) {
+      return enterNodeForSquad(state, topNodes[0]);
+    }
+    const pick = pickOneDeterministic(topNodes, state.rngState);
+    return enterNodeForSquad({ ...state, rngState: pick.state }, pick.item);
+  }
+
+  return state;
+}
+
 function maybeAdvanceFromNodes(state: CoopRoomState): CoopRoomState {
   const connected = state.members.filter((m) => m.connected);
   if (connected.length > 0 && connected.every((m) => m.nodeReady)) {
-    // Check if we just finished a Boss reward and should advance to next Act
-    const currentNode = state.map.find((n) => n.id === state.currentNodeId);
-    if (currentNode?.type === 'boss' && state.act < TOTAL_ACTS) {
-      const nextAct = (state.act + 1) as ActNumber;
-      const actSeed = ((state.seed ^ (nextAct * 0x9e3779b1)) >>> 0) || nextAct * 1337;
-      const nextMap = generateActMap(actSeed, nextAct);
-      const nextRuns: Record<string, RunState> = {};
-      for (const m of state.members) {
-        const pr = state.playerRuns[m.playerId];
-        if (!pr) continue;
-        const heal = Math.max(20, Math.round((pr.maxHp - pr.hp) * 0.75));
-        nextRuns[m.playerId] = {
-          ...pr,
-          act: nextAct,
-          hp: Math.min(pr.maxHp, pr.hp + heal),
-          map: nextMap,
-          currentNodeId: null,
-          visitedNodeIds: [],
-          floor: 0,
-          reward: null,
-          phase: 'map',
-        };
-      }
-      return {
-        ...state,
-        phase: 'map',
-        act: nextAct,
-        floor: 0,
-        map: nextMap,
-        currentNodeId: null,
-        visitedNodeIds: [],
-        mapVotes: {},
-        playerRuns: nextRuns,
-        members: state.members.map((m) => ({ ...m, nodeReady: false })),
-        updatedAt: Date.now(),
-      };
-    }
-
-    return {
+    const nextState: CoopRoomState = {
       ...state,
       phase: 'map',
-      mapVotes: {},
       members: state.members.map((m) => ({ ...m, nodeReady: false })),
       updatedAt: Date.now(),
     };
+    // Preserve any votes already cast by players who returned to the map early!
+    return maybeResolveMapVote(nextState);
   }
   return state;
 }
@@ -391,6 +400,42 @@ function finalizeCoopBattleIfEnded(state: CoopRoomState): CoopRoomState {
       reward: rw.reward,
       rngState: rw.state,
       phase: 'reward',
+    };
+  }
+
+  // If this was a Boss victory with another Act ahead, prepare the next Act map right away
+  // so players who finish their Boss reward early can immediately browse & pre-vote on Act N+1.
+  if (b.nodeType === 'boss' && state.act < TOTAL_ACTS) {
+    const nextAct = (state.act + 1) as ActNumber;
+    const actSeed = ((state.seed ^ (nextAct * 0x9e3779b1)) >>> 0) || nextAct * 1337;
+    const nextMap = generateActMap(actSeed, nextAct);
+    for (const m of state.members) {
+      const pr = nextRuns[m.playerId];
+      if (!pr) continue;
+      const heal = Math.max(20, Math.round((pr.maxHp - pr.hp) * 0.75));
+      nextRuns[m.playerId] = {
+        ...pr,
+        act: nextAct,
+        hp: Math.min(pr.maxHp, pr.hp + heal),
+        map: nextMap,
+        currentNodeId: null,
+        visitedNodeIds: [],
+        floor: 0,
+      };
+    }
+    return {
+      ...state,
+      phase: 'node',
+      act: nextAct,
+      floor: 0,
+      map: nextMap,
+      currentNodeId: null,
+      visitedNodeIds: [],
+      mapVotes: {},
+      battle: null,
+      playerRuns: nextRuns,
+      members: state.members.map((m) => ({ ...m, nodeReady: false })),
+      updatedAt: Date.now(),
     };
   }
 
@@ -499,26 +544,16 @@ export function applyCoopAction(
     }
 
     case 'vote_node': {
-      if (state.phase !== 'map') return state;
+      const canPreVote = state.phase === 'node' && member.nodeReady;
+      if (state.phase !== 'map' && !canPreVote) return state;
       const selectable = getSelectableNodeIds(state.map, state.currentNodeId);
       if (!selectable.includes(action.nodeId)) return state;
       const nextVotes = { ...state.mapVotes, [playerId]: action.nodeId };
-      const nextState: CoopRoomState = {
+      return maybeResolveMapVote({
         ...state,
         mapVotes: nextVotes,
         updatedAt: now,
-      };
-      const connected = nextState.members.filter((m) => m.connected);
-      const unanimous =
-        connected.length > 0 && connected.every((m) => nextVotes[m.playerId] === action.nodeId);
-      return unanimous ? enterNodeForSquad(nextState, action.nodeId) : nextState;
-    }
-
-    case 'confirm_node': {
-      if (state.phase !== 'map' || !isHost) return state;
-      const chosen = action.nodeId ?? state.mapVotes[playerId];
-      if (!chosen) return state;
-      return enterNodeForSquad(state, chosen);
+      });
     }
 
     case 'play_card': {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ChevronDown, Dices, Infinity as InfinityIcon } from 'lucide-react';
+import { ArrowLeft, ChevronDown, Dices, Infinity as InfinityIcon, X } from 'lucide-react';
 import {
   getDailyChallengeConfig,
   getDailyDateString,
@@ -44,6 +44,7 @@ export function LeaderboardScreen({
   onClearPendingSubmission,
   onRerollGuest,
   onSelectHistoryCodename,
+  onDeleteHistoryCodename,
   onRecordCodenameUse,
   onLinkGithub,
   onLogoutGithub,
@@ -58,6 +59,7 @@ export function LeaderboardScreen({
   onClearPendingSubmission: () => void;
   onRerollGuest: () => void;
   onSelectHistoryCodename: (name: string) => void;
+  onDeleteHistoryCodename?: (name: string) => void;
   onRecordCodenameUse: (name: string) => void;
   onLinkGithub: () => void;
   onLogoutGithub: () => void;
@@ -573,33 +575,49 @@ export function LeaderboardScreen({
                     const active = item.codename === identity.activeCodename;
                     const p = splitGuestCodename(item.codename);
                     return (
-                      <button
-                        key={item.codename}
-                        type="button"
-                        onClick={() => {
-                          onSelectHistoryCodename(item.codename);
-                          if (mobileSheet) setShowMobileHistory(false);
-                        }}
-                        className={`flex cursor-pointer items-center justify-between px-2.5 py-1.5 text-[11.5px] ${
-                          active
-                            ? 'border-[1.5px] border-[#181A1F] bg-[#FFFBEF] font-black text-[#181A1F]'
-                            : 'border border-[#CBD5E1] bg-[#F8FAFC] font-bold text-[#334155] hover:border-[#181A1F]'
-                        }`}
-                      >
-                        <span className="truncate">
-                          {p.label}{' '}
-                          <span className="font-mono-ui text-[10px] text-[#64748B]">{p.tag}</span>
-                        </span>
-                        {active ? (
-                          <span className="font-mono-ui shrink-0 bg-[#F0BE00] px-1.5 py-0.5 text-[9px] font-black text-[#181A1F]">
-                            {ui.identity.currentTag}
+                      <div key={item.codename} className="flex items-stretch gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onSelectHistoryCodename(item.codename);
+                            if (mobileSheet) setShowMobileHistory(false);
+                          }}
+                          className={`flex min-w-0 flex-1 cursor-pointer items-center justify-between px-2.5 py-1.5 text-[11.5px] ${
+                            active
+                              ? 'border-[1.5px] border-[#181A1F] bg-[#FFFBEF] font-black text-[#181A1F]'
+                              : 'border border-[#CBD5E1] bg-[#F8FAFC] font-bold text-[#334155] hover:border-[#181A1F]'
+                          }`}
+                        >
+                          <span className="truncate">
+                            {p.label}{' '}
+                            <span className="font-mono-ui text-[10px] text-[#64748B]">{p.tag}</span>
                           </span>
-                        ) : (
-                          <span className="font-mono-ui shrink-0 text-[9.5px] text-[#64748B]">
-                            {ui.identity.usedTimes(item.uses)}
-                          </span>
+                          {active ? (
+                            <span className="font-mono-ui shrink-0 bg-[#F0BE00] px-1.5 py-0.5 text-[9px] font-black text-[#181A1F]">
+                              {ui.identity.currentTag}
+                            </span>
+                          ) : (
+                            <span className="font-mono-ui shrink-0 text-[9.5px] text-[#64748B]">
+                              {ui.identity.usedTimes(item.uses)}
+                            </span>
+                          )}
+                        </button>
+                        {onDeleteHistoryCodename && (
+                          <button
+                            type="button"
+                            data-delete-codename={item.codename}
+                            title={ui.identity.deleteCodenameTitle}
+                            aria-label={ui.identity.deleteCodenameTitle}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onDeleteHistoryCodename(item.codename);
+                            }}
+                            className="flex w-7 shrink-0 cursor-pointer items-center justify-center border border-[#CBD5E1] bg-[#F8FAFC] text-[#64748B] transition-colors hover:border-[#E04832] hover:bg-[#FEF2F2] hover:text-[#B91C1C]"
+                          >
+                            <X size={12} strokeWidth={2.4} />
+                          </button>
                         )}
-                      </button>
+                      </div>
                     );
                   })}
                 </div>
@@ -792,6 +810,7 @@ export function LeaderboardScreen({
           compact={portraitMode}
           onRerollGuest={onRerollGuest}
           onSelectHistoryCodename={onSelectHistoryCodename}
+          onDeleteHistoryCodename={onDeleteHistoryCodename}
           onLinkGithub={onLinkGithub}
           onLogoutGithub={onLogoutGithub}
         />

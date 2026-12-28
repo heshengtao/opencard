@@ -383,6 +383,7 @@ export interface UIMessages {
     githubNotConfigured: string;
     currentTag: string;
     usedTimes: (n: number) => string;
+    deleteCodenameTitle: string;
   };
   modeSelect: {
     topTitle: string;
@@ -487,6 +488,8 @@ export interface UIMessages {
     assistBtn: string;
     rebootBtn: string;
     endTurnDone: (done: number, total: number) => string;
+    endTurnBtn: string;
+    cancelWaitBtn: string;
     endedBadge: string;
     actingBadge: string;
     mapVoteHint: string;
@@ -938,6 +941,7 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       githubNotConfigured: '当前环境尚未配置 GitHub OAuth 密钥，请先使用游客摇骰子模式（部署后配置 GITHUB_CLIENT_ID / SECRET 即可开启）。',
       currentTag: '当前 ✓',
       usedTimes: (n) => `已用 ${n} 次`,
+      deleteCodenameTitle: '删除该临时名称',
     },
     modeSelect: {
       topTitle: '盲测模式选择',
@@ -1046,6 +1050,8 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       assistBtn: '援护 +8',
       rebootBtn: '热重启',
       endTurnDone: (done, total) => `${done}/${total} DONE`,
+      endTurnBtn: '结束回合',
+      cancelWaitBtn: '取消等待',
       endedBadge: '已结束',
       actingBadge: '行动中',
       mapVoteHint: '点击节点投票选路 · 全员同票自动出发',
@@ -1514,6 +1520,7 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       githubNotConfigured: 'GitHub OAuth secrets are not configured in this environment yet. Use Guest codename mode for now (set GITHUB_CLIENT_ID / SECRET in Wrangler to enable).',
       currentTag: 'ACTIVE ✓',
       usedTimes: (n) => `${n} runs`,
+      deleteCodenameTitle: 'Remove this codename',
     },
     modeSelect: {
       topTitle: 'MODE SELECT',
@@ -1622,6 +1629,8 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       assistBtn: 'Shield +8',
       rebootBtn: 'Reboot',
       endTurnDone: (done, total) => `${done}/${total} DONE`,
+      endTurnBtn: 'END TURN',
+      cancelWaitBtn: 'CANCEL WAIT',
       endedBadge: 'DONE',
       actingBadge: 'ACTING',
       mapVoteHint: 'Vote next node · Unanimous enters automatically',
