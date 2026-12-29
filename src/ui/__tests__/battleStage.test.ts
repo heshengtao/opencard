@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   computeBattleEnemyLayout,
   computeBattleStageMetrics,
+  computeHandFanLayout,
   computeMapScrollTarget,
+  computeStableHandVisualTop,
 } from '../mobileLayout';
 
 describe('computeBattleStageMetrics', () => {
@@ -109,5 +111,117 @@ describe('computeMapScrollTarget', () => {
     expect(
       computeMapScrollTarget({ nodeContentCenterY: 120, clientHeight: 300, scrollHeight: 200 })
     ).toBe(0);
+  });
+});
+
+describe('computeStableHandVisualTop', () => {
+  it('keeps desktop and landscape enemy bands fixed when hand empties or changes size', () => {
+    const viewports = [
+      { name: 'desktop 1440x900', layoutW: 1440, layoutH: 900, topReservePx: 66 },
+      { name: 'desktop 1024x720', layoutW: 1024, layoutH: 720, topReservePx: 50 },
+      { name: 'landscape stage 1558x720', layoutW: 1558, layoutH: 720, topReservePx: 66 },
+    ];
+    const handBottomPx = 20;
+
+    for (const vp of viewports) {
+      const leftReserve = vp.layoutW >= 1280 ? 220 : 180;
+      const rightReserve = vp.layoutW >= 1280 ? 345 : 320;
+      const fanAvailableW = Math.max(120, vp.layoutW - leftReserve - rightReserve);
+      const handBoxH = Math.round(Math.max(200, Math.min(306, vp.layoutH * 0.34)));
+      const basePreferredScale =
+        vp.layoutW >= 1360 ? 0.67 : vp.layoutW >= 1080 ? 0.58 : 0.48;
+
+      const layoutForCount = (count: number) => {
+        const preferredScale =
+          vp.layoutW >= 1360 && count >= 7 ? 0.6 : basePreferredScale;
+        const fan = computeHandFanLayout({
+          count,
+          availableWidth: fanAvailableW,
+          availableHeight: handBoxH,
+          mode: 'desktop',
+          preferredScale,
+        });
+        const stableTop = computeStableHandVisualTop({
+          availableWidth: fanAvailableW,
+          availableHeight: handBoxH,
+          mode: 'desktop',
+          preferredScale: basePreferredScale,
+          currentVisualTop: fan.visualTopFromBottom,
+        });
+        const enemy = computeBattleEnemyLayout({
+          stageWidth: vp.layoutW,
+          stageHeight: vp.layoutH,
+          topReservePx: vp.topReservePx,
+          handFanTopPx: vp.layoutH - handBottomPx - stableTop,
+          enemyCount: 2,
+          hudBudgetPx: 124,
+        });
+        return { fan, stableTop, enemy };
+      };
+
+      const five = layoutForCount(5);
+      for (const count of [0, 1, 3, 5]) {
+        const cur = layoutForCount(count);
+        expect(cur.enemy.bottomOffsetPx, `${vp.name} count=${count}`).toBe(
+          five.enemy.bottomOffsetPx
+        );
+        expect(cur.enemy.spriteMaxH, `${vp.name} count=${count}`).toBe(
+          five.enemy.spriteMaxH
+        );
+      }
+
+      for (let count = 0; count <= 10; count++) {
+        const cur = layoutForCount(count);
+        expect(cur.stableTop, `${vp.name} count=${count}`).toBeGreaterThanOrEqual(
+          cur.fan.visualTopFromBottom
+        );
+        expect(cur.enemy.bottomOffsetPx, `${vp.name} count=${count}`).toBeGreaterThanOrEqual(
+          five.enemy.bottomOffsetPx
+        );
+        expect(cur.enemy.bottomOffsetPx, `${vp.name} count=${count}`).toBeGreaterThan(150);
+      }
+    }
+  });
+
+  it('keeps compact portrait hand anchor fixed across 0, 1, 3, and 5 cards and above every hand size', () => {
+    const viewports = [
+      { name: 'portrait 360x640', w: 360, h: 640 },
+      { name: 'portrait 390x844', w: 390, h: 844 },
+    ];
+
+    for (const vp of viewports) {
+      const fanAvailableW = Math.max(120, vp.w - 20);
+      const handBoxH = Math.round(
+        Math.max(150, Math.min(236, vp.h * (vp.h < 700 ? 0.29 : 0.28)))
+      );
+      const anchorForCount = (count: number) => {
+        const fan = computeHandFanLayout({
+          count,
+          availableWidth: fanAvailableW,
+          availableHeight: handBoxH,
+          mode: 'compact-portrait',
+        });
+        const stableTop = computeStableHandVisualTop({
+          availableWidth: fanAvailableW,
+          availableHeight: handBoxH,
+          mode: 'compact-portrait',
+          currentVisualTop: fan.visualTopFromBottom,
+        });
+        return { fan, stableTop };
+      };
+
+      const zero = anchorForCount(0);
+      for (const count of [1, 3, 5]) {
+        expect(zero.stableTop, `${vp.name} count=${count}`).toBe(
+          anchorForCount(count).stableTop
+        );
+      }
+      for (let count = 0; count <= 10; count++) {
+        const cur = anchorForCount(count);
+        expect(cur.stableTop, `${vp.name} count=${count}`).toBeGreaterThanOrEqual(
+          cur.fan.visualTopFromBottom
+        );
+      }
+    }
   });
 });

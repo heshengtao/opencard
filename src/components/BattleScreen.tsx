@@ -7,6 +7,7 @@ import {
   computeBattleEnemyLayout,
   computeBattleStageMetrics,
   computeHandFanLayout,
+  computeStableHandVisualTop,
 } from '../ui/mobileLayout';
 import { assetUrl } from '../ui/assetUrl';
 import { isFinePointer } from '../ui/pointerEnv';
@@ -1065,14 +1066,10 @@ export function BattleScreen({
   const handLeftPx = isCompact ? 10 : leftReserve;
   const handRightPx = isCompact ? 10 : rightReserve;
   const fanAvailableW = Math.max(120, layoutW - handLeftPx - handRightPx);
+  const desktopBasePreferredScale =
+    layoutW >= 1360 ? 0.67 : layoutW >= 1080 ? 0.58 : 0.48;
   const desktopPreferredScale =
-    layoutW >= 1360
-      ? handCount >= 7
-        ? 0.6
-        : 0.67
-      : layoutW >= 1080
-        ? 0.58
-        : 0.48;
+    layoutW >= 1360 && handCount >= 7 ? 0.6 : desktopBasePreferredScale;
   const fanLayout = computeHandFanLayout({
     count: handCount,
     availableWidth: fanAvailableW,
@@ -1111,25 +1108,14 @@ export function BattleScreen({
   const hudStripWidthPx = compactLandscape ? 236 : Math.max(220, viewportW - 16);
   const hudStripLeftPx = 8;
   const fanBottomOffsetPx = compactLandscape ? 6 : 58;
-  // Lock portrait HUD & enemy bottom to a stable ceiling derived from typical 3/5-card hands
+  // Lock portrait HUD & enemy bottom to a stable ceiling derived from typical 1/3/5-card hands
   // so emptying the hand on End Turn NEVER shifts the avatar or enemies downward.
-  const stablePortraitTop3 = computeHandFanLayout({
-    count: 3,
+  const portraitFanAnchorPx = computeStableHandVisualTop({
     availableWidth: fanAvailableW,
     availableHeight: handBoxCssHeight,
     mode: 'compact-portrait',
-  }).visualTopFromBottom;
-  const stablePortraitTop5 = computeHandFanLayout({
-    count: 5,
-    availableWidth: fanAvailableW,
-    availableHeight: handBoxCssHeight,
-    mode: 'compact-portrait',
-  }).visualTopFromBottom;
-  const portraitFanAnchorPx = Math.max(
-    Math.round(stablePortraitTop3),
-    Math.round(stablePortraitTop5),
-    Math.round(fanLayout.visualTopFromBottom)
-  );
+    currentVisualTop: fanLayout.visualTopFromBottom,
+  });
   const hudBottomOffsetPx = compactLandscape
     ? 60
     : fanBottomOffsetPx + portraitFanAnchorPx + 8;
@@ -1170,7 +1156,14 @@ export function BattleScreen({
       ? Math.max(78, Math.round(compactCoopEnemyAreaPx - 92))
       : 9999;
   const visibleEnemies = battle.enemies.filter((e) => e.alive || dyingUntil[e.uid] !== undefined);
-  const handFanTopStagePx = layoutH - desktopHandBottomPx - fanLayout.visualTopFromBottom;
+  const stableDesktopHandTopPx = computeStableHandVisualTop({
+    availableWidth: fanAvailableW,
+    availableHeight: handBoxCssHeight,
+    mode: 'desktop',
+    preferredScale: desktopBasePreferredScale,
+    currentVisualTop: fanLayout.visualTopFromBottom,
+  });
+  const handFanTopStagePx = layoutH - desktopHandBottomPx - stableDesktopHandTopPx;
   const enemyLayout = computeBattleEnemyLayout({
     stageWidth: layoutW,
     stageHeight: layoutH,

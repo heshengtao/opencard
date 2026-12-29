@@ -221,6 +221,36 @@ export function computeHandFanLayout(input: HandFanInput): HandFanLayout {
   };
 }
 
+export interface StableHandVisualTopInput {
+  availableWidth: number;
+  availableHeight: number;
+  mode: LayoutMode;
+  preferredScale?: number;
+  currentVisualTop?: number;
+}
+
+/**
+ * Returns a stable hand-fan ceiling (px above the fan box bottom) across typical hand
+ * sizes (1, 3, 5) and the current hand, so emptying the hand (count === 0) or changing
+ * hand size never drops enemies or HUD elements into the hand zone.
+ */
+export function computeStableHandVisualTop(input: StableHandVisualTopInput): number {
+  let stableTop = Math.max(0, input.currentVisualTop ?? 0);
+  for (const sampleCount of [1, 3, 5]) {
+    const sample = computeHandFanLayout({
+      count: sampleCount,
+      availableWidth: input.availableWidth,
+      availableHeight: input.availableHeight,
+      mode: input.mode,
+      preferredScale: input.preferredScale,
+    });
+    if (sample.visualTopFromBottom > stableTop) {
+      stableTop = sample.visualTopFromBottom;
+    }
+  }
+  return Math.ceil(stableTop);
+}
+
 export function computeArrowHeadPoints(
   geo: { endX: number; endY: number; ctrlX: number; ctrlY: number },
   length = 15,
