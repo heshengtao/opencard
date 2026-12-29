@@ -28,6 +28,7 @@ export function ModeSelectScreen({
   identity,
   authUser,
   githubOAuthEnabled,
+  googleOAuthEnabled,
   onBack,
   onSelectStandard,
   onStartDaily,
@@ -37,11 +38,13 @@ export function ModeSelectScreen({
   onSelectHistoryCodename,
   onDeleteHistoryCodename,
   onLinkGithub,
-  onLogoutGithub,
+  onLinkGoogle,
+  onLogout,
 }: {
   identity: IdentityState;
   authUser: AuthUser | null;
   githubOAuthEnabled: boolean;
+  googleOAuthEnabled: boolean;
   onBack: () => void;
   onSelectStandard: () => void;
   onStartDaily: (dateStr: string) => void;
@@ -51,7 +54,8 @@ export function ModeSelectScreen({
   onSelectHistoryCodename: (name: string) => void;
   onDeleteHistoryCodename?: (name: string) => void;
   onLinkGithub: () => void;
-  onLogoutGithub: () => void;
+  onLinkGoogle: () => void;
+  onLogout: () => void;
 }) {
   const { ui, tCharacter, tRelic } = useI18n();
   const { isCompact, isCompactLandscape } = useViewportSize();
@@ -208,12 +212,14 @@ export function ModeSelectScreen({
             identity={identity}
             authUser={authUser}
             githubOAuthEnabled={githubOAuthEnabled}
+            googleOAuthEnabled={googleOAuthEnabled}
             compact={portraitMode}
             onRerollGuest={onRerollGuest}
             onSelectHistoryCodename={onSelectHistoryCodename}
             onDeleteHistoryCodename={onDeleteHistoryCodename}
             onLinkGithub={onLinkGithub}
-            onLogoutGithub={onLogoutGithub}
+            onLinkGoogle={onLinkGoogle}
+            onLogout={onLogout}
           />
           <SettingsButton
             className={portraitMode ? 'h-[30px] w-[30px]' : 'h-[32px] w-[32px]'}

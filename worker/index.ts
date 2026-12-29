@@ -1,4 +1,14 @@
 import { isValidGuestCodename } from '../src/shared/codenames';
+import {
+  type AuthType,
+  SESSION_COOKIE,
+  getSessionCoopPlayerId,
+  getSessionIdentityKey,
+  getSigningSecret,
+  handleAuthRequest,
+  parseCookies,
+  verifySessionToken,
+} from './auth';
 import { CoopRoom } from './coopRoom';
 export { CoopRoom };
 
@@ -8,14 +18,9 @@ export interface Env {
   COOP_ROOM: DurableObjectNamespace;
   GITHUB_CLIENT_ID?: string;
   GITHUB_CLIENT_SECRET?: string;
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
   SESSION_SECRET?: string;
-}
-
-interface SessionUser {
-  id: number;
-  login: string;
-  avatarUrl: string;
-  exp: number;
 }
 
 interface LeaderboardRow {
@@ -24,7 +29,7 @@ interface LeaderboardRow {
   mode: 'daily' | 'endless';
   daily_date: string | null;
   identity_key: string;
-  auth_type: 'guest' | 'github';
+  auth_type: AuthType;
   display_name: string;
   avatar_url: string | null;
   github_login: string | null;
@@ -49,92 +54,15 @@ interface LeaderboardRow {
   updated_at: number;
 }
 
-const SESSION_COOKIE = 'opencard_session';
-const OAUTH_STATE_COOKIE = 'opencard_oauth_state';
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const GUEST_TOKEN_RE = /^[a-zA-Z0-9_-]{8,64}$/;
 const CHAR_ID_RE = /^[a-z0-9_]{2,24}$/;
-const SESSION_TTL_SEC = 60 * 60 * 24 * 30; // 30 days
 
 function jsonResponse(data: unknown, status = 200, extraHeaders?: HeadersInit): Response {
   const headers = new Headers(extraHeaders);
   headers.set('Content-Type', 'application/json; charset=utf-8');
   headers.set('Cache-Control', 'no-store');
   return new Response(JSON.stringify(data), { status, headers });
-}
-
-function parseCookies(header: string | null): Record<string, string> {
-  const out: Record<string, string> = {};
-  if (!header) return out;
-  for (const part of header.split(';')) {
-    const idx = part.indexOf('=');
-    if (idx <= 0) continue;
-    const key = part.slice(0, idx).trim();
-    const val = part.slice(idx + 1).trim();
-    out[key] = decodeURIComponent(val);
-  }
-  return out;
-}
-
-function base64UrlEncode(bytes: Uint8Array): string {
-  let bin = '';
-  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-function base64UrlDecode(str: string): Uint8Array {
-  const padLen = (4 - (str.length % 4)) % 4;
-  const norm = str.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat(padLen);
-  const bin = atob(norm);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
-}
-
-function getSigningSecret(env: Env): string {
-  return env.SESSION_SECRET || env.GITHUB_CLIENT_SECRET || 'opencard-fallback-session-key';
-}
-
-async function hmacSign(payload: string, secret: string): Promise<string> {
-  const enc = new TextEncoder();
-  const key = await crypto.subtle.importKey(
-    'raw',
-    enc.encode(secret),
-    { name: 'HMAC', hash: 'SHA-256' },
-    false,
-    ['sign']
-  );
-  const sig = await crypto.subtle.sign('HMAC', key, enc.encode(payload));
-  return base64UrlEncode(new Uint8Array(sig));
-}
-
-async function signSessionToken(user: SessionUser, secret: string): Promise<string> {
-  const enc = new TextEncoder();
-  const payloadB64 = base64UrlEncode(enc.encode(JSON.stringify(user)));
-  const sig = await hmacSign(payloadB64, secret);
-  return `${payloadB64}.${sig}`;
-}
-
-async function verifySessionToken(token: string | undefined, secret: string): Promise<SessionUser | null> {
-  if (!token) return null;
-  const dot = token.indexOf('.');
-  if (dot <= 0) return null;
-  const payloadB64 = token.slice(0, dot);
-  const sig = token.slice(dot + 1);
-  const expected = await hmacSign(payloadB64, secret);
-  if (sig.length !== expected.length) return null;
-  let diff = 0;
-  for (let i = 0; i < sig.length; i++) diff |= sig.charCodeAt(i) ^ expected.charCodeAt(i);
-  if (diff !== 0) return null;
-  try {
-    const raw = new TextDecoder().decode(base64UrlDecode(payloadB64));
-    const parsed = JSON.parse(raw) as SessionUser;
-    if (!parsed || typeof parsed.id !== 'number' || typeof parsed.login !== 'string') return null;
-    if (typeof parsed.exp !== 'number' || parsed.exp < Math.floor(Date.now() / 1000)) return null;
-    return parsed;
-  } catch {
-    return null;
-  }
 }
 
 function getTodayUtc8(): string {
@@ -198,18 +126,6 @@ function isBetterRun(
   return next.turnsPlayed < prev.turns_played;
 }
 
-function makeCookieHeader(name: string, value: string, maxAgeSec: number, secure: boolean): string {
-  const parts = [
-    `${name}=${encodeURIComponent(value)}`,
-    'Path=/',
-    'HttpOnly',
-    'SameSite=Lax',
-    `Max-Age=${maxAgeSec}`,
-  ];
-  if (secure) parts.push('Secure');
-  return parts.join('; ');
-}
-
 function clampInt(val: unknown, min: number, max: number, fallback = min): number {
   const n = typeof val === 'number' ? val : Number(val);
   if (!Number.isFinite(n)) return fallback;
@@ -248,7 +164,6 @@ async function handleApi(request: Request, env: Env, url: URL): Promise<Response
   const isSecure = url.protocol === 'https:';
   const cookies = parseCookies(request.headers.get('Cookie'));
   const secret = getSigningSecret(env);
-  const githubOAuthEnabled = Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET);
   const sessionUser = await verifySessionToken(cookies[SESSION_COOKIE], secret);
 
   const rawGuestHeader = request.headers.get('x-guest-identity')?.trim() ?? '';
@@ -259,113 +174,14 @@ async function handleApi(request: Request, env: Env, url: URL): Promise<Response
     guestHeader = rawGuestHeader;
   }
   const activeIdentityKey = sessionUser
-    ? `gh:${sessionUser.id}`
+    ? getSessionIdentityKey(sessionUser)
     : guestHeader.startsWith('guest:') && guestHeader.length <= 160
       ? guestHeader
       : null;
 
   // --- AUTH ---
-  if (url.pathname === '/api/auth/me' && request.method === 'GET') {
-    return jsonResponse({
-      authenticated: Boolean(sessionUser),
-      githubOAuthEnabled,
-      user: sessionUser
-        ? {
-            id: sessionUser.id,
-            login: sessionUser.login,
-            avatarUrl: sessionUser.avatarUrl,
-          }
-        : null,
-    });
-  }
-
-  if (url.pathname === '/api/auth/github' && request.method === 'GET') {
-    if (!githubOAuthEnabled) {
-      return Response.redirect(`${url.origin}/?auth=github_unconfigured`, 302);
-    }
-    const state = base64UrlEncode(crypto.getRandomValues(new Uint8Array(18)));
-    const authUrl = new URL('https://github.com/login/oauth/authorize');
-    authUrl.searchParams.set('client_id', env.GITHUB_CLIENT_ID!);
-    authUrl.searchParams.set('redirect_uri', `${url.origin}/api/auth/github/callback`);
-    authUrl.searchParams.set('scope', 'read:user');
-    authUrl.searchParams.set('state', state);
-    return new Response(null, {
-      status: 302,
-      headers: {
-        Location: authUrl.toString(),
-        'Set-Cookie': makeCookieHeader(OAUTH_STATE_COOKIE, state, 600, isSecure),
-      },
-    });
-  }
-
-  if (url.pathname === '/api/auth/github/callback' && request.method === 'GET') {
-    if (!githubOAuthEnabled) {
-      return Response.redirect(`${url.origin}/?auth=github_unconfigured`, 302);
-    }
-    const code = url.searchParams.get('code');
-    const state = url.searchParams.get('state');
-    const expectedState = cookies[OAUTH_STATE_COOKIE];
-    if (!code || !state || !expectedState || state !== expectedState) {
-      return Response.redirect(`${url.origin}/?auth=github_error`, 302);
-    }
-
-    const tokenRes = await fetch('https://github.com/login/oauth/access_token', {
-      method: 'POST',
-      headers: {
-        Accept: 'application/json',
-        'Content-Type': 'application/json',
-        'User-Agent': 'OpenCard-Eval',
-      },
-      body: JSON.stringify({
-        client_id: env.GITHUB_CLIENT_ID,
-        client_secret: env.GITHUB_CLIENT_SECRET,
-        code,
-        redirect_uri: `${url.origin}/api/auth/github/callback`,
-      }),
-    });
-    if (!tokenRes.ok) {
-      return Response.redirect(`${url.origin}/?auth=github_error`, 302);
-    }
-    const tokenJson = (await tokenRes.json()) as { access_token?: string };
-    if (!tokenJson.access_token) {
-      return Response.redirect(`${url.origin}/?auth=github_error`, 302);
-    }
-
-    const userRes = await fetch('https://api.github.com/user', {
-      headers: {
-        Accept: 'application/vnd.github+json',
-        Authorization: `Bearer ${tokenJson.access_token}`,
-        'User-Agent': 'OpenCard-Eval',
-      },
-    });
-    if (!userRes.ok) {
-      return Response.redirect(`${url.origin}/?auth=github_error`, 302);
-    }
-    const ghUser = (await userRes.json()) as {
-      id: number;
-      login: string;
-      avatar_url: string;
-    };
-    const nextSession: SessionUser = {
-      id: ghUser.id,
-      login: ghUser.login,
-      avatarUrl: ghUser.avatar_url || '',
-      exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SEC,
-    };
-    const signed = await signSessionToken(nextSession, secret);
-    const headers = new Headers({ Location: `${url.origin}/?auth=github_ok` });
-    headers.append('Set-Cookie', makeCookieHeader(SESSION_COOKIE, signed, SESSION_TTL_SEC, isSecure));
-    headers.append('Set-Cookie', makeCookieHeader(OAUTH_STATE_COOKIE, '', 0, isSecure));
-    return new Response(null, { status: 302, headers });
-  }
-
-  if (url.pathname === '/api/auth/logout' && request.method === 'POST') {
-    return jsonResponse(
-      { ok: true },
-      200,
-      { 'Set-Cookie': makeCookieHeader(SESSION_COOKIE, '', 0, isSecure) }
-    );
-  }
+  const authRes = await handleAuthRequest(request, env, url, cookies, sessionUser, isSecure);
+  if (authRes) return authRes;
 
   // --- LEADERBOARD SUMMARY ---
   if (url.pathname === '/api/leaderboard/summary' && request.method === 'GET') {
@@ -490,7 +306,14 @@ async function handleApi(request: Request, env: Env, url: URL): Promise<Response
       dailyDate = raw;
     }
 
-    const authType = body.authType === 'github' ? 'github' : body.authType === 'guest' ? 'guest' : null;
+    const authType: AuthType | null =
+      body.authType === 'github'
+        ? 'github'
+        : body.authType === 'google'
+          ? 'google'
+          : body.authType === 'guest'
+            ? 'guest'
+            : null;
     if (!authType) return jsonResponse({ ok: false, error: 'invalid_auth_type' }, 400);
 
     let identityKey = '';
@@ -498,14 +321,14 @@ async function handleApi(request: Request, env: Env, url: URL): Promise<Response
     let avatarUrl: string | null = null;
     let githubLogin: string | null = null;
 
-    if (authType === 'github') {
-      if (!sessionUser) {
-        return jsonResponse({ ok: false, error: 'github_auth_required' }, 401);
+    if (authType === 'github' || authType === 'google') {
+      if (!sessionUser || sessionUser.provider !== authType) {
+        return jsonResponse({ ok: false, error: `${authType}_auth_required` }, 401);
       }
-      identityKey = `gh:${sessionUser.id}`;
-      displayName = `@${sessionUser.login}`;
+      identityKey = getSessionIdentityKey(sessionUser);
+      displayName = sessionUser.displayName;
       avatarUrl = sessionUser.avatarUrl || null;
-      githubLogin = sessionUser.login;
+      githubLogin = sessionUser.provider === 'github' ? sessionUser.login : null;
     } else {
       const guestToken = typeof body.guestToken === 'string' ? body.guestToken.trim() : '';
       const rawName = typeof body.displayName === 'string' ? body.displayName.trim() : '';
@@ -724,12 +547,12 @@ async function handleApi(request: Request, env: Env, url: URL): Promise<Response
     const digits = String(1000 + Math.floor(Math.random() * 9000));
     const roomCode = `EV${digits}`;
     const hostDisplay = sessionUser
-      ? `@${sessionUser.login}`
+      ? sessionUser.displayName
       : typeof body.displayName === 'string' && isValidGuestCodename(body.displayName.trim())
         ? body.displayName.trim()
         : '匿名鲸鱼';
     const hostPlayerId = sessionUser
-      ? `gh_${sessionUser.id}`
+      ? getSessionCoopPlayerId(sessionUser)
       : typeof body.playerId === 'string' && /^[a-zA-Z0-9_-]{4,64}$/.test(body.playerId)
         ? body.playerId
         : `g_${crypto.randomUUID().replace(/-/g, '').slice(0, 14)}`;
@@ -745,7 +568,7 @@ async function handleApi(request: Request, env: Env, url: URL): Promise<Response
         host: {
           playerId: hostPlayerId,
           displayName: hostDisplay,
-          authType: sessionUser ? 'github' : 'guest',
+          authType: sessionUser ? sessionUser.provider : 'guest',
           avatarUrl: sessionUser?.avatarUrl || null,
         },
       }),
@@ -764,9 +587,9 @@ async function handleApi(request: Request, env: Env, url: URL): Promise<Response
     const fwdUrl = new URL('https://coop.internal/ws');
     const guestId = url.searchParams.get('playerId') || '';
     const guestName = url.searchParams.get('displayName') || 'Guest';
-    fwdUrl.searchParams.set('playerId', sessionUser ? `gh_${sessionUser.id}` : guestId);
-    fwdUrl.searchParams.set('displayName', sessionUser ? `@${sessionUser.login}` : guestName);
-    fwdUrl.searchParams.set('authType', sessionUser ? 'github' : 'guest');
+    fwdUrl.searchParams.set('playerId', sessionUser ? getSessionCoopPlayerId(sessionUser) : guestId);
+    fwdUrl.searchParams.set('displayName', sessionUser ? sessionUser.displayName : guestName);
+    fwdUrl.searchParams.set('authType', sessionUser ? sessionUser.provider : 'guest');
     if (sessionUser?.avatarUrl) {
       fwdUrl.searchParams.set('avatarUrl', sessionUser.avatarUrl);
     }

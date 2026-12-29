@@ -85,7 +85,7 @@ function opencardLeaderboardDevPlugin(): Plugin {
     mode: 'daily' | 'endless';
     dailyDate: string | null;
     identityKey: string;
-    authType: 'guest' | 'github';
+    authType: 'guest' | 'github' | 'google';
     displayName: string;
     avatarUrl: string | null;
     githubLogin: string | null;
@@ -167,7 +167,12 @@ function opencardLeaderboardDevPlugin(): Plugin {
         };
 
         if (url.pathname === '/api/auth/me' && req.method === 'GET') {
-          return send(200, { authenticated: false, githubOAuthEnabled: false, user: null });
+          return send(200, {
+            authenticated: false,
+            githubOAuthEnabled: false,
+            googleOAuthEnabled: false,
+            user: null,
+          });
         }
         if (url.pathname === '/api/auth/logout' && req.method === 'POST') {
           return send(200, { ok: true });
@@ -175,6 +180,12 @@ function opencardLeaderboardDevPlugin(): Plugin {
         if (url.pathname === '/api/auth/github' && req.method === 'GET') {
           res.statusCode = 302;
           res.setHeader('Location', '/?auth=github_unconfigured');
+          res.end();
+          return;
+        }
+        if (url.pathname === '/api/auth/google' && req.method === 'GET') {
+          res.statusCode = 302;
+          res.setHeader('Location', '/?auth=google_unconfigured');
           res.end();
           return;
         }
@@ -247,7 +258,11 @@ function opencardLeaderboardDevPlugin(): Plugin {
               if (!mode) return send(400, { ok: false, error: 'invalid_mode' });
               const dailyDate = mode === 'daily' ? String(body.dailyDate || getTodayUtc8()) : null;
               if (body.authType !== 'guest') {
-                return send(401, { ok: false, error: 'github_auth_required' });
+                return send(401, {
+                  ok: false,
+                  error:
+                    body.authType === 'google' ? 'google_auth_required' : 'github_auth_required',
+                });
               }
               const guestToken = String(body.guestToken || '').trim();
               const displayName = String(body.displayName || '').trim();
@@ -479,6 +494,6 @@ export default defineConfig({
   plugins: [react(), tailwindcss(), opencardStudioPlugin(), opencardCoopDevPlugin(), opencardLeaderboardDevPlugin()],
   test: {
     environment: 'node',
-    include: ['src/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'worker/**/*.test.ts'],
   },
 });

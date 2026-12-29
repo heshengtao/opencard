@@ -16,13 +16,21 @@ type FullscreenElementMethods = {
   webkitRequestFullscreen?: () => void;
 };
 
-export function isStandaloneDisplay(win: unknown, nav: unknown): boolean {
-  const w = win as { matchMedia?: (q: string) => { matches: boolean } } | null | undefined;
+export function isStandaloneDisplay(win: unknown, nav: unknown, doc?: unknown): boolean {
+  const w = win as
+    | { matchMedia?: (q: string) => { matches: boolean }; document?: unknown }
+    | null
+    | undefined;
+  const targetDoc = doc ?? w?.document;
   if (w && typeof w.matchMedia === 'function') {
     try {
       if (w.matchMedia('(display-mode: standalone)').matches) return true;
-      if (w.matchMedia('(display-mode: fullscreen)').matches) return true;
       if (w.matchMedia('(display-mode: minimal-ui)').matches) return true;
+      // Entering fullscreen via the Fullscreen API also flips (display-mode: fullscreen) in browsers.
+      // Only treat it as a locked standalone display when no fullscreenElement is active.
+      if (w.matchMedia('(display-mode: fullscreen)').matches && !getFullscreenElement(targetDoc)) {
+        return true;
+      }
     } catch {
       // ignore broken matchMedia implementations
     }
@@ -50,17 +58,31 @@ export function supportsFullscreenApi(doc: unknown, el?: unknown): boolean {
 }
 
 /**
+ * Exits fullscreen mode if an element is currently fullscreen.
+ * Returns true if an exit call was issued, false if not currently in fullscreen.
+ */
+export async function exitFullscreenIfActive(doc: Document): Promise<boolean> {
+  const d = doc as unknown as FullscreenDocLike;
+  if (!getFullscreenElement(d)) return false;
+  if (typeof d.exitFullscreen === 'function') {
+    await d.exitFullscreen();
+    return true;
+  }
+  if (typeof d.webkitExitFullscreen === 'function') {
+    await d.webkitExitFullscreen();
+    return true;
+  }
+  return false;
+}
+
+/**
  * Toggles fullscreen on documentElement. Returns true when entering fullscreen, false when exiting.
  * Throws if the underlying browser rejects the fullscreen request so callers can show guidance.
  */
 export async function toggleFullscreen(doc: Document): Promise<boolean> {
   const d = doc as unknown as FullscreenDocLike;
   if (getFullscreenElement(d)) {
-    if (typeof d.exitFullscreen === 'function') {
-      await d.exitFullscreen();
-    } else if (typeof d.webkitExitFullscreen === 'function') {
-      d.webkitExitFullscreen();
-    }
+    await exitFullscreenIfActive(doc);
     return false;
   }
 
@@ -84,4 +106,38 @@ export async function toggleFullscreen(doc: Document): Promise<boolean> {
     return true;
   }
   throw new Error('fullscreen-unavailable');
+}
+
+export interface QuitGameResult {
+  exitedFullscreen: boolean;
+  attemptedClose: boolean;
+}
+
+/**
+ * Attempts to leave the game cleanly: exits fullscreen if active, then asks the window to close.
+ * Browsers often block window.close() on user-opened tabs, so callers should show a graceful hint
+ * when the window stays open.
+ */
+export async function attemptQuitGame(
+  win: Pick<Window, 'close'> | null | undefined,
+  doc: Document | null | undefined
+): Promise<QuitGameResult> {
+  let exitedFullscreen = false;
+  if (doc) {
+    try {
+      exitedFullscreen = await exitFullscreenIfActive(doc);
+    } catch {
+      // Proceed to close attempt even if exiting fullscreen fails.
+    }
+  }
+  let attemptedClose = false;
+  if (win && typeof win.close === 'function') {
+    attemptedClose = true;
+    try {
+      win.close();
+    } catch {
+      // Ignore browser close restrictions.
+    }
+  }
+  return { exitedFullscreen, attemptedClose };
 }

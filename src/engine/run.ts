@@ -703,9 +703,7 @@ function buildReward(
       ? (run.loop ?? 1) + 1
       : (run.loop ?? 1)
     : undefined;
-  const nextActHealPreview = isBossReward
-    ? Math.max(20, Math.round((run.maxHp - run.hp) * 0.75))
-    : undefined;
+  const nextActHealPreview = isBossReward ? Math.max(0, run.maxHp - run.hp) : undefined;
 
   return {
     reward: {
@@ -1317,7 +1315,6 @@ export function advanceToNextAct(run: RunState): RunState {
   if (next.reward && !next.reward.goldClaimed) {
     next = claimRewardGold(next);
   }
-  const healAmt = Math.max(20, Math.round((next.maxHp - next.hp) * 0.75));
   const isEndlessLoopWrap = (next.mode ?? 'standard') === 'endless' && next.act >= TOTAL_ACTS;
   const nextAct: ActNumber = isEndlessLoopWrap
     ? 1
@@ -1335,7 +1332,8 @@ export function advanceToNextAct(run: RunState): RunState {
     act: nextAct,
     loop: nextLoop,
     visitedPioneers: nextVisitedPioneers,
-    hp: Math.min(next.maxHp, next.hp + healAmt),
+    // Chapter clear restores HP to full so players always reach Floor-0 Checkpoint at full HP.
+    hp: next.maxHp,
     map: generateActMap(actSeed, nextAct),
     currentNodeId: null,
     visitedNodeIds: [],
@@ -2574,7 +2572,8 @@ export function chooseCheckpointOption(run: RunState, optionId: string): RunStat
     // ===== 4. 反向传播先驱 BACKPROP-86 =====
     case 'b1_loss_calibration': {
       next.maxHp += 6;
-      next.hp = Math.min(next.maxHp, next.hp + 18);
+      next.hp = Math.min(next.maxHp, next.hp + 6);
+      upgradeRandom(2);
       break;
     }
     case 'b1_gradient_step': {

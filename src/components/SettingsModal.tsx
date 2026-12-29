@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Check,
@@ -6,6 +6,7 @@ import {
   Download,
   Globe,
   Home,
+  LogOut,
   Maximize,
   Minimize,
   Play,
@@ -17,6 +18,7 @@ import { TOTAL_FLOORS } from '../engine/map';
 import type { RunState } from '../engine/types';
 import { useI18n } from '../i18n';
 import {
+  attemptQuitGame,
   getFullscreenElement,
   isStandaloneDisplay,
   supportsFullscreenApi,
@@ -54,26 +56,32 @@ export function SettingsModal({
     typeof document !== 'undefined' ? Boolean(getFullscreenElement(document)) : false
   );
   const [standalone, setStandalone] = useState(() =>
-    typeof window !== 'undefined' && typeof navigator !== 'undefined'
-      ? isStandaloneDisplay(window, navigator)
+    typeof window !== 'undefined' && typeof navigator !== 'undefined' && typeof document !== 'undefined'
+      ? isStandaloneDisplay(window, navigator, document)
       : false
   );
   const [fullscreenError, setFullscreenError] = useState(false);
   const [installDismissed, setInstallDismissed] = useState(false);
+  const [quitHint, setQuitHint] = useState<'blocked' | 'exited_fs_blocked' | null>(null);
+  const quitTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof document === 'undefined') return;
     const sync = () => {
       setIsFullscreen(Boolean(getFullscreenElement(document)));
-      setStandalone(isStandaloneDisplay(window, navigator));
+      setStandalone(isStandaloneDisplay(window, navigator, document));
     };
-    window.addEventListener('fullscreenchange', sync);
-    window.addEventListener('webkitfullscreenchange', sync);
+    document.addEventListener('fullscreenchange', sync);
+    document.addEventListener('webkitfullscreenchange', sync);
     window.addEventListener('resize', sync);
     return () => {
-      window.removeEventListener('fullscreenchange', sync);
-      window.removeEventListener('webkitfullscreenchange', sync);
+      document.removeEventListener('fullscreenchange', sync);
+      document.removeEventListener('webkitfullscreenchange', sync);
       window.removeEventListener('resize', sync);
+      if (quitTimerRef.current !== null) {
+        window.clearTimeout(quitTimerRef.current);
+        quitTimerRef.current = null;
+      }
     };
   }, []);
 
@@ -93,9 +101,11 @@ export function SettingsModal({
 
   const handleToggleFullscreen = async () => {
     setFullscreenError(false);
+    setQuitHint(null);
     try {
       await toggleFullscreen(document);
       setIsFullscreen(Boolean(getFullscreenElement(document)));
+      setStandalone(isStandaloneDisplay(window, navigator, document));
     } catch {
       setFullscreenError(true);
     }
@@ -107,9 +117,27 @@ export function SettingsModal({
     if (outcome === 'dismissed') setInstallDismissed(true);
     if (outcome === 'accepted') {
       setStandalone(
-        typeof window !== 'undefined' ? isStandaloneDisplay(window, navigator) : false
+        typeof window !== 'undefined' ? isStandaloneDisplay(window, navigator, document) : false
       );
     }
+  };
+
+  const handleQuitGame = async () => {
+    if (quitTimerRef.current !== null) {
+      window.clearTimeout(quitTimerRef.current);
+      quitTimerRef.current = null;
+    }
+    const result = await attemptQuitGame(window, document);
+    if (result.exitedFullscreen) {
+      setIsFullscreen(Boolean(getFullscreenElement(document)));
+      setStandalone(isStandaloneDisplay(window, navigator, document));
+    }
+    quitTimerRef.current = window.setTimeout(() => {
+      quitTimerRef.current = null;
+      if (!window.closed) {
+        setQuitHint(result.exitedFullscreen ? 'exited_fs_blocked' : 'blocked');
+      }
+    }, 150);
   };
 
   const resumeBtn = run ? (
@@ -202,27 +230,53 @@ export function SettingsModal({
       {abortBtn}
     </div>
   ) : (
-    <button
-      type="button"
-      onClick={onClose}
-      className="touch-safe-button group w-full cursor-pointer text-left transition-transform hover:translate-x-0.5"
-    >
-      <ArkFrame
-        chamfer={{ tl: 9, tr: 4, br: 9, bl: 4 }}
-        fill="#1D2026"
-        stroke="#181A1F"
-        strokeWidth={1.5}
-        cornerAccent="yellow-br"
-        className={`${actionBtnH} w-full`}
+    <div className="grid grid-cols-2 gap-2">
+      <button
+        type="button"
+        data-settings-close="true"
+        onClick={onClose}
+        className="touch-safe-button group w-full cursor-pointer text-left transition-transform hover:translate-x-0.5"
       >
-        <div className="flex h-full w-full items-center justify-between px-3.5">
-          <span className="truncate text-[12.5px] font-black tracking-[0.04em] text-[#FFFDF8]">
-            {ui.settings.closeTerminal}
-          </span>
-          <ChevronsRight size={15} className="shrink-0 text-[#F0BE00]" />
-        </div>
-      </ArkFrame>
-    </button>
+        <ArkFrame
+          chamfer={{ tl: 9, tr: 4, br: 9, bl: 4 }}
+          fill="#1D2026"
+          stroke="#181A1F"
+          strokeWidth={1.5}
+          cornerAccent="yellow-br"
+          className={`${actionBtnH} w-full`}
+        >
+          <div className="flex h-full w-full items-center justify-center gap-1.5 px-2.5">
+            <span className="truncate text-[12px] font-black tracking-[0.04em] text-[#FFFDF8]">
+              {ui.settings.closeTerminal}
+            </span>
+            <ChevronsRight size={14} className="shrink-0 text-[#F0BE00]" />
+          </div>
+        </ArkFrame>
+      </button>
+
+      <button
+        type="button"
+        data-quit-game="true"
+        onClick={handleQuitGame}
+        title={ui.settings.quitGameTitle}
+        className="touch-safe-button group w-full cursor-pointer text-left transition-transform hover:translate-x-0.5"
+      >
+        <ArkFrame
+          chamfer={{ tl: 9, tr: 4, br: 9, bl: 4 }}
+          fill="#FFF5F3"
+          stroke="#E04832"
+          strokeWidth={1.4}
+          className={`${actionBtnH} w-full`}
+        >
+          <div className="flex h-full w-full items-center justify-center gap-1.5 px-2.5">
+            <LogOut size={13} strokeWidth={2.5} className="shrink-0 text-[#E04832]" />
+            <span className="truncate text-[12px] font-black tracking-[0.04em] text-[#B91C1C]">
+              {ui.settings.quitGame}
+            </span>
+          </div>
+        </ArkFrame>
+      </button>
+    </div>
   );
 
   const languageBlock = (
@@ -305,9 +359,15 @@ export function SettingsModal({
         <button
           type="button"
           data-fullscreen-toggle="true"
-          disabled={standalone}
+          disabled={standalone && !isFullscreen}
           onClick={handleToggleFullscreen}
-          title={standalone ? ui.settings.fullscreenStandalone : isFullscreen ? ui.settings.fullscreenOn : ui.settings.fullscreenOff}
+          title={
+            isFullscreen
+              ? ui.settings.fullscreenOn
+              : standalone
+                ? ui.settings.fullscreenStandalone
+                : ui.settings.fullscreenOff
+          }
           className="touch-safe-button group cursor-pointer text-left disabled:cursor-default"
         >
           <ArkFrame
@@ -328,10 +388,10 @@ export function SettingsModal({
                 className="truncate text-[11.5px] font-black"
                 style={{ color: isFullscreen || standalone ? '#FFFDF8' : '#181A1F' }}
               >
-                {standalone
-                  ? ui.settings.fullscreenStandalone
-                  : isFullscreen
-                    ? ui.settings.fullscreenOn
+                {isFullscreen
+                  ? ui.settings.fullscreenOn
+                  : standalone
+                    ? ui.settings.fullscreenStandalone
                     : ui.settings.fullscreenOff}
               </span>
             </div>
@@ -549,6 +609,18 @@ export function SettingsModal({
                   {languageBlock}
                   {displayAndPwaBlock}
                   {snapshotBlock}
+                  {quitHint && (
+                    <div
+                      data-quit-game-hint="true"
+                      className={`border-l-[3px] border-[#E04832] bg-[#FFF5F3] px-2.5 font-bold leading-snug text-[#B91C1C] ${
+                        shortLayout ? 'py-1 text-[10px]' : 'py-1.5 text-[10.5px]'
+                      }`}
+                    >
+                      {quitHint === 'exited_fs_blocked'
+                        ? ui.settings.quitGameExitedFullscreenHint
+                        : ui.settings.quitGameBlockedHint}
+                    </div>
+                  )}
                 </div>
 
                 <div

@@ -7,7 +7,7 @@ import {
   listPublicCoopRooms,
 } from '../services/coopClient';
 import type { IdentityState } from '../services/identity';
-import type { AuthUser } from '../services/leaderboardApi';
+import { buildCoopProfile, type AuthUser } from '../services/leaderboardApi';
 import type { CoopPlayerProfile, CoopPublicRoomSummary } from '../shared/coopTypes';
 import { useViewportSize } from '../ui/useViewportSize';
 import { ArkFrame } from './ArkShapes';
@@ -18,24 +18,28 @@ export function CoopLobbyScreen({
   identity,
   authUser,
   githubOAuthEnabled,
+  googleOAuthEnabled,
   onBack,
   onEnterRoom,
   onRerollGuest,
   onSelectHistoryCodename,
   onDeleteHistoryCodename,
   onLinkGithub,
-  onLogoutGithub,
+  onLinkGoogle,
+  onLogout,
 }: {
   identity: IdentityState;
   authUser: AuthUser | null;
   githubOAuthEnabled: boolean;
+  googleOAuthEnabled: boolean;
   onBack: () => void;
   onEnterRoom: (roomCode: string) => void;
   onRerollGuest: () => void;
   onSelectHistoryCodename: (name: string) => void;
   onDeleteHistoryCodename?: (name: string) => void;
   onLinkGithub: () => void;
-  onLogoutGithub: () => void;
+  onLinkGoogle: () => void;
+  onLogout: () => void;
 }) {
   const { ui } = useI18n();
   const { isCompact, isCompactLandscape } = useViewportSize();
@@ -61,18 +65,7 @@ export function CoopLobbyScreen({
     return () => window.clearInterval(t);
   }, [loadRooms]);
 
-  const myProfile: CoopPlayerProfile = authUser
-    ? {
-        playerId: `gh_${authUser.id}`,
-        displayName: `@${authUser.login}`,
-        authType: 'github',
-        avatarUrl: authUser.avatarUrl,
-      }
-    : {
-        playerId: identity.guestToken,
-        displayName: identity.activeCodename,
-        authType: 'guest',
-      };
+  const myProfile: CoopPlayerProfile = buildCoopProfile(authUser, identity);
 
   const handleJoin = async () => {
     const cleaned = joinCode.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
@@ -189,12 +182,14 @@ export function CoopLobbyScreen({
             identity={identity}
             authUser={authUser}
             githubOAuthEnabled={githubOAuthEnabled}
+            googleOAuthEnabled={googleOAuthEnabled}
             compact={portraitMode}
             onRerollGuest={onRerollGuest}
             onSelectHistoryCodename={onSelectHistoryCodename}
             onDeleteHistoryCodename={onDeleteHistoryCodename}
             onLinkGithub={onLinkGithub}
-            onLogoutGithub={onLogoutGithub}
+            onLinkGoogle={onLinkGoogle}
+            onLogout={onLogout}
           />
           <SettingsButton
             className={portraitMode ? 'h-[30px] w-[30px]' : 'h-[32px] w-[32px]'}

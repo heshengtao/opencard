@@ -131,7 +131,9 @@ export class CoopRoom extends DurableObject<CoopEnv> {
       }
       const playerId = url.searchParams.get('playerId') || '';
       const displayName = url.searchParams.get('displayName') || 'Guest';
-      const authType = url.searchParams.get('authType') === 'github' ? 'github' : 'guest';
+      const rawAuthType = url.searchParams.get('authType');
+      const authType =
+        rawAuthType === 'github' ? 'github' : rawAuthType === 'google' ? 'google' : 'guest';
       const avatarUrl = url.searchParams.get('avatarUrl') || null;
       if (!playerId) {
         return new Response('missing_player_id', { status: 400 });

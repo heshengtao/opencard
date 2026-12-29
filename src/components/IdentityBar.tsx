@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Dices, LogOut, X } from 'lucide-react';
+import { ChevronDown, Dices, LogIn, LogOut, X } from 'lucide-react';
 import { useI18n } from '../i18n';
 import type { IdentityState } from '../services/identity';
 import type { AuthUser } from '../services/leaderboardApi';
@@ -21,43 +21,78 @@ export function GithubGlyph({ size = 14, className = '' }: { size?: number; clas
   );
 }
 
+export function GoogleGlyph({ size = 14, className = '' }: { size?: number; className?: string }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      className={`shrink-0 ${className}`}
+      aria-hidden="true"
+    >
+      <path
+        fill="#4285F4"
+        d="M23.745 12.27c0-.79-.07-1.54-.19-2.27h-11.3v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
+      />
+      <path
+        fill="#34A853"
+        d="M12.255 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96h-3.98v3.09C3.515 21.3 7.615 24 12.255 24z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.525 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62h-3.98a11.86 11.86 0 0 0 0 10.76l3.98-3.09z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12.255 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C18.205 1.19 15.495 0 12.255 0c-4.64 0-8.74 2.7-10.71 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
+      />
+    </svg>
+  );
+}
+
 export function IdentityBar({
   identity,
   authUser,
   githubOAuthEnabled,
+  googleOAuthEnabled,
   compact = false,
   onRerollGuest,
   onSelectHistoryCodename,
   onDeleteHistoryCodename,
   onLinkGithub,
-  onLogoutGithub,
+  onLinkGoogle,
+  onLogout,
 }: {
   identity: IdentityState;
   authUser: AuthUser | null;
   githubOAuthEnabled: boolean;
+  googleOAuthEnabled: boolean;
   compact?: boolean;
   onRerollGuest: () => void;
   onSelectHistoryCodename: (name: string) => void;
   onDeleteHistoryCodename?: (name: string) => void;
   onLinkGithub: () => void;
-  onLogoutGithub: () => void;
+  onLinkGoogle: () => void;
+  onLogout: () => void;
 }) {
   const { ui } = useI18n();
   const [open, setOpen] = useState(false);
+  const [loginOpen, setLoginOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!open && !notice) return;
+    if (!open && !loginOpen && !notice) return;
     const onDown = (e: MouseEvent) => {
       if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
         setOpen(false);
+        setLoginOpen(false);
         setNotice(null);
       }
     };
     window.addEventListener('mousedown', onDown);
     return () => window.removeEventListener('mousedown', onDown);
-  }, [open, notice]);
+  }, [open, loginOpen, notice]);
 
   const { label, tag } = splitGuestCodename(identity.activeCodename);
 
@@ -66,10 +101,24 @@ export function IdentityBar({
       setNotice(ui.identity.githubNotConfigured);
       return;
     }
+    setLoginOpen(false);
+    setNotice(null);
     onLinkGithub();
   };
 
+  const handleGoogleClick = () => {
+    if (!googleOAuthEnabled) {
+      setNotice(ui.identity.googleNotConfigured);
+      return;
+    }
+    setLoginOpen(false);
+    setNotice(null);
+    onLinkGoogle();
+  };
+
   if (authUser) {
+    const isGoogle = authUser.provider === 'google';
+    const badgeLabel = isGoogle ? ui.identity.googleBadge : ui.identity.githubBadge;
     return (
       <div ref={wrapRef} className="relative z-40">
         <button
@@ -79,7 +128,7 @@ export function IdentityBar({
         >
           <ArkFrame
             chamfer={{ tl: 6, tr: 6, br: 10, bl: 6 }}
-            fill="#1D2026"
+            fill={isGoogle ? '#FFFDF8' : '#1D2026'}
             stroke="#181A1F"
             strokeWidth={1.4}
             className={compact ? 'h-[30px]' : 'h-[36px]'}
@@ -88,27 +137,37 @@ export function IdentityBar({
               {authUser.avatarUrl ? (
                 <img
                   src={authUser.avatarUrl}
-                  alt={authUser.login}
+                  alt={authUser.displayName}
                   className={compact ? 'h-4 w-4 rounded-sm object-cover' : 'h-5 w-5 rounded-sm object-cover'}
                 />
+              ) : isGoogle ? (
+                <GoogleGlyph size={compact ? 12 : 14} />
               ) : (
                 <GithubGlyph size={compact ? 12 : 14} className="text-[#FFFDF8]" />
               )}
-              <span className={`font-mono-ui font-bold text-[#FFFDF8] ${compact ? 'text-[10px] max-w-[82px] truncate' : 'text-[12px]'}`}>
-                @{authUser.login}
+              <span
+                className={`font-mono-ui font-bold ${isGoogle ? 'text-[#181A1F]' : 'text-[#FFFDF8]'} ${
+                  compact ? 'max-w-[82px] truncate text-[10px]' : 'max-w-[140px] truncate text-[12px]'
+                }`}
+              >
+                {authUser.displayName}
               </span>
               {!compact && (
-                <span className="font-mono-ui bg-[#0D9488] px-1.5 py-0.5 text-[9.5px] font-bold text-[#FFFDF8]">
-                  {ui.identity.githubBadge}
+                <span
+                  className={`font-mono-ui px-1.5 py-0.5 text-[9.5px] font-bold text-[#FFFDF8] ${
+                    isGoogle ? 'bg-[#2563EB]' : 'bg-[#0D9488]'
+                  }`}
+                >
+                  {badgeLabel}
                 </span>
               )}
-              <ChevronDown size={compact ? 11 : 13} className="text-[#94A3B8]" />
+              <ChevronDown size={compact ? 11 : 13} className={isGoogle ? 'text-[#64748B]' : 'text-[#94A3B8]'} />
             </span>
           </ArkFrame>
         </button>
 
         {open && (
-          <div className="absolute right-0 top-[calc(100%+6px)] z-50 w-[220px]">
+          <div className="absolute right-0 top-[calc(100%+6px)] z-50 w-[232px]">
             <ArkFrame
               chamfer={{ tl: 8, tr: 4, br: 12, bl: 4 }}
               fill="#FFFDF8"
@@ -117,19 +176,25 @@ export function IdentityBar({
               shadow="drop-shadow(0 10px 24px rgba(24,26,31,0.22))"
             >
               <div className="flex flex-col gap-2 p-3">
-                <div className="flex items-center justify-between border-b border-[#CBD5E1] pb-2">
-                  <span className="font-mono-ui text-[11px] font-bold text-[#181A1F]">
-                    @{authUser.login}
+                <div className="flex items-center justify-between gap-2 border-b border-[#CBD5E1] pb-2">
+                  <span className="font-mono-ui truncate text-[11px] font-bold text-[#181A1F]">
+                    {authUser.displayName}
                   </span>
-                  <span className="font-mono-ui bg-[#CCFBF1] px-1.5 py-0.5 text-[9px] font-bold text-[#0F766E]">
-                    {ui.identity.githubBadge}
+                  <span
+                    className={`font-mono-ui shrink-0 px-1.5 py-0.5 text-[9px] font-bold ${
+                      isGoogle
+                        ? 'bg-[#DBEAFE] text-[#1D4ED8]'
+                        : 'bg-[#CCFBF1] text-[#0F766E]'
+                    }`}
+                  >
+                    {badgeLabel}
                   </span>
                 </div>
                 <button
                   type="button"
                   onClick={() => {
                     setOpen(false);
-                    onLogoutGithub();
+                    onLogout();
                   }}
                   className="flex cursor-pointer items-center justify-center gap-1.5 border border-[#E04832] bg-[#FEF2F2] px-3 py-1.5 text-[11px] font-black text-[#B91C1C] transition-colors hover:bg-[#FEE2E2]"
                 >
@@ -149,6 +214,7 @@ export function IdentityBar({
       <button
         type="button"
         onClick={() => {
+          setLoginOpen(false);
           setNotice(null);
           setOpen((v) => !v);
         }}
@@ -187,10 +253,14 @@ export function IdentityBar({
 
       <button
         type="button"
-        onClick={handleGithubClick}
+        onClick={() => {
+          setOpen(false);
+          setNotice(null);
+          setLoginOpen((v) => !v);
+        }}
         className="touch-safe-button cursor-pointer transition-transform duration-150 hover:-translate-y-0.5"
-        aria-label={ui.identity.linkGithub}
-        title={ui.identity.linkGithub}
+        aria-label={ui.identity.linkAccount}
+        title={ui.identity.linkAccount}
       >
         <ArkFrame
           chamfer={{ tl: 5, tr: 5, br: 8, bl: 5 }}
@@ -201,15 +271,64 @@ export function IdentityBar({
           className={compact ? 'h-[30px] w-[30px]' : 'h-[36px]'}
         >
           <span className={`flex items-center justify-center text-[#FFFDF8] ${compact ? '' : 'gap-1.5 px-3.5'}`}>
-            <GithubGlyph size={compact ? 13 : 14} />
-            {!compact && (
-              <span className="whitespace-nowrap text-[12px] font-extrabold tracking-[0.04em]">
-                {ui.identity.linkGithub}
-              </span>
+            {compact ? (
+              <LogIn size={13} />
+            ) : (
+              <>
+                <span className="flex items-center -space-x-1">
+                  <GithubGlyph size={13} className="text-[#FFFDF8]" />
+                  <span className="flex h-[15px] w-[15px] items-center justify-center rounded-full bg-[#FFFDF8] ring-1 ring-[#1D2026]">
+                    <GoogleGlyph size={10} />
+                  </span>
+                </span>
+                <span className="whitespace-nowrap text-[12px] font-extrabold tracking-[0.04em]">
+                  {ui.identity.linkAccount}
+                </span>
+                <ChevronDown size={12} className="text-[#94A3B8]" />
+              </>
             )}
           </span>
         </ArkFrame>
       </button>
+
+      {loginOpen && (
+        <div className="absolute right-0 top-[calc(100%+6px)] z-50 w-[256px]">
+          <ArkFrame
+            chamfer={{ tl: 10, tr: 4, br: 14, bl: 4 }}
+            fill="#FFFDF8"
+            stroke="#181A1F"
+            strokeWidth={1.6}
+            shadow="drop-shadow(0 12px 26px rgba(24,26,31,0.22))"
+          >
+            <div className="flex flex-col gap-2 p-3">
+              <div className="text-[10px] font-bold text-[#64748B]">
+                {ui.identity.chooseProviderHint}
+              </div>
+              <button
+                type="button"
+                onClick={handleGithubClick}
+                className="flex h-9 w-full cursor-pointer items-center justify-center gap-2 border-[1.4px] border-[#181A1F] bg-[#1D2026] px-3 text-[11.5px] font-black text-[#FFFDF8] transition-colors hover:bg-[#2B303A]"
+              >
+                <GithubGlyph size={14} />
+                <span>{ui.identity.linkGithub}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleGoogleClick}
+                className="flex h-9 w-full cursor-pointer items-center justify-center gap-2 border-[1.4px] border-[#181A1F] bg-[#FFFDF8] px-3 text-[11.5px] font-black text-[#181A1F] transition-colors hover:bg-[#F1F5F9]"
+              >
+                <GoogleGlyph size={14} />
+                <span>{ui.identity.linkGoogle}</span>
+              </button>
+              {notice && (
+                <div className="border border-[#F0BE00] bg-[#1D2026] p-2 text-[10.5px] font-medium leading-relaxed text-[#FFFDF8]">
+                  {notice}
+                </div>
+              )}
+            </div>
+          </ArkFrame>
+        </div>
+      )}
 
       {open && (
         <div className="absolute right-0 top-[calc(100%+6px)] z-50 w-[268px]">
@@ -302,7 +421,7 @@ export function IdentityBar({
         </div>
       )}
 
-      {notice && (
+      {notice && !loginOpen && (
         <div className="absolute right-0 top-[calc(100%+6px)] z-50 w-[280px]">
           <ArkFrame
             chamfer={{ tl: 8, tr: 4, br: 12, bl: 4 }}

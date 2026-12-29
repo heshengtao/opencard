@@ -3173,9 +3173,9 @@ export const CONTENT_EN: ContentTranslationPack = {
       outcomeTemplate: 'Equipped "Crowdfund Engine" (-10 Max HP) & infected "Zero-Sum Skip Lock".',
     },
     b1_loss_calibration: {
-      name: 'Loss Calibration',
-      benefitTemplate: 'Restore 18 HP immediately and gain +6 Max HP.',
-      outcomeTemplate: 'Loss minimized—wounds restored and Max HP raised by 6!',
+      name: 'Backprop Preheat',
+      benefitTemplate: 'Gain +6 Max HP and randomly Refine 2 non-upgraded cards.',
+      outcomeTemplate: 'Backprop preheat complete: +6 Max HP and refined cards (+).',
     },
     b1_gradient_step: {
       name: 'Gradient Calibrator',

@@ -17,6 +17,7 @@ import {
 import {
   fetchLeaderboard,
   submitLeaderboardScore,
+  type AuthProvider,
   type AuthUser,
   type LeaderboardEntry,
   type LeaderboardResponse,
@@ -25,7 +26,7 @@ import { splitGuestCodename } from '../shared/codenames';
 import { assetUrl } from '../ui/assetUrl';
 import { useViewportSize } from '../ui/useViewportSize';
 import { ArkFrame } from './ArkShapes';
-import { GithubGlyph, IdentityBar } from './IdentityBar';
+import { GithubGlyph, GoogleGlyph, IdentityBar } from './IdentityBar';
 import { SettingsButton } from './SettingsButton';
 
 function formatDuration(sec: number): string {
@@ -41,6 +42,7 @@ export function LeaderboardScreen({
   identity,
   authUser,
   githubOAuthEnabled,
+  googleOAuthEnabled,
   onBack,
   onClearPendingSubmission,
   onRerollGuest,
@@ -48,7 +50,8 @@ export function LeaderboardScreen({
   onDeleteHistoryCodename,
   onRecordCodenameUse,
   onLinkGithub,
-  onLogoutGithub,
+  onLinkGoogle,
+  onLogout,
 }: {
   initialMode: 'daily' | 'endless';
   initialDate?: string;
@@ -56,6 +59,7 @@ export function LeaderboardScreen({
   identity: IdentityState;
   authUser: AuthUser | null;
   githubOAuthEnabled: boolean;
+  googleOAuthEnabled: boolean;
   onBack: () => void;
   onClearPendingSubmission: () => void;
   onRerollGuest: () => void;
@@ -63,7 +67,8 @@ export function LeaderboardScreen({
   onDeleteHistoryCodename?: (name: string) => void;
   onRecordCodenameUse: (name: string) => void;
   onLinkGithub: () => void;
-  onLogoutGithub: () => void;
+  onLinkGoogle: () => void;
+  onLogout: () => void;
 }) {
   const { ui, tCharacter, tRelic, tCardDef } = useI18n();
   const { isCompact, isCompactLandscape } = useViewportSize();
@@ -156,21 +161,29 @@ export function LeaderboardScreen({
     }
   };
 
-  const handleSubmitGithub = async () => {
+  const handleSubmitOAuth = async (provider: AuthProvider) => {
     if (!pendingSubmission) return;
     if (!authUser) {
-      if (!githubOAuthEnabled) {
-        setSubmitMessage({ kind: 'err', text: ui.identity.githubNotConfigured });
+      const enabled = provider === 'google' ? googleOAuthEnabled : githubOAuthEnabled;
+      if (!enabled) {
+        setSubmitMessage({
+          kind: 'err',
+          text:
+            provider === 'google'
+              ? ui.identity.googleNotConfigured
+              : ui.identity.githubNotConfigured,
+        });
         return;
       }
       stashPendingSubmission(pendingSubmission);
-      onLinkGithub();
+      if (provider === 'google') onLinkGoogle();
+      else onLinkGithub();
       return;
     }
     if (submitting) return;
     setSubmitting(true);
     setSubmitMessage(null);
-    const res = await submitLeaderboardScore(pendingSubmission, { authType: 'github' });
+    const res = await submitLeaderboardScore(pendingSubmission, { authType: authUser.provider });
     setSubmitting(false);
     if (res.ok) {
       const rank = res.rank ?? 1;
@@ -199,6 +212,7 @@ export function LeaderboardScreen({
     const key = `${entry.boardKey}:${entry.rank}:${entry.displayName}`;
     const isExpanded = expandedKey === key;
     const isGuest = entry.authType === 'guest';
+    const isGoogle = entry.authType === 'google';
     const guestParts = isGuest ? splitGuestCodename(entry.displayName) : null;
     const entryChar = tCharacter((entry.characterId as CharacterId) || 'deepseek');
     const rankColor =
@@ -245,12 +259,14 @@ export function LeaderboardScreen({
                   #{String(entry.rank).padStart(2, '0')}
                 </span>
                 <div
-                  className={`flex h-6 w-6 shrink-0 items-center justify-center ${
+                  className={`flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden ${
                     isGuest
                       ? entry.isMe
                         ? 'bg-[#F0BE00] text-[#181A1F]'
                         : 'bg-[#E2E8F0] text-[#475569]'
-                      : 'bg-[#1D2026] text-[#FFFDF8]'
+                      : isGoogle
+                        ? 'border border-[#BFDBFE] bg-[#EFF6FF] text-[#1D4ED8]'
+                        : 'bg-[#1D2026] text-[#FFFDF8]'
                   }`}
                 >
                   {isGuest ? (
@@ -261,6 +277,8 @@ export function LeaderboardScreen({
                       alt={entry.displayName}
                       className="h-full w-full object-cover"
                     />
+                  ) : isGoogle ? (
+                    <GoogleGlyph size={12} />
                   ) : (
                     <GithubGlyph size={12} />
                   )}
@@ -271,8 +289,14 @@ export function LeaderboardScreen({
                       {guestParts ? guestParts.label : entry.displayName}
                     </span>
                     {!isGuest && (
-                      <span className="font-mono-ui shrink-0 bg-[#CCFBF1] px-1 text-[8px] font-bold text-[#0F766E]">
-                        GH
+                      <span
+                        className={`font-mono-ui shrink-0 px-1 text-[8px] font-bold ${
+                          isGoogle
+                            ? 'bg-[#DBEAFE] text-[#1D4ED8]'
+                            : 'bg-[#CCFBF1] text-[#0F766E]'
+                        }`}
+                      >
+                        {isGoogle ? 'G' : 'GH'}
                       </span>
                     )}
                     {entry.isMe && (
@@ -310,7 +334,9 @@ export function LeaderboardScreen({
                       ? entry.isMe
                         ? 'bg-[#F0BE00] text-[#181A1F]'
                         : 'bg-[#E2E8F0] text-[#475569]'
-                      : 'bg-[#1D2026] text-[#FFFDF8]'
+                      : isGoogle
+                        ? 'border border-[#BFDBFE] bg-[#EFF6FF] text-[#1D4ED8]'
+                        : 'bg-[#1D2026] text-[#FFFDF8]'
                   }`}
                 >
                   {isGuest ? (
@@ -321,6 +347,8 @@ export function LeaderboardScreen({
                       alt={entry.displayName}
                       className="h-full w-full object-cover"
                     />
+                  ) : isGoogle ? (
+                    <GoogleGlyph size={15} />
                   ) : (
                     <GithubGlyph size={15} />
                   )}
@@ -336,6 +364,10 @@ export function LeaderboardScreen({
                 {isGuest ? (
                   <span className="shrink-0 border border-[#94A3B8] bg-[#F1F5F9] px-1.5 py-0.5 text-[9.5px] font-bold text-[#475569]">
                     {ui.identity.guestBadge}
+                  </span>
+                ) : isGoogle ? (
+                  <span className="font-mono-ui shrink-0 border border-[#2563EB] bg-[#DBEAFE] px-1.5 py-0.5 text-[9.5px] font-bold text-[#1D4ED8]">
+                    {ui.identity.googleBadge}
                   </span>
                 ) : (
                   <span className="font-mono-ui shrink-0 border border-[#0D9488] bg-[#CCFBF1] px-1.5 py-0.5 text-[9.5px] font-bold text-[#0F766E]">
@@ -506,7 +538,11 @@ export function LeaderboardScreen({
           ) : (
             <div className="mt-1.5 text-[12px] font-medium text-[#CBD5E1]">
               {authUser
-                ? `@${authUser.login} · ${ui.identity.githubBadge}`
+                ? `${authUser.displayName} · ${
+                    authUser.provider === 'google'
+                      ? ui.identity.googleBadge
+                      : ui.identity.githubBadge
+                  }`
                 : `${activeLabel} ${activeTag}`}
             </div>
           )}
@@ -658,58 +694,138 @@ export function LeaderboardScreen({
             <span className="h-[1px] flex-1 bg-[#CBD5E1]" />
           </div>
 
-          {/* Section B: GitHub OAuth */}
+          {/* Section B: GitHub / Google OAuth */}
           <div>
             {!mobileSheet && (
               <div className="mb-2 text-[12.5px] font-black text-[#181A1F]">
                 {ui.leaderboard.githubSectionTitle}
               </div>
             )}
-            <button
-              type="button"
-              disabled={submitting}
-              onClick={
-                pendingSubmission
-                  ? handleSubmitGithub
-                  : authUser
-                    ? undefined
-                    : () => {
-                        if (!githubOAuthEnabled) {
-                          setSubmitMessage({
-                            kind: 'err',
-                            text: ui.identity.githubNotConfigured,
-                          });
-                          return;
-                        }
-                        onLinkGithub();
-                      }
-              }
-              className="w-full cursor-pointer disabled:opacity-60"
-            >
-              <ArkFrame
-                chamfer={{ tl: 7, tr: 4, br: 12, bl: 4 }}
-                fill="#1D2026"
-                stroke="#181A1F"
-                strokeWidth={1.5}
-                className={mobileSheet ? 'h-[38px] w-full' : 'h-[46px] w-full'}
+            {authUser ? (
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={
+                  pendingSubmission
+                    ? () => handleSubmitOAuth(authUser.provider)
+                    : undefined
+                }
+                className="w-full cursor-pointer disabled:opacity-60"
               >
-                <span className="relative flex h-full w-full items-center justify-center gap-2 text-[12.5px] font-black text-[#FFFDF8]">
-                  <GithubGlyph size={mobileSheet ? 14 : 16} />
-                  <span>
-                    {pendingSubmission && authUser
-                      ? ui.leaderboard.submitGithubCta(authUser.login)
-                      : authUser
-                        ? `@${authUser.login} · ${ui.identity.githubBadge}`
-                        : ui.leaderboard.linkGithubSubmitCta}
-                  </span>
+                <ArkFrame
+                  chamfer={{ tl: 7, tr: 4, br: 12, bl: 4 }}
+                  fill={authUser.provider === 'google' ? '#FFFDF8' : '#1D2026'}
+                  stroke="#181A1F"
+                  strokeWidth={1.5}
+                  className={mobileSheet ? 'h-[38px] w-full' : 'h-[46px] w-full'}
+                >
                   <span
-                    aria-hidden="true"
-                    className="absolute bottom-0 right-0 h-2.5 w-2.5 bg-[#0D9488]"
-                    style={{ clipPath: 'polygon(100% 0, 100% 100%, 0 100%)' }}
-                  />
-                </span>
-              </ArkFrame>
-            </button>
+                    className={`relative flex h-full w-full items-center justify-center gap-2 text-[12.5px] font-black ${
+                      authUser.provider === 'google' ? 'text-[#181A1F]' : 'text-[#FFFDF8]'
+                    }`}
+                  >
+                    {authUser.provider === 'google' ? (
+                      <GoogleGlyph size={mobileSheet ? 14 : 16} />
+                    ) : (
+                      <GithubGlyph size={mobileSheet ? 14 : 16} />
+                    )}
+                    <span className="truncate px-2">
+                      {pendingSubmission
+                        ? ui.leaderboard.submitAccountCta(authUser.displayName)
+                        : `${authUser.displayName} · ${
+                            authUser.provider === 'google'
+                              ? ui.identity.googleBadge
+                              : ui.identity.githubBadge
+                          }`}
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      className={`absolute bottom-0 right-0 h-2.5 w-2.5 ${
+                        authUser.provider === 'google' ? 'bg-[#2563EB]' : 'bg-[#0D9488]'
+                      }`}
+                      style={{ clipPath: 'polygon(100% 0, 100% 100%, 0 100%)' }}
+                    />
+                  </span>
+                </ArkFrame>
+              </button>
+            ) : (
+              <div className="flex flex-col gap-2">
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={
+                    pendingSubmission
+                      ? () => handleSubmitOAuth('github')
+                      : () => {
+                          if (!githubOAuthEnabled) {
+                            setSubmitMessage({
+                              kind: 'err',
+                              text: ui.identity.githubNotConfigured,
+                            });
+                            return;
+                          }
+                          onLinkGithub();
+                        }
+                  }
+                  className="w-full cursor-pointer disabled:opacity-60"
+                >
+                  <ArkFrame
+                    chamfer={{ tl: 7, tr: 4, br: 12, bl: 4 }}
+                    fill="#1D2026"
+                    stroke="#181A1F"
+                    strokeWidth={1.5}
+                    className={mobileSheet ? 'h-[36px] w-full' : 'h-[42px] w-full'}
+                  >
+                    <span className="relative flex h-full w-full items-center justify-center gap-2 text-[12px] font-black text-[#FFFDF8]">
+                      <GithubGlyph size={mobileSheet ? 14 : 16} />
+                      <span>{ui.leaderboard.linkGithubSubmitCta}</span>
+                      <span
+                        aria-hidden="true"
+                        className="absolute bottom-0 right-0 h-2.5 w-2.5 bg-[#0D9488]"
+                        style={{ clipPath: 'polygon(100% 0, 100% 100%, 0 100%)' }}
+                      />
+                    </span>
+                  </ArkFrame>
+                </button>
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={
+                    pendingSubmission
+                      ? () => handleSubmitOAuth('google')
+                      : () => {
+                          if (!googleOAuthEnabled) {
+                            setSubmitMessage({
+                              kind: 'err',
+                              text: ui.identity.googleNotConfigured,
+                            });
+                            return;
+                          }
+                          onLinkGoogle();
+                        }
+                  }
+                  className="w-full cursor-pointer disabled:opacity-60"
+                >
+                  <ArkFrame
+                    chamfer={{ tl: 7, tr: 4, br: 12, bl: 4 }}
+                    fill="#FFFDF8"
+                    stroke="#181A1F"
+                    strokeWidth={1.5}
+                    className={mobileSheet ? 'h-[36px] w-full' : 'h-[42px] w-full'}
+                  >
+                    <span className="relative flex h-full w-full items-center justify-center gap-2 text-[12px] font-black text-[#181A1F]">
+                      <GoogleGlyph size={mobileSheet ? 14 : 16} />
+                      <span>{ui.leaderboard.linkGoogleSubmitCta}</span>
+                      <span
+                        aria-hidden="true"
+                        className="absolute bottom-0 right-0 h-2.5 w-2.5 bg-[#2563EB]"
+                        style={{ clipPath: 'polygon(100% 0, 100% 100%, 0 100%)' }}
+                      />
+                    </span>
+                  </ArkFrame>
+                </button>
+              </div>
+            )}
             {!mobileSheet && (
               <ul className="mt-2.5 flex flex-col gap-0.5 text-[11px] leading-relaxed text-[#475569]">
                 {ui.leaderboard.githubPerks.map((perk) => (
@@ -809,12 +925,14 @@ export function LeaderboardScreen({
             identity={identity}
             authUser={authUser}
             githubOAuthEnabled={githubOAuthEnabled}
+            googleOAuthEnabled={googleOAuthEnabled}
             compact={portraitMode}
             onRerollGuest={onRerollGuest}
             onSelectHistoryCodename={onSelectHistoryCodename}
             onDeleteHistoryCodename={onDeleteHistoryCodename}
             onLinkGithub={onLinkGithub}
-            onLogoutGithub={onLogoutGithub}
+            onLinkGoogle={onLinkGoogle}
+            onLogout={onLogout}
           />
           <SettingsButton
             className={portraitMode ? 'h-[30px] w-[30px]' : 'h-[32px] w-[32px]'}

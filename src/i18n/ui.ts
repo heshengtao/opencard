@@ -69,6 +69,10 @@ export interface UIMessages {
     homeSaveNone: string;
     closeTerminal: string;
     closeTerminalSub: string;
+    quitGame: string;
+    quitGameTitle: string;
+    quitGameBlockedHint: string;
+    quitGameExitedFullscreenHint: string;
     displaySectionTitle: string;
     displaySectionHint: string;
     fullscreenOn: string;
@@ -406,14 +410,19 @@ export interface UIMessages {
     scoreLabel: string;
   };
   identity: {
+    linkAccount: string;
     linkGithub: string;
+    linkGoogle: string;
     githubBadge: string;
+    googleBadge: string;
     guestBadge: string;
+    chooseProviderHint: string;
     rerollBtn: string;
     historyTitle: string;
     historyEmpty: string;
     logoutBtn: string;
     githubNotConfigured: string;
+    googleNotConfigured: string;
     currentTag: string;
     usedTimes: (n: number) => string;
     deleteCodenameTitle: string;
@@ -477,7 +486,9 @@ export interface UIMessages {
     orDivider: string;
     githubSectionTitle: string;
     linkGithubSubmitCta: string;
+    linkGoogleSubmitCta: string;
     submitGithubCta: (login: string) => string;
+    submitAccountCta: (displayName: string) => string;
     githubPerks: [string, string, string];
     submittedImproved: (rank: number, attempts: number) => string;
     submittedKeptBest: (rank: number, attempts: number) => string;
@@ -639,6 +650,12 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       homeSaveNone: '当前暂无进行中的盲测存档。',
       closeTerminal: '保存并返回',
       closeTerminalSub: 'APPLY & CLOSE',
+      quitGame: '退出游戏',
+      quitGameTitle: '退出游戏并关闭当前窗口',
+      quitGameBlockedHint:
+        '当前浏览器限制网页自动关闭标签页，请手动关闭此标签页或窗口即可退出游戏。',
+      quitGameExitedFullscreenHint:
+        '已退出全屏模式。当前浏览器限制网页自动关闭标签页，请手动关闭此标签页或窗口即可退出游戏。',
       displaySectionTitle: '全屏与桌面安装',
       displaySectionHint: 'FULLSCREEN // PWA',
       fullscreenOn: '退出全屏模式',
@@ -1008,14 +1025,19 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       scoreLabel: '本次盲测得分',
     },
     identity: {
-      linkGithub: '关联 GitHub',
+      linkAccount: '登录账号',
+      linkGithub: 'GitHub 登录',
+      linkGoogle: 'Google 登录',
       githubBadge: 'GitHub',
+      googleBadge: 'Google',
       guestBadge: '游客',
+      chooseProviderHint: '选择登录方式（独立账号上榜）',
       rerollBtn: '换一个',
       historyTitle: '历史使用过的代号（点击复用刷榜）',
       historyEmpty: '暂无历史记录',
-      logoutBtn: '断开 GitHub',
+      logoutBtn: '退出登录',
       githubNotConfigured: '当前环境尚未配置 GitHub OAuth 密钥，请先使用游客摇骰子模式（部署后配置 GITHUB_CLIENT_ID / SECRET 即可开启）。',
+      googleNotConfigured: '当前环境尚未配置 Google OAuth 密钥，请先使用游客摇骰子模式或 GitHub 登录（部署后配置 GOOGLE_CLIENT_ID / SECRET 即可开启）。',
       currentTag: '当前 ✓',
       usedTimes: (n) => `已用 ${n} 次`,
       deleteCodenameTitle: '删除该临时名称',
@@ -1049,7 +1071,7 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       endlessBestScore: '最高压测分',
       endlessStartCta: '选择模型压测',
       endlessBoardCta: '无尽榜单',
-      protocolFooter: 'PROTOCOL // 游客随机代号可复用刷榜 · 关联 GitHub 账号可展示真实 ID 并跨设备同步战绩',
+      protocolFooter: 'PROTOCOL // 游客随机代号可复用刷榜 · 关联 GitHub 或 Google 账号可展示真实 ID 并跨设备同步战绩',
       inspectDailyDeckTitle: '今日每日挑战 · 固定初始卡组 (12 张)',
     },
     leaderboard: {
@@ -1077,11 +1099,13 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       guestHistoryHint: '历史使用过的代号（点击即可复用刷榜）',
       submitGuestCta: '以该代号提交成绩',
       orDivider: 'OR // 升级自定义 ID',
-      githubSectionTitle: 'B. 登录留名（GitHub 模式）',
+      githubSectionTitle: 'B. 登录留名（GitHub / Google）',
       linkGithubSubmitCta: '关联 GitHub 账号并留名',
+      linkGoogleSubmitCta: '关联 Google 账号并留名',
       submitGithubCta: (login) => `以 @${login} 提交成绩`,
+      submitAccountCta: (displayName) => `以 ${displayName} 提交成绩`,
       githubPerks: [
-        '展示真实 GitHub ID 与专属认证徽章',
+        '展示真实 GitHub / Google ID 与专属认证徽章',
         '跨设备自动同步所有刷榜与无尽纪录',
         '授权后自动继承本次待提交成绩',
       ],
@@ -1247,6 +1271,12 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       homeSaveNone: 'No active benchmark run save found.',
       closeTerminal: 'Apply & Close',
       closeTerminalSub: 'SAVE SETTINGS',
+      quitGame: 'Quit Game',
+      quitGameTitle: 'Quit game and close window',
+      quitGameBlockedHint:
+        'Your browser blocks web pages from closing tabs automatically. Close this tab or window to quit.',
+      quitGameExitedFullscreenHint:
+        'Exited fullscreen. Your browser blocks tabs from closing automatically—close this tab or window to quit.',
       displaySectionTitle: 'Fullscreen & App Install',
       displaySectionHint: 'FULLSCREEN // PWA',
       fullscreenOn: 'Exit Fullscreen',
@@ -1631,14 +1661,19 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       scoreLabel: 'Run Score',
     },
     identity: {
-      linkGithub: 'Link GitHub',
+      linkAccount: 'Sign In',
+      linkGithub: 'GitHub Sign In',
+      linkGoogle: 'Google Sign In',
       githubBadge: 'GitHub',
+      googleBadge: 'Google',
       guestBadge: 'Guest',
+      chooseProviderHint: 'Choose sign-in provider (separate identity)',
       rerollBtn: 'Reroll',
       historyTitle: 'Previously used codenames (click to reuse)',
       historyEmpty: 'No history yet',
-      logoutBtn: 'Unlink GitHub',
+      logoutBtn: 'Sign Out',
       githubNotConfigured: 'GitHub OAuth secrets are not configured in this environment yet. Use Guest codename mode for now (set GITHUB_CLIENT_ID / SECRET in Wrangler to enable).',
+      googleNotConfigured: 'Google OAuth secrets are not configured in this environment yet. Use Guest codename mode or GitHub login for now (set GOOGLE_CLIENT_ID / SECRET in Wrangler to enable).',
       currentTag: 'ACTIVE ✓',
       usedTimes: (n) => `${n} runs`,
       deleteCodenameTitle: 'Remove this codename',
@@ -1672,7 +1707,7 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       endlessBestScore: 'Best Score',
       endlessStartCta: 'Select & Push',
       endlessBoardCta: 'Endless Rank',
-      protocolFooter: 'PROTOCOL // Guest codenames are reusable · Link GitHub for real ID & cross-device sync',
+      protocolFooter: 'PROTOCOL // Guest codenames are reusable · Link GitHub or Google for real ID & cross-device sync',
       inspectDailyDeckTitle: 'Daily Challenge · Starting Deck (12 Cards)',
     },
     leaderboard: {
@@ -1700,11 +1735,13 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       guestHistoryHint: 'Recent codenames (click to reuse)',
       submitGuestCta: 'Submit with Codename',
       orDivider: 'OR // CUSTOM ID',
-      githubSectionTitle: 'B. Sign In (GitHub)',
+      githubSectionTitle: 'B. Sign In (GitHub / Google)',
       linkGithubSubmitCta: 'Link GitHub & Submit',
+      linkGoogleSubmitCta: 'Link Google & Submit',
       submitGithubCta: (login) => `Submit as @${login}`,
+      submitAccountCta: (displayName) => `Submit as ${displayName}`,
       githubPerks: [
-        'Display your real GitHub handle with verified badge',
+        'Display your real GitHub / Google ID with verified badge',
         'Sync best runs across devices seamlessly',
         'Automatically carries over your pending score',
       ],

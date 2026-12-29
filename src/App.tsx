@@ -74,7 +74,7 @@ import {
 } from './services/identity';
 import {
   fetchAuthStatus,
-  logoutGithub,
+  logoutAuth,
   type AuthUser,
 } from './services/leaderboardApi';
 
@@ -315,6 +315,7 @@ function GameApp() {
   const [identity, setIdentity] = useState<IdentityState>(() => loadIdentityState(locale));
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [githubOAuthEnabled, setGithubOAuthEnabled] = useState(false);
+  const [googleOAuthEnabled, setGoogleOAuthEnabled] = useState(false);
   const [lbState, setLbState] = useState<{
     mode: 'daily' | 'endless';
     date?: string;
@@ -354,6 +355,7 @@ function GameApp() {
   useEffect(() => {
     fetchAuthStatus().then((res) => {
       setGithubOAuthEnabled(res.githubOAuthEnabled);
+      setGoogleOAuthEnabled(res.googleOAuthEnabled);
       setAuthUser(res.user);
     });
     if (typeof window === 'undefined') return;
@@ -375,7 +377,7 @@ function GameApp() {
       params.delete('auth');
       const nextUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ''}`;
       window.history.replaceState({}, '', nextUrl);
-      if (authFlag === 'github_ok') {
+      if (authFlag === 'github_ok' || authFlag === 'google_ok') {
         const stashed = popPendingSubmission();
         if (stashed) {
           setLbState({
@@ -440,8 +442,12 @@ function GameApp() {
     window.location.assign('/api/auth/github');
   };
 
-  const handleLogoutGithub = async () => {
-    await logoutGithub();
+  const handleLinkGoogle = () => {
+    window.location.assign('/api/auth/google');
+  };
+
+  const handleLogout = async () => {
+    await logoutAuth();
     setAuthUser(null);
   };
 
@@ -480,6 +486,7 @@ function GameApp() {
           identity={identity}
           authUser={authUser}
           githubOAuthEnabled={githubOAuthEnabled}
+          googleOAuthEnabled={googleOAuthEnabled}
           onBack={() => setPhase('home')}
           onEnterRoom={(code) => {
             setActiveCoopRoomCode(code);
@@ -493,7 +500,8 @@ function GameApp() {
             setIdentity((prev) => deleteHistoryCodename(prev, name, locale))
           }
           onLinkGithub={handleLinkGithub}
-          onLogoutGithub={handleLogoutGithub}
+          onLinkGoogle={handleLinkGoogle}
+          onLogout={handleLogout}
         />
       );
     }
@@ -518,6 +526,7 @@ function GameApp() {
           identity={identity}
           authUser={authUser}
           githubOAuthEnabled={githubOAuthEnabled}
+          googleOAuthEnabled={googleOAuthEnabled}
           onBack={() => setPhase('home')}
           onSelectStandard={() => {
             setPendingRunMode('standard');
@@ -545,7 +554,8 @@ function GameApp() {
             setIdentity((prev) => deleteHistoryCodename(prev, name, locale))
           }
           onLinkGithub={handleLinkGithub}
-          onLogoutGithub={handleLogoutGithub}
+          onLinkGoogle={handleLinkGoogle}
+          onLogout={handleLogout}
         />
       );
     }
@@ -559,6 +569,7 @@ function GameApp() {
           identity={identity}
           authUser={authUser}
           githubOAuthEnabled={githubOAuthEnabled}
+          googleOAuthEnabled={googleOAuthEnabled}
           onBack={() => {
             if (lbState.returnPhase === 'run' && run) {
               setPhase('run');
@@ -582,7 +593,8 @@ function GameApp() {
             setIdentity((prev) => recordCodenameUse(prev, name))
           }
           onLinkGithub={handleLinkGithub}
-          onLogoutGithub={handleLogoutGithub}
+          onLinkGoogle={handleLinkGoogle}
+          onLogout={handleLogout}
         />
       );
     }

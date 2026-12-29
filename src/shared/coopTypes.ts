@@ -25,7 +25,7 @@ export type CoopQuickPingId = (typeof COOP_QUICK_PINGS)[number]['id'];
 export interface CoopPlayerProfile {
   playerId: string;
   displayName: string;
-  authType: 'guest' | 'github';
+  authType: 'guest' | 'github' | 'google';
   avatarUrl?: string | null;
 }
 
@@ -33,7 +33,7 @@ export interface CoopMemberState {
   slot: number; // 0..3
   playerId: string;
   displayName: string;
-  authType: 'guest' | 'github';
+  authType: 'guest' | 'github' | 'google';
   avatarUrl?: string | null;
   selectedCharacterId: CharacterId;
   characterId: PlayableCharacterId;

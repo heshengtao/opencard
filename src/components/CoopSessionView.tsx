@@ -22,7 +22,7 @@ import type { BattleState, CharacterId, RunState } from '../engine/types';
 import { useI18n } from '../i18n';
 import { CoopRoomConnection } from '../services/coopClient';
 import type { IdentityState } from '../services/identity';
-import type { AuthUser } from '../services/leaderboardApi';
+import { buildCoopProfile, type AuthUser } from '../services/leaderboardApi';
 import {
   COOP_SLOT_COLORS,
   type CoopClientAction,
@@ -84,19 +84,7 @@ export function CoopSessionView({
   const connRef = useRef<CoopRoomConnection | null>(null);
 
   const profile: CoopPlayerProfile = useMemo(
-    () =>
-      authUser
-        ? {
-            playerId: `gh_${authUser.id}`,
-            displayName: `@${authUser.login}`,
-            authType: 'github',
-            avatarUrl: authUser.avatarUrl,
-          }
-        : {
-            playerId: identity.guestToken,
-            displayName: identity.activeCodename,
-            authType: 'guest',
-          },
+    () => buildCoopProfile(authUser, identity),
     [authUser, identity.guestToken, identity.activeCodename]
   );
 

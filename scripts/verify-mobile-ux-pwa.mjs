@@ -502,19 +502,43 @@ await runCase('Settings fullscreen toggle enters & exits fullscreen via Fullscre
   await page.locator('[data-fullscreen-toggle]').scrollIntoViewIfNeeded();
   await page.locator('[data-fullscreen-toggle]').click();
   await page.waitForTimeout(600);
-  const state1 = await page.evaluate(() => ({
-    fs: Boolean(document.fullscreenElement),
-    hint: Boolean(document.querySelector('[data-fullscreen-hint]')),
-    label: document.querySelector('[data-fullscreen-toggle]').textContent,
-  }));
+  const state1 = await page.evaluate(() => {
+    const btn = document.querySelector('[data-fullscreen-toggle]');
+    return {
+      fs: Boolean(document.fullscreenElement),
+      hint: Boolean(document.querySelector('[data-fullscreen-hint]')),
+      disabled: btn.disabled,
+      label: btn.textContent,
+    };
+  });
   if (state1.fs) {
-    assert(state1.label.includes('退出全屏'), `fullscreen label did not update: ${state1.label}`);
+    assert(!state1.disabled, 'fullscreen toggle button must remain enabled while in fullscreen');
+    assert(state1.label.includes('退出全屏模式'), `fullscreen label did not update: ${state1.label}`);
     await page.locator('[data-fullscreen-toggle]').click();
     await page.waitForTimeout(500);
-    assert(!(await page.evaluate(() => Boolean(document.fullscreenElement))), 'second click did not exit fullscreen');
+    const state2 = await page.evaluate(() => ({
+      fs: Boolean(document.fullscreenElement),
+      label: document.querySelector('[data-fullscreen-toggle]').textContent,
+    }));
+    assert(!state2.fs, 'second click did not exit fullscreen');
+    assert(state2.label.includes('开启全屏模式'), `fullscreen label did not revert after exit: ${state2.label}`);
   } else {
     assert(state1.hint, `fullscreen neither entered nor explained: ${JSON.stringify(state1)}`);
   }
+
+  // Also verify Home settings footer has both Save & Close and Quit Game buttons, and Quit shows hint when window.close is blocked
+  const footer = await page.evaluate(() => {
+    const closeBtn = document.querySelector('[data-settings-close]');
+    const quitBtn = document.querySelector('[data-quit-game]');
+    return {
+      closeText: closeBtn?.textContent ?? '',
+      quitText: quitBtn?.textContent ?? '',
+    };
+  });
+  assert(footer.closeText.includes('保存并返回'), `missing close button text: ${footer.closeText}`);
+  assert(footer.quitText.includes('退出游戏'), `missing quit button text: ${footer.quitText}`);
+  await page.locator('[data-quit-game]').click();
+  await page.waitForSelector('[data-quit-game-hint]', { timeout: 2000 });
   await ctx.close();
 });
 
@@ -549,6 +573,17 @@ for (const vp of [{ name: '390x844', width: 390, height: 844 }, { name: 'land-84
     await goHomeFresh(page);
     assert((await page.getByRole('button', { name: /系统设置/ }).count()) === 1, 'home settings accessible button must be unique');
     await page.getByRole('button', { name: /系统设置/ }).click();
+    await page.waitForSelector('[data-modal="settings"]', { timeout: 5000 });
+    const homeFooter = await page.evaluate(() => {
+      const m = document.querySelector('[data-modal="settings"]').getBoundingClientRect();
+      const cb = document.querySelector('[data-settings-close]')?.getBoundingClientRect();
+      const qb = document.querySelector('[data-quit-game]')?.getBoundingClientRect();
+      return {
+        hasClose: Boolean(cb && cb.width > 40 && cb.right <= m.right + 1 && cb.bottom <= innerHeight + 1),
+        hasQuit: Boolean(qb && qb.width > 40 && qb.right <= m.right + 1 && qb.bottom <= innerHeight + 1),
+      };
+    });
+    assert(homeFooter.hasClose && homeFooter.hasQuit, `home settings footer buttons out of bounds: ${JSON.stringify(homeFooter)}`);
     await verifyModal('home');
 
     // Mode select

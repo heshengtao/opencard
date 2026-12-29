@@ -433,11 +433,12 @@ function finalizeCoopBattleIfEnded(state: CoopRoomState): CoopRoomState {
     for (const m of state.members) {
       const pr = nextRuns[m.playerId];
       if (!pr) continue;
-      const heal = Math.max(20, Math.round((pr.maxHp - pr.hp) * 0.75));
       nextRuns[m.playerId] = {
         ...pr,
         act: nextAct,
-        hp: Math.min(pr.maxHp, pr.hp + heal),
+        // Chapter clear restores HP to full; next Act Floor-0 checkpoint starts at full HP.
+        hp: pr.maxHp,
+        reward: pr.reward ? { ...pr.reward, nextActHealPreview: 0 } : pr.reward,
         map: nextMap,
         currentNodeId: null,
         visitedNodeIds: [],

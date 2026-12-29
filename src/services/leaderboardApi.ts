@@ -1,14 +1,21 @@
 import type { DeckSummaryPayload, RunLeaderboardPayload } from '../engine/modes';
+import type { CoopPlayerProfile } from '../shared/coopTypes';
+
+export type AuthProvider = 'github' | 'google';
+export type AuthType = 'guest' | AuthProvider;
 
 export interface AuthUser {
-  id: number;
+  provider: AuthProvider;
+  id: string;
   login: string;
+  displayName: string;
   avatarUrl: string;
 }
 
 export interface AuthStatusResponse {
   authenticated: boolean;
   githubOAuthEnabled: boolean;
+  googleOAuthEnabled: boolean;
   user: AuthUser | null;
 }
 
@@ -17,7 +24,7 @@ export interface LeaderboardEntry {
   boardKey: string;
   mode: 'daily' | 'endless';
   dailyDate: string | null;
-  authType: 'guest' | 'github';
+  authType: AuthType;
   displayName: string;
   avatarUrl: string | null;
   githubLogin: string | null;
@@ -86,23 +93,74 @@ function buildHeaders(guestIdentityKey?: string): HeadersInit {
   return headers;
 }
 
+export function buildCoopProfile(
+  authUser: AuthUser | null,
+  identity: { guestToken: string; activeCodename: string }
+): CoopPlayerProfile {
+  if (authUser) {
+    return {
+      playerId: authUser.provider === 'google' ? `gg_${authUser.id}` : `gh_${authUser.id}`,
+      displayName: authUser.displayName,
+      authType: authUser.provider,
+      avatarUrl: authUser.avatarUrl,
+    };
+  }
+  return {
+    playerId: identity.guestToken,
+    displayName: identity.activeCodename,
+    authType: 'guest',
+  };
+}
+
 export async function fetchAuthStatus(): Promise<AuthStatusResponse> {
   try {
     const res = await fetch('/api/auth/me', { credentials: 'include' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return (await res.json()) as AuthStatusResponse;
+    const data = (await res.json()) as Partial<AuthStatusResponse> & {
+      user?: (Partial<AuthUser> & { id?: string | number; login?: string }) | null;
+    };
+    let user: AuthUser | null = null;
+    if (data.user && data.user.login && (typeof data.user.id === 'string' || typeof data.user.id === 'number')) {
+      const provider: AuthProvider = data.user.provider === 'google' ? 'google' : 'github';
+      const login = data.user.login;
+      user = {
+        provider,
+        id: String(data.user.id),
+        login,
+        displayName:
+          typeof data.user.displayName === 'string' && data.user.displayName.trim()
+            ? data.user.displayName.trim()
+            : provider === 'github'
+              ? `@${login}`
+              : login,
+        avatarUrl: typeof data.user.avatarUrl === 'string' ? data.user.avatarUrl : '',
+      };
+    }
+    return {
+      authenticated: Boolean(data.authenticated && user),
+      githubOAuthEnabled: Boolean(data.githubOAuthEnabled),
+      googleOAuthEnabled: Boolean(data.googleOAuthEnabled),
+      user,
+    };
   } catch {
-    return { authenticated: false, githubOAuthEnabled: false, user: null };
+    return {
+      authenticated: false,
+      githubOAuthEnabled: false,
+      googleOAuthEnabled: false,
+      user: null,
+    };
   }
 }
 
-export async function logoutGithub(): Promise<void> {
+export async function logoutAuth(): Promise<void> {
   try {
     await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' });
   } catch {
     // ignore
   }
 }
+
+export const logoutGithub = logoutAuth;
 
 export async function fetchLeaderboardSummary(
   dailyDate: string,
@@ -156,6 +214,7 @@ export async function submitLeaderboardScore(
   payload: RunLeaderboardPayload,
   auth:
     | { authType: 'github' }
+    | { authType: 'google' }
     | { authType: 'guest'; guestToken: string; displayName: string }
 ): Promise<SubmitScoreResponse> {
   try {

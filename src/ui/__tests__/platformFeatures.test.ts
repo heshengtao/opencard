@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { getUIMessages } from '../../i18n';
 import {
+  attemptQuitGame,
+  exitFullscreenIfActive,
   getFullscreenElement,
   isStandaloneDisplay,
   supportsFullscreenApi,
@@ -24,6 +27,76 @@ describe('fullscreen capability helpers', () => {
     };
     expect(isStandaloneDisplay(winIosStandalone, { standalone: true })).toBe(true);
     expect(isStandaloneDisplay(winIosStandalone, { standalone: false })).toBe(false);
+
+    // Entering fullscreen via Fullscreen API flips (display-mode: fullscreen) in browsers,
+    // which must NOT be treated as a locked standalone PWA while fullscreenElement is active.
+    const winFullscreenMode = {
+      matchMedia: (q: string) => ({ matches: q.includes('fullscreen') }),
+    };
+    const fakeEl = {} as Element;
+    expect(isStandaloneDisplay(winFullscreenMode, {}, { fullscreenElement: fakeEl })).toBe(false);
+    expect(isStandaloneDisplay(winFullscreenMode, {}, { fullscreenElement: null })).toBe(true);
+    expect(
+      isStandaloneDisplay(
+        { matchMedia: (q: string) => ({ matches: q.includes('standalone') }) },
+        {},
+        { fullscreenElement: fakeEl }
+      )
+    ).toBe(true);
+  });
+
+  it('exits active fullscreen safely for standard and webkit APIs and no-ops otherwise', async () => {
+    let stdExited = 0;
+    const stdDoc = {
+      fullscreenElement: {} as Element,
+      exitFullscreen: async () => {
+        stdExited += 1;
+        stdDoc.fullscreenElement = null as unknown as Element;
+      },
+    };
+    expect(await exitFullscreenIfActive(stdDoc as unknown as Document)).toBe(true);
+    expect(stdExited).toBe(1);
+    expect(await exitFullscreenIfActive(stdDoc as unknown as Document)).toBe(false);
+
+    let wkExited = 0;
+    const wkDoc = {
+      webkitFullscreenElement: {} as Element,
+      webkitExitFullscreen: () => {
+        wkExited += 1;
+      },
+    };
+    expect(await exitFullscreenIfActive(wkDoc as unknown as Document)).toBe(true);
+    expect(wkExited).toBe(1);
+  });
+
+  it('attemptQuitGame exits active fullscreen before calling window.close and provides i18n labels', async () => {
+    const order: string[] = [];
+    const doc = {
+      fullscreenElement: {} as Element,
+      exitFullscreen: async () => {
+        order.push('exitFullscreen');
+        doc.fullscreenElement = null as unknown as Element;
+      },
+    };
+    const win = {
+      close: () => {
+        order.push('close');
+      },
+    };
+    const res = await attemptQuitGame(win, doc as unknown as Document);
+    expect(res).toEqual({ exitedFullscreen: true, attemptedClose: true });
+    expect(order).toEqual(['exitFullscreen', 'close']);
+
+    const zh = getUIMessages('zh-CN').settings;
+    const en = getUIMessages('en').settings;
+    expect(zh.fullscreenOn).toBe('退出全屏模式');
+    expect(zh.quitGame).toBe('退出游戏');
+    expect(zh.quitGameBlockedHint.length).toBeGreaterThan(0);
+    expect(zh.quitGameExitedFullscreenHint.length).toBeGreaterThan(0);
+    expect(en.fullscreenOn).toBe('Exit Fullscreen');
+    expect(en.quitGame).toBe('Quit Game');
+    expect(en.quitGameBlockedHint.length).toBeGreaterThan(0);
+    expect(en.quitGameExitedFullscreenHint.length).toBeGreaterThan(0);
   });
 
   it('supports standard and webkit fullscreen element lookup and API detection', () => {

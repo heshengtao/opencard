@@ -128,7 +128,6 @@ export function RewardModal({
   const bossChoices = reward.bossRelicChoices ?? [];
   const nextAct = reward.nextActNumber ?? 2;
   const nextActDef = getActDef(nextAct);
-  const healPreview = reward.nextActHealPreview ?? 0;
 
   const compactTitle = isBoss
     ? isEn
@@ -147,13 +146,13 @@ export function RewardModal({
       : '自愿三选一 · 过载插件（可跳过）';
   const continueLabel = isBoss
     ? isEn
-      ? `Advance to Act ${nextAct} (+${healPreview} HP) →`
-      : `进入${nextActDef.name}（回复 +${healPreview} HP）→`
+      ? `Advance to Act ${nextAct} (Full HP Restore) →`
+      : `进入${nextActDef.name}（补满生命值）→`
     : `${ui.common.returnToRoute} →`;
   const directReturnLabel = isBoss
     ? isEn
-      ? `Skip cards & enter Act ${nextAct} (+${healPreview} HP) →`
-      : `直接进入${nextActDef.name}（回复 +${healPreview} HP）→`
+      ? `Skip cards & enter Act ${nextAct} (Full HP Restore) →`
+      : `直接进入${nextActDef.name}（补满生命值）→`
     : ui.reward.returnDirect;
   const skipLabel = noSkipGold
     ? isEn
