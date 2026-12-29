@@ -22,6 +22,7 @@ import { ArkFrame } from './ArkShapes';
 import { DeckModal } from './DeckModal';
 import { FitStage } from './FitStage';
 import { IdentityBar } from './IdentityBar';
+import { SettingsButton } from './SettingsButton';
 
 export function ModeSelectScreen({
   identity,
@@ -202,17 +203,22 @@ export function ModeSelectScreen({
           )}
         </div>
 
-        <IdentityBar
-          identity={identity}
-          authUser={authUser}
-          githubOAuthEnabled={githubOAuthEnabled}
-          compact={portraitMode}
-          onRerollGuest={onRerollGuest}
-          onSelectHistoryCodename={onSelectHistoryCodename}
-          onDeleteHistoryCodename={onDeleteHistoryCodename}
-          onLinkGithub={onLinkGithub}
-          onLogoutGithub={onLogoutGithub}
-        />
+        <div className="flex shrink-0 items-center gap-2">
+          <IdentityBar
+            identity={identity}
+            authUser={authUser}
+            githubOAuthEnabled={githubOAuthEnabled}
+            compact={portraitMode}
+            onRerollGuest={onRerollGuest}
+            onSelectHistoryCodename={onSelectHistoryCodename}
+            onDeleteHistoryCodename={onDeleteHistoryCodename}
+            onLinkGithub={onLinkGithub}
+            onLogoutGithub={onLogoutGithub}
+          />
+          <SettingsButton
+            className={portraitMode ? 'h-[30px] w-[30px]' : 'h-[32px] w-[32px]'}
+          />
+        </div>
       </header>
 
       {/* Main Content */}

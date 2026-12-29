@@ -1,7 +1,7 @@
 import { CARD_BASE_H, CARD_BASE_W } from '../components/CardView';
 
 export type LayoutMode = 'desktop' | 'compact-portrait' | 'compact-landscape';
-export type CardTargetKind = 'enemy' | 'all_enemies' | 'self';
+export type CardTargetKind = 'enemy' | 'all_enemies' | 'self' | 'ally' | 'allies';
 
 export interface HandFanInput {
   count: number;
@@ -254,6 +254,134 @@ export function computeFitScale(
   return Math.min(1, availWidth / designWidth, availHeight / designHeight);
 }
 
+export interface BattleStageMetrics {
+  /** Uniform CSS scale applied to the stage wrapper (identical on X and Y) */
+  scale: number;
+  /** Unscaled stage layout width in px (stage.width * scale === viewportW) */
+  width: number;
+  /** Unscaled stage layout height in px (stage.height * scale === viewportH) */
+  height: number;
+  isScaled: boolean;
+}
+
+/**
+ * Uniformly scales the desktop battle stage on phone landscape and short desktop windows.
+ * Stage layout box is sized to (viewportW/scale, viewportH/scale) so after CSS scale(s) it
+ * fills the exact viewport (zero letterboxing) while preserving aspect ratios everywhere.
+ */
+export function computeBattleStageMetrics(
+  viewportW: number,
+  viewportH: number,
+  isCompact: boolean,
+  refWidth = 1024,
+  refHeight = 720
+): BattleStageMetrics {
+  if (isCompact || viewportW <= 0 || viewportH <= 0) {
+    return { scale: 1, width: Math.max(0, viewportW), height: Math.max(0, viewportH), isScaled: false };
+  }
+  const scale = Math.min(1, viewportW / refWidth, viewportH / refHeight);
+  const width = viewportW / scale;
+  const height = viewportH / scale;
+  return {
+    scale,
+    width,
+    height,
+    isScaled: scale < 0.999,
+  };
+}
+
+export interface BattleEnemyLayoutInput {
+  stageWidth: number;
+  stageHeight: number;
+  /** Top of the enemy band in stage px (below top HUD bar) */
+  topReservePx: number;
+  /** Y coordinate (from stage top, stage px) of the highest resting hand card */
+  handFanTopPx: number;
+  enemyCount: number;
+  hasBoss?: boolean;
+  /** Reserved vertical budget per enemy for intent + HP + name + traits */
+  hudBudgetPx?: number;
+  minSpriteH?: number;
+}
+
+export interface BattleEnemyLayout {
+  topPx: number;
+  bottomOffsetPx: number;
+  rightPx: number;
+  widthPx: number;
+  colCount: number;
+  rowCount: number;
+  slotWidthPx: number;
+  rowGapPx: number;
+  spriteMaxH: number;
+}
+
+/**
+ * Lays out enemies inside the stage band between the top HUD and the top of the hand fan.
+ * Each enemy keeps a fixed slot width (so death never shifts neighbors' slots), and sprite
+ * maxHeight is derived from the remaining band height after HUD budgets so rows never
+ * overflow into the top bar or the hand fan. Inside the slot everything is a native
+ * unscaled flex-col, scaled uniformly by the outer stage transform.
+ */
+export function computeBattleEnemyLayout(input: BattleEnemyLayoutInput): BattleEnemyLayout {
+  const W = Math.max(320, input.stageWidth);
+  const H = Math.max(200, input.stageHeight);
+  const count = Math.max(1, Math.floor(input.enemyCount || 1));
+  const hudBudget = input.hudBudgetPx ?? 112;
+  const minSpriteH = input.minSpriteH ?? 56;
+
+  const topPx = Math.max(0, Math.round(input.topReservePx));
+  const bandBottomY = Math.max(topPx + 100, Math.min(H, Math.round(input.handFanTopPx) - 10));
+  const bandH = Math.max(80, bandBottomY - topPx);
+  const bottomOffsetPx = H - bandBottomY;
+
+  const widthPx = Math.min(860, Math.max(280, Math.round(W * 0.56)));
+  const rightPx = Math.max(16, Math.round(W * 0.04));
+  const colCount = Math.max(1, Math.min(count, 4, Math.floor((widthPx + 16) / 180)));
+  const rowCount = Math.max(1, Math.ceil(count / colCount));
+  const rowGapPx = rowCount > 1 ? 10 : 0;
+  const slotWidthPx = Math.max(
+    80,
+    Math.floor((widthPx - (colCount - 1) * 12) / colCount)
+  );
+
+  const totalSpriteBudget = bandH - rowCount * hudBudget - (rowCount - 1) * rowGapPx;
+  const perSpriteH = Math.floor(totalSpriteBudget / rowCount);
+  const cap = input.hasBoss ? 250 : 205;
+  const spriteMaxH = Math.max(
+    Math.min(minSpriteH, Math.max(40, perSpriteH)),
+    Math.min(cap, Math.max(0, perSpriteH))
+  );
+
+  return {
+    topPx,
+    bottomOffsetPx,
+    rightPx,
+    widthPx,
+    colCount,
+    rowCount,
+    slotWidthPx,
+    rowGapPx,
+    spriteMaxH,
+  };
+}
+
+/**
+ * Computes scrollTop so a focus node's content center lands at `ratio` of the scroller's
+ * visible height, clamped to the valid scroll range.
+ */
+export function computeMapScrollTarget(input: {
+  nodeContentCenterY: number;
+  clientHeight: number;
+  scrollHeight: number;
+  ratio?: number;
+}): number {
+  const ratio = input.ratio ?? 0.56;
+  const maxScroll = Math.max(0, input.scrollHeight - input.clientHeight);
+  const raw = input.nodeContentCenterY - input.clientHeight * ratio;
+  return Math.min(maxScroll, Math.max(0, Math.round(raw)));
+}
+
 export function getTouchAimPoint(x: number, y: number, pointerType: string) {
   return { x, y: pointerType === 'touch' ? y - 52 : y };
 }
@@ -307,10 +435,16 @@ export function resolveCardRelease(input: {
   playable: boolean;
   inCastZone: boolean;
   targetEnemyUid: string | null;
-}): { play: boolean; targetEnemyUid?: string } {
+  targetAllySlot?: number | null;
+}): { play: boolean; targetEnemyUid?: string; targetAllySlot?: number } {
   if (!input.playable) return { play: false };
   if (input.target === 'enemy') {
     return input.targetEnemyUid ? { play: true, targetEnemyUid: input.targetEnemyUid } : { play: false };
+  }
+  if (input.target === 'ally') {
+    return input.targetAllySlot !== null && input.targetAllySlot !== undefined
+      ? { play: true, targetAllySlot: input.targetAllySlot }
+      : { play: false };
   }
   return input.inCastZone ? { play: true } : { play: false };
 }

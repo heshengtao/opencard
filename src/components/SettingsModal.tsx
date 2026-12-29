@@ -1,8 +1,33 @@
+import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronsRight, Globe, Home, Play, Settings, X } from 'lucide-react';
+import {
+  Check,
+  ChevronsRight,
+  Download,
+  Globe,
+  Home,
+  Maximize,
+  Minimize,
+  Play,
+  Settings,
+  Share,
+  X,
+} from 'lucide-react';
 import { TOTAL_FLOORS } from '../engine/map';
 import type { RunState } from '../engine/types';
 import { useI18n } from '../i18n';
+import {
+  getFullscreenElement,
+  isStandaloneDisplay,
+  supportsFullscreenApi,
+  toggleFullscreen,
+} from '../ui/fullscreen';
+import {
+  detectClientPlatform,
+  promptPwaInstall,
+  usePwaInstallPrompt,
+} from '../ui/pwa';
+import { useViewportSize } from '../ui/useViewportSize';
 import { ArkFrame, PORTRAIT_CROP } from './ArkShapes';
 import { FitStage } from './FitStage';
 
@@ -20,26 +45,89 @@ export function SettingsModal({
   onRestartRun?: () => void;
 }) {
   const { locale, setLocale, locales, ui, tCharacter } = useI18n();
+  const { height: viewportH } = useViewportSize();
   const char = run ? tCharacter(run.characterId) : null;
   const crop = char ? PORTRAIT_CROP[char.id] : null;
+  const installPrompt = usePwaInstallPrompt();
+
+  const [isFullscreen, setIsFullscreen] = useState(() =>
+    typeof document !== 'undefined' ? Boolean(getFullscreenElement(document)) : false
+  );
+  const [standalone, setStandalone] = useState(() =>
+    typeof window !== 'undefined' && typeof navigator !== 'undefined'
+      ? isStandaloneDisplay(window, navigator)
+      : false
+  );
+  const [fullscreenError, setFullscreenError] = useState(false);
+  const [installDismissed, setInstallDismissed] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    const sync = () => {
+      setIsFullscreen(Boolean(getFullscreenElement(document)));
+      setStandalone(isStandaloneDisplay(window, navigator));
+    };
+    window.addEventListener('fullscreenchange', sync);
+    window.addEventListener('webkitfullscreenchange', sync);
+    window.addEventListener('resize', sync);
+    return () => {
+      window.removeEventListener('fullscreenchange', sync);
+      window.removeEventListener('webkitfullscreenchange', sync);
+      window.removeEventListener('resize', sync);
+    };
+  }, []);
 
   if (typeof document === 'undefined') return null;
 
-  const actionRows = run ? (
-    <div className="flex flex-col gap-2">
-      <button
-        type="button"
-        onClick={onClose}
-        className="touch-safe-button group w-full cursor-pointer text-left transition-transform hover:translate-x-0.5"
+  const isIos = detectClientPlatform(navigator.userAgent, navigator.maxTouchPoints || 0) === 'ios';
+  const platform = detectClientPlatform(navigator.userAgent, navigator.maxTouchPoints || 0);
+  const fullscreenSupported = supportsFullscreenApi(document);
+  const panelHeight = Math.min(720, Math.max(260, Math.round(viewportH - 24)));
+  const compactActions = viewportH < 560;
+
+  const handleToggleFullscreen = async () => {
+    setFullscreenError(false);
+    try {
+      await toggleFullscreen(document);
+      setIsFullscreen(Boolean(getFullscreenElement(document)));
+    } catch {
+      setFullscreenError(true);
+    }
+  };
+
+  const handleInstall = async () => {
+    setInstallDismissed(false);
+    const outcome = await promptPwaInstall();
+    if (outcome === 'dismissed') setInstallDismissed(true);
+    if (outcome === 'accepted') {
+      setStandalone(
+        typeof window !== 'undefined' ? isStandaloneDisplay(window, navigator) : false
+      );
+    }
+  };
+
+  const resumeBtn = run ? (
+    <button
+      type="button"
+      onClick={onClose}
+      className="touch-safe-button group w-full cursor-pointer text-left transition-transform hover:translate-x-0.5"
+    >
+      <ArkFrame
+        chamfer={{ tl: 12, tr: 5, br: 12, bl: 0 }}
+        fill="#1D2026"
+        stroke="#181A1F"
+        strokeWidth={1.5}
+        cornerAccent="yellow-br"
+        className={compactActions ? 'h-[42px] w-full' : 'h-[50px] w-full'}
       >
-        <ArkFrame
-          chamfer={{ tl: 12, tr: 5, br: 12, bl: 0 }}
-          fill="#1D2026"
-          stroke="#181A1F"
-          strokeWidth={1.5}
-          cornerAccent="yellow-br"
-          className="h-[52px] w-full"
-        >
+        {compactActions ? (
+          <div className="flex h-full w-full items-center justify-center gap-1.5 px-1.5">
+            <Play size={12} className="shrink-0 fill-[#F0BE00] text-[#F0BE00]" />
+            <span className="truncate text-[12px] font-black text-[#FFFDF8]">
+              {ui.settings.resumeTitle}
+            </span>
+          </div>
+        ) : (
           <div className="flex h-full w-full items-center justify-between px-3.5">
             <div className="flex min-w-0 items-center gap-2.5">
               <span className="font-display text-[19px] font-bold text-[#F0BE00]">01</span>
@@ -56,22 +144,33 @@ export function SettingsModal({
             </div>
             <ChevronsRight size={17} className="shrink-0 text-[#FFFDF8]/80" />
           </div>
-        </ArkFrame>
-      </button>
+        )}
+      </ArkFrame>
+    </button>
+  ) : null;
 
-      {onReturnHome && (
-        <button
-          type="button"
-          onClick={onReturnHome}
-          className="touch-safe-button group w-full cursor-pointer text-left transition-transform hover:translate-x-0.5"
+  const homeBtn =
+    run && onReturnHome ? (
+      <button
+        type="button"
+        onClick={onReturnHome}
+        className="touch-safe-button group w-full cursor-pointer text-left transition-transform hover:translate-x-0.5"
+      >
+        <ArkFrame
+          chamfer={{ tl: 12, tr: 5, br: 12, bl: 0 }}
+          fill="#FFFDF8"
+          stroke="#181A1F"
+          strokeWidth={1.5}
+          className={compactActions ? 'h-[42px] w-full' : 'h-[52px] w-full'}
         >
-          <ArkFrame
-            chamfer={{ tl: 12, tr: 5, br: 12, bl: 0 }}
-            fill="#FFFDF8"
-            stroke="#181A1F"
-            strokeWidth={1.5}
-            className="h-[52px] w-full"
-          >
+          {compactActions ? (
+            <div className="flex h-full w-full items-center justify-center gap-1 px-1.5">
+              <Home size={12} className="shrink-0 text-[#2563EB]" />
+              <span className="truncate text-[12px] font-black text-[#181A1F]">
+                {ui.settings.saveExitTitle}
+              </span>
+            </div>
+          ) : (
             <div className="flex h-full w-full items-center justify-between px-3.5">
               <div className="flex min-w-0 items-center gap-2.5">
                 <span className="font-display text-[19px] font-bold text-[#181A1F]">02</span>
@@ -88,23 +187,33 @@ export function SettingsModal({
               </div>
               <ChevronsRight size={17} className="shrink-0 text-[#181A1F]/55" />
             </div>
-          </ArkFrame>
-        </button>
-      )}
+          )}
+        </ArkFrame>
+      </button>
+    ) : null;
 
-      {onRestartRun && (
-        <button
-          type="button"
-          onClick={onRestartRun}
-          className="touch-safe-button group w-full cursor-pointer text-left transition-transform hover:translate-x-0.5"
+  const abortBtn =
+    run && onRestartRun ? (
+      <button
+        type="button"
+        onClick={onRestartRun}
+        className="touch-safe-button group w-full cursor-pointer text-left transition-transform hover:translate-x-0.5"
+      >
+        <ArkFrame
+          chamfer={{ tl: 12, tr: 5, br: 12, bl: 0 }}
+          fill="#FFF5F3"
+          stroke="#E04832"
+          strokeWidth={1.4}
+          className={compactActions ? 'h-[42px] w-full' : 'h-[50px] w-full'}
         >
-          <ArkFrame
-            chamfer={{ tl: 12, tr: 5, br: 12, bl: 0 }}
-            fill="#FFF5F3"
-            stroke="#E04832"
-            strokeWidth={1.4}
-            className="h-[50px] w-full"
-          >
+          {compactActions ? (
+            <div className="flex h-full w-full items-center justify-center gap-1 px-1.5">
+              <X size={13} strokeWidth={2.6} className="shrink-0 text-[#E04832]" />
+              <span className="truncate text-[12px] font-black text-[#B91C1C]">
+                {locale === 'en' ? 'Abort Run' : '放弃盲测'}
+              </span>
+            </div>
+          ) : (
             <div className="flex h-full w-full items-center justify-between px-3.5">
               <div className="flex min-w-0 items-center gap-2.5">
                 <span className="font-display text-[19px] font-bold text-[#E04832]">03</span>
@@ -118,10 +227,25 @@ export function SettingsModal({
               </div>
               <ChevronsRight size={17} className="shrink-0 text-[#E04832]/70" />
             </div>
-          </ArkFrame>
-        </button>
-      )}
-    </div>
+          )}
+        </ArkFrame>
+      </button>
+    ) : null;
+
+  const actionRows = run ? (
+    compactActions ? (
+      <div className={`grid gap-1.5 ${onRestartRun || onReturnHome ? 'grid-cols-3' : 'grid-cols-1'}`}>
+        {resumeBtn}
+        {homeBtn}
+        {abortBtn}
+      </div>
+    ) : (
+      <div className="flex flex-col gap-2">
+        {resumeBtn}
+        {homeBtn}
+        {abortBtn}
+      </div>
+    )
   ) : (
     <button
       type="button"
@@ -134,7 +258,7 @@ export function SettingsModal({
         stroke="#181A1F"
         strokeWidth={1.5}
         cornerAccent="yellow-br"
-        className="h-[52px] w-full"
+        className="h-[50px] w-full"
       >
         <div className="flex h-full w-full items-center justify-between px-3.5">
           <div className="min-w-0">
@@ -206,9 +330,125 @@ export function SettingsModal({
           );
         })}
       </div>
-      <p className="mt-1.5 line-clamp-1 font-mono-ui text-[9.5px] text-[#5B606B]">
-        {ui.settings.moreLanguagesNote}
-      </p>
+    </div>
+  );
+
+  const displayAndPwaBlock = (
+    <div
+      data-pwa-install-section="true"
+      className="border-t border-[#181A1F]/12 pt-2.5"
+    >
+      <div className="mb-1.5 flex items-center justify-between gap-2">
+        <span className="flex items-center gap-1.5 text-[12px] font-black text-[#181A1F]">
+          <Maximize size={14} strokeWidth={2.3} className="text-[#2563EB]" />
+          {ui.settings.displaySectionTitle}
+        </span>
+        <span className="font-mono-ui text-[9px] font-bold text-[#5B606B]">
+          {ui.settings.displaySectionHint}
+        </span>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          data-fullscreen-toggle="true"
+          disabled={standalone}
+          onClick={handleToggleFullscreen}
+          className="touch-safe-button group cursor-pointer text-left disabled:cursor-default"
+        >
+          <ArkFrame
+            chamfer={{ tl: 9, tr: 4, br: 9, bl: 4 }}
+            fill={isFullscreen || standalone ? '#1D2026' : '#F5EFE0'}
+            stroke={isFullscreen || standalone ? '#181A1F' : 'rgba(24,26,31,0.3)'}
+            strokeWidth={1.4}
+            cornerAccent={isFullscreen || standalone ? 'yellow-br' : 'none'}
+            className="h-[44px] w-full"
+          >
+            <div className="flex h-full w-full items-center gap-2 px-2.5">
+              {isFullscreen || standalone ? (
+                <Minimize
+                  size={14}
+                  strokeWidth={2.4}
+                  className="shrink-0 text-[#F0BE00]"
+                />
+              ) : (
+                <Maximize size={14} strokeWidth={2.4} className="shrink-0 text-[#181A1F]" />
+              )}
+              <span
+                className="truncate text-[12px] font-black"
+                style={{ color: isFullscreen || standalone ? '#FFFDF8' : '#181A1F' }}
+              >
+                {standalone
+                  ? ui.settings.fullscreenStandalone
+                  : isFullscreen
+                    ? ui.settings.fullscreenOn
+                    : ui.settings.fullscreenOff}
+              </span>
+            </div>
+          </ArkFrame>
+        </button>
+
+        <button
+          type="button"
+          data-pwa-install-btn="true"
+          onClick={() => {
+            if (installPrompt && !standalone) {
+              void handleInstall();
+            } else {
+              // Guide toggle: brief highlight feedback that guide text below explains steps
+              setInstallDismissed(false);
+            }
+          }}
+          className="touch-safe-button group cursor-pointer text-left"
+        >
+          <ArkFrame
+            chamfer={{ tl: 9, tr: 4, br: 9, bl: 4 }}
+            fill={installPrompt && !standalone ? '#F0BE00' : '#F5EFE0'}
+            stroke="#181A1F"
+            strokeWidth={1.4}
+            className="h-[44px] w-full"
+          >
+            <div className="flex h-full w-full items-center gap-1.5 px-2.5">
+              {standalone ? (
+                <Check size={14} strokeWidth={2.8} className="shrink-0 text-[#0D9488]" />
+              ) : isIos ? (
+                <Share size={14} strokeWidth={2.4} className="shrink-0 text-[#2563EB]" />
+              ) : (
+                <Download size={14} strokeWidth={2.4} className="shrink-0 text-[#181A1F]" />
+              )}
+              <span className="truncate text-[11.5px] font-black text-[#181A1F]">
+                {ui.settings.pwaInstallBtn}
+              </span>
+            </div>
+          </ArkFrame>
+        </button>
+      </div>
+
+      <div className="mt-1.5 space-y-1 text-[10.5px] font-medium leading-snug text-[#4A4F5A]">
+        {standalone ? (
+          <p className="m-0 font-bold text-[#0F766E]">{ui.settings.pwaInstalledLabel}</p>
+        ) : (
+          <p className="m-0">
+            {isIos
+              ? ui.settings.pwaIosGuide
+              : platform === 'android'
+                ? ui.settings.pwaAndroidGuide
+                : ui.settings.pwaDesktopGuide}
+          </p>
+        )}
+        {(!fullscreenSupported || fullscreenError) && !standalone && (
+          <p className="m-0 font-bold text-[#B45309]" data-fullscreen-hint="true">
+            {fullscreenError
+              ? ui.settings.fullscreenErrorHint
+              : isIos
+                ? ui.settings.fullscreenIosHint
+                : ui.settings.fullscreenHint}
+          </p>
+        )}
+        {installDismissed && (
+          <p className="m-0 font-bold text-[#5B606B]">{ui.settings.pwaInstallDismissed}</p>
+        )}
+      </div>
     </div>
   );
 
@@ -267,10 +507,17 @@ export function SettingsModal({
   return createPortal(
     <div
       data-modal-backdrop="settings"
-      className="ark-backdrop-enter fixed inset-0 z-[70] flex items-center justify-center overflow-hidden overscroll-contain bg-[#181A1F]/48 p-2 backdrop-blur-xs"
-      onClick={(e) => { e.stopPropagation(); onClose(); }}
+      style={{ height: '100dvh' }}
+      className="ark-backdrop-enter fixed inset-0 z-[95] flex items-center justify-center overflow-hidden overscroll-contain bg-[#181A1F]/48 p-2 backdrop-blur-xs"
+      onClick={(e) => {
+        e.stopPropagation();
+        onClose();
+      }}
     >
-      <div className="pointer-events-none flex h-[calc(100dvh-16px)] max-h-[680px] w-full max-w-[680px] items-center justify-center">
+      <div
+        style={{ height: 'calc(100dvh - 16px)' }}
+        className="pointer-events-none flex max-h-[720px] w-full max-w-[680px] items-center justify-center"
+      >
         <FitStage
           enabled
           maxWidth={460}
@@ -279,62 +526,71 @@ export function SettingsModal({
         >
           <div
             data-modal="settings"
+            style={{ height: `${panelHeight}px`, maxHeight: `${panelHeight}px` }}
             className="pointer-events-auto w-full"
             onClick={(e) => e.stopPropagation()}
           >
-          <ArkFrame
-            chamfer={{ tl: 0, tr: 16, br: 0, bl: 16 }}
-            fill="#FFFDF8"
-            stroke="#181A1F"
-            strokeWidth={2}
-            shadow="drop-shadow(0 24px 48px rgba(24,26,31,0.26))"
-            className="w-full"
-          >
-            <div className="relative flex w-full flex-col text-[#181A1F]">
-              <div className="flex h-[4px] w-full shrink-0">
-                <div className="w-24 bg-[#F0BE00]" />
-                <div className="flex-1 bg-[#181A1F]" />
-              </div>
+            <ArkFrame
+              chamfer={{ tl: 0, tr: 16, br: 0, bl: 16 }}
+              fill="#FFFDF8"
+              stroke="#181A1F"
+              strokeWidth={2}
+              shadow="drop-shadow(0 24px 48px rgba(24,26,31,0.26))"
+              style={{ height: `${panelHeight}px` }}
+              className="w-full"
+            >
+              <div
+                className="relative flex w-full flex-col text-[#181A1F]"
+                style={{ height: `${panelHeight}px` }}
+              >
+                <div className="flex h-[4px] w-full shrink-0">
+                  <div className="w-24 bg-[#F0BE00]" />
+                  <div className="flex-1 bg-[#181A1F]" />
+                </div>
 
-              <div className="p-3.5 sm:p-4">
-                <div className="flex items-center justify-between border-b border-[#181A1F]/14 pb-2.5">
-                  <div className="flex items-center gap-2.5">
-                    <ArkFrame
-                      chamfer={{ tl: 5, tr: 5, br: 5, bl: 5 }}
-                      fill="#1D2026"
-                      stroke="#181A1F"
-                      strokeWidth={1.2}
-                      className="h-9 w-9 shrink-0"
-                    >
-                      <Settings size={17} className="text-[#F0BE00]" />
-                    </ArkFrame>
-                    <div>
-                      <h3 className="text-[19px] font-black leading-none tracking-[0.06em]">
-                        {ui.settings.title}
-                      </h3>
-                      <p className="mt-1 font-mono-ui text-[8.5px] font-bold tracking-[0.12em] text-[#5B606B]">
-                        {run ? ui.settings.subtitlePaused : ui.settings.subtitleHome}
-                      </p>
+                <div className="flex min-h-0 flex-1 flex-col p-3 sm:p-3.5">
+                  <div className="flex shrink-0 items-center justify-between border-b border-[#181A1F]/14 pb-2">
+                    <div className="flex items-center gap-2.5">
+                      <ArkFrame
+                        chamfer={{ tl: 5, tr: 5, br: 5, bl: 5 }}
+                        fill="#1D2026"
+                        stroke="#181A1F"
+                        strokeWidth={1.2}
+                        className="h-9 w-9 shrink-0"
+                      >
+                        <Settings size={17} className="text-[#F0BE00]" />
+                      </ArkFrame>
+                      <div>
+                        <h3 className="text-[19px] font-black leading-none tracking-[0.06em]">
+                          {ui.settings.title}
+                        </h3>
+                        <p className="mt-1 font-mono-ui text-[8.5px] font-bold tracking-[0.12em] text-[#5B606B]">
+                          {run ? ui.settings.subtitlePaused : ui.settings.subtitleHome}
+                        </p>
+                      </div>
                     </div>
+                    <button
+                      type="button"
+                      onClick={onClose}
+                      className="touch-safe-button flex h-9 w-9 items-center justify-center border-[1.5px] border-[#181A1F]/32 bg-[#F5EFE0] text-[#181A1F]"
+                      aria-label={ui.common.close}
+                    >
+                      <X size={16} strokeWidth={2.4} />
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    className="touch-safe-button flex h-9 w-9 items-center justify-center border-[1.5px] border-[#181A1F]/32 bg-[#F5EFE0] text-[#181A1F]"
-                    aria-label={ui.common.close}
-                  >
-                    <X size={16} strokeWidth={2.4} />
-                  </button>
-                </div>
 
-                <div className="mt-3 flex flex-col gap-3">
-                  {languageBlock}
-                  {snapshotBlock}
-                  {actionRows}
+                  <div className="mt-2.5 flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto pr-0.5">
+                    {languageBlock}
+                    {displayAndPwaBlock}
+                    {snapshotBlock}
+                  </div>
+
+                  <div className="mt-2.5 shrink-0 border-t border-[#181A1F]/12 pt-2.5">
+                    {actionRows}
+                  </div>
                 </div>
               </div>
-            </div>
-          </ArkFrame>
+            </ArkFrame>
           </div>
         </FitStage>
       </div>

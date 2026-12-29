@@ -40,7 +40,7 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
       shop: '/assets/characters/deepseek_shop.webp',
       camp: '/assets/characters/deepseek_camp.webp',
     },
-    quote: '服务器偶尔繁忙，但把脑回路全掏出来推演的感觉超棒对吧？',
+    quote: '今天服务器一点也不繁忙——因为所有算力都被我偷偷拿来想你啦～！',
     positioning: '深思蓄能核爆 · 开源连环减费 · 繁忙变废为宝',
     symbolName: '开源深海之鲸',
     bio: [

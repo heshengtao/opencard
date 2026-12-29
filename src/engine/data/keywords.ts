@@ -170,17 +170,7 @@ export const KEYWORDS: KeywordDef[] = [
     owner: 'neutral',
     colorLight: '#7C3AED',
     colorDark: '#C4B5FD',
-    description:
-      '敌我对称的四象负面异常（每回合持续 -1）：\n' +
-      '• 过热(🔥)：回合末受 4 点伤害\n' +
-      '• 冰冻(❄️)：攻击伤害 -25%\n' +
-      '• 触电(⚡)：受到伤害 +25%\n' +
-      '• 病毒(☣️)：获得护甲 -30%\n' +
-      '同时附着两种不同元素时，立即消耗两者并触发元素反应：\n' +
-      '• 过热 + 冰冻 ＝ 炸管融化：清空护甲，造成 16 点穿透伤害\n' +
-      '• 触电 + 冰冻 ＝ 死机短路：敌方暴露 +4 且我方 +1 算力（玩家中招则下回合算力 -1）\n' +
-      '• 过热 + 触电 ＝ 机箱起火：12 点穿透伤害；敌方眩晕且其余敌人受 8 点穿透（玩家中招则随机弃 1 牌并塞入 1 张噪音）\n' +
-      '• 病毒 + 任意元素 ＝ 病毒扩散：将该元素扩散至其余敌人 2 回合；仅剩单体时改为 10 点穿透伤害（玩家中招则另塞 1 张胶水披萨）',
+    description: '共 4 种元素：过热、冰冻、触电、病毒。不同元素相遇会互相发生反应，详细规则见知识库。',
   },
   {
     id: 'el_thermal',
@@ -189,7 +179,7 @@ export const KEYWORDS: KeywordDef[] = [
     owner: 'neutral',
     colorLight: '#DC2626',
     colorDark: '#FCA5A5',
-    description: '过热(X)：持续 X 回合（每回合-1），回合末受 4 点伤害。',
+    description: '过热(X)：下 X 次受到的伤害 +50%。',
   },
   {
     id: 'el_cryo',
@@ -198,7 +188,7 @@ export const KEYWORDS: KeywordDef[] = [
     owner: 'neutral',
     colorLight: '#0284C7',
     colorDark: '#7DD3FC',
-    description: '冰冻(X)：持续 X 回合（每回合-1），攻击伤害 -25%。',
+    description: '冰冻(X)：下 X 次造成的伤害 -50%。',
   },
   {
     id: 'el_volt',
@@ -207,7 +197,7 @@ export const KEYWORDS: KeywordDef[] = [
     owner: 'neutral',
     colorLight: '#CA8A04',
     colorDark: '#FDE047',
-    description: '触电(X)：持续 X 回合（每回合-1），受到伤害 +25%。',
+    description: '触电(X)：下 X 次获得的护甲 -50%。',
   },
   {
     id: 'el_entropy',
@@ -216,7 +206,7 @@ export const KEYWORDS: KeywordDef[] = [
     owner: 'neutral',
     colorLight: '#15803D',
     colorDark: '#86EFAC',
-    description: '病毒(X)：持续 X 回合（每回合-1），获得护甲 -30%。',
+    description: '病毒(X)：下 X 次造成的任意效果有 50% 概率丢失。',
   },
 ];
 

@@ -22,9 +22,11 @@ import { EventScreen } from '../components/EventScreen';
 import { KnowledgeBaseScreen } from '../components/KnowledgeBaseScreen';
 import { MapScreen } from '../components/MapScreen';
 import { RewardModal } from '../components/RewardModal';
+import { ResourceFxOverlay, RunChangeToastOverlay } from '../components/RunChangeToastOverlay';
 import { RunEndScreen } from '../components/RunEndScreen';
 import { ShopScreen } from '../components/ShopScreen';
 import { TreasureScreen } from '../components/TreasureScreen';
+import { useRunChangeEffects } from '../components/useRunChangeEffects';
 import { startBattle } from '../engine/battle';
 import { CARDS, GIFT_CARD_IDS, MYTHIC_CARD_IDS } from '../engine/data/cards';
 import { ENEMIES } from '../engine/data/enemies';
@@ -256,6 +258,8 @@ export function StudioSandboxPanel({
   const [selectedEventId, setSelectedEventId] = useState<string>(events[0]?.id ?? EVENTS[0].id);
   const [mapSeed, setMapSeed] = useState<number>(2026);
   const [selChar, setSelChar] = useState<CharacterId>('deepseek');
+  const { toastBatch, dismissToastBatch, resourceFxList, removeResourceFx } =
+    useRunChangeEffects(activeSandbox && 'run' in activeSandbox ? activeSandbox.run : null);
 
   const mapPreview = generateActMap(mapSeed);
   const mapCounts = mapPreview.reduce<Record<string, number>>((acc, n) => {
@@ -512,6 +516,10 @@ export function StudioSandboxPanel({
             />
           )}
         </div>
+        {toastBatch && (
+          <RunChangeToastOverlay batch={toastBatch} onDone={dismissToastBatch} />
+        )}
+        <ResourceFxOverlay events={resourceFxList} onDone={removeResourceFx} />
       </div>
     );
   }

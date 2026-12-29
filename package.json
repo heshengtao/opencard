@@ -9,7 +9,10 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:mobile": "node scripts/verify-mobile.mjs",
+    "test:ux-pwa": "node scripts/verify-mobile-ux-pwa.mjs",
     "build:mobile-assets": "node scripts/build-mobile-assets.mjs",
+    "verify:coop": "node scripts/verify-coop-showcase.mjs",
+    "verify:transform-fee": "node scripts/verify-transform-fee.mjs",
     "deploy": "npm run build && wrangler deploy"
   },
   "dependencies": {

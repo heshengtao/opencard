@@ -2057,6 +2057,23 @@ export function getActivePlayerPowers(
         : `本场战斗每当你打出 1 张牌，对随机敌人造成 ${p.cardPlayPingDmg} 点伤害。`,
     });
   }
+  if (p.cardPlayBlock > 0) {
+    list.push({
+      id: 'coop_shared_protocol',
+      artCardId: 'coop_shared_protocol',
+      name: isEn ? 'Shared Protocol' : '共享协议',
+      en: 'SHARED PROTOCOL',
+      badgeValue: `${p.cardPlayBlock}`,
+      accentColor: '#34D399',
+      icon: 'shield',
+      description: isEn
+        ? `Whenever you play any card this battle, gain ${p.cardPlayBlock} Armor.`
+        : `本场战斗每当你打出 1 张牌，获得 ${p.cardPlayBlock} 点护甲。`,
+      liveNote: isEn
+        ? `${player.cardsPlayedThisTurn} card(s) played this turn`
+        : `本回合已打出 ${player.cardsPlayedThisTurn} 张牌`,
+    });
+  }
   if (p.agiSingularityThreshold > 0) {
     list.push({
       id: 'myth_agi_singularity',
@@ -2333,10 +2350,10 @@ export function EnemyTraitBadges({
   }
   if (enemy.elements) {
     const metaMap = {
-      thermal: { ic: '🔥', zh: '过热', en: 'HEAT', bg: '#DC2626', fg: '#FFFFFF', dZh: '每回合 -1；回合末受 4 点伤害', dEn: '-1 per turn; 4 dmg at turn end' },
-      cryo: { ic: '❄️', zh: '冰冻', en: 'FREEZE', bg: '#0284C7', fg: '#FFFFFF', dZh: '每回合 -1；攻击伤害 -25%', dEn: '-1 per turn; attack dmg -25%' },
-      volt: { ic: '⚡', zh: '触电', en: 'SHOCK', bg: '#FACC15', fg: '#181A1F', dZh: '每回合 -1；受到伤害 +25%', dEn: '-1 per turn; damage taken +25%' },
-      entropy: { ic: '☣️', zh: '病毒', en: 'VIRUS', bg: '#15803D', fg: '#FFFFFF', dZh: '每回合 -1；获得护甲 -30%', dEn: '-1 per turn; armor gained -30%' },
+      thermal: { ic: '🔥', zh: '过热', en: 'HEAT', bg: '#DC2626', fg: '#FFFFFF', dZh: '下X次受到的伤害+50%（不同元素相遇触发反应）', dEn: 'Next X hits taken +50% (reacts with other elements)' },
+      cryo: { ic: '❄️', zh: '冰冻', en: 'FREEZE', bg: '#0284C7', fg: '#FFFFFF', dZh: '下X次造成的伤害-50%（不同元素相遇触发反应）', dEn: 'Next X hits dealt -50% (reacts with other elements)' },
+      volt: { ic: '⚡', zh: '触电', en: 'SHOCK', bg: '#FACC15', fg: '#181A1F', dZh: '下X次获得的护甲-50%（不同元素相遇触发反应）', dEn: 'Next X armor gains -50% (reacts with other elements)' },
+      entropy: { ic: '☣️', zh: '病毒', en: 'VIRUS', bg: '#15803D', fg: '#FFFFFF', dZh: '下X次造成的任意效果有50%概率丢失（不同元素相遇触发反应）', dEn: 'Next X effects caused: 50% chance to fizzle (reacts with other elements)' },
     } as const;
     (['thermal', 'cryo', 'volt', 'entropy'] as const).forEach((el) => {
       const t = enemy.elements?.[el] ?? 0;
@@ -2579,8 +2596,8 @@ export function EnemyTraitBadges({
           label: isEn ? 'Noise on Hit' : '注入裂口',
           title: isEn ? 'Injection Rift' : '注入裂口',
           description: isEn
-            ? 'Each hit that deals HP damage adds 1 Garbled Noise into your Discard Pile.'
-            : '每段造成生命伤害的攻击都会向你的弃牌堆塞入 1 张乱码噪点。',
+            ? 'Each hit that deals HP damage adds 1 Noise into your Discard Pile.'
+            : '每段造成生命伤害的攻击都会向你的弃牌堆塞入 1 张噪音。',
           bg: '#7C3AED',
           color: '#FFFFFF',
         });

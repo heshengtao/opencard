@@ -13,6 +13,7 @@ import { CARD_BASE_H, CARD_BASE_W, CardView } from './CardView';
 import { ShardIcon } from './EditorialDecor';
 import { FitStage } from './FitStage';
 import { RelicBadge } from './GameArtUI';
+import { SettingsButton } from './SettingsButton';
 
 function FocusCornerTriangles({ active, size = 14 }: { active: boolean; size?: number }) {
   if (!active) return null;
@@ -503,6 +504,10 @@ export function RewardModal({
 
           <div data-reward-loot-row className="flex items-center gap-2">
             {renderLootChips(isShortDesktop ? 'h-[30px]' : 'h-[40px]', false)}
+            <SettingsButton
+              className={isShortDesktop ? 'h-[28px] w-[28px]' : 'h-[32px] w-[32px]'}
+              iconSize={isShortDesktop ? 14 : 16}
+            />
           </div>
         </header>
 
@@ -670,6 +675,7 @@ export function RewardModal({
       }}
     >
       {backgroundDecor}
+      <SettingsButton className="absolute right-2.5 top-2.5 z-30 h-8 w-8" iconSize={15} />
 
       <main className="relative z-10 min-h-0 w-full flex-1 overflow-hidden p-2.5">
         <FitStage enabled maxWidth={520} className="min-h-0 flex-1">

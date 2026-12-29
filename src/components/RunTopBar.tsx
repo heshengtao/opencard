@@ -11,6 +11,7 @@ import { ShardIcon } from './EditorialDecor';
 import { RelicBadge } from './GameArtUI';
 import { MapScreen } from './MapScreen';
 import { RelicsModal } from './RelicsModal';
+import { SettingsButton } from './SettingsButton';
 
 export function ActiveQuestsBadge({
   quests,
@@ -266,6 +267,7 @@ export function RunTopBar({
             </ArkFrame>
           </button>
           {rightSlot}
+          <SettingsButton className="h-[30px] w-[30px]" iconSize={15} />
         </div>
       </header>
       ) : (
@@ -403,6 +405,10 @@ export function RunTopBar({
           </button>
 
           {rightSlot}
+          <SettingsButton
+            className={isShortDesktop ? 'h-7 w-7' : 'h-8 w-8'}
+            iconSize={isShortDesktop ? 14 : 16}
+          />
         </div>
       </header>
       )}

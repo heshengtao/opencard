@@ -326,6 +326,10 @@ export function localizeCombatPopup(text: string, locale: Locale): string {
   if (locale !== 'en') return text;
 
   const exact: Record<string, string> = {
+    '⚡触电 护甲-50%': '⚡Shock: Armor -50%',
+    '❄️冰冻 -50%': '❄️Freeze: Damage -50%',
+    '🔥过热 +50%': '🔥Overheat: Damage Taken +50%',
+    '☣️效果丢失': '☣️Effect Lost!',
     '护栏抵消！': 'Guardrail Negated!',
     '开源权重 +1算力': 'Open Weights +1E',
     '拥堵套利爆发！': 'Busy Arbitrage!',
@@ -432,6 +436,8 @@ export function localizeCombatPopup(text: string, locale: Locale): string {
   if ((m = text.match(/^开源护甲 \+(\d+)$/))) return `Open Armor +${m[1]}`;
   if ((m = text.match(/^归档回响 \+(\d+)$/))) return `Archive Echo +${m[1]}`;
   if ((m = text.match(/^算力 \+(\d+)$/))) return `Compute +${m[1]}`;
+  if ((m = text.match(/^生命 \+(\d+)$/))) return `Heal +${m[1]}`;
+  if ((m = text.match(/^联机能力 \+(\d+)$/))) return `Co-op Power +${m[1]}`;
   if ((m = text.match(/^众筹算力 \+(\d+)$/))) return `Crowdfund +${m[1]}E`;
   if ((m = text.match(/^插队成功 \+(\d+)算力$/))) return `Queue Jump +${m[1]}E`;
   if ((m = text.match(/^专家路由 \+(\d+)算力$/))) return `MoE Route +${m[1]}E`;

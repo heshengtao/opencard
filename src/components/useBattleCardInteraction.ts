@@ -37,6 +37,7 @@ export interface ActiveBattleGesture {
   aimY: number;
   inCastZone: boolean;
   targetEnemyUid: string | null;
+  targetAllySlot: number | null;
   playable: boolean;
   inspectOpen: boolean;
   wasAimingSame: boolean;
@@ -49,7 +50,9 @@ interface InteractionOptions {
   selectedEnemyUid: string | null;
   onSelectEnemy?: (enemyUid: string) => void;
   onBeforePlay?: (instance: CardInstance, originX: number, originY: number) => void;
-  onPlayCard: (cardUid: string, targetEnemyUid?: string) => void;
+  onPlayCard: (cardUid: string, targetEnemyUid?: string, targetAllySlot?: number) => void;
+  /** Returns true only for a living, connected teammate (never the local player). */
+  isAllyTargetable?: (slot: number) => boolean;
   getHandBandRect: () => DOMRect | null;
   getHandVisualTop?: () => number | null;
 }
@@ -123,11 +126,22 @@ export function useBattleCardInteraction(options: InteractionOptions) {
       x: number,
       y: number,
       pointerType: string
-    ): { aimX: number; aimY: number; inCastZone: boolean; targetEnemyUid: string | null } => {
+    ): {
+      aimX: number;
+      aimY: number;
+      inCastZone: boolean;
+      targetEnemyUid: string | null;
+      targetAllySlot: number | null;
+    } => {
       const opts = optsRef.current;
-      const aim = getTouchAimPoint(x, y, pointerType);
       const inst = opts.battle.players[0]?.hand.find((c) => c.uid === cardUid);
       const resolved = inst ? resolveCard(inst) : null;
+      // P1-P4 status bars are small, intentional tap targets. Keep the touch hit-test
+      // under the finger instead of applying the arena's +52px fingertip lift.
+      const aim =
+        resolved?.target === 'ally'
+          ? { x, y }
+          : getTouchAimPoint(x, y, pointerType);
       const handRect = opts.getHandBandRect();
       const handTop = opts.getHandVisualTop?.() ?? handRect?.top ?? window.innerHeight * 0.62;
       const topbarBottom =
@@ -176,13 +190,32 @@ export function useBattleCardInteraction(options: InteractionOptions) {
         }
       }
 
-      return { aimX: aim.x, aimY: aim.y, inCastZone, targetEnemyUid };
+      let targetAllySlot: number | null = null;
+      if (resolved?.target === 'ally') {
+        const hitEl = document
+          .elementFromPoint(aim.x, aim.y)
+          ?.closest('[data-ally-slot]');
+        const rawSlot = hitEl?.getAttribute('data-ally-slot');
+        if (rawSlot !== null && rawSlot !== undefined) {
+          const parsed = Number(rawSlot);
+          if (Number.isInteger(parsed) && opts.isAllyTargetable?.(parsed)) {
+            targetAllySlot = parsed;
+          }
+        }
+      }
+
+      return { aimX: aim.x, aimY: aim.y, inCastZone, targetEnemyUid, targetAllySlot };
     },
     []
   );
 
   const performPlay = useCallback(
-    (cardUid: string, targetEnemyUid: string | undefined, origin?: { x: number; y: number }): boolean => {
+    (
+      cardUid: string,
+      targetEnemyUid: string | undefined,
+      targetAllySlot: number | undefined,
+      origin?: { x: number; y: number }
+    ): boolean => {
       const opts = optsRef.current;
       const player = opts.battle.players[0];
       const inst = player?.hand.find((c) => c.uid === cardUid);
@@ -197,12 +230,15 @@ export function useBattleCardInteraction(options: InteractionOptions) {
         // Hard guard against engine's fallback to livingEnemies[0].
         if (!livingTarget) return false;
         verifiedTarget = livingTarget.uid;
+      } else if (resolved.target === 'ally') {
+        // Hard guard against silently picking the first teammate when no P target was chosen.
+        if (targetAllySlot === undefined || !opts.isAllyTargetable?.(targetAllySlot)) return false;
       }
 
       const originX = origin?.x ?? opts.getHandBandRect()?.left ?? window.innerWidth * 0.5;
       const originY = origin?.y ?? window.innerHeight * 0.6;
       opts.onBeforePlay?.(inst, originX, originY);
-      opts.onPlayCard(cardUid, verifiedTarget);
+      opts.onPlayCard(cardUid, verifiedTarget, resolved.target === 'ally' ? targetAllySlot : undefined);
       return true;
     },
     []
@@ -252,6 +288,7 @@ export function useBattleCardInteraction(options: InteractionOptions) {
         aimY: initialPreview.aimY,
         inCastZone: false,
         targetEnemyUid: null,
+        targetAllySlot: null,
         playable,
         inspectOpen: !playable,
         wasAimingSame,
@@ -372,6 +409,15 @@ export function useBattleCardInteraction(options: InteractionOptions) {
             preview = computePreview(g.cardUid, aimX, aimY, g.pointerType);
           }
         }
+        if (resolved?.target === 'ally') {
+          const el = document.querySelector('[data-ally-slot]');
+          if (el) {
+            const er = el.getBoundingClientRect();
+            aimX = er.left + er.width / 2;
+            aimY = er.top + er.height * 0.5;
+            preview = computePreview(g.cardUid, aimX, aimY, g.pointerType);
+          }
+        }
 
         commitImmediate({
           ...g,
@@ -381,8 +427,9 @@ export function useBattleCardInteraction(options: InteractionOptions) {
           aimX: preview.aimX,
           aimY: preview.aimY,
           inCastZone: preview.inCastZone,
-          targetEnemyUid: preview.targetEnemyUid,
-          inspectOpen: false,
+            targetEnemyUid: preview.targetEnemyUid,
+            targetAllySlot: preview.targetAllySlot,
+            inspectOpen: false,
         });
         suppressNextClick();
         return;
@@ -398,13 +445,14 @@ export function useBattleCardInteraction(options: InteractionOptions) {
             playable: g.playable && canPlayCard(opts.battle, g.cardUid),
             inCastZone: preview.inCastZone,
             targetEnemyUid: resolved.target === 'enemy' ? preview.targetEnemyUid : null,
+            targetAllySlot: resolved.target === 'ally' ? preview.targetAllySlot : null,
           })
         : { play: false };
 
       clearInteraction();
       suppressNextClick();
       if (decision.play) {
-        performPlay(g.cardUid, decision.targetEnemyUid, originCenter);
+        performPlay(g.cardUid, decision.targetEnemyUid, decision.targetAllySlot, originCenter);
       }
     };
 
@@ -477,7 +525,10 @@ export function useBattleCardInteraction(options: InteractionOptions) {
     const resolved = resolveCard(inst);
     const target = resolved.target === 'enemy' ? g.targetEnemyUid ?? undefined : undefined;
     clearInteraction();
-    performPlay(g.cardUid, target, { x: g.origin.x + g.origin.width / 2, y: g.origin.y + 20 });
+    performPlay(g.cardUid, target, g.targetAllySlot ?? undefined, {
+      x: g.origin.x + g.origin.width / 2,
+      y: g.origin.y + 20,
+    });
   }, [clearInteraction, performPlay]);
 
   const handleEnemyClick = useCallback(
@@ -496,11 +547,11 @@ export function useBattleCardInteraction(options: InteractionOptions) {
         return;
       }
       const resolved = resolveCard(inst);
-      if (resolved.target === 'self') return;
+      if (resolved.target === 'self' || resolved.target === 'ally') return;
       const target = resolved.target === 'enemy' ? enemy.uid : undefined;
       const origin = { x: g.origin.x + g.origin.width / 2, y: g.origin.y + 20 };
       clearInteraction();
-      performPlay(g.cardUid, target, origin);
+      performPlay(g.cardUid, target, undefined, origin);
     },
     [clearInteraction, performPlay]
   );
@@ -522,13 +573,34 @@ export function useBattleCardInteraction(options: InteractionOptions) {
         return;
       }
       const resolved = resolveCard(inst);
-      if (resolved.target === 'enemy') {
+      if (resolved.target === 'enemy' || resolved.target === 'ally') {
         clearInteraction();
         return;
       }
       const origin = { x: g.origin.x + g.origin.width / 2, y: g.origin.y + 20 };
       clearInteraction();
-      performPlay(g.cardUid, undefined, origin);
+      performPlay(g.cardUid, undefined, undefined, origin);
+    },
+    [clearInteraction, performPlay]
+  );
+
+  const handleAllyClick = useCallback(
+    (slot: number) => {
+      if (suppressClickRef.current || pointerDownActiveRef.current) return;
+      const g = gestureRef.current;
+      if (!g || g.phase !== 'aiming') return;
+      const opts = optsRef.current;
+      if (!opts.isAllyTargetable?.(slot)) return;
+      const inst = opts.battle.players[0]?.hand.find((c) => c.uid === g.cardUid);
+      if (!inst) {
+        clearInteraction();
+        return;
+      }
+      const resolved = resolveCard(inst);
+      if (resolved.target !== 'ally') return;
+      const origin = { x: g.origin.x + g.origin.width / 2, y: g.origin.y + 20 };
+      clearInteraction();
+      performPlay(g.cardUid, undefined, slot, origin);
     },
     [clearInteraction, performPlay]
   );
@@ -547,6 +619,7 @@ export function useBattleCardInteraction(options: InteractionOptions) {
     clearInteraction,
     handleCardPointerDown,
     handleEnemyClick,
+    handleAllyClick,
     handleArenaClick,
     confirmAim,
   };

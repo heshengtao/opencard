@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
-import { Archive, BookOpen, ChevronsRight, Layers, Map as MapIcon, MessageSquare, RotateCcw, Settings } from 'lucide-react';
-import { computeArrowGeometry, computeArrowHeadPoints, computeHandFanLayout } from '../ui/mobileLayout';
+import { Archive, BookOpen, ChevronsRight, Crosshair, Layers, Map as MapIcon, MessageSquare, RotateCcw, Settings } from 'lucide-react';
+import {
+  computeArrowGeometry,
+  computeArrowHeadPoints,
+  computeBattleEnemyLayout,
+  computeBattleStageMetrics,
+  computeHandFanLayout,
+} from '../ui/mobileLayout';
 import { assetUrl } from '../ui/assetUrl';
 import { isFinePointer } from '../ui/pointerEnv';
 import { useBattleCardInteraction } from './useBattleCardInteraction';
@@ -45,7 +51,7 @@ import {
 } from './GameArtUI';
 import { MapScreen } from './MapScreen';
 import { RelicsModal } from './RelicsModal';
-import { SettingsModal } from './SettingsModal';
+import { useSettingsModal } from './SettingsContext';
 
 interface FlyingCard {
   id: number;
@@ -96,6 +102,44 @@ const DEATH_SHARDS: Array<{ sx: string; sy: string; sr: string; color: string; s
 
 const DEATH_HOLD_MS = 860;
 
+/** P1–P4 slot marker shared by co-op sprites, player HUD and ally-target prompts. */
+function CoopSlotBadge({
+  slot,
+  color,
+  compact = false,
+  targeting = false,
+}: {
+  slot: number;
+  color: string;
+  compact?: boolean;
+  targeting?: boolean;
+}) {
+  const fg = color === '#F0BE00' ? '#181A1F' : '#FFFDF8';
+  const clip = 'polygon(7px 0, calc(100% - 7px) 0, 100% 50%, calc(100% - 7px) 100%, 7px 100%, 0 50%)';
+  return (
+    <span
+      data-coop-slot-badge={slot}
+      className="inline-flex select-none align-middle"
+      style={{
+        padding: '1.5px',
+        backgroundColor: '#181A1F',
+        clipPath: clip,
+        filter: 'drop-shadow(0 2px 4px rgba(24,26,31,0.35))',
+      }}
+    >
+      <span
+        className={`inline-flex items-center font-mono-ui font-black leading-none tracking-[0.04em] ${
+          compact ? 'gap-0.5 px-2 py-[3px] text-[9px]' : 'gap-1 px-2.5 py-1 text-[11.5px]'
+        }`}
+        style={{ backgroundColor: color, color: fg, clipPath: clip }}
+      >
+        {targeting && <Crosshair size={compact ? 9 : 12} strokeWidth={2.8} />}
+        <span>P{slot + 1}</span>
+      </span>
+    </span>
+  );
+}
+
 export interface BattleCoopConfig {
   room: CoopRoomState;
   myPlayerId: string;
@@ -120,7 +164,6 @@ export function BattleScreen({
   onFinishEnemyPhase,
   onFinalizeBattle,
   onReturnHome,
-  onRestartRun,
   coop,
 }: {
   run: RunState;
@@ -128,7 +171,7 @@ export function BattleScreen({
   fullDeck: CardInstance[];
   floor: number;
   gold: number;
-  onPlayCard: (cardUid: string, targetEnemyUid?: string) => void;
+  onPlayCard: (cardUid: string, targetEnemyUid?: string, targetAllySlot?: number) => void;
   onResolveHandChoice?: (selectedUids: string[]) => void;
   onEndTurn: () => void;
   onBeginEndTurn?: () => void;
@@ -149,6 +192,11 @@ export function BattleScreen({
     : [];
   const coopDoneCount = coopAliveMembers.filter((m) => Boolean(coopEndedMap[m.slot])).length;
   const coopTeammates = coop ? coop.room.members.filter((m) => m.slot !== coop.mySlot) : [];
+  const isAllyTargetable = (slot: number) => {
+    if (!coop || !coopBattle || slot === coop.mySlot) return false;
+    const member = coop.room.members.find((m) => m.slot === slot);
+    return Boolean(member?.connected && (coopBattle.players[slot]?.hp ?? 0) > 0);
+  };
   const [showCoopPings, setShowCoopPings] = useState(false);
   const [activePingsBySlot, setActivePingsBySlot] = useState<Record<number, CoopPingEvent>>({});
   const seenPingIdsRef = useRef<Set<number>>(new Set());
@@ -221,7 +269,15 @@ export function BattleScreen({
 
   const [pileView, setPileView] = useState<'draw' | 'discard' | 'exhaust' | 'deck' | null>(null);
   const [showMapPreview, setShowMapPreview] = useState(false);
-  const [showSettings, setShowSettings] = useState(false);
+  const {
+    isOpen: showSettings,
+    openSettings: openGlobalSettings,
+    closeSettings: closeGlobalSettings,
+  } = useSettingsModal();
+  const setShowSettings = (next: boolean) => {
+    if (next) openGlobalSettings();
+    else closeGlobalSettings();
+  };
   const [showRelics, setShowRelics] = useState(false);
   const [focusedRelicId, setFocusedRelicId] = useState<string | null>(null);
   const [endingTurn, setEndingTurn] = useState(false);
@@ -230,10 +286,14 @@ export function BattleScreen({
   const [viewportH, setViewportH] = useState(() => (typeof window === 'undefined' ? 900 : window.innerHeight));
   const isCompact = viewportW < 1024 && viewportH >= viewportW;
   const compactLandscape = false;
-  const isShortDesktop = !isCompact && (viewportW < 1200 || viewportH < 680);
-  const desktopUiScale = !isCompact ? Math.min(1, viewportW / 1280, viewportH / 720) : 1;
-  const dockScale = !isCompact && desktopUiScale < 0.99 ? Math.max(0.56, desktopUiScale) : 1;
-  const desktopHandBottomPx = Math.round(20 * desktopUiScale);
+  // Non-compact layouts (desktop + phone landscape) render in a canonical stage space that is
+  // uniformly scaled as one rigid unit to fit the viewport without stretching or letterboxing.
+  const battleStage = computeBattleStageMetrics(viewportW, viewportH, isCompact);
+  const layoutW = battleStage.width;
+  const layoutH = battleStage.height;
+  const stageScale = battleStage.scale;
+  const isShortDesktop = !isCompact && (layoutW < 1200 || layoutH < 680);
+  const desktopHandBottomPx = 20;
 
   useEffect(() => {
     setArchivePickedUids([]);
@@ -242,6 +302,8 @@ export function BattleScreen({
   // Animation states
   const [drawAnims, setDrawAnims] = useState<Map<string, { gen: number; delay: number }>>(() => new Map());
   const prevHandUidsRef = useRef<Set<string> | null>(null);
+  const prevHandDefRef = useRef<Map<string, string> | null>(null);
+  const [handMorphUids, setHandMorphUids] = useState<Set<string>>(() => new Set());
   const drawGenCounterRef = useRef<number>(1);
   const [flyingCards, setFlyingCards] = useState<FlyingCard[]>([]);
   const [transferCards, setTransferCards] = useState<TransferCardFx[]>([]);
@@ -451,7 +513,13 @@ export function BattleScreen({
       setViewportH(window.innerHeight);
     };
     window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
+    window.addEventListener('orientationchange', onResize);
+    window.visualViewport?.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('orientationchange', onResize);
+      window.visualViewport?.removeEventListener('resize', onResize);
+    };
   }, []);
 
   useEffect(() => {
@@ -471,6 +539,33 @@ export function BattleScreen({
       additions.forEach((v, k) => next.set(k, v));
       return next;
     });
+  }, [player.hand]);
+
+  // In-place hand card identity changes (e.g. enemy morph_hand intent keeps uid, swaps defId)
+  // get a crisp card-flip morph animation instead of silently swapping artwork.
+  useEffect(() => {
+    const prevMap = prevHandDefRef.current;
+    prevHandDefRef.current = new Map(player.hand.map((c) => [c.uid, c.defId]));
+    if (!prevMap) return;
+
+    const morphedUids = player.hand
+      .filter((c) => prevMap.has(c.uid) && prevMap.get(c.uid) !== c.defId)
+      .map((c) => c.uid);
+    if (morphedUids.length === 0) return;
+
+    setHandMorphUids((old) => {
+      const next = new Set(old);
+      morphedUids.forEach((uid) => next.add(uid));
+      return next;
+    });
+    window.setTimeout(() => {
+      if (!mountedRef.current) return;
+      setHandMorphUids((old) => {
+        const next = new Set(old);
+        morphedUids.forEach((uid) => next.delete(uid));
+        return next;
+      });
+    }, 640);
   }, [player.hand]);
 
   useEffect(() => {
@@ -584,6 +679,7 @@ export function BattleScreen({
     clearInteraction,
     handleCardPointerDown,
     handleEnemyClick,
+    handleAllyClick,
     handleArenaClick,
   } = useBattleCardInteraction({
     battle,
@@ -600,7 +696,9 @@ export function BattleScreen({
     selectedEnemyUid,
     onSelectEnemy: (uid) => setSelectedEnemyUid(uid),
     onBeforePlay: (inst, ox, oy) => spawnFlyingCard(inst, ox, oy),
-    onPlayCard: (uid, target) => onPlayCard(uid, target),
+    onPlayCard: (uid, targetEnemyUid, targetAllySlot) =>
+      onPlayCard(uid, targetEnemyUid, targetAllySlot),
+    isAllyTargetable,
     getHandBandRect: () => handZoneRef.current?.getBoundingClientRect() ?? null,
     getHandVisualTop: () => {
       const r = handZoneRef.current?.getBoundingClientRect();
@@ -952,28 +1050,33 @@ export function BattleScreen({
       ? 'compact-landscape'
       : 'compact-portrait';
   const handCount = player.hand.length;
-  const leftReserve = !isCompact && dockScale < 1
-    ? Math.round((coop ? 190 : 120) * dockScale + 20)
-    : viewportW >= 1280 ? 220 : viewportW >= 1024 ? (coop ? 210 : 180) : 136;
-  const rightReserve = !isCompact && dockScale < 1
-    ? Math.round(328 * dockScale + 20)
-    : viewportW >= 1280 ? 345 : viewportW >= 1024 ? 320 : 280;
+  const leftReserve = isCompact ? 10 : layoutW >= 1280 ? 220 : (coop ? 210 : 180);
+  const rightReserve = isCompact ? 10 : layoutW >= 1280 ? 345 : 320;
+  const coopPortraitWithTeam = Boolean(
+    isCompact && !compactLandscape && coop && coopTeammates.length > 0
+  );
   const handBoxCssHeight = isCompact
-    ? Math.round(Math.max(150, Math.min(236, viewportH * (viewportH < 700 ? 0.29 : 0.28))))
-    : Math.round(Math.max(108, Math.min(306, viewportH * 0.34)));
+    ? Math.round(
+        Math.max(
+          150,
+          Math.min(
+            236,
+            viewportH * (coopPortraitWithTeam && viewportH < 700 ? 0.25 : viewportH < 700 ? 0.29 : 0.28)
+          )
+        )
+      )
+    : Math.round(Math.max(200, Math.min(306, layoutH * 0.34)));
   const handLeftPx = isCompact ? 10 : leftReserve;
   const handRightPx = isCompact ? 10 : rightReserve;
-  const fanAvailableW = Math.max(120, viewportW - handLeftPx - handRightPx);
+  const fanAvailableW = Math.max(120, layoutW - handLeftPx - handRightPx);
   const desktopPreferredScale =
-    !isCompact && desktopUiScale < 0.99
-      ? Math.min(0.62, Math.max(0.32, desktopUiScale * 0.65))
-      : viewportW >= 1360
-        ? handCount >= 7
-          ? 0.6
-          : 0.67
-        : viewportW >= 1080
-          ? 0.58
-          : 0.48;
+    layoutW >= 1360
+      ? handCount >= 7
+        ? 0.6
+        : 0.67
+      : layoutW >= 1080
+        ? 0.58
+        : 0.48;
   const fanLayout = computeHandFanLayout({
     count: handCount,
     availableWidth: fanAvailableW,
@@ -981,7 +1084,8 @@ export function BattleScreen({
     mode: layoutMode,
     preferredScale: !isCompact ? desktopPreferredScale : undefined,
   });
-  fanVisualTopRef.current = fanLayout.visualTopFromBottom;
+  // Screen-space offset from hand-zone bottom to highest resting card visual top (for touch band checks)
+  fanVisualTopRef.current = fanLayout.visualTopFromBottom * stageScale;
 
   const activeCard = activeGesture
     ? player.hand.find((c) => c.uid === activeGesture.cardUid) ?? null
@@ -989,8 +1093,14 @@ export function BattleScreen({
   const activeCardRaw = activeCard ? resolveCard(activeCard) : null;
   const activeResolved = activeCardRaw ? tCard(activeCardRaw) : null;
   const hoveredEnemyUid = activeGesture?.targetEnemyUid ?? null;
+  const hoveredAllySlot = activeGesture?.targetAllySlot ?? null;
   const isTargetedAim = Boolean(
     activeCardRaw?.target === 'enemy' &&
+      activeGesture &&
+      (gesturePhase === 'dragging' || gesturePhase === 'aiming')
+  );
+  const isAllyTargetAim = Boolean(
+    activeCardRaw?.target === 'ally' &&
       activeGesture &&
       (gesturePhase === 'dragging' || gesturePhase === 'aiming')
   );
@@ -1027,11 +1137,53 @@ export function BattleScreen({
   const hudBottomOffsetPx = compactLandscape
     ? 60
     : fanBottomOffsetPx + portraitFanAnchorPx + 8;
+  // Portrait co-op layout: team status bars sit between the enemy row and our own HUD.
+  // Enemies move upward by the same reserve, and the FIFO queue clears the new strip.
+  const compactTeammatesMoved = coopPortraitWithTeam;
+  const compactTeammateStripHeightPx = 48;
+  const compactTeammateStripGapPx = 8;
+  const compactTeammateBottomPx = hudBottomOffsetPx + hudStripHeightPx + compactTeammateStripGapPx;
+  const compactTeammateEnemyReservePx = compactTeammatesMoved
+    ? compactTeammateStripHeightPx + compactTeammateStripGapPx
+    : 0;
+  const compactQueueBottomPx =
+    hudBottomOffsetPx +
+    hudStripHeightPx +
+    8 +
+    (compactTeammatesMoved ? compactTeammateStripHeightPx + compactTeammateStripGapPx : 0);
   const portraitEnemyClearancePx =
     viewportH < 700
       ? 34
       : Math.min(114, Math.round((viewportH - 640) * 0.4) + 34);
+  // On short portrait screens, reclaim the extra clearance and let the co-op strip
+  // itself separate enemies from the player HUD. Tall phones keep the airier spacing.
+  const compactEnemyGapPx = compactTeammatesMoved && viewportH < 700
+    ? 6
+    : portraitEnemyClearancePx;
+  const compactCoopEnemyAreaPx = Math.max(
+    120,
+    viewportH -
+      82 -
+      (hudBottomOffsetPx +
+        hudStripHeightPx +
+        compactTeammateEnemyReservePx +
+        compactEnemyGapPx)
+  );
+  const compactCoopEnemySpriteCapPx =
+    compactTeammatesMoved && viewportH < 700
+      ? Math.max(78, Math.round(compactCoopEnemyAreaPx - 92))
+      : 9999;
   const visibleEnemies = battle.enemies.filter((e) => e.alive || dyingUntil[e.uid] !== undefined);
+  const handFanTopStagePx = layoutH - desktopHandBottomPx - fanLayout.visualTopFromBottom;
+  const enemyLayout = computeBattleEnemyLayout({
+    stageWidth: layoutW,
+    stageHeight: layoutH,
+    topReservePx: isShortDesktop ? 50 : 66,
+    handFanTopPx: handFanTopStagePx,
+    enemyCount: Math.max(1, visibleEnemies.length),
+    hasBoss: visibleEnemies.some((e) => e.tier === 'boss'),
+    hudBudgetPx: 124,
+  });
 
   const avatarCrop =
     PORTRAIT_CROP[(run.characterId || 'deepseek') as keyof typeof PORTRAIT_CROP] ??
@@ -1068,22 +1220,23 @@ export function BattleScreen({
       ? computeArrowGeometry(
           handRectForArrow && activeHandPos
             ? (() => {
-                const anchorX = handRectForArrow.left + handRectForArrow.width / 2 + activeHandPos.x;
-                const anchorBottomY = handRectForArrow.bottom - activeHandPos.bottom;
-                const targetedWithArrow = activeCardRaw?.target === 'enemy';
+                const anchorX = handRectForArrow.left + handRectForArrow.width / 2 + activeHandPos.x * stageScale;
+                const anchorBottomY = handRectForArrow.bottom - activeHandPos.bottom * stageScale;
+                const targetedWithArrow =
+                  activeCardRaw?.target === 'enemy' || activeCardRaw?.target === 'ally';
                 if (gesturePhase === 'dragging') {
                   const m = isCompact
                     ? compactCardMotion(activeGesture, targetedWithArrow)
                     : desktopCardMotion(activeGesture, targetedWithArrow);
                   const pressScale = isCompact ? COMPACT_PRESS_SCALE : DESKTOP_PRESS_SCALE;
-                  const visualH = fanLayout.cardHeight * pressScale;
+                  const visualH = fanLayout.cardHeight * pressScale * stageScale;
                   const cx = anchorX + m.dx;
                   const topY = anchorBottomY + m.ty - visualH;
                   return { x: cx, y: topY, width: 0, height: 0 };
                 }
-                const visualH = fanLayout.cardHeight * AIM_SCALE;
+                const visualH = fanLayout.cardHeight * AIM_SCALE * stageScale;
                 const cx = anchorX;
-                const topY = handRectForArrow.bottom - (activeHandPos.bottom + AIM_LIFT) - visualH;
+                const topY = handRectForArrow.bottom - (activeHandPos.bottom + AIM_LIFT) * stageScale - visualH;
                 return { x: cx, y: topY, width: 0, height: 0 };
               })()
             : {
@@ -1103,6 +1256,14 @@ export function BattleScreen({
         .map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`)
         .join(' ')
     : '';
+  const arrowAccent =
+    activeCardRaw?.target === 'ally'
+      ? hoveredAllySlot !== null
+        ? COOP_SLOT_COLORS[hoveredAllySlot % COOP_SLOT_COLORS.length]
+        : '#0F766E'
+      : hoveredEnemyUid
+        ? '#E04832'
+        : '#181A1F';
 
   const drawDockButtonJsx = (
     <button
@@ -1318,6 +1479,19 @@ export function BattleScreen({
         }}
       />
 
+      {/* ===== STAGE LAYER (uniformly scaled; modals & FX stay outside in viewport coords) ===== */}
+      <div
+        data-battle-stage="true"
+        data-stage-scale={stageScale.toFixed(4)}
+        className="absolute left-0 top-0"
+        style={{
+          width: `${layoutW}px`,
+          height: `${layoutH}px`,
+          transformOrigin: '0 0',
+          transform: stageScale !== 1 ? `scale(${stageScale})` : undefined,
+          zIndex: 10,
+        }}
+      >
       {/* ===== UNIFIED TOP HUD ===== */}
       {!isCompact ? (
         <header
@@ -1547,29 +1721,29 @@ export function BattleScreen({
         <>
           <div
             ref={heroStageRef}
-            style={
-              desktopUiScale < 0.99
-                ? {
-                    bottom: `${Math.round(Math.max(40, handBoxCssHeight * 0.42 + desktopHandBottomPx))}px`,
-                    left: '2%',
-                    width: `${Math.round(Math.min(390, Math.max(185, 360 * desktopUiScale)))}px`,
-                  }
-                : undefined
-            }
-            className={`ark-enter-left pointer-events-none absolute z-22 flex flex-col items-center ${
-              desktopUiScale < 0.99
-                ? ''
-                : coop && coopTeammates.length > 0
-                  ? 'bottom-[5.5%] left-[1.2%] w-[24vw] max-w-[330px]'
-                  : 'bottom-[5.5%] left-[2.5%] w-[32vw] max-w-[390px]'
-            }`}
+            style={{
+              bottom: `${Math.round(layoutH * 0.055)}px`,
+              left: coop && coopTeammates.length > 0 ? '1.2%' : '2.5%',
+              width: `${
+                coop && coopTeammates.length > 0
+                  ? Math.min(330, Math.round(layoutW * 0.24))
+                  : Math.min(390, Math.round(layoutW * 0.32))
+              }px`,
+            }}
+            className="ark-enter-left pointer-events-none absolute z-22 flex flex-col items-center"
           >
             <div
-              style={desktopUiScale < 0.99 ? { height: `${Math.round(Math.min(455, viewportH * 0.44))}px` } : undefined}
-              className={`relative flex w-full items-end justify-center ${
-                desktopUiScale < 0.99 ? '' : 'h-[53vh] max-h-[455px]'
-              } ${playerHit ? 'animate-player-hit' : playerLunge ? 'animate-player-lunge' : ''}`}
+              style={{ height: `${Math.min(455, Math.round(layoutH * 0.53))}px` }}
+              className={`relative flex w-full items-end justify-center ${playerHit ? 'animate-player-hit' : playerLunge ? 'animate-player-lunge' : ''}`}
             >
+              {coop && (
+                <div className="pointer-events-none absolute left-1/2 top-0 z-30 -translate-x-1/2">
+                  <CoopSlotBadge
+                    slot={coop.mySlot}
+                    color={COOP_SLOT_COLORS[coop.mySlot % COOP_SLOT_COLORS.length]}
+                  />
+                </div>
+              )}
               <svg viewBox="0 0 380 124" className="pointer-events-none absolute -bottom-5 w-[100%] opacity-95" fill="none">
                 <ellipse cx="190" cy="64" rx="174" ry="48" stroke="#2B303A" strokeWidth="4" strokeOpacity="0.58" />
                 <ellipse cx="190" cy="64" rx="142" ry="37" fill="#323844" fillOpacity="0.18" />
@@ -1626,6 +1800,9 @@ export function BattleScreen({
             if (!tp) return null;
             const tChar = tCharacter(m.characterId);
             const tDown = tp.hp <= 0;
+            const tColor = COOP_SLOT_COLORS[m.slot % COOP_SLOT_COLORS.length];
+            const tTargetable = isAllyTargetable(m.slot);
+            const tHovered = isAllyTargetAim && hoveredAllySlot === m.slot && tTargetable;
             const slotPos = [
               { left: '17.8%', bottom: '12.5%', z: 18 },
               { left: '29.5%', bottom: '7.5%', z: 16 },
@@ -1636,16 +1813,48 @@ export function BattleScreen({
               <div
                 key={m.playerId}
                 data-coop-ally-stage={m.slot}
-                style={{ left: slotPos.left, bottom: slotPos.bottom, zIndex: slotPos.z }}
-                className="pointer-events-none absolute flex w-[22vw] max-w-[300px] flex-col items-center"
+                data-ally-slot={tTargetable ? m.slot : undefined}
+                data-ally-target-state={
+                  tHovered ? 'hover' : isAllyTargetAim && tTargetable ? 'available' : 'none'
+                }
+                style={{
+                  left: slotPos.left,
+                  bottom: slotPos.bottom,
+                  zIndex: slotPos.z,
+                  width: `${Math.min(300, Math.round(layoutW * 0.22))}px`,
+                }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleAllyClick(m.slot);
+                }}
+                className={`absolute flex flex-col items-center transition-transform duration-150 ${
+                  isAllyTargetAim && tTargetable
+                    ? 'pointer-events-auto cursor-pointer'
+                    : 'pointer-events-none'
+                } ${tHovered ? 'scale-[1.035]' : ''}`}
               >
                 {/* FULL-SIZE teammate sprite matching player height */}
                 <div
-                  style={desktopUiScale < 0.99 ? { height: `${Math.round(Math.min(430, viewportH * 0.42))}px` } : undefined}
-                  className={`relative flex w-full items-end justify-center ${
-                    desktopUiScale < 0.99 ? '' : 'h-[50vh] max-h-[425px]'
-                  }`}
+                  style={{ height: `${Math.min(425, Math.round(layoutH * 0.5))}px` }}
+                  className="relative flex w-full items-end justify-center"
                 >
+                  <div className="pointer-events-none absolute left-1/2 top-0 z-30 -translate-x-1/2">
+                    <CoopSlotBadge
+                      slot={m.slot}
+                      color={tColor}
+                      targeting={isAllyTargetAim && tTargetable}
+                    />
+                  </div>
+                  {isAllyTargetAim && tTargetable && (
+                    <span
+                      data-ally-target-ring={m.slot}
+                      className="pointer-events-none absolute inset-x-2 bottom-1 top-5 z-20 transition-all duration-150"
+                      style={{
+                        border: `2.5px ${tHovered ? 'solid' : 'dashed'} ${tHovered ? tColor : 'rgba(255,253,248,0.9)'}`,
+                        boxShadow: tHovered ? `0 0 0 6px ${tColor}33, 0 0 36px ${tColor}aa` : '0 0 0 1px rgba(24,26,31,0.35)',
+                      }}
+                    />
+                  )}
                   <img
                     src={assetUrl(tChar.sprites?.battle ?? tChar.sprite)}
                     alt={m.displayName}
@@ -1684,24 +1893,22 @@ export function BattleScreen({
               left: '4%',
               right: '4%',
               top: `calc(74px + env(safe-area-inset-top, 0px))`,
-              bottom: `calc(${Math.round(hudBottomOffsetPx + hudStripHeightPx + portraitEnemyClearancePx)}px + env(safe-area-inset-bottom, 0px))`,
+              bottom: `calc(${Math.round(hudBottomOffsetPx + hudStripHeightPx + compactTeammateEnemyReservePx + compactEnemyGapPx)}px + env(safe-area-inset-bottom, 0px))`,
               gap: '4px',
             }
-          : desktopUiScale < 0.99
-            ? {
-                right: '4%',
-                top: isShortDesktop ? '44px' : '8.5%',
-                width: '54vw',
-                gap: `${Math.round(28 * desktopUiScale)}px`,
-              }
-            : undefined
+          : {
+              right: `${enemyLayout.rightPx}px`,
+              top: `${enemyLayout.topPx}px`,
+              bottom: `${enemyLayout.bottomOffsetPx}px`,
+              width: `${enemyLayout.widthPx}px`,
+              rowGap: `${enemyLayout.rowGapPx}px`,
+              columnGap: '12px',
+            }
       }
         className={
           isCompact
             ? 'ark-enter-right absolute z-20 flex flex-wrap items-end justify-center content-end'
-            : desktopUiScale < 0.99
-              ? 'ark-enter-right absolute z-20 flex flex-wrap items-end justify-around'
-              : 'ark-enter-right absolute right-[4%] top-[8%] z-20 flex w-[54vw] max-w-[740px] flex-wrap items-end justify-center gap-8 md:right-[6%] md:top-[8.5%] md:justify-around'
+            : 'ark-enter-right absolute z-20 flex flex-wrap items-end justify-around content-end'
         }
       >
         {visibleEnemies.map((enemy) => {
@@ -1742,7 +1949,7 @@ export function BattleScreen({
               : enemyCount === 2
                 ? 140
                 : 176;
-          const compactSpriteH = compactLandscape
+          const compactSpriteBaseH = compactLandscape
             ? isBoss
               ? Math.min(102, Math.round(viewportH * 0.26))
               : Math.min(88, Math.round(viewportH * 0.23))
@@ -1753,6 +1960,7 @@ export function BattleScreen({
                 : isBoss
                   ? Math.min(180, Math.round(viewportH * 0.26))
                   : Math.min(168, Math.round(viewportH * 0.235));
+          const compactSpriteH = Math.min(compactSpriteBaseH, compactCoopEnemySpriteCapPx);
 
           return (
             <div
@@ -1772,7 +1980,10 @@ export function BattleScreen({
                       minWidth: 0,
                       maxWidth: enemyCount === 1 ? (isBoss ? 270 : 236) : 250,
                     }
-                  : undefined
+                  : {
+                      width: `${enemyLayout.slotWidthPx}px`,
+                      flex: '0 0 auto',
+                    }
               }
               className={[
                 'relative flex flex-col items-center transition-transform duration-150',
@@ -1788,7 +1999,7 @@ export function BattleScreen({
               )}
 
               {enemy.alive && (
-                <div className="flex items-center justify-center gap-1">
+                <div data-enemy-intent="true" className="flex items-center justify-center gap-1">
                   <EnemyIntentBadge enemy={enemy} player={player} intentDmg={intentDmg} compact={isCompact} />
                   {coop && coopBattle?.coopEnemyTargets?.[enemy.uid] !== undefined && (() => {
                     const tgt = coopBattle.coopEnemyTargets![enemy.uid];
@@ -1808,11 +2019,7 @@ export function BattleScreen({
 
               {!isCompact && (
                 <div
-                  style={
-                    desktopUiScale < 0.99
-                      ? { transform: `scale(${Math.max(0.64, desktopUiScale).toFixed(3)})`, transformOrigin: '50% 100%', marginBottom: 2 }
-                      : undefined
-                  }
+                  data-enemy-hp="true"
                   className={`mb-2 flex flex-col items-center ${isDying ? 'animate-death-hud-fade' : ''}`}
                 >
                   <OrnateHpBar
@@ -1888,18 +2095,11 @@ export function BattleScreen({
                 <img
                   src={assetUrl(enemy.sprite ?? '/assets/enemies/origami_sentinel_v3.webp')}
                   alt={enemyDisplayName}
+                  data-enemy-sprite="true"
                   draggable={false}
                   decoding="async"
-                  className={`relative z-10 w-auto max-w-full object-contain drop-shadow-[0_18px_28px_rgba(24,26,31,0.22)] ${!isHit && !isDying && !isActing ? 'animate-float' : ''} ${
-                    isCompact || isShortDesktop ? '' : isBoss ? 'max-h-[250px] xl:max-h-[290px]' : 'max-h-[180px] xl:max-h-[225px]'
-                  }`}
-                  style={
-                    isCompact
-                      ? { maxHeight: `${compactSpriteH}px` }
-                      : isShortDesktop
-                        ? { maxHeight: `${Math.round((isBoss ? 220 : 170) * Math.max(0.56, desktopUiScale))}px` }
-                        : undefined
-                  }
+                  className={`relative z-10 w-auto max-w-full object-contain drop-shadow-[0_18px_28px_rgba(24,26,31,0.22)] ${!isHit && !isDying && !isActing ? 'animate-float' : ''}`}
+                  style={{ maxHeight: `${isCompact ? compactSpriteH : enemyLayout.spriteMaxH}px` }}
                 />
 
                 {isDying && (
@@ -2004,42 +2204,28 @@ export function BattleScreen({
         aria-hidden="true"
         className="pointer-events-none absolute left-0 right-0"
         style={{
-          top: statusStripTopCss,
+          top: isCompact ? statusStripTopCss : isShortDesktop ? 44 : 60,
           bottom: compactLandscape ? handBoxCssHeight + 6 : handBoxCssHeight + 60,
         }}
       />
 
-      {/* ===== FLOATING DOCKS (exact desktop ArkFrame + yellow-wing components on all sizes) ===== */}
+      {/* ===== FLOATING DOCKS (canonical desktop sizing inside stage; scaled by stage transform) ===== */}
       {!isCompact ? (
         <>
           <div
             data-battle-hud="true"
-            style={{ bottom: desktopHandBottomPx, left: Math.round(24 * desktopUiScale) }}
+            style={{ bottom: desktopHandBottomPx, left: 24 }}
             className="ark-enter-up absolute z-40 flex items-end gap-2"
           >
-            {dockScale < 1 ? (
-              <ScaledBox width={coop ? 190 : 120} height={76} scale={dockScale}>
-                <div className="flex h-[76px] items-end gap-2">
-                  {drawDockButtonJsx}
-                  {coopChatDockJsx}
-                </div>
-              </ScaledBox>
-            ) : (
-              <>
-                {drawDockButtonJsx}
-                {coopChatDockJsx}
-              </>
-            )}
+            {drawDockButtonJsx}
+            {coopChatDockJsx}
           </div>
           <div
             data-battle-hud="true"
             data-desktop-player-hud="true"
             style={{
-              bottom: Math.round(desktopHandBottomPx + 76 * dockScale + 14),
-              right: Math.round(24 * desktopUiScale),
-              ...(dockScale < 1
-                ? { transform: `scale(${dockScale.toFixed(3)})`, transformOrigin: '100% 100%' }
-                : {}),
+              bottom: Math.round(desktopHandBottomPx + 76 + 14),
+              right: 24,
             }}
             className="ark-enter-up pointer-events-auto absolute z-40 flex w-[328px] flex-col items-start gap-1.5 select-none"
           >
@@ -2127,16 +2313,10 @@ export function BattleScreen({
           </div>
           <div
             data-battle-hud="true"
-            style={{ bottom: desktopHandBottomPx, right: Math.round(24 * desktopUiScale) }}
+            style={{ bottom: desktopHandBottomPx, right: 24 }}
             className="ark-enter-up absolute z-40 flex items-end gap-2"
           >
-            {dockScale < 1 ? (
-              <ScaledBox width={328} height={76} scale={dockScale}>
-                <div className="flex h-[76px] w-[328px] items-end gap-2">{rightDockButtonsJsx}</div>
-              </ScaledBox>
-            ) : (
-              rightDockButtonsJsx
-            )}
+            {rightDockButtonsJsx}
           </div>
         </>
       ) : (
@@ -2268,7 +2448,7 @@ export function BattleScreen({
             </div>
 
             {/* Right column (aligned with avatar top): integrated dual-bar HP+Armor / Compute */}
-            <div className="flex min-w-0 flex-1 items-center pt-[2px]">
+            <div className="flex min-w-0 flex-1 items-center gap-2 pt-[2px]">
               <PlayerTelemetryBar
                 compact
                 hp={player.hp}
@@ -2279,6 +2459,19 @@ export function BattleScreen({
                 width={compactLandscape ? 116 : 154}
                 capWidth={compactLandscape ? 42 : 48}
               />
+              {coop && (
+                <div
+                  data-player-slot-badge="true"
+                  title={`P${coop.mySlot + 1} · ${locale === 'en' ? 'You' : '自己'}`}
+                  className="pointer-events-none flex shrink-0 items-center"
+                >
+                  <CoopSlotBadge
+                    slot={coop.mySlot}
+                    color={COOP_SLOT_COLORS[coop.mySlot % COOP_SLOT_COLORS.length]}
+                    compact
+                  />
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -2315,7 +2508,9 @@ export function BattleScreen({
         ref={handZoneRef}
         data-testid="battle-hand-zone"
         data-hand-scale={fanLayout.scale.toFixed(3)}
+        data-hand-screen-scale={(fanLayout.scale * stageScale).toFixed(3)}
         data-fan-step={fanLayout.stepX.toFixed(2)}
+        data-fan-screen-step={(fanLayout.stepX * stageScale).toFixed(2)}
         onClick={(e) => e.stopPropagation()}
         className="pointer-events-none absolute z-30"
         style={
@@ -2363,28 +2558,60 @@ export function BattleScreen({
           const isAimingCard = Boolean(gesture && gesture.cardUid === inst.uid && gesturePhase === 'aiming');
           if (isTouchPressZoom) {
             // Single-step real physical hand-card zoom immediately on press (no 2-stage jump, no overlay/portal/clone).
-            const targetVisualScale = isCompact
-              ? Math.min(0.96, (viewportW - 28) / CARD_BASE_W, (viewportH * 0.52) / CARD_BASE_H)
-              : Math.min(0.92, (viewportW - 28) / CARD_BASE_W, (viewportH - 64) / CARD_BASE_H);
-            const inspectRelScale = fanLayout.scale > 0
-              ? Math.max(1.45, targetVisualScale / fanLayout.scale)
-              : 1.75;
-            const visW = fanLayout.cardWidth * inspectRelScale;
-            const visH = fanLayout.cardHeight * inspectRelScale;
-            const restCenterX = (isCompact ? handLeftPx : leftReserve) + fanAvailableW / 2 + pos.x;
-            const clampedCenterX = Math.max(12 + visW / 2, Math.min(viewportW - 12 - visW / 2, restCenterX));
-            const inspectDx = clampedCenterX - restCenterX;
-            const handBottomY = viewportH - (isCompact ? fanBottomOffsetPx : desktopHandBottomPx);
-            const restBottomY = handBottomY - pos.bottom;
-            const topMargin = isShortDesktop ? 44 : 52;
-            const inspectTy = Math.max(topMargin + visH - restBottomY, isCompact ? -48 : -20);
-            cardTransform = `translateX(-50%) translate3d(${inspectDx.toFixed(1)}px, ${inspectTy.toFixed(1)}px, 0) rotate(0deg) scale(${inspectRelScale.toFixed(3)})`;
+            if (isCompact) {
+              const targetVisualScale = Math.min(0.96, (viewportW - 28) / CARD_BASE_W, (viewportH * 0.52) / CARD_BASE_H);
+              const inspectRelScale = fanLayout.scale > 0
+                ? Math.max(1.45, targetVisualScale / fanLayout.scale)
+                : 1.75;
+              const visW = fanLayout.cardWidth * inspectRelScale;
+              const visH = fanLayout.cardHeight * inspectRelScale;
+              const restCenterX = handLeftPx + fanAvailableW / 2 + pos.x;
+              const clampedCenterX = Math.max(12 + visW / 2, Math.min(viewportW - 12 - visW / 2, restCenterX));
+              const inspectDx = clampedCenterX - restCenterX;
+              const handBottomY = viewportH - fanBottomOffsetPx;
+              const restBottomY = handBottomY - pos.bottom;
+              const topMargin = isShortDesktop ? 44 : 52;
+              const inspectTy = Math.max(topMargin + visH - restBottomY, -48);
+              cardTransform = `translateX(-50%) translate3d(${inspectDx.toFixed(1)}px, ${inspectTy.toFixed(1)}px, 0) rotate(0deg) scale(${inspectRelScale.toFixed(3)})`;
+            } else {
+              // Compute target placement in screen coordinates so the enlarged card lands cleanly
+              // below the scaled top bar and within the screen, then convert back to stage px.
+              const targetScreenScale = Math.min(
+                0.92,
+                (viewportW - 28) / CARD_BASE_W,
+                (viewportH * 0.58) / CARD_BASE_H
+              );
+              const restingScreenScale = Math.max(0.01, fanLayout.scale * stageScale);
+              const inspectRelScale = Math.max(1.2, targetScreenScale / restingScreenScale);
+              const visWScreen = fanLayout.cardWidth * stageScale * inspectRelScale;
+              const visHScreen = fanLayout.cardHeight * stageScale * inspectRelScale;
+              const handCenterScreenX =
+                (leftReserve * stageScale + (viewportW - rightReserve * stageScale)) / 2;
+              const restCenterScreenX = handCenterScreenX + pos.x * stageScale;
+              const clampedCenterScreenX = Math.max(
+                12 + visWScreen / 2,
+                Math.min(viewportW - 12 - visWScreen / 2, restCenterScreenX)
+              );
+              const inspectDxScreen = clampedCenterScreenX - restCenterScreenX;
+              const handBottomScreenY = viewportH - desktopHandBottomPx * stageScale;
+              const restBottomScreenY = handBottomScreenY - pos.bottom * stageScale;
+              const topMarginScreen = (isShortDesktop ? 40 : 56) * stageScale + 6;
+              const desiredBottomScreenY = topMarginScreen + visHScreen;
+              const tyScreen = Math.min(
+                desiredBottomScreenY - restBottomScreenY,
+                viewportH - 12 - restBottomScreenY
+              );
+              cardTransform = `translateX(-50%) translate3d(${(inspectDxScreen / stageScale).toFixed(1)}px, ${(tyScreen / stageScale).toFixed(1)}px, 0) rotate(0deg) scale(${inspectRelScale.toFixed(3)})`;
+            }
             cardTransition = 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)';
             cardZ = 100;
             cardOpacity = 1;
           } else if (isCompact) {
             if (isActiveTouchCard && gesture) {
-              const m = compactCardMotion(gesture, resolved.target === 'enemy');
+              const m = compactCardMotion(
+                gesture,
+                resolved.target === 'enemy' || resolved.target === 'ally'
+              );
               cardTransform = `translateX(-50%) translate3d(${m.dx.toFixed(1)}px, ${m.ty.toFixed(1)}px, 0) rotate(0deg) scale(${COMPACT_PRESS_SCALE})`;
               cardTransition = gesturePhase === 'dragging' ? 'none' : 'transform 150ms cubic-bezier(0.22, 1, 0.36, 1)';
               cardZ = 98;
@@ -2404,9 +2631,12 @@ export function BattleScreen({
             gesture.cardUid === inst.uid &&
             (gesturePhase === 'pressing' || gesturePhase === 'dragging')
           ) {
-            const m = desktopCardMotion(gesture, resolved.target === 'enemy');
+            const m = desktopCardMotion(
+              gesture,
+              resolved.target === 'enemy' || resolved.target === 'ally'
+            );
             cardBottomCss = pos.bottom;
-            cardTransform = `translateX(-50%) translate3d(${m.dx.toFixed(1)}px, ${m.ty.toFixed(1)}px, 0) rotate(0deg) scale(${DESKTOP_PRESS_SCALE})`;
+            cardTransform = `translateX(-50%) translate3d(${(m.dx / stageScale).toFixed(1)}px, ${(m.ty / stageScale).toFixed(1)}px, 0) rotate(0deg) scale(${DESKTOP_PRESS_SCALE})`;
             cardTransition =
               gesturePhase === 'dragging'
                 ? 'none'
@@ -2461,7 +2691,8 @@ export function BattleScreen({
             >
               <div
                 key={animInfo ? animInfo.gen : 'static'}
-                className={`flex w-full items-center justify-center ${animInfo ? 'animate-draw-in' : ''}`}
+                data-hand-morph={handMorphUids.has(inst.uid) ? 'true' : undefined}
+                className={`flex w-full items-center justify-center ${animInfo ? 'animate-draw-in' : ''} ${handMorphUids.has(inst.uid) ? 'animate-hand-morph' : ''}`}
                 style={animInfo ? { animationDelay: `${animInfo.delay}ms` } : undefined}
               >
                 <CardView
@@ -2487,12 +2718,21 @@ export function BattleScreen({
         <div
           data-coop-teammates-hud="true"
           data-coop-mobile-teammates={isCompact ? 'true' : undefined}
+          data-coop-teammate-hud-position={
+            compactTeammatesMoved ? 'between-enemy-and-player' : 'top'
+          }
           style={{
-            top: isCompact
-              ? 'calc(78px + env(safe-area-inset-top, 0px))'
-              : isShortDesktop
-                ? 46
-                : 64,
+            ...(compactTeammatesMoved
+              ? {
+                  bottom: `calc(${Math.round(compactTeammateBottomPx)}px + env(safe-area-inset-bottom, 0px))`,
+                }
+              : {
+                  top: isCompact
+                    ? 'calc(78px + env(safe-area-inset-top, 0px))'
+                    : isShortDesktop
+                      ? 46
+                      : 64,
+                }),
           }}
           className={`pointer-events-auto absolute z-35 flex ${
             isCompact
@@ -2509,6 +2749,8 @@ export function BattleScreen({
               (t) => t === m.slot || t === 'all'
             );
             const tEnded = Boolean(coopEndedMap[m.slot]);
+            const tTargetable = isAllyTargetable(m.slot);
+            const tHovered = isAllyTargetAim && hoveredAllySlot === m.slot && tTargetable;
             const mobileTailAlign =
               idx === 0 ? 'left' : idx === coopTeammates.length - 1 ? 'right' : 'center';
             const mobileBubblePosClass =
@@ -2520,8 +2762,38 @@ export function BattleScreen({
             return (
               <div
                 key={m.playerId}
-                className={isCompact ? 'relative min-w-0 flex-1 max-w-[126px]' : 'w-full'}
+                data-ally-slot={tTargetable ? m.slot : undefined}
+                data-ally-target-state={
+                  tHovered ? 'hover' : isAllyTargetAim && tTargetable ? 'available' : 'none'
+                }
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleAllyClick(m.slot);
+                }}
+                className={`relative ${isCompact ? 'min-w-0 flex-1 max-w-[126px]' : 'w-full'} ${
+                  isAllyTargetAim && tTargetable
+                    ? 'cursor-pointer'
+                    : ''
+                }`}
               >
+                {isAllyTargetAim && tTargetable && (
+                  <span
+                    data-ally-target-ring={m.slot}
+                    className="pointer-events-none absolute -inset-1 z-20 border-2 transition-all duration-150"
+                    style={{
+                      borderStyle: tHovered ? 'solid' : 'dashed',
+                      borderColor: tHovered ? tColor : 'rgba(24,26,31,0.55)',
+                      boxShadow: tHovered
+                        ? `0 0 0 5px ${tColor}33, 0 0 24px ${tColor}aa`
+                        : undefined,
+                    }}
+                  />
+                )}
+                {isCompact && isAllyTargetAim && tTargetable && (
+                  <span className="pointer-events-none absolute -top-4 left-1/2 z-30 -translate-x-1/2">
+                    <CoopSlotBadge slot={m.slot} color={tColor} compact targeting />
+                  </span>
+                )}
                 <TeammateStatusCard
                   slot={m.slot}
                   slotColor={tColor}
@@ -2537,15 +2809,42 @@ export function BattleScreen({
                   compact={isCompact}
                   canReboot={false}
                 />
+                {battle.events
+                  .filter((ev) => ev.target === tp.id)
+                  .map((ev, evIdx) => (
+                    <span
+                      key={ev.id}
+                      className="animate-pop-float pointer-events-none absolute left-1/2 z-50 -translate-x-1/2 whitespace-nowrap font-display text-[12px] font-bold leading-none"
+                      style={{
+                        bottom: `calc(100% + ${5 + evIdx * 10}px)`,
+                        color:
+                          ev.kind === 'damage'
+                            ? '#E04832'
+                            : ev.kind === 'block'
+                              ? '#2563EB'
+                              : ev.kind === 'spark'
+                                ? '#7C3AED'
+                                : '#B45309',
+                        textShadow:
+                          '0 1px 0 #FFFDF8, 0 -1px 0 #FFFDF8, 1px 0 0 #FFFDF8, -1px 0 0 #FFFDF8, 0 3px 8px rgba(24,26,31,0.26)',
+                      }}
+                    >
+                      {tCombatPopup(ev.text)}
+                    </span>
+                  ))}
                 {isCompact && activePingsBySlot[m.slot] && (
-                  <div className={`pointer-events-none absolute top-[calc(100%+6px)] z-50 ${mobileBubblePosClass}`}>
+                  <div
+                    className={`pointer-events-none absolute z-50 ${
+                      compactTeammatesMoved ? 'bottom-[calc(100%+8px)]' : 'top-[calc(100%+6px)]'
+                    } ${mobileBubblePosClass}`}
+                  >
                     <ComicSpeechBubble
                       key={activePingsBySlot[m.slot].id}
                       slot={m.slot}
                       slotColor={tColor}
                       playerName={activePingsBySlot[m.slot].playerName}
                       text={getPingText(activePingsBySlot[m.slot].pingId)}
-                      tail="up"
+                      tail={compactTeammatesMoved ? 'down' : 'up'}
                       tailAlign={mobileTailAlign}
                       compact
                     />
@@ -2563,7 +2862,11 @@ export function BattleScreen({
           className="pointer-events-none fixed left-1/2 z-[45] -translate-x-1/2"
           style={{
             bottom: isCompact
-              ? `calc(${Math.round(hudBottomOffsetPx + hudStripHeightPx + 14)}px + env(safe-area-inset-bottom, 0px))`
+              ? `calc(${Math.round(
+                  hudBottomOffsetPx +
+                    hudStripHeightPx +
+                    (compactTeammatesMoved ? compactTeammateStripHeightPx + compactTeammateStripGapPx + 8 : 14)
+                )}px + env(safe-area-inset-bottom, 0px))`
               : Math.round(desktopHandBottomPx + handBoxCssHeight + 16),
           }}
         >
@@ -2587,6 +2890,7 @@ export function BattleScreen({
         </div>
       )}
 
+      </div>
       {coop && (
         <CoopCardQueue
           entries={coop.room.cardQueue}
@@ -2595,7 +2899,7 @@ export function BattleScreen({
           style={
             isCompact
               ? {
-                  bottom: `calc(${Math.round(hudBottomOffsetPx + hudStripHeightPx + 8)}px + env(safe-area-inset-bottom, 0px))`,
+                  bottom: `calc(${Math.round(compactQueueBottomPx)}px + env(safe-area-inset-bottom, 0px))`,
                 }
               : undefined
           }
@@ -2658,13 +2962,16 @@ export function BattleScreen({
       )}
 
       {/* ===== SHARED DRAG / TARGET ARROW & FOLLOW GHOST ===== */}
-      {activeGesture && draggedCardForRender && activeCardRaw?.target === 'enemy' && arrowGeo ? (
+      {activeGesture &&
+      draggedCardForRender &&
+      (activeCardRaw?.target === 'enemy' || activeCardRaw?.target === 'ally') &&
+      arrowGeo ? (
         <svg className="pointer-events-none fixed inset-0 z-50 h-full w-full" aria-hidden="true">
           <path d={arrowPath} stroke="#FFFDF8" strokeOpacity="0.82" strokeWidth="10" fill="none" strokeLinecap="round" />
           <path
             data-target-arrow="true"
             d={arrowPath}
-            stroke={hoveredEnemyUid ? '#E04832' : '#181A1F'}
+            stroke={arrowAccent}
             strokeWidth="4.5"
             strokeDasharray="10 6"
             fill="none"
@@ -2675,13 +2982,13 @@ export function BattleScreen({
             cx={arrowGeo.startX}
             cy={arrowGeo.startY}
             r="5"
-            fill={hoveredEnemyUid ? '#E04832' : '#181A1F'}
+            fill={arrowAccent}
             stroke="#FFFDF8"
             strokeWidth="2"
           />
           <polygon
             points={arrowHeadPoints}
-            fill={hoveredEnemyUid ? '#E04832' : '#181A1F'}
+            fill={arrowAccent}
             stroke="#FFFDF8"
             strokeWidth="1.5"
             strokeLinejoin="round"
@@ -2833,14 +3140,6 @@ export function BattleScreen({
         />
       )}
 
-      {showSettings && (
-        <SettingsModal
-          run={run}
-          onClose={() => setShowSettings(false)}
-          onReturnHome={onReturnHome}
-          onRestartRun={onRestartRun}
-        />
-      )}
     </div>
   );
 }

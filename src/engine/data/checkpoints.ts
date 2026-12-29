@@ -1,6 +1,7 @@
 import type {
   AncientPioneerId,
   CheckpointOptionRoll,
+  DeckCardTransformSpec,
 } from '../types';
 
 export interface AncientPioneerDef {
@@ -48,6 +49,8 @@ export interface CheckpointOptionDef {
   rollEpicClassCard?: boolean;
   rollHighRarityClassCards?: number;
   upgradedCardPreview?: boolean;
+  /** In-place deck card transform applied by the shared transform primitive. */
+  transformCards?: DeckCardTransformSpec;
   rollRelicRarities?: Array<'common' | 'rare' | 'boss'>;
   grantRelicIds?: string[];
   penaltyRelicIds?: string[];
@@ -188,6 +191,12 @@ export const CHECKPOINT_OPTIONS: Record<string, CheckpointOptionDef> = {
     benefitTemplate: '将牌库中所有「基础」牌重铸为随机稀有或史诗职业牌！',
     tradeoffText: '失去全部初始金币，并失去 8 点生命',
     outcomeTemplate: '旧代码全部推倒重来！初始基础牌已蜕变为稀有与史诗提示词。',
+    transformCards: {
+      count: 'all',
+      target: 'basic',
+      pool: 'rare_epic_class',
+      preserveUpgraded: true,
+    },
   },
   t3_turing_mythic: {
     id: 't3_turing_mythic',
@@ -198,7 +207,7 @@ export const CHECKPOINT_OPTIONS: Record<string, CheckpointOptionDef> = {
     enName: 'TURING SACRIFICE',
     iconKind: 'mythic',
     benefitTemplate: '获得图灵专属神话卡「{card}」',
-    tradeoffText: '最大生命 -12，塞入 1 张「乱码噪点」',
+    tradeoffText: '最大生命 -12，塞入 1 张「噪音」',
     outcomeTemplate: '先代逻辑之火回应了你的献祭——神话卡「{card}」已正式载入牌库！',
     rollMythicCards: 1,
     penaltyCardIds: ['hallucination_noise'],
@@ -362,7 +371,7 @@ export const CHECKPOINT_OPTIONS: Record<string, CheckpointOptionDef> = {
     enName: 'FORK FRENZY',
     iconKind: 'dual_mythic',
     benefitTemplate: '获得开源神话卡「{card}」，并额外获赠史诗职业牌「{card2}」',
-    tradeoffText: '最大生命 -10，塞入 1 张「限流阻塞」与 1 张「乱码噪点」',
+    tradeoffText: '最大生命 -10，塞入 1 张「限流阻塞」与 1 张「噪音」',
     outcomeTemplate: '「{card}」与史诗核心「{card2}」同时并入牌库！记得在集市清理干扰牌。',
     rollMythicCards: 1,
     rollEpicClassCard: true,
@@ -431,7 +440,7 @@ export const CHECKPOINT_OPTIONS: Record<string, CheckpointOptionDef> = {
     enName: 'WEIGHT MUTATION',
     iconKind: 'rewrite',
     benefitTemplate: '获得已精炼升级（+）的职业强牌「{card}」与「{card2}」',
-    tradeoffText: '最大生命 -8，塞入 1 张「乱码噪点」',
+    tradeoffText: '最大生命 -8，塞入 1 张「噪音」',
     outcomeTemplate: '精炼强牌「{card}」与「{card2}」已突变为你的核心战力！',
     rollHighRarityClassCards: 2,
     upgradedCardPreview: true,
@@ -594,7 +603,7 @@ export const CHECKPOINT_OPTIONS: Record<string, CheckpointOptionDef> = {
     enName: 'HEAVY ARSENAL',
     iconKind: 'dual_mythic',
     benefitTemplate: '获得高稀有职业牌「{card}」与「{card2}」并最大生命 +10',
-    tradeoffText: '塞入 1 张「限流阻塞」与 1 张「乱码噪点」',
+    tradeoffText: '塞入 1 张「限流阻塞」与 1 张「噪音」',
     outcomeTemplate: '重炮军火入列！「{card}」与「{card2}」同步载入，最大生命 +10。',
     rollHighRarityClassCards: 2,
     penaltyCardIds: ['rate_limit_block', 'hallucination_noise'],

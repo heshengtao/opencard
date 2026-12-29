@@ -196,10 +196,10 @@ describe('Co-op scaling, simultaneous battle, assist, reboot & FIFO queue', () =
     expect(state.battle).not.toBeNull();
 
     const b0 = state.battle!;
-    const p1Card = b0.players[0].hand.find((c) => c.defId === 'ds_strike' || c.defId === 'ds_defend')
-      ?? b0.players[0].hand[0];
-    const p2Card = b0.players[1].hand.find((c) => c.defId === 'ds_strike' || c.defId === 'ds_defend')
-      ?? b0.players[1].hand[0];
+    const p1Card =
+      b0.players[0].hand.find((c) => !c.defId.startsWith('coop_')) ?? b0.players[0].hand[0];
+    const p2Card =
+      b0.players[1].hand.find((c) => !c.defId.startsWith('coop_')) ?? b0.players[1].hand[0];
     const enemyUid = b0.enemies[0].uid;
 
     // Play P1 card, then P2 card
@@ -529,5 +529,47 @@ describe('Co-op scaling, simultaneous battle, assist, reboot & FIFO queue', () =
       four = applyCoopAction(four, 'p4', { type: 'vote_node', nodeId: f1Four[2] });
       expect(four.currentNodeId).toBe(f1Four[1]); // plurality wins (2-1-1)
     }
+  });
+
+  it('routes targetAllySlot through play_card actions and settles support on the chosen teammate', () => {
+    let state = makeTwoPlayerReadyRoom();
+    state = applyCoopAction(state, 'p1', { type: 'start_run' });
+    state = enterFirstBattle(state);
+    expect(state.phase).toBe('battle');
+    const battle = state.battle!;
+    const p2BlockBefore = battle.players[1].block;
+    const p1HandUid = 'qa_coop_shield';
+    state = {
+      ...state,
+      battle: {
+        ...battle,
+        players: [
+          {
+            ...battle.players[0],
+            energy: 4,
+            hand: [
+              { uid: p1HandUid, defId: 'coop_shield_link', upgraded: false },
+              ...battle.players[0].hand,
+            ],
+          },
+          battle.players[1],
+        ],
+      },
+    };
+
+    // Missing target must not silently fall back to the first teammate.
+    const noTarget = applyCoopAction(state, 'p1', { type: 'play_card', cardUid: p1HandUid });
+    expect(noTarget.battle!.players[1].block).toBe(p2BlockBefore);
+    expect(noTarget.battle!.players[0].hand.some((c) => c.uid === p1HandUid)).toBe(true);
+
+    const played = applyCoopAction(state, 'p1', {
+      type: 'play_card',
+      cardUid: p1HandUid,
+      targetAllySlot: 1,
+    });
+    expect(played.battle!.players[1].block).toBe(p2BlockBefore + 12);
+    expect(played.battle!.players[0].energy).toBe(3);
+    expect(played.cardQueue.at(-1)?.defId).toBe('coop_shield_link');
+    expect(played.battle!.players.map((p) => p.id)).toEqual(['p1', 'p2']);
   });
 });

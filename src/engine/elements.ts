@@ -12,8 +12,8 @@ export const ELEMENT_META: Record<
     icon: '🔥',
     color: '#FFFFFF',
     bg: '#DC2626',
-    debuffZh: '回合末受 4 点伤害',
-    debuffEn: '4 dmg at turn end',
+    debuffZh: '下X次受到的伤害+50%',
+    debuffEn: 'Next X hits taken +50%',
   },
   cryo: {
     zh: '冰冻',
@@ -21,8 +21,8 @@ export const ELEMENT_META: Record<
     icon: '❄️',
     color: '#FFFFFF',
     bg: '#0284C7',
-    debuffZh: '攻击伤害 -25%',
-    debuffEn: 'Attack dmg -25%',
+    debuffZh: '下X次造成的伤害-50%',
+    debuffEn: 'Next X hits dealt -50%',
   },
   volt: {
     zh: '触电',
@@ -30,8 +30,8 @@ export const ELEMENT_META: Record<
     icon: '⚡',
     color: '#181A1F',
     bg: '#FACC15',
-    debuffZh: '受到伤害 +25%',
-    debuffEn: 'Damage taken +25%',
+    debuffZh: '下X次获得的护甲-50%',
+    debuffEn: 'Next X armor gains -50%',
   },
   entropy: {
     zh: '病毒',
@@ -39,8 +39,8 @@ export const ELEMENT_META: Record<
     icon: '☣️',
     color: '#FFFFFF',
     bg: '#15803D',
-    debuffZh: '获得护甲 -30%',
-    debuffEn: 'Armor gained -30%',
+    debuffZh: '下X次造成的任意效果有50%概率丢失',
+    debuffEn: 'Next X effects: 50% chance to fizzle',
   },
 };
 
@@ -54,29 +54,22 @@ export interface ElementalReactionOutcome {
   id: ElementalReactionId;
   labelZh: string;
   labelEn: string;
+  /** For virus_spread: the non-entropy element being spread. */
   otherElement: ElementType;
 }
 
 /**
- * Resolves whether applying `incoming` onto `existing` triggers one of the 4 symmetric reactions.
- * Returns null if no opposing/different element is present (duration simply refreshes).
+ * Returns the symmetric pairwise reaction between two distinct elements, or null for identical elements.
  */
-export function resolveReaction(
-  existing: ElementMap | undefined,
-  incoming: ElementType
-): ElementalReactionOutcome | null {
-  if (!existing) return null;
-  const present = ALL_ELEMENTS.filter((el) => (existing[el] ?? 0) > 0 && el !== incoming);
-  if (present.length === 0) return null;
-  const other = present[0];
-
-  const pair = new Set<ElementType>([incoming, other]);
+export function getPairReaction(a: ElementType, b: ElementType): ElementalReactionOutcome | null {
+  if (a === b) return null;
+  const pair = new Set<ElementType>([a, b]);
   if (pair.has('thermal') && pair.has('cryo')) {
     return {
       id: 'melt_shock',
       labelZh: '炸管融化！',
       labelEn: 'THERMAL SHOCK!',
-      otherElement: other,
+      otherElement: b,
     };
   }
   if (pair.has('volt') && pair.has('cryo')) {
@@ -84,7 +77,7 @@ export function resolveReaction(
       id: 'short_circuit',
       labelZh: '死机短路！',
       labelEn: 'SHORT CIRCUIT!',
-      otherElement: other,
+      otherElement: b,
     };
   }
   if (pair.has('thermal') && pair.has('volt')) {
@@ -92,11 +85,11 @@ export function resolveReaction(
       id: 'chassis_fire',
       labelZh: '机箱起火！',
       labelEn: 'ARC OVERLOAD!',
-      otherElement: other,
+      otherElement: b,
     };
   }
-  // entropy + any other element
-  const spreadEl = incoming === 'entropy' ? other : incoming;
+  // entropy + any other element: spread the non-entropy element
+  const spreadEl = a === 'entropy' ? b : a;
   return {
     id: 'virus_spread',
     labelZh: '病毒扩散！',
@@ -105,33 +98,40 @@ export function resolveReaction(
   };
 }
 
-export function decayElements(existing: ElementMap | undefined): {
-  next: ElementMap;
-  thermalBurn: number;
-} {
-  const next: ElementMap = {};
-  let thermalBurn = 0;
-  if (!existing) return { next, thermalBurn };
-  for (const el of ALL_ELEMENTS) {
-    const turns = existing[el] ?? 0;
-    if (turns <= 0) continue;
-    if (el === 'thermal') thermalBurn = 4;
-    if (turns > 1) next[el] = turns - 1;
+/**
+ * Active distinct elements in attachment (insertion) order — the reaction order.
+ */
+export function orderedActiveElements(elements: ElementMap | undefined): ElementType[] {
+  if (!elements) return [];
+  const out: ElementType[] = [];
+  for (const key of Object.keys(elements)) {
+    const el = key as ElementType;
+    if (ALL_ELEMENTS.includes(el) && (elements[el] ?? 0) > 0) out.push(el);
   }
-  return { next, thermalBurn };
+  return out;
+}
+
+/**
+ * Resolves whether applying `incoming` onto `existing` triggers a reaction with the
+ * earliest-attached different element. Returns null when no distinct element is present.
+ */
+export function resolveReaction(
+  existing: ElementMap | undefined,
+  incoming: ElementType
+): ElementalReactionOutcome | null {
+  if (!existing) return null;
+  const present = orderedActiveElements(existing).filter((el) => el !== incoming);
+  if (present.length === 0) return null;
+  return getPairReaction(incoming, present[0]);
 }
 
 export function hasAnyElement(existing: ElementMap | undefined): boolean {
-  if (!existing) return false;
-  return ALL_ELEMENTS.some((el) => (existing[el] ?? 0) > 0);
+  return orderedActiveElements(existing).length > 0;
 }
 
 export function getActiveElementList(existing: ElementMap | undefined): Array<{ element: ElementType; turns: number }> {
-  if (!existing) return [];
-  const out: Array<{ element: ElementType; turns: number }> = [];
-  for (const el of ALL_ELEMENTS) {
-    const turns = existing[el] ?? 0;
-    if (turns > 0) out.push({ element: el, turns });
-  }
-  return out;
+  return orderedActiveElements(existing).map((element) => ({
+    element,
+    turns: existing?.[element] ?? 0,
+  }));
 }

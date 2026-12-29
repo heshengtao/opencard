@@ -16,11 +16,13 @@ import { getSelectableNodeIds, TOTAL_FLOORS } from '../engine/map';
 import type { MapNode, MapNodeType, RunState } from '../engine/types';
 import { useI18n } from '../i18n';
 import { assetUrl, preloadAsset } from '../ui/assetUrl';
+import { computeMapScrollTarget } from '../ui/mobileLayout';
 import { useViewportSize } from '../ui/useViewportSize';
 import { ArkFrame, PORTRAIT_CROP } from './ArkShapes';
 import { OrnatePlaqueButton, RelicBadge } from './GameArtUI';
 import { ActiveQuestsBadge } from './RunTopBar';
 import { RelicsModal } from './RelicsModal';
+import { useSettingsModal } from './SettingsContext';
 
 const LEGEND_ITEMS: { type: MapNodeType; side: 'left' | 'right' }[] = [
   { type: 'checkpoint', side: 'left' },
@@ -186,7 +188,11 @@ export function MapScreen({
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const topologyRef = useRef<HTMLDivElement | null>(null);
   const [topoWidth, setTopoWidth] = useState(760);
-  const { width, height, isCompact } = useViewportSize();
+  const { width, height } = useViewportSize();
+  // Map uses its compact topology + bottom operator dock on all phones (<1024px), including landscape
+  const isCompact = width < 1024;
+  const { openSettings: openGlobalSettings } = useSettingsModal();
+  const handleOpenSettings = onOpenSettings ?? openGlobalSettings;
   const isShortDesktop = !isCompact && (width < 1024 || height < 640);
   const isTightHeight = height < 780;
   const legendScale = Math.max(0.82, Math.min(1.22, (height - 460) / 340));
@@ -238,37 +244,35 @@ export function MapScreen({
     return () => ro.disconnect();
   }, [isCompact]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = scrollContainerRef.current;
     if (!el) return;
-    const focusFloor =
-      run.currentNodeId === null && hasOriginFloor
-        ? 0
-        : Math.min(totalFloors, Math.max(1, run.floor + 1));
-    if (isCompact) {
-      const floorNodes = run.map.filter((n) => n.floor === focusFloor);
-      const focusNode = floorNodes.find((n) => selectable.has(n.id)) ?? floorNodes[0];
-      if (!focusNode) return;
-      const nodeEl = el.querySelector<HTMLElement>(
-        `[data-map-node="${CSS.escape(focusNode.id)}"]`
-      );
-      if (!nodeEl) return;
-      const scrollerRect = el.getBoundingClientRect();
-      const nodeRect = nodeEl.getBoundingClientRect();
-      const nodeCenterInContent =
-        el.scrollTop + (nodeRect.top - scrollerRect.top) + nodeRect.height / 2;
-      const targetPx = nodeCenterInContent - el.clientHeight * 0.65;
-      el.scrollTo({ top: Math.max(0, targetPx), behavior: 'auto' });
-      return;
-    }
-    const focusNodes = run.map.filter((n) => n.floor === focusFloor);
-    const avgY =
-      focusNodes.length > 0
-        ? focusNodes.reduce((sum, n) => sum + n.y, 0) / focusNodes.length
-        : 95;
-    const targetPx = (avgY / 100) * canvasHeight - el.clientHeight * 0.62;
-    el.scrollTo({ top: Math.max(0, targetPx), behavior: 'smooth' });
-  }, [run.currentNodeId, run.floor, run.map, totalFloors, canvasHeight, hasOriginFloor, isCompact, selectable]);
+    const focusNode =
+      (run.currentNodeId ? run.map.find((n) => n.id === run.currentNodeId) : undefined) ??
+      (hasOriginFloor ? run.map.find((n) => n.floor === 0) : undefined) ??
+      run.map.find((n) => n.floor === Math.min(totalFloors, Math.max(1, run.floor + 1))) ??
+      run.map[0];
+    if (!focusNode) return;
+
+    const applyScroll = () => {
+      const topo = topologyRef.current;
+      const topoOffset = topo ? topo.offsetTop : 0;
+      const nodeContentCenterY = topoOffset + (focusNode.y / 100) * activeCanvasH;
+      el.dataset.mapFocusNode = focusNode.id;
+      el.scrollTo({
+        top: computeMapScrollTarget({
+          nodeContentCenterY,
+          clientHeight: el.clientHeight,
+          scrollHeight: el.scrollHeight,
+        }),
+        behavior: 'auto',
+      });
+    };
+
+    applyScroll();
+    const raf = requestAnimationFrame(applyScroll);
+    return () => cancelAnimationFrame(raf);
+  }, [run.currentNodeId, run.floor, run.map, activeCanvasH, hasOriginFloor, isCompact, width, height, totalFloors]);
 
   // Pixel-exact route geometry so lines & triangular arrowheads NEVER stretch or distort!
   const edges = useMemo(() => {
@@ -440,10 +444,10 @@ export function MapScreen({
             />
             <span>{run.deck.length}</span>
           </span>
-          {onOpenSettings && (
+          {handleOpenSettings && (
             <button
               type="button"
-              onClick={onOpenSettings}
+              onClick={handleOpenSettings}
               title={ui.common.settings}
               aria-label={ui.common.settings}
               className="touch-safe-button flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center border-[1.5px] border-[#181A1F] bg-[#FFFDF8] text-[#181A1F]"
@@ -543,10 +547,10 @@ export function MapScreen({
           >
             <ArrowLeft size={16} strokeWidth={2.4} />
           </button>
-          {onOpenSettings && (
+          {handleOpenSettings && (
             <button
               type="button"
-              onClick={onOpenSettings}
+              onClick={handleOpenSettings}
               title={ui.common.settings}
               aria-label={ui.common.settings}
               className="flex h-8 w-8 cursor-pointer items-center justify-center border-[1.5px] border-[#181A1F] bg-[#FFFDF8] text-[#181A1F] transition-colors hover:bg-[#181A1F] hover:text-[#F0BE00]"
@@ -613,11 +617,12 @@ export function MapScreen({
           ref={scrollContainerRef}
           data-scroll-region="map"
           className={[
-            'relative z-10 min-h-0 flex-1',
+            'game-scroll relative z-10 min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y',
             isCompact
-              ? 'overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y px-2 py-3'
-              : 'lg:overflow-auto px-8 py-6',
+              ? 'px-2 py-3'
+              : 'px-8 py-6',
           ].join(' ')}
+          style={{ overflowY: 'auto', touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
         >
           {/* Compact round indicator strip */}
           <div

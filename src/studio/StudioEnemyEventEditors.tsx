@@ -522,7 +522,7 @@ export function StudioEnemiesTab({
                         onChange={(e) => updateIntent(idx, { statusCardId: e.target.value })}
                         className="border border-[#181A1F]/25 bg-[#FFFDF8] px-2 py-1"
                       >
-                        <option value="hallucination_noise">乱码噪点</option>
+                        <option value="hallucination_noise">噪音</option>
                         <option value="rate_limit_block">限流阻塞</option>
                         <option value="ds_busy_token">服务器繁忙</option>
                         <option value="popup_ad_token">自动回复弹窗</option>
@@ -963,6 +963,18 @@ export function StudioEventsTab({
                       }
                     />
                     移除 1 张基础牌
+                  </label>
+                  <label className="flex cursor-pointer items-center gap-1.5 font-bold">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(ch.transformRandomBasicCard)}
+                      onChange={(e) =>
+                        updateChoice(idx, {
+                          transformRandomBasicCard: e.target.checked || undefined,
+                        })
+                      }
+                    />
+                    变形 1 张基础牌
                   </label>
                 </div>
               </div>

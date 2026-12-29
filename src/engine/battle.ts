@@ -3,12 +3,12 @@ import { getCardDef, resolveCard, RICE_TOKEN_IDS } from './data/cards';
 import { getCharacterDef } from './data/characters';
 import { getEnemyDef, resolveStageBackground } from './data/enemies';
 import {
-  decayElements,
   ELEMENT_META,
+  getPairReaction,
   hasAnyElement,
-  resolveReaction,
+  orderedActiveElements,
 } from './elements';
-import { pickOneDeterministic, shuffleDeterministic } from './rng';
+import { nextRand, pickOneDeterministic, shuffleDeterministic } from './rng';
 import type {
   ActNumber,
   BattleState,
@@ -19,6 +19,7 @@ import type {
   CardTransferEvent,
   CombatEvent,
   ElementType,
+  ElementMap,
   EnemyExamMode,
   EnemyIntent,
   EnemyKpiTask,
@@ -37,21 +38,159 @@ function getEffectivePlayerMaxHp(player: PlayerState): number {
   return Math.max(1, player.maxHp - (player.tempMaxHpLoss ?? 0));
 }
 
-function addPlayerBlockMut(battle: BattleState, player: PlayerState, rawAmount: number, label?: string): number {
+/** Consumes 1 charge ("次") of an element; deletes the key when charges reach 0. */
+function consumeElementChargeMut(
+  unit: { elements?: ElementMap },
+  element: ElementType
+): void {
+  if (!unit.elements) return;
+  const cur = unit.elements[element] ?? 0;
+  if (cur <= 0) return;
+  if (cur <= 1) delete unit.elements[element];
+  else unit.elements[element] = cur - 1;
+}
+
+/** 触电(X): next X armor gains -50%. Returns adjusted armor gain and consumes 1 charge. */
+function reduceArmorGainByVoltMut(
+  battle: BattleState,
+  unit: { elements?: ElementMap },
+  amount: number,
+  eventTarget: string
+): number {
+  if (amount <= 0) return 0;
+  if ((unit.elements?.volt ?? 0) <= 0) return amount;
+  consumeElementChargeMut(unit, 'volt');
+  addEvent(battle, eventTarget, 'debuff', '⚡触电 护甲-50%');
+  return Math.floor(amount * 0.5);
+}
+
+/** Applies volt reduction to raw player block gain, adds it to player.block, and returns actual gain. */
+function gainPlayerBlockMut(
+  battle: BattleState,
+  player: PlayerState,
+  rawAmount: number
+): number {
+  const amt = reduceArmorGainByVoltMut(battle, player, rawAmount, 'player');
+  player.block += amt;
+  return amt;
+}
+
+function addEnemyBlockMut(
+  battle: BattleState,
+  enemy: EnemyState,
+  rawAmount: number,
+  label?: string
+): number {
+  const amt = reduceArmorGainByVoltMut(battle, enemy, rawAmount, enemy.uid);
+  enemy.block += amt;
+  if (amt > 0) addEvent(battle, enemy.uid, 'block', label ?? `护甲 +${amt}`);
+  return amt;
+}
+
+/** 病毒(X): next X caused effects each have a 50% chance to be lost; consumes 1 charge per roll. */
+function rollVirusFizzleMut(
+  battle: BattleState,
+  unit: { elements?: ElementMap },
+  eventTarget: string,
+  ownerLabel: string,
+  effectLabel: string
+): boolean {
+  if ((unit.elements?.entropy ?? 0) <= 0) return false;
+  consumeElementChargeMut(unit, 'entropy');
+  const roll = nextRand(battle.rngState);
+  battle.rngState = roll.state;
+  if (roll.value < 0.5) {
+    addEvent(battle, eventTarget, 'debuff', '☣️效果丢失');
+    battle.log.push(`【病毒】${ownerLabel}的「${effectLabel}」触发 50% 丢失判定，效果丢失！`);
+    return true;
+  }
+  battle.log.push(`【病毒】${ownerLabel}的「${effectLabel}」触发病毒判定，效果未丢失。`);
+  return false;
+}
+
+function addPlayerBlockMut(
+  battle: BattleState,
+  player: PlayerState,
+  rawAmount: number,
+  label?: string,
+  eventTarget: string = 'player'
+): number {
   if (rawAmount <= 0) return 0;
   let amt = rawAmount;
   const shardsInHand = player.hand.filter((c) => c.defId === 'blackwall_shard_token').length;
   if (shardsInHand > 0) {
     amt = Math.max(0, amt - shardsInHand * 2);
   }
-  if ((player.elements?.entropy ?? 0) > 0) {
-    amt = Math.floor(amt * 0.7);
-  }
+  amt = reduceArmorGainByVoltMut(battle, player, amt, eventTarget);
   if (amt > 0) {
     player.block += amt;
-    addEvent(battle, 'player', 'block', label ?? `护甲 +${amt}`);
+    addEvent(battle, eventTarget, 'block', label ?? `护甲 +${amt}`);
   }
   return amt;
+}
+
+function grantCoopPowerMut(target: PlayerState, powerKey: string | undefined, value: number): boolean {
+  if (value <= 0) return false;
+  switch (powerKey) {
+    case 'zeroCostBlock':
+      target.powers.zeroCostBlock += value;
+      return true;
+    case 'openSourceBlock':
+      target.powers.openSourceBlock += value;
+      return true;
+    case 'cardPlayPingDmg':
+      target.powers.cardPlayPingDmg += value;
+      return true;
+    case 'cardPlayBlock':
+      target.powers.cardPlayBlock += value;
+      return true;
+    default:
+      return false;
+  }
+}
+
+function executeEnemyReactionMut(
+  battle: BattleState,
+  enemy: EnemyState,
+  elA: ElementType,
+  elB: ElementType,
+  allowSpread: boolean
+): number {
+  const reaction = getPairReaction(elA, elB);
+  if (!reaction) return 0;
+  const player = battle.players[0];
+  addEvent(battle, enemy.uid, 'spark', reaction.labelZh);
+  battle.log.push(`【元素反应】${enemy.name} 触发「${reaction.labelZh}」`);
+
+  let dmgDealt = 0;
+  if (reaction.id === 'melt_shock') {
+    enemy.block = 0;
+    dmgDealt += dealDamageToEnemyMut(battle, enemy, 16, { ignoreBlock: true, source: 'none' }).hpLoss;
+  } else if (reaction.id === 'short_circuit') {
+    enemy.exposeBonus += 4;
+    player.energy += 1;
+    addEvent(battle, 'player', 'buff', '短路回能 +1算力');
+  } else if (reaction.id === 'chassis_fire') {
+    dmgDealt += dealDamageToEnemyMut(battle, enemy, 12, { ignoreBlock: true, source: 'none' }).hpLoss;
+    if (enemy.alive) enemy.stunned = true;
+    for (const other of battle.enemies) {
+      if (other.alive && other.uid !== enemy.uid) {
+        dmgDealt += dealDamageToEnemyMut(battle, other, 8, { ignoreBlock: true, source: 'none' }).hpLoss;
+      }
+    }
+  } else if (reaction.id === 'virus_spread') {
+    const others = battle.enemies.filter((e) => e.alive && e.uid !== enemy.uid);
+    if (others.length > 0 && allowSpread) {
+      for (const other of others) {
+        if (!other.alive) continue;
+        dmgDealt += applyElementToEnemyMut(battle, other, reaction.otherElement, 2, false);
+      }
+      addEvent(battle, enemy.uid, 'debuff', '病毒已扩散至敌群');
+    } else {
+      dmgDealt += dealDamageToEnemyMut(battle, enemy, 10, { ignoreBlock: true, source: 'none' }).hpLoss;
+    }
+  }
+  return dmgDealt;
 }
 
 function applyElementToEnemyMut(
@@ -61,78 +200,80 @@ function applyElementToEnemyMut(
   turns = 2,
   allowSpread = true
 ): number {
-  if (!enemy.alive || turns <= 0) return 0;
-  if (!enemy.elements) enemy.elements = {};
-  const reaction = resolveReaction(enemy.elements, element);
-  const player = battle.players[0];
+  return applyElementSequenceToEnemyMut(battle, enemy, [{ element, value: turns }], allowSpread);
+}
 
-  if (!reaction) {
-    const prev = enemy.elements[element] ?? 0;
-    const total = prev >= 50 ? 99 : Math.min(99, prev + turns);
-    enemy.elements[element] = total;
-    const meta = ELEMENT_META[element];
-    addEvent(battle, enemy.uid, 'debuff', `${meta.icon}${meta.zh}(${turns})`);
-    battle.log.push(`【${enemy.name}】附着 ${meta.zh}(${total})。`);
-    return 0;
-  }
-
-  // Consume both reacting elements
-  delete enemy.elements[reaction.otherElement];
-  delete enemy.elements[element];
-  addEvent(battle, enemy.uid, 'spark', reaction.labelZh);
-  battle.log.push(`【元素反应】${enemy.name} 触发「${reaction.labelZh}」`);
-
+/**
+ * Applies an ordered sequence of elements to an enemy.
+ * - Two elements react as before and both are consumed.
+ * - Three or four elements settle pairwise in reaction (attachment/arrival) order;
+ *   an element with no remaining partner stays attached.
+ */
+function applyElementSequenceToEnemyMut(
+  battle: BattleState,
+  enemy: EnemyState,
+  packets: Array<{ element: ElementType; value?: number }>,
+  allowSpread = true
+): number {
   let dmgDealt = 0;
-  if (reaction.id === 'melt_shock') {
-    enemy.block = 0;
-    dmgDealt += dealDamageToEnemyMut(battle, enemy, 16, { ignoreBlock: true }).hpLoss;
-  } else if (reaction.id === 'short_circuit') {
-    enemy.exposeBonus += 4;
-    player.energy += 1;
-    addEvent(battle, 'player', 'buff', '短路回能 +1算力');
-  } else if (reaction.id === 'chassis_fire') {
-    dmgDealt += dealDamageToEnemyMut(battle, enemy, 12, { ignoreBlock: true }).hpLoss;
-    if (enemy.alive) enemy.stunned = true;
-    for (const other of battle.enemies) {
-      if (other.alive && other.uid !== enemy.uid) {
-        dmgDealt += dealDamageToEnemyMut(battle, other, 8, { ignoreBlock: true }).hpLoss;
-      }
+  if (!enemy.alive) return 0;
+  if (!enemy.elements) enemy.elements = {};
+  const pool = enemy.elements;
+
+  const settleCoexistingPairs = (): boolean => {
+    for (;;) {
+      if (!enemy.alive) return false;
+      const active = orderedActiveElements(pool);
+      if (active.length < 2) break;
+      const [first, second] = active;
+      delete pool[first];
+      delete pool[second];
+      dmgDealt += executeEnemyReactionMut(battle, enemy, first, second, allowSpread);
     }
-  } else if (reaction.id === 'virus_spread') {
-    const others = battle.enemies.filter((e) => e.alive && e.uid !== enemy.uid);
-    if (others.length > 0 && allowSpread) {
-      for (const other of others) {
-        dmgDealt += applyElementToEnemyMut(battle, other, reaction.otherElement, 2, false);
-      }
-      addEvent(battle, enemy.uid, 'debuff', '病毒已扩散至敌群');
-    } else {
-      dmgDealt += dealDamageToEnemyMut(battle, enemy, 10, { ignoreBlock: true }).hpLoss;
+    return enemy.alive;
+  };
+
+  for (const packet of packets) {
+    if (!enemy.alive) break;
+    const turns = packet.value ?? 2;
+    if (turns <= 0) continue;
+    if (!settleCoexistingPairs()) break;
+
+    const active = orderedActiveElements(pool);
+    if (active.length === 0) {
+      pool[packet.element] = Math.min(99, turns);
+      const meta = ELEMENT_META[packet.element];
+      addEvent(battle, enemy.uid, 'debuff', `${meta.icon}${meta.zh}(${turns})`);
+      battle.log.push(`【${enemy.name}】附着 ${meta.zh}(${turns})。`);
+      continue;
     }
+
+    const other = active[0];
+    if (other === packet.element) {
+      const prev = pool[other] ?? 0;
+      const total = prev >= 50 ? 99 : Math.min(99, prev + turns);
+      pool[other] = total;
+      const meta = ELEMENT_META[packet.element];
+      addEvent(battle, enemy.uid, 'debuff', `${meta.icon}${meta.zh}(${turns})`);
+      battle.log.push(`【${enemy.name}】附着 ${meta.zh}(${total})。`);
+      continue;
+    }
+
+    // Consume both reacting elements; incoming element is consumed in the reaction.
+    delete pool[other];
+    dmgDealt += executeEnemyReactionMut(battle, enemy, other, packet.element, allowSpread);
   }
   return dmgDealt;
 }
 
-function applyElementToPlayerMut(
+function executePlayerReactionMut(
   battle: BattleState,
   player: PlayerState,
-  element: ElementType,
-  turns = 2
+  elA: ElementType,
+  elB: ElementType
 ): void {
-  if (turns <= 0) return;
-  if (!player.elements) player.elements = {};
-  const reaction = resolveReaction(player.elements, element);
-  if (!reaction) {
-    const prev = player.elements[element] ?? 0;
-    const total = Math.min(99, prev + turns);
-    player.elements[element] = total;
-    const meta = ELEMENT_META[element];
-    addEvent(battle, 'player', 'debuff', `${meta.icon}${meta.zh}(${turns})`);
-    battle.log.push(`你被附着了 ${meta.zh}(${total})。`);
-    return;
-  }
-
-  delete player.elements[reaction.otherElement];
-  delete player.elements[element];
+  const reaction = getPairReaction(elA, elB);
+  if (!reaction) return;
   addEvent(battle, 'player', 'spark', reaction.labelZh);
   battle.log.push(`【元素反应】你触发了「${reaction.labelZh}」`);
 
@@ -168,6 +309,50 @@ function applyElementToPlayerMut(
   }
 }
 
+function applyElementToPlayerMut(
+  battle: BattleState,
+  player: PlayerState,
+  element: ElementType,
+  turns = 2
+): void {
+  if (turns <= 0) return;
+  if (!player.elements) player.elements = {};
+  const pool = player.elements;
+
+  // Settle any pre-existing coexisting elements pairwise in attachment order.
+  for (;;) {
+    const active = orderedActiveElements(pool);
+    if (active.length < 2) break;
+    const [first, second] = active;
+    delete pool[first];
+    delete pool[second];
+    executePlayerReactionMut(battle, player, first, second);
+  }
+
+  const active = orderedActiveElements(pool);
+  if (active.length === 0) {
+    pool[element] = Math.min(99, turns);
+    const meta = ELEMENT_META[element];
+    addEvent(battle, 'player', 'debuff', `${meta.icon}${meta.zh}(${turns})`);
+    battle.log.push(`你被附着了 ${meta.zh}(${turns})。`);
+    return;
+  }
+
+  const other = active[0];
+  if (other === element) {
+    const prev = pool[other] ?? 0;
+    const total = Math.min(99, prev + turns);
+    pool[other] = total;
+    const meta = ELEMENT_META[element];
+    addEvent(battle, 'player', 'debuff', `${meta.icon}${meta.zh}(${turns})`);
+    battle.log.push(`你被附着了 ${meta.zh}(${total})。`);
+    return;
+  }
+
+  delete pool[other];
+  executePlayerReactionMut(battle, player, other, element);
+}
+
 function dealPiercingToPlayerMut(
   battle: BattleState,
   player: PlayerState,
@@ -175,8 +360,14 @@ function dealPiercingToPlayerMut(
   label: string
 ): void {
   if (dmg <= 0) return;
-  player.hp = Math.max(0, player.hp - dmg);
-  player.totalHpLostBattle += dmg;
+  let finalDmg = dmg;
+  if ((player.elements?.thermal ?? 0) > 0) {
+    finalDmg = Math.round(finalDmg * 1.5);
+    consumeElementChargeMut(player, 'thermal');
+    addEvent(battle, 'player', 'debuff', '🔥过热 +50%');
+  }
+  player.hp = Math.max(0, player.hp - finalDmg);
+  player.totalHpLostBattle += finalDmg;
   if (
     player.hp <= 0 &&
     hasActiveRelic(player, 'backup_battery') &&
@@ -188,7 +379,7 @@ function dealPiercingToPlayerMut(
     addRelicTrigger(battle, player, 'backup_battery');
     addEvent(battle, 'player', 'spark', 'UPS 备用电源触发！');
   } else {
-    addEvent(battle, 'player', 'damage', `-${dmg} ${label}`);
+    addEvent(battle, 'player', 'damage', `-${finalDmg} ${label}`);
   }
 }
 
@@ -340,7 +531,7 @@ export function getIntentPreviewDamage(
   }
   let dmg = base + enemy.overclock + clusterBonus;
   if ((enemy.elements?.cryo ?? 0) > 0) {
-    dmg = Math.floor(dmg * 0.75);
+    dmg = Math.floor(dmg * 0.5);
   }
   if (enemy.examMode && enemy.examPassed) {
     if (enemy.examMode === 'speed') dmg = Math.floor(dmg * 0.5);
@@ -349,6 +540,9 @@ export function getIntentPreviewDamage(
   }
   if (player) {
     if (player.immuneToAttacksThisTurn) return 0;
+    if ((player.elements?.thermal ?? 0) > 0) {
+      dmg = Math.round(dmg * 1.5);
+    }
     if (player.halveDamageTurns > 0) {
       dmg = Math.floor(dmg * 0.5);
     }
@@ -508,6 +702,10 @@ export function previewCardDamage(
     }
   }
 
+  if (hasDmg && (player.elements?.cryo ?? 0) > 0) {
+    total = Math.floor(total * 0.5);
+  }
+
   if (hasDmg && targetEnemy) {
     if (
       targetEnemy.defId === 'hallucination_weaver' &&
@@ -518,8 +716,8 @@ export function previewCardDamage(
     if (targetEnemy.exposeBonus > 0) {
       total += targetEnemy.exposeBonus;
     }
-    if ((targetEnemy.elements?.volt ?? 0) > 0) {
-      total = Math.round(total * 1.25);
+    if ((targetEnemy.elements?.thermal ?? 0) > 0) {
+      total = Math.round(total * 1.5);
     }
     if (targetEnemy.damageReductionPct && targetEnemy.damageReductionPct > 0) {
       total = Math.floor(total * (1 - targetEnemy.damageReductionPct / 100));
@@ -573,7 +771,7 @@ function triggerEnemyPhaseShiftMut(battle: BattleState, enemy: EnemyState): void
 
   if (enemy.traits.some((t) => t.id === 'qps_limiter')) {
     enemy.phase = 2;
-    enemy.block += 10;
+    enemy.block += reduceArmorGainByVoltMut(battle, enemy, 10, enemy.uid);
     addEvent(battle, enemy.uid, 'spark', '二阶段·晚高峰！');
     battle.log.push(`【${enemy.name}】进入二阶段「晚高峰态」：限流阈值收紧至 5，熔断塞入的繁忙自带开源！`);
     return;
@@ -584,7 +782,7 @@ function triggerEnemyPhaseShiftMut(battle: BattleState, enemy: EnemyState): void
     enemy.phase = 2;
     enemy.negateHits = 0;
     enemy.thorns = 0;
-    enemy.block += 20;
+    enemy.block += reduceArmorGainByVoltMut(battle, enemy, 20, enemy.uid);
     enemy.exposeBonus = 3;
     enemy.intentIndex = 0;
     if (def.phase2Intents && def.phase2Intents.length > 0) {
@@ -599,7 +797,7 @@ function dealDamageToEnemyMut(
   battle: BattleState,
   enemy: EnemyState,
   amount: number,
-  opts?: { ignoreBlock?: boolean; isDirectCardHit?: boolean }
+  opts?: { ignoreBlock?: boolean; isDirectCardHit?: boolean; source?: 'player' | 'none' | EnemyState }
 ): { hpLoss: number; killed: boolean } {
   if (!enemy.alive || amount <= 0) return { hpLoss: 0, killed: false };
 
@@ -629,7 +827,19 @@ function dealDamageToEnemyMut(
   }
 
   const player = battle.players[0];
-  let finalAmt = amount + (player?.counters.activeGradientDmg ?? 0);
+  // Elemental Freeze (冰冻): next X damage instances caused by this unit deal -50% damage.
+  const source = opts?.source ?? 'player';
+  let sourceBase = amount;
+  if (source === 'player' && player && (player.elements?.cryo ?? 0) > 0) {
+    sourceBase = Math.floor(sourceBase * 0.5);
+    consumeElementChargeMut(player, 'cryo');
+    addEvent(battle, 'player', 'debuff', '❄️冰冻 -50%');
+  } else if (typeof source === 'object' && source && (source.elements?.cryo ?? 0) > 0) {
+    sourceBase = Math.floor(sourceBase * 0.5);
+    consumeElementChargeMut(source, 'cryo');
+    addEvent(battle, source.uid, 'debuff', '❄️冰冻 -50%');
+  }
+  let finalAmt = sourceBase + (player?.counters.activeGradientDmg ?? 0);
   // Hallucination Weaver shard damage mitigation
   if (
     enemy.defId === 'hallucination_weaver' &&
@@ -650,9 +860,11 @@ function dealDamageToEnemyMut(
   if (enemy.exposeBonus > 0) {
     finalAmt += enemy.exposeBonus;
   }
-  // Elemental Volt (触电): +25% incoming damage
-  if ((enemy.elements?.volt ?? 0) > 0) {
-    finalAmt = Math.round(finalAmt * 1.25);
+  // Elemental Thermal (过热): next X incoming damage instances taken +50%
+  if ((enemy.elements?.thermal ?? 0) > 0 && finalAmt > 0) {
+    finalAmt = Math.round(finalAmt * 1.5);
+    consumeElementChargeMut(enemy, 'thermal');
+    addEvent(battle, enemy.uid, 'debuff', '🔥过热 +50%');
   }
   // Single-hit damage cap (e.g. 免费版限额试算机: max 8 dmg/hit)
   const singleCapTrait = enemy.traits.find((t) => t.id === 'max_single_hit');
@@ -686,7 +898,7 @@ function dealDamageToEnemyMut(
   if (escThorns && enemy.alive && player && opts?.isDirectCardHit !== false && enemy.thorns > 0) {
     const retaliate = enemy.thorns;
     enemy.thorns += escThorns.secondaryValue ?? 1;
-    dealDamageToPlayerMut(battle, player, retaliate);
+    dealDamageToPlayerMut(battle, player, retaliate, enemy);
     addEvent(battle, 'player', 'debuff', `反伤 -${retaliate}`);
   }
 
@@ -872,8 +1084,8 @@ function triggerArchiveEchoMut(
 ): number {
   let dmg = 0;
   if (player.powers.archiveEchoBlock > 0) {
-    player.block += player.powers.archiveEchoBlock;
-    addEvent(battle, 'player', 'block', `归档回响 +${player.powers.archiveEchoBlock}`);
+    const gain = gainPlayerBlockMut(battle, player, player.powers.archiveEchoBlock);
+    if (gain > 0) addEvent(battle, 'player', 'block', `归档回响 +${gain}`);
   }
   if (player.powers.archiveEchoDmg > 0) {
     dmg += dealDamageToRandomEnemyMut(battle, player.powers.archiveEchoDmg);
@@ -883,9 +1095,9 @@ function triggerArchiveEchoMut(
     addEvent(battle, 'player', 'spark', `梯度 -${player.powers.gradientPerTrigger}`);
   }
   if (player.relics.includes('archive_capacitor')) {
-    player.block += 3;
+    const gain = gainPlayerBlockMut(battle, player, 3);
     addRelicTrigger(battle, player, 'archive_capacitor');
-    addEvent(battle, 'player', 'block', '冷存电容 +3护甲');
+    addEvent(battle, 'player', 'block', `冷存电容 +${gain}护甲`);
   }
   if (
     archivedDefId &&
@@ -1053,10 +1265,10 @@ function addBusyToDrawTopMut(
     if (forceOpen) player.openSourceCount += 1;
     addCardTransfer(battle, source, 'draw', 'ds_busy_token', 'busy');
     if (player.relics.includes('busy_cushion')) {
-      player.block += 3;
+      const gain = gainPlayerBlockMut(battle, player, 3);
       dealDamageToRandomEnemyMut(battle, 4);
       addRelicTrigger(battle, player, 'busy_cushion');
-      addEvent(battle, 'player', 'spark', '疯狂重试 4伤/+3甲');
+      addEvent(battle, 'player', 'spark', `疯狂重试 4伤/+${gain}甲`);
     }
   }
   addEvent(battle, 'player', 'debuff', `繁忙 +${count}`);
@@ -1090,7 +1302,7 @@ function dealDamageToPlayerMut(
 
   if (player.turingReflectAttacksThisTurn) {
     if (attacker && attacker.alive) {
-      dealDamageToEnemyMut(battle, attacker, rawAmount, { ignoreBlock: true });
+      dealDamageToEnemyMut(battle, attacker, rawAmount, { ignoreBlock: true, source: attacker });
       addEvent(battle, attacker.uid, 'spark', `停机反噬 -${rawAmount}`);
       battle.log.push(`【图灵机停机令】将 ${rawAmount} 点攻击伤害直接反噬给 ${attacker.name}！`);
     } else {
@@ -1118,10 +1330,10 @@ function dealDamageToPlayerMut(
       addEvent(battle, 'player', 'spark', `蒙特卡洛反击 全${player.powers.mctsGuardrailAoE}伤`);
     }
     if (player.relics.includes('guardrail_pack')) {
-      player.block += 6;
+      const gain = gainPlayerBlockMut(battle, player, 6);
       drawCardsMut(battle, player, 1);
       addRelicTrigger(battle, player, 'guardrail_pack');
-      addEvent(battle, 'player', 'spark', '护栏模组 +6护甲/+1抽');
+      addEvent(battle, 'player', 'spark', `护栏模组 +${gain}护甲/+1抽`);
     }
     if (
       attacker &&
@@ -1143,8 +1355,20 @@ function dealDamageToPlayerMut(
   }
 
   let amount = rawAmount;
+  // Elemental Freeze (冰冻) on attacker: next X damage instances dealt -50%
+  if (attacker && (attacker.elements?.cryo ?? 0) > 0) {
+    amount = Math.floor(amount * 0.5);
+    consumeElementChargeMut(attacker, 'cryo');
+    addEvent(battle, attacker.uid, 'debuff', '❄️冰冻 -50%');
+  }
   if (player.halveDamageTurns > 0) {
     amount = Math.floor(amount * 0.5);
+  }
+  // Elemental Thermal (过热) on player: next X incoming damage instances +50%
+  if ((player.elements?.thermal ?? 0) > 0) {
+    amount = Math.round(amount * 1.5);
+    consumeElementChargeMut(player, 'thermal');
+    addEvent(battle, 'player', 'debuff', '🔥过热 +50%');
   }
   if (player.damageCapThisTurn !== null && amount > player.damageCapThisTurn) {
     amount = player.damageCapThisTurn;
@@ -1165,10 +1389,10 @@ function dealDamageToPlayerMut(
     !player.counters.heatsinkTriggeredBattle
   ) {
     player.counters.heatsinkTriggeredBattle = 1;
-    player.block += 15;
+    const gain = gainPlayerBlockMut(battle, player, 15);
     player.energy += 1;
     addRelicTrigger(battle, player, 'salvaged_heatsink');
-    addEvent(battle, 'player', 'spark', '散热片救急 +15甲/+1算力');
+    addEvent(battle, 'player', 'spark', `散热片救急 +${gain}甲/+1算力`);
   }
 
   // UPS Backup Battery: ONCE PER ENTIRE RUN (persisted via exhaustedRelics!)
@@ -1488,6 +1712,7 @@ export function startBattle(params: StartBattleParams): BattleState {
       archiveEchoDmg: 0,
       archiveEchoBlock: 0,
       cardPlayPingDmg: 0,
+      cardPlayBlock: 0,
       retainBlockMax: 0,
       retainBlockPercent: 0,
       infiniteContextHandMax: 0,
@@ -1787,6 +2012,9 @@ export function canPlayCard(battle: BattleState, cardUid: string): boolean {
   if (!inst) return false;
   const card = resolveCard(inst);
   if (card.unplayable) return false;
+  if (card.target === 'ally' && !battle.players.some((p, idx) => idx !== 0 && p.hp > 0)) {
+    return false;
+  }
 
   // Enemy card-play restrictions (card_play_cap, lockedKind, lockedRarity)
   for (const e of battle.enemies) {
@@ -1813,11 +2041,25 @@ function executeEffectsPassMut(
   card: ResolvedCard,
   effects: CardEffect[],
   cardsPlayedBefore: number,
-  initialTarget?: EnemyState
+  initialTarget?: EnemyState,
+  targetAllyId?: string
 ): { dmgDealt: number; triggeredThink: boolean } {
   let targetEnemy = initialTarget;
   let dmgDealt = 0;
   let triggeredThink = false;
+  // Co-op events use the acting player's id for teammates and `'player'` for self,
+  // so the slot-oriented client view can map its own events consistently.
+  const teamTarget = (p: PlayerState) => (p.id === player.id ? 'player' : p.id);
+  const getTargetAlly = (): PlayerState | undefined => {
+    if (targetAllyId) {
+      const matched = next.players.find(
+        (p) => p.id === targetAllyId && p.hp > 0 && p.id !== player.id
+      );
+      if (matched) return matched;
+    }
+    // Free/replayed cards have no explicit target: pick the first living teammate.
+    return next.players.find((p) => p.hp > 0 && p.id !== player.id);
+  };
 
   for (const eff of effects) {
     // ===== 深思(X) 判定：本回合在此前已打出至少 X 张牌（减去 R1 推演晶核 & 能力阈值减免） =====
@@ -1827,6 +2069,14 @@ function executeEffectsPassMut(
         continue;
       }
       triggeredThink = true;
+    }
+
+    // ===== 病毒(X)：下 X 次造成的任意效果有 50% 概率丢失（每个具体效果独立判定并消耗 1 次） =====
+    if (
+      eff.type !== 'think_self_discount' &&
+      rollVirusFizzleMut(next, player, teamTarget(player), '你', card.name)
+    ) {
+      continue;
     }
 
     switch (eff.type) {
@@ -1910,6 +2160,92 @@ function executeEffectsPassMut(
         drawCardsMut(next, player, eff.value);
         break;
       }
+      case 'coop_energy_all': {
+        for (const ally of next.players) {
+          if (ally.hp <= 0) continue;
+          ally.energy += eff.value;
+          addEvent(next, teamTarget(ally), 'buff', `算力 +${eff.value}`);
+        }
+        next.log.push(`联机支援：所有友方获得 ${eff.value} 点算力。`);
+        break;
+      }
+      case 'coop_draw_all': {
+        for (const ally of next.players) {
+          if (ally.hp <= 0) continue;
+          drawCardsMut(next, ally, eff.value);
+        }
+        next.log.push(`联机支援：所有友方各抽 ${eff.value} 张牌。`);
+        break;
+      }
+      case 'coop_block_all': {
+        for (const ally of next.players) {
+          if (ally.hp <= 0) continue;
+          addPlayerBlockMut(next, ally, eff.value, undefined, teamTarget(ally));
+        }
+        next.log.push(`联机支援：所有友方获得 ${eff.value} 点护甲。`);
+        break;
+      }
+      case 'coop_heal_all': {
+        for (const ally of next.players) {
+          if (ally.hp <= 0) continue;
+          const healed = Math.min(ally.maxHp - ally.hp, eff.value);
+          ally.hp += healed;
+          if (healed > 0) addEvent(next, teamTarget(ally), 'heal', `+${healed}`);
+        }
+        break;
+      }
+      case 'coop_energy_ally': {
+        const ally = getTargetAlly();
+        if (!ally) break;
+        ally.energy += eff.value;
+        addEvent(next, ally.id, 'buff', `算力 +${eff.value}`);
+        break;
+      }
+      case 'coop_draw_ally': {
+        const ally = getTargetAlly();
+        if (!ally) break;
+        drawCardsMut(next, ally, eff.value);
+        break;
+      }
+      case 'coop_block_ally': {
+        const ally = getTargetAlly();
+        if (!ally) break;
+        addPlayerBlockMut(next, ally, eff.value, undefined, ally.id);
+        break;
+      }
+      case 'coop_heal_ally': {
+        const ally = getTargetAlly();
+        if (!ally) break;
+        const healed = Math.min(ally.maxHp - ally.hp, eff.value);
+        ally.hp += healed;
+        if (healed > 0) addEvent(next, ally.id, 'heal', `+${healed}`);
+        break;
+      }
+      case 'coop_guardrail_ally': {
+        const ally = getTargetAlly();
+        if (!ally) break;
+        ally.negateHits += eff.value;
+        addEvent(next, ally.id, 'buff', `护栏 +${eff.value}`);
+        break;
+      }
+      case 'coop_grant_power_ally': {
+        const ally = getTargetAlly();
+        if (!ally) break;
+        if (grantCoopPowerMut(ally, eff.cardId, eff.value)) {
+          addEvent(next, ally.id, 'buff', `联机能力 +${eff.value}`);
+        }
+        break;
+      }
+      case 'coop_grant_power_all': {
+        for (const ally of next.players) {
+          if (ally.hp <= 0) continue;
+          if (grantCoopPowerMut(ally, eff.cardId, eff.value)) {
+            addEvent(next, teamTarget(ally), 'buff', `联机能力 +${eff.value}`);
+          }
+        }
+        next.log.push(`联机支援：所有友方获得持续能力。`);
+        break;
+      }
       case 'energy': {
         player.energy += eff.value;
         addEvent(next, 'player', 'buff', `算力 +${eff.value}`);
@@ -1977,8 +2313,7 @@ function executeEffectsPassMut(
       }
       case 'block_per_cards_turn': {
         const blk = eff.value + cardsPlayedBefore * (eff.secondaryValue ?? 2);
-        player.block += blk;
-        addEvent(next, 'player', 'block', `护甲 +${blk}`);
+        addPlayerBlockMut(next, player, blk);
         break;
       }
 
@@ -2024,8 +2359,7 @@ function executeEffectsPassMut(
       }
       case 'block_per_zero_turn': {
         const blk = eff.value + player.zeroCostPlayedThisTurn * (eff.secondaryValue ?? 3);
-        player.block += blk;
-        addEvent(next, 'player', 'block', `护甲 +${blk}`);
+        addPlayerBlockMut(next, player, blk);
         break;
       }
       case 'retrieve_zero_from_discard': {
@@ -2232,8 +2566,7 @@ function executeEffectsPassMut(
         const busyInHand = player.hand.filter((c) => c.defId === 'ds_busy_token').length;
         const blk = busyInHand * eff.value;
         if (blk > 0) {
-          player.block += blk;
-          addEvent(next, 'player', 'block', `护甲 +${blk}`);
+          addPlayerBlockMut(next, player, blk);
         }
         break;
       }
@@ -2331,8 +2664,8 @@ function executeEffectsPassMut(
           }
           const totalDmg = busyCards.length * eff.value;
           const totalBlk = busyCards.length * (eff.secondaryValue ?? 6);
-          player.block += totalBlk;
-          addEvent(next, 'player', 'block', `剪枝护甲 +${totalBlk}`);
+          const gainBlk = gainPlayerBlockMut(next, player, totalBlk);
+          addEvent(next, 'player', 'block', `剪枝护甲 +${gainBlk}`);
           for (const e of next.enemies) {
             if (!e.alive) continue;
             dmgDealt += dealDamageToEnemyMut(next, e, totalDmg).hpLoss;
@@ -2415,8 +2748,8 @@ function executeEffectsPassMut(
       }
       case 'block_if_target_attacking': {
         if (targetEnemy && getIntentPreviewDamage(targetEnemy) > 0) {
-          player.block += eff.value;
-          addEvent(next, 'player', 'block', `对齐护甲 +${eff.value}`);
+          const gainBlk = gainPlayerBlockMut(next, player, eff.value);
+          addEvent(next, 'player', 'block', `对齐护甲 +${gainBlk}`);
         }
         break;
       }
@@ -3023,8 +3356,7 @@ function executeEffectsPassMut(
       case 'move_37_strike': {
         const target =
           targetEnemy && targetEnemy.alive ? targetEnemy : next.enemies.find((e) => e.alive);
-        player.block += eff.value;
-        addEvent(next, 'player', 'block', `护甲 +${eff.value}`);
+        addPlayerBlockMut(next, player, eff.value);
         if (target) {
           const it = target.currentIntent;
           const isAttacking =
@@ -3351,7 +3683,7 @@ export function playCard(
   battle: BattleState,
   cardUid: string,
   targetEnemyUid?: string,
-  options?: { freePlay?: boolean; autoDepth?: number }
+  options?: { freePlay?: boolean; autoDepth?: number; targetAllyId?: string }
 ): { battle: BattleState; damageDealt: number; played: boolean } {
   const freePlay = Boolean(options?.freePlay);
   if (freePlay) {
@@ -3382,6 +3714,23 @@ export function playCard(
 
   if (card.target === 'enemy' && !targetEnemy) {
     return { battle, damageDealt: 0, played: false };
+  }
+
+  // Co-op ally targeting: a manual play must name a living teammate (never self).
+  // Free/replayed support cards fall back to the first living teammate.
+  let targetAlly: PlayerState | undefined;
+  if (card.target === 'ally') {
+    if (options?.targetAllyId) {
+      targetAlly = next.players.find(
+        (p) => p.id === options.targetAllyId && p.hp > 0 && p.id !== player.id
+      );
+    }
+    if (!targetAlly && freePlay) {
+      targetAlly = next.players.find((p) => p.hp > 0 && p.id !== player.id);
+    }
+    if (!targetAlly) {
+      return { battle, damageDealt: 0, played: false };
+    }
   }
 
   // Record effective Deep Thought play count BEFORE this card (includes previous turn carry-over if 「等等，我再想想」 is active!)
@@ -3443,10 +3792,10 @@ export function playCard(
     card.kind === player.prevTurnFirstCardKind &&
     player.relics.includes('low_temp_sampler')
   ) {
-    player.block += 6;
+    const gain = gainPlayerBlockMut(next, player, 6);
     drawCardsMut(next, player, 1);
     addRelicTrigger(next, player, 'low_temp_sampler');
-    addEvent(next, 'player', 'spark', '零温锁定 +6甲/+1抽');
+    addEvent(next, 'player', 'spark', `零温锁定 +${gain}甲/+1抽`);
   }
 
   // Track 0-cost card plays (includes natural 0-cost, 服务器繁忙, 白饭, and cards discounted to 0 via 开源/部署!)
@@ -3577,7 +3926,8 @@ export function playCard(
       card,
       card.effects,
       cardsPlayedBefore,
-      targetEnemy
+      targetEnemy,
+      targetAlly?.id
     );
     totalDamageDealt += res.dmgDealt;
     if (res.triggeredThink) anyThinkTriggered = true;
@@ -3639,16 +3989,16 @@ export function playCard(
     addEvent(next, 'player', 'buff', '大铁盆饭勺 +1抽');
   }
   if (card.kind === 'power' && player.relics.includes('golden_citation')) {
-    player.block += 6;
+    const gain = gainPlayerBlockMut(next, player, 6);
     drawCardsMut(next, player, 1);
     addRelicTrigger(next, player, 'golden_citation');
-    addEvent(next, 'player', 'spark', '强行圆场 +6护甲/+1抽');
+    addEvent(next, 'player', 'spark', `强行圆场 +${gain}护甲/+1抽`);
   }
   if (player.cardsPlayedThisTurn === 4 && player.relics.includes('residual_link')) {
     player.hp = Math.min(player.maxHp, player.hp + 2);
-    player.block += 6;
+    const gain = gainPlayerBlockMut(next, player, 6);
     addRelicTrigger(next, player, 'residual_link');
-    addEvent(next, 'player', 'heal', '残差跳连 +2血/+6甲');
+    addEvent(next, 'player', 'heal', `残差跳连 +2血/+${gain}甲`);
   }
   if (player.cardsPlayedThisTurn === 5 && player.relics.includes('prompt_metronome')) {
     player.energy += 1;
@@ -3677,8 +4027,8 @@ export function playCard(
     addEvent(next, 'player', 'spark', '深思触发！');
 
     if (player.powers.thinkTriggerBonusBlock > 0) {
-      player.block += player.powers.thinkTriggerBonusBlock;
-      addEvent(next, 'player', 'block', `涌现护甲 +${player.powers.thinkTriggerBonusBlock}`);
+      const gain = gainPlayerBlockMut(next, player, player.powers.thinkTriggerBonusBlock);
+      addEvent(next, 'player', 'block', `涌现护甲 +${gain}`);
     }
     if (player.powers.thinkTriggerBonusDmg > 0) {
       totalDamageDealt += dealDamageToRandomEnemyMut(next, player.powers.thinkTriggerBonusDmg);
@@ -3694,8 +4044,8 @@ export function playCard(
   // ===== 0 费牌特色联动 =====
   if (playedAsZeroCost) {
     if (player.powers.zeroCostBlock > 0) {
-      player.block += player.powers.zeroCostBlock;
-      addEvent(next, 'player', 'block', `免费壁垒 +${player.powers.zeroCostBlock}`);
+      const gain = gainPlayerBlockMut(next, player, player.powers.zeroCostBlock);
+      addEvent(next, 'player', 'block', `免费壁垒 +${gain}`);
     }
     if (player.powers.zeroCostDmg > 0) {
       totalDamageDealt += dealDamageToRandomEnemyMut(next, player.powers.zeroCostDmg);
@@ -3705,7 +4055,7 @@ export function playCard(
       addEvent(next, 'player', 'buff', `零费流 +${player.powers.zeroCostDrawEvery2}抽`);
     }
     if (player.relics.includes('zero_capacitor') && player.zeroCostPlayedThisTurn === 3) {
-      player.block += 8;
+      gainPlayerBlockMut(next, player, 8);
       for (const e of next.enemies) {
         if (!e.alive) continue;
         totalDamageDealt += dealDamageToEnemyMut(next, e, 6).hpLoss;
@@ -3721,14 +4071,14 @@ export function playCard(
     player.busyConsumedThisTurn += 1;
     if (player.relics.includes('retry_router') && !player.firstBusyThisTurn) {
       player.firstBusyThisTurn = true;
-      player.block += 4;
+      const gain = gainPlayerBlockMut(next, player, 4);
       drawCardsMut(next, player, 1);
       addRelicTrigger(next, player, 'retry_router');
-      addEvent(next, 'player', 'buff', '重试网关 +4护甲/+1抽');
+      addEvent(next, 'player', 'buff', `重试网关 +${gain}护甲/+1抽`);
     }
     if (player.powers.busyStormBlock > 0) {
-      player.block += player.powers.busyStormBlock;
-      addEvent(next, 'player', 'block', `高并发 +${player.powers.busyStormBlock}`);
+      const gain = gainPlayerBlockMut(next, player, player.powers.busyStormBlock);
+      addEvent(next, 'player', 'block', `高并发 +${gain}`);
     }
     if (player.powers.busyStormDmg > 0) {
       totalDamageDealt += dealDamageToRandomEnemyMut(next, player.powers.busyStormDmg);
@@ -3780,8 +4130,8 @@ export function playCard(
       }
     }
     if (player.powers.openSourceBlock > 0) {
-      player.block += player.powers.openSourceBlock;
-      addEvent(next, 'player', 'block', `社区回潮 +${player.powers.openSourceBlock}`);
+      const gain = gainPlayerBlockMut(next, player, player.powers.openSourceBlock);
+      addEvent(next, 'player', 'block', `社区回潮 +${gain}`);
     }
     if (player.powers.openSourceAllDmg > 0) {
       for (const e of next.enemies) {
@@ -3797,6 +4147,10 @@ export function playCard(
   // ===== 高频输出 & 热重载 & 分词羽笔 =====
   if (player.powers.cardPlayPingDmg > 0) {
     totalDamageDealt += dealDamageToRandomEnemyMut(next, player.powers.cardPlayPingDmg);
+  }
+  if (player.powers.cardPlayBlock > 0) {
+    const gain = gainPlayerBlockMut(next, player, player.powers.cardPlayBlock);
+    addEvent(next, 'player', 'block', `共享协议 +${gain}`);
   }
   if (hotReloadAlreadyActive > 0) {
     drawCardsMut(next, player, hotReloadAlreadyActive);
@@ -3871,16 +4225,18 @@ export function playCard(
     const overfit = e.traits.find((t) => t.id === 'overfit_memory');
     if (overfit && prevKindThisTurn !== null && prevKindThisTurn === card.kind) {
       const blk = overfit.value ?? 4;
-      e.block += blk;
-      addEvent(next, e.uid, 'block', `过拟合 +${blk}护甲`);
+      const gain = reduceArmorGainByVoltMut(next, e, blk, e.uid);
+      e.block += gain;
+      addEvent(next, e.uid, 'block', `过拟合 +${gain}护甲`);
     }
     const zeroAudit = e.traits.find((t) => t.id === 'zero_audit');
     if (zeroAudit && playedAsZeroCost) {
       const blk = zeroAudit.value ?? 3;
       const every = zeroAudit.secondaryValue ?? 4;
-      e.block += blk;
+      const gain = reduceArmorGainByVoltMut(next, e, blk, e.uid);
+      e.block += gain;
       e.traitCounter += 1;
-      addEvent(next, e.uid, 'block', `审计 +${blk}护甲`);
+      addEvent(next, e.uid, 'block', `审计 +${gain}护甲`);
       if (e.traitCounter % every === 0) {
         e.overclock += 1;
         addEvent(next, e.uid, 'buff', '白嫖审计 过载+1');
@@ -4125,8 +4481,7 @@ export function resolvePendingHandChoice(
       next.log.push(`【${choice.sourceCardName}】归档了选中的 ${archived} 张手牌。`);
       if (choice.reward === 'block_per_archived') {
         const blk = archived * (choice.rewardValue ?? 4);
-        player.block += blk;
-        addEvent(next, 'player', 'block', `护甲 +${blk}`);
+        addPlayerBlockMut(next, player, blk);
       } else if (choice.reward === 'rice_and_open_per_archived') {
         addWhiteRiceTokensMut(next, player, archived * (choice.rewardValue ?? 1), {
           upgraded: choice.upgradedRice,
@@ -4229,19 +4584,6 @@ export function beginEndPlayerTurnPhase(battle: BattleState): BattleState {
     dealPiercingToPlayerMut(next, player, player.dotStacks!, '梯度泄漏');
   }
 
-  // Player Elemental Thermal burn & duration decay
-  if (player.elements) {
-    const decayed = decayElements(player.elements);
-    player.elements = decayed.next;
-    if (decayed.thermalBurn > 0) {
-      const burn = Math.min(player.block, decayed.thermalBurn);
-      player.block -= burn;
-      const hpBurn = decayed.thermalBurn - burn;
-      if (hpBurn > 0) dealPiercingToPlayerMut(next, player, hpBurn, '过热伤害');
-      else addEvent(next, 'player', 'block', `护甲抵消过热 ${burn}`);
-    }
-  }
-
   // Evaluate MOSS KPI task at player turn end
   for (const e of next.enemies) {
     if (!e.alive || !e.kpiTask) continue;
@@ -4256,12 +4598,13 @@ export function beginEndPlayerTurnPhase(battle: BattleState): BattleState {
     }
     if (passed) {
       player.energy += 1;
-      dealDamageToEnemyMut(next, e, 18, { ignoreBlock: true, isDirectCardHit: false });
+      dealDamageToEnemyMut(next, e, 18, { ignoreBlock: true, isDirectCardHit: false, source: 'none' });
       addEvent(next, e.uid, 'spark', 'KPI 达成！自损 18');
     } else {
       e.overclock += 2;
-      e.block += 10;
-      addEvent(next, e.uid, 'buff', 'KPI 未达标！过载+2/+10甲');
+      const blk = reduceArmorGainByVoltMut(next, e, 10, e.uid);
+      e.block += blk;
+      addEvent(next, e.uid, 'buff', `KPI 未达标！过载+2/+${blk}甲`);
     }
   }
 
@@ -4375,18 +4718,10 @@ export function resolveSingleEnemyTurn(battle: BattleState, enemyUid: string): B
     enemy.exposeBonus = 0;
   }
 
-  // Enemy elemental thermal burn & decay (on enemy's own turn start)
-  if (enemy.elements) {
-    const decayed = decayElements(enemy.elements);
-    enemy.elements = decayed.next;
-    if (enemy.innateElement) enemy.elements[enemy.innateElement] = 99;
-    if (decayed.thermalBurn > 0) {
-      dealDamageToEnemyMut(next, enemy, decayed.thermalBurn, { isDirectCardHit: false });
-      if (!enemy.alive) {
-        checkBattleStatusMut(next);
-        return next;
-      }
-    }
+  // Innate element refreshes each turn; regular element charges only deplete on trigger/reaction
+  if (enemy.innateElement) {
+    if (!enemy.elements) enemy.elements = {};
+    enemy.elements[enemy.innateElement] = 99;
   }
 
   // Twin Revive countdown (吉娃娃 / 蓝莓松饼)
@@ -4458,6 +4793,7 @@ export function resolveSingleEnemyTurn(battle: BattleState, enemyUid: string): B
       'openSourceBlock',
       'openSourceAllDmg',
       'cardPlayPingDmg',
+      'cardPlayBlock',
       'thinkEndTurnAllDmg',
       'archiveEchoDmg',
     ];
@@ -4539,7 +4875,7 @@ export function resolveSingleEnemyTurn(battle: BattleState, enemyUid: string): B
     } else if (enemy.examMode === 'defense') {
       if (enemy.examPassed) {
         examSkipAttack = true;
-        dealDamageToEnemyMut(next, enemy, 15, { ignoreBlock: true });
+        dealDamageToEnemyMut(next, enemy, 15, { ignoreBlock: true, source: 'none' });
         addEvent(next, enemy.uid, 'spark', '抗压考题达标！自损15');
       } else {
         addEvent(next, enemy.uid, 'buff', '抗压未过！终审连击');
@@ -4563,11 +4899,14 @@ export function resolveSingleEnemyTurn(battle: BattleState, enemyUid: string): B
   const hitPlayer = (rawBase: number) => {
     if (examSkipAttack) return;
     let dmg = Math.max(0, rawBase + enemy.overclock + clusterBonus - examFlatReduce);
-    if ((enemy.elements?.cryo ?? 0) > 0) dmg = Math.floor(dmg * 0.75);
     if (examHalveDmg) dmg = Math.floor(dmg * 0.5);
     dealDamageToPlayerMut(next, player, dmg, enemy);
   };
 
+  const intentFizzled = rollVirusFizzleMut(next, enemy, enemy.uid, enemy.name, intent.label);
+  if (intentFizzled) {
+    next.log.push(`${enemy.name} 的「${intent.label}」因病毒丢失，本回合未能生效。`);
+  } else {
   switch (intent.type) {
     case 'attack': {
       hitPlayer(intent.value);
@@ -4584,15 +4923,13 @@ export function resolveSingleEnemyTurn(battle: BattleState, enemyUid: string): B
       break;
     }
     case 'defend': {
-      enemy.block += intent.value;
-      addEvent(next, enemy.uid, 'block', `护甲 +${intent.value}`);
+      addEnemyBlockMut(next, enemy, intent.value);
       break;
     }
     case 'attack_defend': {
       hitPlayer(intent.value);
       if (intent.secondaryValue) {
-        enemy.block += intent.secondaryValue;
-        addEvent(next, enemy.uid, 'block', `护甲 +${intent.secondaryValue}`);
+        addEnemyBlockMut(next, enemy, intent.secondaryValue);
       }
       break;
     }
@@ -4600,8 +4937,7 @@ export function resolveSingleEnemyTurn(battle: BattleState, enemyUid: string): B
       enemy.overclock += intent.value;
       addEvent(next, enemy.uid, 'buff', `过载 +${intent.value}`);
       if (intent.secondaryValue) {
-        enemy.block += intent.secondaryValue;
-        addEvent(next, enemy.uid, 'block', `护甲 +${intent.secondaryValue}`);
+        addEnemyBlockMut(next, enemy, intent.secondaryValue);
       }
       break;
     }
@@ -4657,8 +4993,7 @@ export function resolveSingleEnemyTurn(battle: BattleState, enemyUid: string): B
     case 'guard_allies': {
       for (const ally of next.enemies) {
         if (!ally.alive) continue;
-        ally.block += intent.value;
-        addEvent(next, ally.uid, 'block', `护甲 +${intent.value}`);
+        addEnemyBlockMut(next, ally, intent.value);
       }
       if (intent.secondaryValue) hitPlayer(intent.secondaryValue);
       break;
@@ -4681,8 +5016,9 @@ export function resolveSingleEnemyTurn(battle: BattleState, enemyUid: string): B
         addEvent(next, 'player', 'debuff', `撤回「${getCardDef(dropped.defId).name}」`);
       }
       if (discardedHigh) {
-        enemy.block += 8;
-        addEvent(next, enemy.uid, 'block', '撤回高费 +8甲');
+        const gain = reduceArmorGainByVoltMut(next, enemy, 8, enemy.uid);
+        enemy.block += gain;
+        addEvent(next, enemy.uid, 'block', `撤回高费 +${gain}甲`);
       }
       if (intent.secondaryValue) hitPlayer(intent.secondaryValue);
       break;
@@ -4768,6 +5104,7 @@ export function resolveSingleEnemyTurn(battle: BattleState, enemyUid: string): B
       }
       break;
     }
+  }
   }
 
   // Traffic Hunger (`热搜复读机`): if didn't take >= 10 HP damage this turn, overclock +1!
@@ -5054,6 +5391,32 @@ export function startNextPlayerTurn(battle: BattleState): BattleState {
   return next;
 }
 
+/** Pure wrapper: applies one element to a living enemy and resolves pairwise reactions. */
+export function applyElementToEnemy(
+  battle: BattleState,
+  enemyUid: string,
+  element: ElementType,
+  value = 2
+): BattleState {
+  return applyElementSequenceToEnemy(battle, enemyUid, [{ element, value }]);
+}
+
+/** Pure wrapper: applies an ordered batch of elements (reaction order) to a living enemy. */
+export function applyElementSequenceToEnemy(
+  battle: BattleState,
+  enemyUid: string,
+  sequence: Array<{ element: ElementType; value?: number }>
+): BattleState {
+  if (battle.status !== 'ongoing') return battle;
+  const next = cloneBattle(battle);
+  const enemy = next.enemies.find((e) => e.uid === enemyUid && e.alive);
+  if (enemy) {
+    applyElementSequenceToEnemyMut(next, enemy, sequence);
+  }
+  checkBattleStatusMut(next);
+  return next;
+}
+
 /**
  * Full synchronous End Turn helper (exact deterministic composition of the 3 turn phases).
  */
@@ -5251,14 +5614,17 @@ export function playCardForPlayer(
   battle: BattleState,
   playerIndex: number,
   cardUid: string,
-  targetEnemyUid?: string
+  targetEnemyUid?: string,
+  targetAllySlot?: number
 ): ReturnType<typeof playCard> {
   const player = battle.players[playerIndex];
   if (!player || player.hp <= 0 || battle.status !== 'ongoing') {
     return { battle, played: false, damageDealt: 0 };
   }
+  const targetAllyId =
+    targetAllySlot !== undefined ? battle.players[targetAllySlot]?.id : undefined;
   const { battle: restoredBattle, result } = withPlayerAtSlotZero(battle, playerIndex, (b) => {
-    const res = playCard(b, cardUid, targetEnemyUid);
+    const res = playCard(b, cardUid, targetEnemyUid, { targetAllyId });
     return { battle: res.battle, result: res };
   });
   return { ...result, battle: restoredBattle };

@@ -1,5 +1,5 @@
 import { TOTAL_ACTS } from './data/acts';
-import { getCardDef, resolveCard } from './data/cards';
+import { COOP_STARTER_ALLY_CARD_IDS, getCardDef, resolveCard } from './data/cards';
 import { getCharacterDef } from './data/characters';
 import { getBossPoolForAct, getEliteEncounterPool, getNormalEncounterPool } from './data/enemies';
 import { generateActMap, getSelectableNodeIds } from './map';
@@ -407,12 +407,14 @@ function finalizeCoopBattleIfEnded(state: CoopRoomState): CoopRoomState {
   }
 
   // Assign individual parallel post-battle rewards!
+  const coopPlayerCount = state.members.length;
   for (const m of state.members) {
     const pr = nextRuns[m.playerId];
     if (!pr) continue;
     const rw = buildRewardForCoopPlayer(
       pr,
-      b.nodeType === 'boss' ? 'boss' : b.nodeType === 'elite' ? 'elite' : 'battle'
+      b.nodeType === 'boss' ? 'boss' : b.nodeType === 'elite' ? 'elite' : 'battle',
+      coopPlayerCount
     );
     nextRuns[m.playerId] = {
       ...pr,
@@ -542,7 +544,23 @@ export function applyCoopAction(
       const playerRuns: Record<string, RunState> = {};
       for (const m of state.members) {
         const r = createInitialRun(m.characterId, ((seed + m.slot * 997) >>> 0) || 1337);
-        playerRuns[m.playerId] = { ...r, map };
+        // Every co-op run opens with a different ally-target support card so the
+        // P-targeting interaction is immediately playable instead of reward-only.
+        const starterCoopCardId =
+          state.members.length >= 2
+            ? COOP_STARTER_ALLY_CARD_IDS[m.slot % COOP_STARTER_ALLY_CARD_IDS.length]
+            : null;
+        const rWithCoopStarter: RunState = {
+          ...r,
+          deck: starterCoopCardId
+            ? [
+                ...r.deck,
+                { uid: `coop_starter_${m.slot}`, defId: starterCoopCardId, upgraded: false },
+              ]
+            : r.deck,
+          nextUid: starterCoopCardId ? r.nextUid + 1 : r.nextUid,
+        };
+        playerRuns[m.playerId] = { ...rWithCoopStarter, map };
       }
       return {
         ...state,
@@ -583,7 +601,8 @@ export function applyCoopAction(
         state.battle,
         member.slot,
         action.cardUid,
-        action.targetEnemyUid
+        action.targetEnemyUid,
+        action.targetAllySlot
       );
       if (!res.played) return state;
       const def = inst ? getCardDef(inst.defId) : null;

@@ -239,6 +239,15 @@ function ChoiceDeltaChips({
       color: '#FFFDF8',
     });
   }
+  if (choice.transformCards) {
+    chips.push({
+      key: 'xf_cards',
+      label: locale === 'en' ? 'Transform Cards' : '卡牌变形',
+      bg: '#7C3AED',
+      border: '#181A1F',
+      color: '#FFFDF8',
+    });
+  }
   if (choice.removeRandomRareOrEpicCard) {
     chips.push({
       key: 'rm_rare',
@@ -503,6 +512,7 @@ function hasChoicePills(choice: EventChoice): boolean {
       choice.upgradeAllBasics ||
       choice.duplicateRandomNonStarterCard ||
       choice.transformRandomBasicCard ||
+      choice.transformCards ||
       choice.removeRandomRareOrEpicCard ||
       choice.removeRandomBasicCard ||
       choice.removeRandomVirusRelic ||
@@ -2174,6 +2184,7 @@ function EventChoicePlaque({
     choice.upgradeAllBasics,
     choice.duplicateRandomNonStarterCard,
     choice.transformRandomBasicCard,
+    choice.transformCards,
     choice.removeRandomRareOrEpicCard,
     choice.removeRandomBasicCard,
     choice.removeRandomVirusRelic,

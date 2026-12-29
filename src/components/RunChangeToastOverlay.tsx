@@ -2,35 +2,17 @@ import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { RELIC_RARITY_COLOR } from '../engine/data/relics';
-import type { CardInstance } from '../engine/types';
 import { useI18n } from '../i18n';
+import type {
+  ResourceFxEvent,
+  RunChangeBatch,
+  RunChangeEvent,
+} from '../ui/runChanges';
 import { useViewportSize } from '../ui/useViewportSize';
-import { CARD_BASE_W, CardView } from './CardView';
+import { CARD_BASE_H, CARD_BASE_W, CardView } from './CardView';
 import { RelicBadge } from './GameArtUI';
 
-export interface RunChangeEvent {
-  id: number;
-  kind:
-    | 'card_gain'
-    | 'card_remove'
-    | 'card_upgrade'
-    | 'relic_gain'
-    | 'relic_remove'
-    | 'relic_exhaust';
-  card?: CardInstance;
-  relicId?: string;
-}
-
-export interface ResourceFxEvent {
-  id: number;
-  kind: 'gold_gain' | 'gold_spend' | 'hp_heal' | 'hp_loss' | 'max_hp_change';
-  amount: number;
-}
-
-export interface RunChangeBatch {
-  id: number;
-  items: RunChangeEvent[];
-}
+export type { ResourceFxEvent, RunChangeBatch, RunChangeEvent };
 
 type FxPhase = 'enter' | 'hold' | 'exit';
 
@@ -213,9 +195,84 @@ function RefineSparkBurst() {
   );
 }
 
-function findTargetCenter(kind: 'card_gain' | 'card_upgrade' | 'relic_gain'): { x: number; y: number; el: HTMLElement | null } {
+const MORPH_SHARDS = Array.from({ length: 22 }, (_, i) => {
+  const angle = (i / 22) * Math.PI * 2 + ((i % 2) - 0.5) * 0.22;
+  const dist = 86 + (i % 5) * 24;
+  const mx = `${Math.round(Math.cos(angle) * dist)}px`;
+  const my = `${Math.round(Math.sin(angle) * dist * 1.15)}px`;
+  const mr = `${(i % 2 === 0 ? 1 : -1) * (120 + (i % 4) * 45)}deg`;
+  const size = 5 + (i % 3) * 2.5;
+  const color = i % 4 === 0 ? '#22D3EE' : i % 4 === 1 ? '#A78BFA' : i % 4 === 2 ? '#7C3AED' : '#FFFFFF';
+  const delay = (i % 6) * 22;
+  return { mx, my, mr, size, color, delay, round: i % 2 !== 0 };
+});
+
+function MorphBurst() {
+  return (
+    <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-30 overflow-visible">
+      {/* Expanding double arcane hex/ring shockwaves (violet + cyan) */}
+      <span
+        data-fx-morph-ring="true"
+        className="animate-fx-morph-ring absolute left-1/2 top-1/2 h-[180px] w-[180px] border-[4px]"
+        style={{
+          borderColor: '#7C3AED',
+          boxShadow: '0 0 0 1.5px rgba(24,26,31,0.3), 0 0 26px rgba(124,58,237,0.75)',
+        }}
+      />
+      <span
+        data-fx-morph-ring="true"
+        className="animate-fx-morph-ring absolute left-1/2 top-1/2 h-[146px] w-[146px] border-[2.5px]"
+        style={{
+          borderColor: '#06B6D4',
+          animationDelay: '70ms',
+          boxShadow: '0 0 18px rgba(6,182,212,0.6)',
+        }}
+      />
+
+      {/* Diagonal cyan-violet specular sheen sweep */}
+      <div className="absolute inset-0 overflow-hidden rounded-[8px]">
+        <span
+          className="animate-fx-morph-sheen absolute -inset-y-6 left-0 w-[46%]"
+          style={{
+            background:
+              'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(165,243,252,0.85) 45%, rgba(216,180,254,0.9) 65%, rgba(255,255,255,0) 100%)',
+          }}
+        />
+      </div>
+
+      {/* 22 cyber-magic shards / sparks bursting outward */}
+      {MORPH_SHARDS.map((sh, idx) => (
+        <span
+          key={idx}
+          data-fx-morph-spark="true"
+          className="animate-fx-morph-spark absolute left-1/2 top-1/2"
+          style={
+            {
+              width: sh.size + 1,
+              height: sh.size + 1,
+              marginLeft: -(sh.size + 1) / 2,
+              marginTop: -(sh.size + 1) / 2,
+              borderRadius: sh.round ? '9999px' : '1px',
+              backgroundColor: sh.color,
+              border: '1px solid rgba(24,26,31,0.45)',
+              boxShadow: `0 0 10px ${sh.color}, 0 2px 6px rgba(24,26,31,0.25)`,
+              animationDelay: `${sh.delay}ms`,
+              '--mx': sh.mx,
+              '--my': sh.my,
+              '--mr': sh.mr,
+            } as CSSProperties
+          }
+        />
+      ))}
+    </div>
+  );
+}
+
+function findTargetCenter(
+  kind: 'card_gain' | 'card_upgrade' | 'card_transform' | 'relic_gain'
+): { x: number; y: number; el: HTMLElement | null } {
   const selectors =
-    kind === 'card_gain' || kind === 'card_upgrade'
+    kind === 'card_gain' || kind === 'card_upgrade' || kind === 'card_transform'
       ? ['[data-deck-btn="true"]', '[data-map-open-deck="true"]']
       : ['[data-relics-btn="true"]', '[data-deck-btn="true"]'];
   for (const sel of selectors) {
@@ -228,7 +285,7 @@ function findTargetCenter(kind: 'card_gain' | 'card_upgrade' | 'relic_gain'): { 
     }
   }
   return {
-    x: kind === 'card_gain' ? window.innerWidth - 46 : window.innerWidth - 104,
+    x: kind === 'relic_gain' ? window.innerWidth - 104 : window.innerWidth - 46,
     y: 26,
     el: null,
   };
@@ -257,29 +314,39 @@ export function RunChangeToastOverlay({
   );
   const shown = batch.items.slice(0, hasRelic ? 3 : 4);
   const hasCard = shown.some(
-    (it) => it.kind === 'card_gain' || it.kind === 'card_remove' || it.kind === 'card_upgrade'
+    (it) =>
+      it.kind === 'card_gain' ||
+      it.kind === 'card_remove' ||
+      it.kind === 'card_upgrade' ||
+      it.kind === 'card_transform'
   );
   const isMixedCardAndRelic = hasCard && hasRelic;
   const hasRemove = shown.some(
     (it) => it.kind === 'card_remove' || it.kind === 'relic_remove' || it.kind === 'relic_exhaust'
   );
   const hasUpgrade = shown.some((it) => it.kind === 'card_upgrade');
+  const hasTransform = shown.some((it) => it.kind === 'card_transform');
   const isMultiShown = shown.length > 1;
-  const holdMs = hasRelic
+  const holdMs = hasTransform
     ? isMultiShown
-      ? 1220
-      : 1050
-    : hasUpgrade
+      ? 1280
+      : 1120
+    : hasRelic
       ? isMultiShown
-        ? 1100
-        : 900
-      : hasRemove
+        ? 1220
+        : 1050
+      : hasUpgrade
         ? isMultiShown
-          ? 720
-          : 540
-        : isMultiShown
-          ? 860
-          : 680;
+          ? 1100
+          : 900
+        : hasRemove
+          ? isMultiShown
+            ? 720
+            : 540
+          : isMultiShown
+            ? 860
+            : 680;
+  const revealDelayMs = hasTransform ? 280 : 220;
   const exitMs = hasRemove ? 720 : 440;
 
   const startExit = () => {
@@ -292,7 +359,14 @@ export function RunChangeToastOverlay({
     const pulseTargets = new Set<HTMLElement>();
 
     for (const item of shown) {
-      if (item.kind !== 'card_gain' && item.kind !== 'card_upgrade' && item.kind !== 'relic_gain') continue;
+      if (
+        item.kind !== 'card_gain' &&
+        item.kind !== 'card_upgrade' &&
+        item.kind !== 'card_transform' &&
+        item.kind !== 'relic_gain'
+      ) {
+        continue;
+      }
       const el = itemRefs.current.get(item.id);
       if (!el) continue;
       const r = el.getBoundingClientRect();
@@ -334,13 +408,13 @@ export function RunChangeToastOverlay({
 
     const tHold = window.setTimeout(() => {
       if (!exitedRef.current) setPhase('hold');
-    }, 220);
+    }, revealDelayMs);
     const tRefine = window.setTimeout(() => {
       if (!exitedRef.current) setRefinedRevealed(true);
-    }, 220);
+    }, revealDelayMs);
     const tExit = window.setTimeout(() => {
       startExit();
-    }, 220 + holdMs);
+    }, revealDelayMs + holdMs);
     phaseTimersRef.current.push(tHold, tRefine, tExit);
 
     return () => {
@@ -381,7 +455,13 @@ export function RunChangeToastOverlay({
   const relicIconSize =
     shown.length === 1 ? (isCompact ? 64 : 80) : isCompact ? 48 : 64;
 
-  const fxMode = hasUpgrade ? 'refine' : hasRemove ? 'shatter' : 'fly';
+  const fxMode = hasTransform
+    ? 'transform'
+    : hasUpgrade
+      ? 'refine'
+      : hasRemove
+        ? 'shatter'
+        : 'fly';
 
   return createPortal(
     <div
@@ -401,7 +481,12 @@ export function RunChangeToastOverlay({
         }`}
       >
         {shown.map((item) => {
-          const isGain = item.kind === 'card_gain' || item.kind === 'card_upgrade' || item.kind === 'relic_gain';
+          const isTransform = item.kind === 'card_transform';
+          const isGain =
+            item.kind === 'card_gain' ||
+            item.kind === 'card_upgrade' ||
+            isTransform ||
+            item.kind === 'relic_gain';
           const isUpgrade = item.kind === 'card_upgrade';
           const isRemove = !isGain;
           const isExiting = phase === 'exit';
@@ -412,8 +497,13 @@ export function RunChangeToastOverlay({
               ? ({ '--fly-tx': `${fly.tx}px`, '--fly-ty': `${fly.ty}px` } as CSSProperties)
               : {};
 
-          const bodyAnimClass =
-            phase === 'enter'
+          const bodyAnimClass = isTransform
+            ? isExiting
+              ? 'animate-fx-fly'
+              : phase === 'enter'
+                ? 'animate-fx-enter'
+                : ''
+            : phase === 'enter'
               ? 'animate-fx-enter'
               : isExiting
                 ? isGain
@@ -423,7 +513,12 @@ export function RunChangeToastOverlay({
                   ? 'animate-fx-refine-pop'
                   : '';
 
-          if (item.kind === 'card_gain' || item.kind === 'card_remove' || item.kind === 'card_upgrade') {
+          if (
+            item.kind === 'card_gain' ||
+            item.kind === 'card_remove' ||
+            item.kind === 'card_upgrade' ||
+            item.kind === 'card_transform'
+          ) {
             if (!item.card) return null;
             const displayedCard =
               isUpgrade && !refinedRevealed ? { ...item.card, upgraded: false } : item.card;
@@ -443,9 +538,11 @@ export function RunChangeToastOverlay({
                   style={{
                     background: isRemove
                       ? 'radial-gradient(circle, rgba(224,72,50,0.34) 0%, rgba(224,72,50,0) 70%)'
-                      : isUpgrade
-                        ? 'radial-gradient(circle, rgba(240,190,0,0.44) 0%, rgba(52,211,153,0.24) 48%, rgba(240,190,0,0) 74%)'
-                        : 'radial-gradient(circle, rgba(13,148,136,0.30) 0%, rgba(240,190,0,0.16) 45%, rgba(240,190,0,0) 72%)',
+                      : isTransform
+                        ? 'radial-gradient(circle, rgba(124,58,237,0.44) 0%, rgba(6,182,212,0.24) 48%, rgba(124,58,237,0) 74%)'
+                        : isUpgrade
+                          ? 'radial-gradient(circle, rgba(240,190,0,0.44) 0%, rgba(52,211,153,0.24) 48%, rgba(240,190,0,0) 74%)'
+                          : 'radial-gradient(circle, rgba(13,148,136,0.30) 0%, rgba(240,190,0,0.16) 45%, rgba(240,190,0,0) 72%)',
                   }}
                 />
 
@@ -456,13 +553,23 @@ export function RunChangeToastOverlay({
                   }`}
                   style={{
                     backgroundColor: 'rgba(24,26,31,0.9)',
-                    color: isRemove ? '#FCA5A5' : '#F0BE00',
+                    color: isRemove ? '#FCA5A5' : isTransform ? '#DDD6FE' : '#F0BE00',
                     clipPath: 'polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%)',
                     boxShadow: '0 6px 14px rgba(24,26,31,0.22)',
                   }}
                 >
-                  <span style={{ color: isRemove ? '#E04832' : isUpgrade ? '#34D399' : '#0D9488' }}>
-                    {isRemove ? '▼' : isUpgrade ? '★' : '▲'}
+                  <span
+                    style={{
+                      color: isRemove
+                        ? '#E04832'
+                        : isTransform
+                          ? '#A78BFA'
+                          : isUpgrade
+                            ? '#34D399'
+                            : '#0D9488',
+                    }}
+                  >
+                    {isRemove ? '▼' : isUpgrade ? '★' : isTransform ? '◆' : '▲'}
                   </span>
                   <span>
                     {isRemove
@@ -473,9 +580,13 @@ export function RunChangeToastOverlay({
                         ? isEn
                           ? 'CARD REFINED'
                           : '精炼升级'
-                        : isEn
-                          ? 'CARD ADDED'
-                          : '获得卡牌'}
+                        : isTransform
+                          ? isEn
+                            ? 'CARD TRANSFORMED'
+                            : '卡牌变形'
+                          : isEn
+                            ? 'CARD ADDED'
+                            : '获得卡牌'}
                   </span>
                 </div>
 
@@ -489,19 +600,77 @@ export function RunChangeToastOverlay({
                   <div
                     style={{
                       ...bodyStyle,
+                      ...(isTransform
+                        ? {
+                            width: Math.round(CARD_BASE_W * cardScale),
+                            height: Math.round(CARD_BASE_H * cardScale),
+                            perspective: '900px',
+                          }
+                        : {}),
                       filter: 'drop-shadow(0 18px 34px rgba(24,26,31,0.34))',
                     }}
                     className={bodyAnimClass}
                   >
-                    <CardView
-                      instance={displayedCard}
-                      scale={cardScale}
-                      playable={false}
-                      showKeywords={false}
-                      nativeTitle={false}
-                    />
+                    {isTransform && item.card ? (
+                      <div
+                        data-morph-stage="true"
+                        data-morph-revealed={refinedRevealed ? 'true' : 'false'}
+                        className="relative h-full w-full"
+                      >
+                        {!refinedRevealed ? (
+                          <div className="animate-fx-morph-charge h-full w-full">
+                            <CardView
+                              instance={item.fromCard ?? item.card}
+                              scale={cardScale}
+                              playable={false}
+                              showKeywords={false}
+                              nativeTitle={false}
+                            />
+                          </div>
+                        ) : (
+                          <>
+                            {item.fromCard && (
+                              <div
+                                aria-hidden="true"
+                                data-morph-from-card={item.fromCard.defId}
+                                className="animate-fx-morph-out pointer-events-none absolute left-0 top-0 z-20"
+                              >
+                                <CardView
+                                  instance={item.fromCard}
+                                  scale={cardScale}
+                                  playable={false}
+                                  showKeywords={false}
+                                  nativeTitle={false}
+                                />
+                              </div>
+                            )}
+                            <div
+                              data-morph-to-card={item.card.defId}
+                              className="animate-fx-morph-in relative z-10"
+                            >
+                              <CardView
+                                instance={item.card}
+                                scale={cardScale}
+                                playable={false}
+                                showKeywords={false}
+                                nativeTitle={false}
+                              />
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    ) : (
+                      <CardView
+                        instance={displayedCard}
+                        scale={cardScale}
+                        playable={false}
+                        showKeywords={false}
+                        nativeTitle={false}
+                      />
+                    )}
                   </div>
                   {isUpgrade && refinedRevealed && !isExiting && <RefineSparkBurst />}
+                  {isTransform && refinedRevealed && !isExiting && <MorphBurst />}
                   {isExiting && isRemove && <GlassShatterBurst />}
                 </div>
               </div>

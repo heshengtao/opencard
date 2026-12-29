@@ -24,9 +24,13 @@ An independent, fan-made AI-model gijinka roguelike deckbuilding web game with a
   - 内置完整**知识库（Knowledge Base）**浏览卡牌、插件、关键词与角色设定。
   - 开发模式下支持 `?studio=1` 打开内置 **OpenCard Studio** 编辑与调试沙盒。
 - **丝滑战斗与全端适配**：
-  - **桌面端 / 平板横屏 / 手机横屏** 统一采用桌面端布局，并通过 `FitStage` 自动等比适配、零裁剪。
+  - **桌面端 / 平板横屏 / 手机横屏** 统一保留桌面端构图；战斗舞台在矮横屏下按视口整体严格等比缩放铺满屏幕（意图、血条、立绘比例一致并紧贴手牌区上方）；横屏地图自动定位到玩家当前节点并支持手指滑动。
   - **手机竖屏** 专属单手操作体验：真实手牌一步到位原地放大（无暗底浮层、越过长按菜单不缩回）、拉出手牌顶部即刻 0ms 释放、单敌自动锁定、回合结束零抖动、检查点/事件页纵向居中。
   - **状态变更提示动效**：获得或移除卡牌/插件时顶部滑入带倒计时进度条的动画提示条。
+- **全局设置、全屏开关与 PWA**：
+  - 所有界面均可一键打开系统设置，支持中英文切换、「全屏模式」开关（隐藏浏览器标签栏与地址栏）以及 PWA 安装入口/引导。
+  - 支持安装为 PWA 到桌面 / 主屏幕：Android/桌面端以 `display_override: ["fullscreen", "standalone"]` 全屏独立窗口打开；iOS 通过「添加到主屏幕」以 `apple-mobile-web-app-capable` 独立窗口打开，均无浏览器地址栏与标签页，并支持离线启动。
+- **开源社区入口**：主界面右上角提供带 GitHub 图标的「去GitHub提issue和PR」按钮，新标签页直达仓库。
 - **移动端轻量化图片管道**：
   - `scripts/build-mobile-assets.mjs` 使用 `cwebp` 生成 `/assets-m/` 手机端轻量化镜像（**252 张图从 `16.96 MB` 压缩至 `4.71 MB`，减少 `72.2%`**）。
   - 手机端自动加载 `/assets-m/`，桌面端和平板继续使用高清 `/assets/`。
@@ -60,6 +64,12 @@ npm test
 # 生成 / 增量更新手机端轻量化 WebP 资源（需本机安装 cwebp）
 npm run build:mobile-assets
 
+# 联机 P 标选靶 / 短屏布局 / 知识库真实浏览器校验与截图（需先启动 dev server）
+npm run verify:coop
+
+# 移动端横屏修复、全局设置/全屏与 PWA 离线能力端到端校验（自动构建并启动本地服务）
+npm run test:ux-pwa
+
 # 类型检查与生产构建
 npm run build
 
@@ -81,6 +91,7 @@ opencard/
 │   └── assets-m/                # 手机端轻量化 WebP 镜像（-72.2%）
 ├── scripts/
 │   ├── build-mobile-assets.mjs  # cwebp 批量增量压缩脚本
+│   ├── verify-coop-showcase.mjs # 联机卡牌、P 标选靶与竖屏布局校验 / 截图
 │   └── verify-mobile.mjs        # 移动端布局校验脚本
 ├── src/
 │   ├── engine/                  # 纯 TypeScript 游戏核心引擎与数据（卡牌/插件/事件/先驱/敌人/地图）

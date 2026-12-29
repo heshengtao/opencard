@@ -10,6 +10,7 @@ import {
 import { TOTAL_ACTS } from './data/acts';
 import {
   CARDS,
+  COOP_CARD_IDS,
   GIFT_CARD_IDS,
   getCardDef,
   getRewardPoolForCharacter,
@@ -44,6 +45,7 @@ import type {
   CharacterId,
   CheckpointOptionRoll,
   Context21State,
+  DeckCardTransformSpec,
   EventChoice,
   EventOutcomePayload,
   GameMode,
@@ -210,6 +212,117 @@ function addCardToRunDeck(
     return advanceQuests(updated, 'cards_gained', 1);
   }
   return updated;
+}
+
+/**
+ * Canonical in-place deck card transform shared by checkpoints, events, and declarative specs.
+ * Preserves each transformed card's `uid` and array position (so UI diffs emit `card_transform`,
+ * never `card_remove` + `card_gain`), and does NOT trigger new-card gain quests or `arch_seal`.
+ */
+export function transformDeckCards(run: RunState, spec: DeckCardTransformSpec): RunState {
+  const poolType = spec.pool ?? 'reward_elite';
+  let s = run.rngState;
+
+  const matchesTarget = (c: CardInstance): boolean => {
+    const def = getCardDef(c.defId);
+    switch (spec.target ?? 'starter') {
+      case 'basic':
+        return def.rarity === 'basic';
+      case 'status':
+        return def.kind === 'status';
+      case 'non_starter':
+        return !def.starter && def.kind !== 'status';
+      case 'all':
+        return true;
+      case 'starter':
+      default:
+        return Boolean(def.starter);
+    }
+  };
+
+  const explicitUidSet =
+    spec.targetUids && spec.targetUids.length > 0 ? new Set(spec.targetUids) : null;
+  let candidates: CardInstance[];
+  if (explicitUidSet) {
+    candidates = run.deck.filter((c) => explicitUidSet.has(c.uid));
+  } else {
+    candidates = run.deck.filter(matchesTarget);
+    // Legacy starter-transform fallback: if no starter cards remain, allow common cards.
+    if (candidates.length === 0 && (spec.target ?? 'starter') === 'starter') {
+      candidates = run.deck.filter((c) => getCardDef(c.defId).rarity === 'common');
+    }
+  }
+
+  if (candidates.length === 0) return run;
+
+  const rareEpicClassPool =
+    poolType === 'rare_epic_class'
+      ? Object.values(CARDS)
+          .filter(
+            (c) =>
+              c.owner === run.characterId &&
+              !c.isToken &&
+              (c.rarity === 'rare' || c.rarity === 'epic')
+          )
+          .map((c) => c.id)
+      : [];
+  const fixedPool = (spec.intoCardIds ?? []).filter(Boolean);
+
+  const rollResultDefId = (source: CardInstance): string => {
+    if (poolType === 'fixed') {
+      if (fixedPool.length === 0) return source.defId;
+      const pick = pickOneDeterministic(fixedPool, s);
+      s = pick.state;
+      return pick.item;
+    }
+    if (poolType === 'rare_epic_class') {
+      if (rareEpicClassPool.length === 0) return source.defId;
+      const pick = pickOneDeterministic(rareEpicClassPool, s);
+      s = pick.state;
+      return pick.item;
+    }
+    const rolled = rollCardChoices(run.characterId, s, 1, 'elite');
+    s = rolled.state;
+    return rolled.choices[0] ?? source.defId;
+  };
+
+  const replacements = new Map<string, CardInstance>();
+  const buildReplacement = (source: CardInstance) => {
+    const nextDefId = rollResultDefId(source);
+    if (nextDefId === source.defId) return;
+    replacements.set(source.uid, {
+      ...source,
+      defId: nextDefId,
+      upgraded: spec.preserveUpgraded ? source.upgraded : false,
+    });
+  };
+
+  if (explicitUidSet || spec.count === 'all') {
+    for (const c of candidates) {
+      buildReplacement(c);
+    }
+  } else {
+    let left = Math.max(0, Math.floor(spec.count ?? 1));
+    const avail = [...candidates];
+    while (left > 0 && avail.length > 0) {
+      const picked = pickOneDeterministic(avail, s);
+      s = picked.state;
+      const idx = avail.findIndex((c) => c.uid === picked.item.uid);
+      if (idx >= 0) avail.splice(idx, 1);
+      buildReplacement(picked.item);
+      left--;
+    }
+  }
+
+  if (replacements.size === 0) {
+    return { ...run, rngState: s };
+  }
+
+  return {
+    ...run,
+    deck: run.deck.map((c) => replacements.get(c.uid) ?? c),
+    rngState: s,
+  };
 }
 
 /**
@@ -495,9 +608,25 @@ function computeUpgradedChoiceIds(run: RunState, cardChoices: string[]): string[
 
 export function buildRewardForCoopPlayer(
   run: RunState,
-  nodeType: 'battle' | 'elite' | 'boss'
+  nodeType: 'battle' | 'elite' | 'boss',
+  playerCount = 2
 ): { reward: RewardState; state: number } {
-  return buildReward(run, nodeType);
+  const rolled = buildReward(run, nodeType);
+  if (playerCount < 2) return rolled;
+  // Every co-op clear offers at least one dedicated support card so the 12-card
+  // co-op pool is discoverable through normal play. Rerolls use the standard pool.
+  const pick = pickOneDeterministic(COOP_CARD_IDS, rolled.state);
+  const choices = [...rolled.reward.cardChoices];
+  if (choices.length === 0) choices.push(pick.item);
+  else choices[choices.length - 1] = pick.item;
+  return {
+    reward: {
+      ...rolled.reward,
+      cardChoices: choices,
+      upgradedChoiceIds: computeUpgradedChoiceIds(run, choices),
+    },
+    state: pick.state,
+  };
 }
 
 function buildReward(
@@ -1595,7 +1724,7 @@ function advanceQuests(run: RunState, trigger: RunQuestTrigger, amount: number):
   return next;
 }
 
-function applyEventOutcomePayload(
+export function applyEventOutcomePayload(
   run: RunState,
   payload: EventOutcomePayload,
   opts?: { fromQuest?: boolean }
@@ -1677,19 +1806,15 @@ function applyEventOutcomePayload(
     }
   }
   if (payload.transformRandomBasicCard) {
-    const starters = next.deck.filter((c) => getCardDef(c.defId).starter);
-    const pool = starters.length > 0 ? starters : next.deck.filter((c) => getCardDef(c.defId).rarity === 'common');
-    if (pool.length > 0) {
-      const p = pickOneDeterministic(pool, next.rngState);
-      next.rngState = p.state;
-      const rolled = rollCardChoices(next.characterId, next.rngState, 1, 'elite');
-      next.rngState = rolled.state;
-      const newDefId = rolled.choices[0];
-      if (newDefId) {
-        next.deck = next.deck.filter((c) => c.uid !== p.item.uid);
-        next = addCardToRunDeck(next, newDefId, false, opts);
-      }
-    }
+    next = transformDeckCards(next, {
+      count: 1,
+      target: 'starter',
+      pool: 'reward_elite',
+      preserveUpgraded: false,
+    });
+  }
+  if (payload.transformCards) {
+    next = transformDeckCards(next, payload.transformCards);
   }
   if (payload.removeRandomRareOrEpicCard) {
     const rares = next.deck.filter((c) => {
@@ -2323,6 +2448,11 @@ export function chooseCheckpointOption(run: RunState, optionId: string): RunStat
     }
   };
 
+  // Declarative in-place card transforms shared with event outcomes.
+  if (def.transformCards) {
+    next = transformDeckCards(next, def.transformCards);
+  }
+
   switch (roll.id) {
     // ===== 1. 图灵初火 TURING-0 =====
     case 't1_tape_prune': {
@@ -2345,22 +2475,6 @@ export function chooseCheckpointOption(run: RunState, optionId: string): RunStat
       break;
     }
     case 't2_rewrite_basics': {
-      const transformPool = Object.values(CARDS)
-        .filter(
-          (c) =>
-            c.owner === next.characterId &&
-            !c.isToken &&
-            (c.rarity === 'rare' || c.rarity === 'epic')
-        )
-        .map((c) => c.id);
-      if (transformPool.length > 0) {
-        next.deck = next.deck.map((c) => {
-          if (getCardDef(c.defId).rarity !== 'basic') return c;
-          const pick = pickOneDeterministic(transformPool, next.rngState);
-          next.rngState = pick.state;
-          return { ...c, defId: pick.item };
-        });
-      }
       next.gold = 0;
       next.hp = Math.max(1, next.hp - 8);
       break;

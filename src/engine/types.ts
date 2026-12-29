@@ -20,7 +20,7 @@ export type CardKind = 'attack' | 'skill' | 'power' | 'status' | 'gift';
 
 export type CardRarity = 'basic' | 'common' | 'rare' | 'epic' | 'legendary' | 'mythic' | 'special' | 'status';
 
-export type CardTarget = 'enemy' | 'all_enemies' | 'self';
+export type CardTarget = 'enemy' | 'all_enemies' | 'self' | 'ally' | 'allies';
 
 export type ArtMotif =
   | 'whale_tail'
@@ -48,6 +48,7 @@ export type ArtMotif =
   | 'quant_matrix';
 
 export type ElementType = 'thermal' | 'cryo' | 'volt' | 'entropy';
+/** Element charges: number X = remaining trigger count ("下X次"), not turn duration. */
 export type ElementMap = Partial<Record<ElementType, number>>;
 
 /**
@@ -206,7 +207,19 @@ export interface CardEffect {
     | 'apply_element' // 对目标施加 element 元素异常（持续 value 回合）
     | 'apply_element_all' // 对所有敌人施加 element 元素异常（持续 value 回合）
     | 'damage_all_if_element' // 对所有已附着任意元素的敌人造成 value 点穿甲伤害
-    | 'cleanse_and_reflect_elements'; // 获得 value 点护甲；清除自身全部元素并反弹给目标
+    | 'cleanse_and_reflect_elements' // 获得 value 点护甲；清除自身全部元素并反弹给目标
+    // Co-op Support (联机限定：全体友方或指定一名队友)
+    | 'coop_energy_all' // 所有存活友方各获得 value 点算力
+    | 'coop_draw_all' // 所有存活友方各抽 value 张牌
+    | 'coop_block_all' // 所有存活友方各获得 value 点护甲
+    | 'coop_heal_all' // 所有存活友方各回复 value 点生命
+    | 'coop_energy_ally' // 指定队友获得 value 点算力
+    | 'coop_draw_ally' // 指定队友抽 value 张牌
+    | 'coop_block_ally' // 指定队友获得 value 点护甲
+    | 'coop_heal_ally' // 指定队友回复 value 点生命
+    | 'coop_guardrail_ally' // 指定队友获得 value 层护栏
+    | 'coop_grant_power_ally' // 指定队友获得由 cardId 标识的持续能力（value 为其层数）
+    | 'coop_grant_power_all'; // 所有存活友方获得由 cardId 标识的持续能力
   value: number;
   times?: number;
   secondaryValue?: number;
@@ -236,6 +249,8 @@ export interface CardDef {
   unplayable?: boolean; // 不可执行
   isToken?: boolean; // 衍生/状态牌，不进入选牌奖励池
   starter?: boolean;
+  /** 联机限定：仅出现在联机奖励池，不污染单人构筑与商店。 */
+  coopOnly?: boolean;
   /** 礼品卡：一次性消耗品，打出一次后从整局牌库永久移除 */
   giftCard?: boolean;
   /** 礼品卡在商店的基础售价（金币） */
@@ -285,6 +300,7 @@ export interface ResolvedCard {
   unplayable: boolean;
   upgraded: boolean;
   isToken: boolean;
+  coopOnly: boolean;
   giftCard: boolean;
   openSourced: boolean;
   permanentOpenSourced: boolean;
@@ -529,6 +545,7 @@ export interface PlayerPowers {
   archiveEchoDmg: number; // 每归档1张牌随机打 N 伤
   archiveEchoBlock: number; // 每归档1张牌获 N 护甲
   cardPlayPingDmg: number; // 每打1张牌随机打 N 伤
+  cardPlayBlock: number; // 每打1张牌获 N 护甲（联机共享协议）
   retainBlockMax: number; // 兼容旧保留护甲上限
   retainBlockPercent: number; // 长期记忆：回合结束保留护甲百分比（50 / 75 / 100）
   infiniteContextHandMax: number; // 百万上下文记忆：>0 时回合结束不弃置手牌且手牌上限变为该值（12）
@@ -824,6 +841,30 @@ export interface EventChoiceCondition {
   maxHpPercent?: number;
 }
 
+/**
+ * Declarative in-place deck card transform shared by checkpoints and events.
+ * Keeps source CardInstance `uid` and deck position so UI emits a single transform
+ * animation instead of remove + gain animations.
+ */
+export interface DeckCardTransformSpec {
+  /** Specific card uids to transform (takes precedence over target/count selection). */
+  targetUids?: string[];
+  /** Number of matching cards to transform ('all' transforms every match). Default 1. */
+  count?: number | 'all';
+  /** Which deck cards are eligible (when targetUids omitted). Default 'starter'. */
+  target?: 'starter' | 'basic' | 'status' | 'non_starter' | 'all';
+  /**
+   * Resulting card pool: 'reward_elite' = elite-tier reward roll,
+   * 'rare_epic_class' = character rare/epic non-token cards, 'fixed' = intoCardIds.
+   * Default 'reward_elite'.
+   */
+  pool?: 'reward_elite' | 'rare_epic_class' | 'fixed';
+  /** Result candidate defIds when pool === 'fixed'. */
+  intoCardIds?: string[];
+  /** Keep each source card's upgraded flag instead of resetting to false. Default false. */
+  preserveUpgraded?: boolean;
+}
+
 export interface EventOutcomePayload {
   hpDelta?: number;
   maxHpDelta?: number;
@@ -837,6 +878,7 @@ export interface EventOutcomePayload {
   upgradeAllBasics?: boolean;
   duplicateRandomNonStarterCard?: boolean;
   transformRandomBasicCard?: boolean;
+  transformCards?: DeckCardTransformSpec;
   removeRandomRareOrEpicCard?: boolean;
   addRandomRelic?: boolean;
   addRandomRareRelic?: boolean;

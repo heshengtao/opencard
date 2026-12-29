@@ -16,11 +16,11 @@ import { MapScreen } from './components/MapScreen';
 import { ModeSelectScreen } from './components/ModeSelectScreen';
 import { RewardModal } from './components/RewardModal';
 import { ResourceFxOverlay, RunChangeToastOverlay } from './components/RunChangeToastOverlay';
-import type { ResourceFxEvent, RunChangeBatch, RunChangeEvent } from './components/RunChangeToastOverlay';
 import { RunEndScreen } from './components/RunEndScreen';
-import { SettingsModal } from './components/SettingsModal';
+import { SettingsModalProvider, useSettingsModal } from './components/SettingsContext';
 import { ShopScreen } from './components/ShopScreen';
 import { TreasureScreen } from './components/TreasureScreen';
+import { useRunChangeEffects } from './components/useRunChangeEffects';
 import {
   buyShopCard,
   buyShopGiftCard,
@@ -188,11 +188,11 @@ function buildDevCoop4Sandbox(): { run: RunState; room: CoopRoomState; myPlayerI
       thinkThresholdReduce: 1,
     },
     hand: [
-      { uid: 'c4_1', defId: 'ds_whale_leap', upgraded: false },
-      { uid: 'c4_2', defId: 'ds_open_slash', upgraded: true, openSourced: true },
-      { uid: 'c4_3', defId: 'ds_cheap_api', upgraded: false },
-      { uid: 'c4_4', defId: 'ds_r1_think', upgraded: false },
-      { uid: 'c4_5', defId: 'ds_mit_license', upgraded: false },
+      { uid: 'c4_1', defId: 'coop_shield_link', upgraded: false },
+      { uid: 'c4_2', defId: 'coop_compute_baton', upgraded: false },
+      { uid: 'c4_3', defId: 'coop_sync_pulse', upgraded: true },
+      { uid: 'c4_4', defId: 'ds_whale_leap', upgraded: false },
+      { uid: 'c4_5', defId: 'ds_open_slash', upgraded: true, openSourced: true },
     ],
   };
   coopBattle.players[1] = { ...coopBattle.players[1], block: 18, energy: 1, maxEnergy: 4 };
@@ -214,22 +214,22 @@ function buildDevCoop4Sandbox(): { run: RunState; room: CoopRoomState; myPlayerI
         seq: 1,
         slot: 1,
         playerName: 'AlphaZero',
-        defId: 'ds_whale_leap',
-        cardName: '鲸尾突袭',
+        defId: 'coop_shield_link',
+        cardName: '双人成盾',
         cost: 1,
         upgraded: true,
-        summary: 'DMG',
+        summary: 'ALLY +12 ARMOR',
         timestamp: Date.now() - 1500,
       },
       {
         seq: 2,
         slot: 2,
         playerName: 'TokenHunter',
-        defId: 'ds_open_slash',
-        cardName: '开源斩击',
+        defId: 'coop_shared_context',
+        cardName: '共享上下文',
         cost: 1,
         upgraded: false,
-        summary: 'OPEN',
+        summary: 'ALL DRAW 2',
         timestamp: Date.now() - 900,
       },
       {
@@ -277,18 +277,24 @@ function buildDevCoop4Sandbox(): { run: RunState; room: CoopRoomState; myPlayerI
 export default function App() {
   if (isStudioMode() && StudioApp) {
     return (
-      <Suspense
-        fallback={
-          <div className="ark-surface flex min-h-screen items-center justify-center font-mono-ui text-sm font-bold text-[#181A1F]">
-            LOADING OPENCARD STUDIO...
-          </div>
-        }
-      >
-        <StudioApp />
-      </Suspense>
+      <SettingsModalProvider>
+        <Suspense
+          fallback={
+            <div className="ark-surface flex min-h-screen items-center justify-center font-mono-ui text-sm font-bold text-[#181A1F]">
+              LOADING OPENCARD STUDIO...
+            </div>
+          }
+        >
+          <StudioApp />
+        </Suspense>
+      </SettingsModalProvider>
     );
   }
-  return <GameApp />;
+  return (
+    <SettingsModalProvider>
+      <GameApp />
+    </SettingsModalProvider>
+  );
 }
 
 function GameApp() {
@@ -305,8 +311,7 @@ function GameApp() {
   const [selectedChar, setSelectedChar] = useState<CharacterId>('deepseek');
   const [run, setRun] = useState<RunState | null>(() => devSandbox);
   const [showDeck, setShowDeck] = useState(false);
-  const [showMapSettings, setShowMapSettings] = useState(false);
-  const [showHomeSettings, setShowHomeSettings] = useState(false);
+  const { openSettings, updateRunHandlers } = useSettingsModal();
   const [identity, setIdentity] = useState<IdentityState>(() => loadIdentityState(locale));
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [githubOAuthEnabled, setGithubOAuthEnabled] = useState(false);
@@ -320,10 +325,31 @@ function GameApp() {
     pendingSubmission: null,
     returnPhase: 'mode_select',
   });
-  const prevRunRef = useRef<RunState | null>(null);
-  const toastSeqRef = useRef(1);
-  const [toastBatch, setToastBatch] = useState<RunChangeBatch | null>(null);
-  const [resourceFxList, setResourceFxList] = useState<ResourceFxEvent[]>([]);
+  const { toastBatch, dismissToastBatch, resourceFxList, removeResourceFx } = useRunChangeEffects(run);
+
+  useEffect(() => {
+    const canManageRun =
+      phase === 'run' &&
+      run !== null &&
+      !devSandbox &&
+      run.phase !== 'victory' &&
+      run.phase !== 'defeat';
+    updateRunHandlers(
+      canManageRun
+        ? {
+            run,
+            hasSave: Boolean(savedRun),
+            onReturnHome: () => setPhase('home'),
+            onRestartRun: () => {
+              clearSave();
+              setSavedRun(null);
+              setRun(null);
+              setPhase('select');
+            },
+          }
+        : { hasSave: Boolean(savedRun) }
+    );
+  }, [phase, run, savedRun, devSandbox, updateRunHandlers]);
 
   useEffect(() => {
     fetchAuthStatus().then((res) => {
@@ -364,80 +390,6 @@ function GameApp() {
       }
     }
   }, []);
-
-  useEffect(() => {
-    const prev = prevRunRef.current;
-    prevRunRef.current = run;
-    if (!run || !prev || prev.seed !== run.seed) return;
-
-    const prevDeckMap = new Map(prev.deck.map((c) => [c.uid, c]));
-    const nextDeckUids = new Set(run.deck.map((c) => c.uid));
-    const prevRelics = new Set(prev.relics);
-    const nextRelics = new Set(run.relics);
-    const prevExhausted = new Set(prev.exhaustedRelics ?? []);
-
-    const items: RunChangeEvent[] = [];
-    for (const c of run.deck) {
-      const prevCard = prevDeckMap.get(c.uid);
-      if (!prevCard) {
-        items.push({ id: toastSeqRef.current++, kind: 'card_gain', card: c });
-      } else if (!prevCard.upgraded && c.upgraded) {
-        items.push({ id: toastSeqRef.current++, kind: 'card_upgrade', card: c });
-      }
-    }
-    for (const c of prev.deck) {
-      if (!nextDeckUids.has(c.uid)) {
-        items.push({ id: toastSeqRef.current++, kind: 'card_remove', card: c });
-      }
-    }
-    for (const rid of run.relics) {
-      if (!prevRelics.has(rid)) {
-        items.push({ id: toastSeqRef.current++, kind: 'relic_gain', relicId: rid });
-      }
-    }
-    for (const rid of prev.relics) {
-      if (!nextRelics.has(rid)) {
-        items.push({ id: toastSeqRef.current++, kind: 'relic_remove', relicId: rid });
-      }
-    }
-    for (const rid of run.exhaustedRelics ?? []) {
-      if (!prevExhausted.has(rid) && nextRelics.has(rid)) {
-        items.push({ id: toastSeqRef.current++, kind: 'relic_exhaust', relicId: rid });
-      }
-    }
-
-    if (items.length > 0) {
-      setToastBatch({ id: toastSeqRef.current++, items });
-    }
-
-    const resItems: ResourceFxEvent[] = [];
-    const prevEffGold = prev.gold + (prev.battle?.bonusGoldEarned ?? 0);
-    const nextEffGold = run.gold + (run.battle?.bonusGoldEarned ?? 0);
-    const goldDelta = nextEffGold - prevEffGold;
-    if (goldDelta > 0) {
-      resItems.push({ id: toastSeqRef.current++, kind: 'gold_gain', amount: goldDelta });
-    } else if (goldDelta < 0) {
-      resItems.push({ id: toastSeqRef.current++, kind: 'gold_spend', amount: -goldDelta });
-    }
-
-    const maxHpDelta = run.maxHp - prev.maxHp;
-    if (maxHpDelta !== 0) {
-      resItems.push({ id: toastSeqRef.current++, kind: 'max_hp_change', amount: maxHpDelta });
-    }
-
-    if (prev.phase !== 'battle' && run.phase !== 'battle') {
-      const hpDelta = run.hp - prev.hp;
-      if (hpDelta > 0) {
-        resItems.push({ id: toastSeqRef.current++, kind: 'hp_heal', amount: hpDelta });
-      } else if (hpDelta < 0) {
-        resItems.push({ id: toastSeqRef.current++, kind: 'hp_loss', amount: -hpDelta });
-      }
-    }
-
-    if (resItems.length > 0) {
-      setResourceFxList((list) => [...list, ...resItems]);
-    }
-  }, [run]);
 
   // Trigger Arknights diagonal shutter transition whenever major view changes!
   const activeViewKey = phase === 'run' && run ? run.phase : phase;
@@ -512,14 +464,8 @@ function GameApp() {
               }
             }}
             onOpenKnowledge={() => setPhase('knowledge')}
-            onOpenSettings={() => setShowHomeSettings(true)}
+            onOpenSettings={openSettings}
           />
-          {showHomeSettings && (
-            <SettingsModal
-              hasSave={Boolean(savedRun)}
-              onClose={() => setShowHomeSettings(false)}
-            />
-          )}
         </>
       );
     }
@@ -812,26 +758,9 @@ function GameApp() {
           onEnterNode={(nodeId) => updateRun((r) => enterMapNode(r, nodeId))}
           onOpenDeck={() => setShowDeck(true)}
           onGoHome={() => setPhase('home')}
-          onOpenSettings={() => setShowMapSettings(true)}
+          onOpenSettings={openSettings}
         />
         {showDeck && <DeckModal cards={run.deck} onClose={() => setShowDeck(false)} />}
-        {showMapSettings && (
-          <SettingsModal
-            run={run}
-            onClose={() => setShowMapSettings(false)}
-            onReturnHome={() => {
-              setShowMapSettings(false);
-              setPhase('home');
-            }}
-            onRestartRun={() => {
-              setShowMapSettings(false);
-              clearSave();
-              setSavedRun(null);
-              setRun(null);
-              setPhase('select');
-            }}
-          />
-        )}
       </>
     );
   };
@@ -847,13 +776,14 @@ function GameApp() {
               fullDeck={devCoop4.run.deck}
               floor={devCoop4.room.floor}
               gold={devCoop4.run.gold}
-              onPlayCard={(cardUid, targetEnemyUid) => {
+              onPlayCard={(cardUid, targetEnemyUid, targetAllySlot) => {
                 setDevCoop4((prev) => {
                   if (!prev) return prev;
                   const nextRoom = applyCoopAction(prev.room, prev.myPlayerId, {
                     type: 'play_card',
                     cardUid,
                     targetEnemyUid,
+                    targetAllySlot,
                   });
                   return {
                     ...prev,
@@ -894,11 +824,11 @@ function GameApp() {
         viewKey={transitionState.key}
       />
       {toastBatch && (
-        <RunChangeToastOverlay batch={toastBatch} onDone={() => setToastBatch(null)} />
+        <RunChangeToastOverlay batch={toastBatch} onDone={dismissToastBatch} />
       )}
       <ResourceFxOverlay
         events={resourceFxList}
-        onDone={(id) => setResourceFxList((list) => list.filter((e) => e.id !== id))}
+        onDone={removeResourceFx}
       />
       {showBootIntro && <ArkBootIntro onDone={() => setShowBootIntro(false)} />}
     </>

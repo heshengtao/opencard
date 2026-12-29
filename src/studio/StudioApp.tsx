@@ -212,6 +212,7 @@ function specToResolvedCard(spec: StudioCardSpec, upgraded: boolean): ResolvedCa
     unplayable: spec.unplayable,
     upgraded: hasUpgrade,
     isToken: spec.isToken,
+    coopOnly: Boolean(CARDS[spec.id]?.coopOnly),
     giftCard: spec.kind === 'gift',
     openSourced: false,
     permanentOpenSourced: false,
@@ -887,6 +888,8 @@ export default function StudioApp() {
                     <option value="enemy">单体敌人</option>
                     <option value="all_enemies">全体敌人</option>
                     <option value="self">自身 / 无目标</option>
+                    <option value="ally">指定队友（联机）</option>
+                    <option value="allies">全体友方（联机）</option>
                   </select>
                 </label>
               </div>

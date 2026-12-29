@@ -1,12 +1,43 @@
-import { useState } from 'react';
-import { ChevronsRight, RotateCcw, Users, X } from 'lucide-react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { ChevronsRight, Github, RotateCcw, Users, X } from 'lucide-react';
 import { useI18n } from '../i18n';
-import { assetUrl } from '../ui/assetUrl';
 import { useViewportSize } from '../ui/useViewportSize';
 import { ArkFrame } from './ArkShapes';
-import { CropMarks, V2FloorRings, V2GeometricBackdrop, V2TowerWireframe } from './EditorialDecor';
+import { CropMarks, V2GeometricBackdrop, V2TowerWireframe } from './EditorialDecor';
 import { FitStage } from './FitStage';
 import { OrnatePlaqueButton } from './GameArtUI';
+
+/**
+ * Full-resolution cover sprite (535x960). The mobile mirror in /assets-m/ is only
+ * 360px wide and turns soft when enlarged to a waist-up half-body cover figure,
+ * so the home hero intentionally loads the high-definition original on all screens.
+ */
+const HOME_HERO_SRC = '/assets/characters/deepseek.webp';
+
+export const GITHUB_REPO_URL = 'https://github.com/heshengtao/opencard';
+
+function HomeGithubButton({ label, compact = false }: { label: string; compact?: boolean }) {
+  return (
+    <a
+      href={GITHUB_REPO_URL}
+      target="_blank"
+      rel="noopener noreferrer"
+      data-home-github-link="true"
+      onClick={(e) => e.stopPropagation()}
+      className={`touch-safe-button pointer-events-auto group inline-flex cursor-pointer items-center border-[1.5px] border-[#181A1F] bg-[#FFFDF8]/95 font-black tracking-[0.02em] text-[#181A1F] shadow-[0_4px_14px_rgba(24,26,31,0.12)] transition-colors hover:bg-[#181A1F] hover:text-[#F0BE00] ${
+        compact ? 'gap-1.5 px-2.5 py-1 text-[11px]' : 'gap-2 px-3.5 py-2 text-[13px]'
+      }`}
+      style={{ clipPath: 'polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%)' }}
+    >
+      <Github
+        size={compact ? 14 : 17}
+        strokeWidth={2.3}
+        className="shrink-0 text-[#181A1F] group-hover:text-[#F0BE00]"
+      />
+      <span className="whitespace-nowrap">{label}</span>
+    </a>
+  );
+}
 
 export function HomeScreen({
   hasSave,
@@ -27,6 +58,24 @@ export function HomeScreen({
   const { ui, tCharacter } = useI18n();
   const { isCompact, isCompactLandscape } = useViewportSize();
   const deepseek = tCharacter('deepseek');
+  const portraitTitleRef = useRef<HTMLDivElement | null>(null);
+  const [portraitStageTop, setPortraitStageTop] = useState(134);
+
+  // Keep the full-bleed portrait character stage anchored right below the localized
+  // title block so text wrapping / safe-area changes never overlap her head.
+  useLayoutEffect(() => {
+    if (!isCompact || isCompactLandscape) return;
+    const el = portraitTitleRef.current;
+    if (!el) return;
+    const measure = () => {
+      const h = el.offsetHeight;
+      if (h > 0) setPortraitStageTop(h);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [isCompact, isCompactLandscape]);
 
   const renderSoloButton = (mode: 'desktop' | 'compact', frameClassName?: string) => {
     const compact = mode === 'compact';
@@ -117,7 +166,7 @@ export function HomeScreen({
       >
         <ArkFrame
           chamfer={{ tl: 10, tr: 10, br: 10, bl: 0 }}
-          fill="rgba(255,253,248,0.88)"
+          fill={compact ? 'rgba(255,253,248,0.97)' : 'rgba(255,253,248,0.88)'}
           stroke="#2563EB"
           strokeWidth={1.4}
           className={frameClassName ?? 'h-[44px] w-full'}
@@ -179,7 +228,7 @@ export function HomeScreen({
       >
         <ArkFrame
           chamfer={{ tl: 16, tr: 16, br: 16, bl: 0 }}
-          fill={compact ? 'rgba(255,253,248,0.9)' : 'rgba(255,253,248,0.84)'}
+          fill={compact ? '#FFFDF8' : 'rgba(255,253,248,0.84)'}
           stroke="#181A1F"
           strokeWidth={1.5}
           shadow="drop-shadow(0 4px 10px rgba(24,26,31,0.06))"
@@ -406,18 +455,12 @@ export function HomeScreen({
           EVAL ∞
         </div>
 
-        {/* Top-right version badge */}
-        <div className="pointer-events-none absolute right-3 top-2.5 z-20">
-          <ArkFrame
-            chamfer={{ tl: 0, tr: 0, br: 7, bl: 0 }}
-            fill="rgba(255,253,248,0.9)"
-            stroke="#181A1F"
-            strokeWidth={1.2}
-          >
-            <span className="px-2 py-[3px] font-mono-ui text-[8.5px] font-bold tracking-[0.1em] text-[#181A1F]">
-              EVAL ∞ // LOCAL
-            </span>
-          </ArkFrame>
+        {/* Top-right GitHub issue / PR link */}
+        <div
+          className="pointer-events-none absolute right-3 top-2.5 z-30"
+          style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
+        >
+          <HomeGithubButton label={ui.home.githubCta} compact />
         </div>
 
         {isCompactLandscape ? (
@@ -438,16 +481,15 @@ export function HomeScreen({
             <div className="relative h-full min-h-0 min-w-0 flex-1 overflow-hidden">
               <V2TowerWireframe className="absolute bottom-0 right-2 h-[88%] w-auto" />
 
-              <div className="pointer-events-none relative z-10 flex h-full flex-col items-center justify-end overflow-hidden pr-3 pt-1">
+              <div className="pointer-events-none relative z-10 h-full w-full overflow-hidden">
                 <img
                   data-home-hero
-                  src={assetUrl(deepseek.sprite)}
+                  src={HOME_HERO_SRC}
                   alt={deepseek.name}
                   draggable={false}
                   decoding="async"
-                  className="relative z-10 max-h-[86%] w-auto max-w-full select-none object-contain object-bottom"
+                  className="absolute bottom-[-42%] right-[2%] w-[104%] max-w-none select-none object-contain"
                 />
-                <V2FloorRings accent="#F0BE00" className="relative z-0 -mt-5 w-[180px]" />
               </div>
 
               <div className="pointer-events-none absolute left-3 top-3 z-20 font-mono-ui text-[9px] font-bold tracking-[0.12em] text-[#181A1F]/70">
@@ -461,35 +503,40 @@ export function HomeScreen({
           </div>
         ) : (
           <>
-            {/* Compact portrait title block */}
-            <div className="relative z-20 shrink-0 px-6 pt-8 pb-1">{titleLockup(false)}</div>
+            {/* Full-bleed cover character extending to screen bottom behind action dock */}
+            <div
+              className="pointer-events-none absolute inset-x-0 bottom-0 z-10 overflow-hidden"
+              style={{ top: `${portraitStageTop}px` }}
+            >
+              <V2TowerWireframe className="absolute bottom-0 right-[-6%] z-0 h-[80%] w-auto opacity-85" />
 
-            {/* Large centerpiece cover illustration + v2 tower wireframe */}
-            <div className="relative z-10 min-h-0 w-full flex-1 overflow-hidden">
-              <V2TowerWireframe className="absolute bottom-0 right-[-2%] h-[92%] w-auto" />
-
-              <div className="pointer-events-none absolute left-6 top-2 z-20 font-mono-ui text-[9px] font-bold tracking-[0.12em] text-[#181A1F]/70">
+              <div className="absolute left-3.5 top-2 z-20 font-mono-ui text-[9px] font-bold tracking-[0.1em] text-[#181A1F]/80">
                 <div className="flex items-center gap-1.5">
                   <span className="inline-block h-2 w-2 bg-[#F0BE00]" />
                   DEEPSEEK-CHAN
                 </div>
-                <div className="mt-0.5 pl-3.5 font-medium text-[#4A4F5A]">// UNIT DS-01</div>
+                <div className="mt-0.5 pl-3 font-medium tracking-[0.08em] text-[#4A4F5A]">// UNIT DS-01</div>
               </div>
 
-              <div className="pointer-events-none relative z-10 flex h-full flex-col items-center justify-end overflow-hidden pb-1">
-                <img
-                  data-home-hero
-                  src={assetUrl(deepseek.sprite)}
-                  alt={deepseek.name}
-                  draggable={false}
-                  decoding="async"
-                  className="relative z-10 max-h-[88%] w-auto max-w-full select-none object-contain object-bottom"
-                />
-                <V2FloorRings accent="#F0BE00" className="relative z-0 -mt-6 w-[210px]" />
-              </div>
+              <img
+                data-home-hero
+                src={HOME_HERO_SRC}
+                alt={deepseek.name}
+                draggable={false}
+                decoding="async"
+                className="absolute left-[51%] top-0 z-10 w-[116%] max-w-[560px] -translate-x-1/2 select-none object-contain"
+              />
             </div>
 
-            {/* Bottom stacked desktop-style numbered action dock */}
+            {/* Compact portrait title block */}
+            <div ref={portraitTitleRef} className="relative z-20 shrink-0 px-6 pt-12 pb-1">
+              {titleLockup(false)}
+            </div>
+
+            {/* Flexible spacer keeping bottom dock in its natural single-screen position */}
+            <div className="relative min-h-0 w-full flex-1" aria-hidden="true" />
+
+            {/* Bottom stacked desktop-style numbered action dock (floating above character) */}
             <div className="relative z-30 shrink-0 px-5 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]">
               <nav className="relative mx-auto flex w-full max-w-[400px] flex-col gap-2 pl-3">
                 <div className="pointer-events-none absolute inset-y-1 left-0 w-px bg-[#181A1F]/14" />
@@ -514,18 +561,9 @@ export function HomeScreen({
       <V2GeometricBackdrop topLeftColor="#181A1F" topLeftSubColor="#F0BE00" bottomRightColor="#F0BE00" />
       <CropMarks showSlashes={false} />
 
-      {/* Top-right clean version badge + 3x3 dot matrix */}
-      <div className="pointer-events-none fixed right-3 top-3 z-20 flex flex-col items-end gap-2 md:right-6 md:top-5 md:gap-4">
-        <ArkFrame
-          chamfer={{ tl: 0, tr: 0, br: 10, bl: 0 }}
-          fill="rgba(255,253,248,0.88)"
-          stroke="#181A1F"
-          strokeWidth={1.3}
-        >
-          <span className="px-2 py-1 font-mono-ui text-[9px] font-bold tracking-[0.12em] text-[#181A1F] md:px-3.5 md:py-1.5 md:text-[10.5px] md:tracking-[0.14em]">
-            EVAL ∞ // LOCAL
-          </span>
-        </ArkFrame>
+      {/* Top-right GitHub issue / PR link + 3x3 dot matrix */}
+      <div className="pointer-events-none fixed right-3 top-3 z-30 flex flex-col items-end gap-2 md:right-6 md:top-5 md:gap-4">
+        <HomeGithubButton label={ui.home.githubCta} />
         <div className="mr-1 hidden grid-cols-3 gap-1.5 opacity-35 sm:grid">
           {Array.from({ length: 9 }).map((_, i) => (
             <span key={i} className="h-[3px] w-[3px] rounded-full bg-[#181A1F]" />
@@ -659,31 +697,31 @@ export function HomeScreen({
           </div>
         </div>
 
-        {/* Right centerpiece character illustration on v2 concentric rings + triangle */}
-        <div className="ark-enter-right ark-delay-2 relative col-span-7 flex h-[640px] flex-col items-center justify-end pb-4">
-          <div className="pointer-events-none absolute left-[4%] top-[20%] block px-4 py-3 font-mono-ui text-[10px] leading-relaxed tracking-[0.12em] text-[#181A1F]/75">
+        {/* Right enlarged half-body cover illustration breaking past the bottom edge */}
+        <div className="ark-enter-right ark-delay-2 relative col-span-7 h-[640px]">
+          <div className="pointer-events-none absolute left-0 top-[-8px] z-20 block px-3 py-2.5 font-mono-ui text-[10px] leading-relaxed tracking-[0.1em] text-[#181A1F]/75">
             <span className="absolute left-0 top-0 h-2.5 w-2.5 border-l-[1.5px] border-t-[1.5px] border-[#181A1F]/65" />
             <span className="absolute bottom-0 left-0 h-2.5 w-2.5 border-b-[1.5px] border-l-[1.5px] border-[#181A1F]/65" />
             <div className="flex items-center gap-2 font-bold text-[#181A1F]">
               <span
-                className="inline-block h-2.5 w-2.5 bg-[#F0BE00]"
+                className="inline-block h-2.5 w-2.5 shrink-0 bg-[#F0BE00]"
                 style={{ clipPath: 'polygon(0 0, 100% 50%, 0 100%)' }}
               />
               DEEPSEEK-CHAN
             </div>
-            <div className="mt-1 pl-4 text-[#4A4F5A]">// BENCHMARK UNIT</div>
-            <div className="pl-4 text-[#4A4F5A]">// EVAL ∞</div>
-            <div className="pl-4 text-[#4A4F5A]">// MODEL: DS-01</div>
+            <div className="mt-1 pl-3.5 text-[#4A4F5A]">// BENCHMARK UNIT</div>
+            <div className="pl-3.5 text-[#4A4F5A]">// EVAL ∞</div>
+            <div className="pl-3.5 text-[#4A4F5A]">// MODEL: DS-01</div>
           </div>
 
           <img
-            src={assetUrl(deepseek.sprite)}
+            data-home-hero
+            src={HOME_HERO_SRC}
             alt={deepseek.name}
             draggable={false}
             decoding="async"
-            className="animate-float relative z-10 max-h-[84%] w-auto select-none object-contain"
+            className="animate-float pointer-events-none absolute right-0 top-[-14px] z-10 w-[88%] max-w-none select-none object-contain"
           />
-          <V2FloorRings accent="#F0BE00" className="relative z-0 -mt-8 w-[340px] max-w-[78%]" />
         </div>
       </div>
       </FitStage>

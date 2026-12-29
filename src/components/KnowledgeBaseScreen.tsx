@@ -10,6 +10,7 @@ import { CardZoomModal } from './CardZoomModal';
 import { CardView } from './CardView';
 import { CropMarks, V2GeometricBackdrop } from './EditorialDecor';
 import { RelicBadge } from './GameArtUI';
+import { SettingsButton } from './SettingsButton';
 
 type Tab = 'cards' | 'relics' | 'keywords';
 type OwnerFilter = 'all' | CharacterId | 'neutral';
@@ -25,6 +26,58 @@ const RARITY_DOTS: { id: CardRarity; dot: string }[] = [
 ];
 
 const KIND_IDS: Array<'all' | CardKind> = ['all', 'attack', 'skill', 'power', 'status', 'gift'];
+
+/** Shared label + pill switch used by the card filter bar (co-op / upgrade preview). */
+function FilterSwitch({
+  label,
+  active,
+  onToggle,
+  compact,
+  dataAttr,
+}: {
+  label: string;
+  active: boolean;
+  onToggle: () => void;
+  compact: boolean;
+  dataAttr?: string;
+}) {
+  const attrs = dataAttr ? { [dataAttr]: 'true' } : {};
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={active}
+      onClick={onToggle}
+      {...attrs}
+      className={`flex shrink-0 cursor-pointer items-center font-black text-[#181A1F] ${
+        compact
+          ? 'gap-1.5 py-0.5 text-[11px]'
+          : 'gap-2.5 py-1 text-[13px] max-xl:min-h-[36px]'
+      }`}
+    >
+      <span className="whitespace-nowrap">{label}</span>
+      <span
+        className={`relative inline-flex items-center rounded-full border border-[#181A1F]/20 transition-colors ${
+          compact ? 'h-[20px] w-[38px]' : 'h-[24px] w-[46px]'
+        }`}
+        style={{ backgroundColor: active ? '#F0BE00' : '#DED9CC' }}
+      >
+        <span
+          className={`inline-block rounded-full bg-[#FFFFFF] shadow-sm transition-transform ${
+            compact ? 'h-[14px] w-[14px]' : 'h-[18px] w-[18px]'
+          }`}
+          style={{
+            transform: active
+              ? compact
+                ? 'translateX(20px)'
+                : 'translateX(24px)'
+              : 'translateX(3px)',
+          }}
+        />
+      </span>
+    </button>
+  );
+}
 
 const RARITY_ORDER: Record<CardRarity, number> = {
   mythic: 0,
@@ -181,6 +234,7 @@ export function KnowledgeBaseScreen({ onBack }: { onBack: () => void }) {
   const [ownerFilter, setOwnerFilter] = useState<OwnerFilter>('all');
   const [rarityFilter, setRarityFilter] = useState<'all' | CardRarity>('all');
   const [kindFilter, setKindFilter] = useState<'all' | CardKind>('all');
+  const [coopOnlyFilter, setCoopOnlyFilter] = useState(false);
   const [previewUpgrade, setPreviewUpgrade] = useState(false);
   const [zoomCardId, setZoomCardId] = useState<string | null>(null);
   const [relicOwnerFilter, setRelicOwnerFilter] = useState<OwnerFilter>('all');
@@ -196,6 +250,7 @@ export function KnowledgeBaseScreen({ onBack }: { onBack: () => void }) {
   const allCards = useMemo(() => Object.values(CARDS), []);
   const filteredCards = useMemo(() => {
     return allCards
+      .filter((c) => (coopOnlyFilter ? Boolean(c.coopOnly) : true))
       .filter((c) => (ownerFilter === 'all' ? true : c.owner === ownerFilter))
       .filter((c) => (rarityFilter === 'all' ? true : c.rarity === rarityFilter))
       .filter((c) => (kindFilter === 'all' ? true : c.kind === kindFilter))
@@ -204,7 +259,7 @@ export function KnowledgeBaseScreen({ onBack }: { onBack: () => void }) {
         if (rd !== 0) return rd;
         return a.cost - b.cost;
       });
-  }, [allCards, ownerFilter, rarityFilter, kindFilter]);
+  }, [allCards, ownerFilter, rarityFilter, kindFilter, coopOnlyFilter]);
 
   const allRelics = useMemo(
     () =>
@@ -323,10 +378,13 @@ export function KnowledgeBaseScreen({ onBack }: { onBack: () => void }) {
               </div>
             </div>
 
-            <div className="hidden items-center gap-2 font-mono-ui text-[12px] font-bold tracking-[0.12em] text-[#181A1F] md:flex">
-              <span className="inline-block h-4 w-[10px] bg-[#F0BE00]" style={{ transform: 'skewX(-24deg)' }} />
-              <span className="font-black">{ui.home.title}</span>
-              <span className="font-normal text-[#5B606B]">/ EVAL ∞</span>
+            <div className="flex shrink-0 items-center gap-2.5">
+              <div className="hidden items-center gap-2 font-mono-ui text-[12px] font-bold tracking-[0.12em] text-[#181A1F] md:flex">
+                <span className="inline-block h-4 w-[10px] bg-[#F0BE00]" style={{ transform: 'skewX(-24deg)' }} />
+                <span className="font-black">{ui.home.title}</span>
+                <span className="font-normal text-[#5B606B]">/ EVAL ∞</span>
+              </div>
+              <SettingsButton className="h-8 w-8" iconSize={15} />
             </div>
           </div>
 
@@ -421,27 +479,26 @@ export function KnowledgeBaseScreen({ onBack }: { onBack: () => void }) {
 
                   {!compact && <span className="h-7 w-[1px] bg-[#181A1F]/18" />}
 
-                  <button
-                    onClick={() => setPreviewUpgrade((v) => !v)}
-                    className={`flex cursor-pointer items-center font-black text-[#181A1F] ${
-                      compact ? 'ml-auto gap-1.5 py-0.5 text-[11px]' : 'gap-2.5 py-1 text-[13px] max-xl:min-h-[36px]'
+                  <div
+                    className={`flex flex-wrap items-center ${
+                      compact ? 'w-full justify-end gap-x-3 gap-y-1' : 'gap-4'
                     }`}
                   >
-                    <span>{ui.knowledge.upgradePreview}</span>
-                    <span
-                      className={`relative inline-flex items-center rounded-full border border-[#181A1F]/20 transition-colors ${
-                        compact ? 'h-[20px] w-[38px]' : 'h-[24px] w-[46px]'
-                      }`}
-                      style={{ backgroundColor: previewUpgrade ? '#F0BE00' : '#DED9CC' }}
-                    >
-                      <span
-                        className={`inline-block rounded-full bg-[#FFFFFF] shadow-sm transition-transform ${
-                          compact ? 'h-[14px] w-[14px]' : 'h-[18px] w-[18px]'
-                        }`}
-                        style={{ transform: previewUpgrade ? (compact ? 'translateX(20px)' : 'translateX(24px)') : 'translateX(3px)' }}
-                      />
-                    </span>
-                  </button>
+                    <FilterSwitch
+                      label={ui.knowledge.coopFilter}
+                      active={coopOnlyFilter}
+                      onToggle={() => setCoopOnlyFilter((v) => !v)}
+                      compact={compact}
+                      dataAttr="data-knowledge-coop-filter"
+                    />
+                    {!compact && <span className="h-5 w-[1px] bg-[#181A1F]/18" />}
+                    <FilterSwitch
+                      label={ui.knowledge.upgradePreview}
+                      active={previewUpgrade}
+                      onToggle={() => setPreviewUpgrade((v) => !v)}
+                      compact={compact}
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -731,7 +788,9 @@ export function KnowledgeBaseScreen({ onBack }: { onBack: () => void }) {
                             </span>
                           </div>
                           <p className="whitespace-pre-line px-4 py-3.5 text-[12.5px] font-medium leading-relaxed text-[#2B2F38]">
-                            {kw.description}
+                            {kw.id === 'element'
+                              ? ui.knowledge.elementDescription
+                              : kw.description}
                           </p>
                         </div>
                       </ArkFrame>

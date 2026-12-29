@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import {
   buyShopCard,
   buyShopGiftCard,
@@ -30,6 +31,7 @@ import {
   type CoopRoomState,
 } from '../shared/coopTypes';
 import { BattleScreen } from './BattleScreen';
+import { SettingsButton } from './SettingsButton';
 import { CampScreen } from './CampScreen';
 import { CharacterSelectScreen } from './CharacterSelectScreen';
 import { CheckpointScreen } from './CheckpointScreen';
@@ -37,9 +39,11 @@ import { DeckModal } from './DeckModal';
 import { EventScreen } from './EventScreen';
 import { MapScreen, type MapNodeVoteChip } from './MapScreen';
 import { RewardModal } from './RewardModal';
+import { ResourceFxOverlay, RunChangeToastOverlay } from './RunChangeToastOverlay';
 import { RunEndScreen } from './RunEndScreen';
 import { ShopScreen } from './ShopScreen';
 import { TreasureScreen } from './TreasureScreen';
+import { useRunChangeEffects } from './useRunChangeEffects';
 
 /**
  * Re-orients the authoritative multi-player BattleState so `mySlot` sits at `players[0]`
@@ -96,6 +100,10 @@ export function CoopSessionView({
     [authUser, identity.guestToken, identity.activeCodename]
   );
 
+  const myRunForFx = room?.playerRuns[profile.playerId] ?? null;
+  const { toastBatch, dismissToastBatch, resourceFxList, removeResourceFx } =
+    useRunChangeEffects(myRunForFx);
+
   useEffect(() => {
     const conn = new CoopRoomConnection(roomCode, profile, {
       onState: (next) => setRoom(next),
@@ -112,6 +120,16 @@ export function CoopSessionView({
     };
   }, [roomCode, profile.playerId, profile.displayName, profile.authType, profile.avatarUrl]);
 
+  const withRunFx = (node: ReactNode) => (
+    <>
+      {node}
+      {toastBatch && (
+        <RunChangeToastOverlay batch={toastBatch} onDone={dismissToastBatch} />
+      )}
+      <ResourceFxOverlay events={resourceFxList} onDone={removeResourceFx} />
+    </>
+  );
+
   const send = (action: CoopClientAction) => {
     connRef.current?.sendAction(action);
   };
@@ -125,7 +143,8 @@ export function CoopSessionView({
 
   if (!room) {
     return (
-      <div className="ark-surface flex h-full w-full flex-1 flex-col items-center justify-center gap-4 bg-[#F5EFE0] p-6 text-[#181A1F]">
+      <div className="ark-surface relative flex h-full w-full flex-1 flex-col items-center justify-center gap-4 bg-[#F5EFE0] p-6 text-[#181A1F]">
+        <SettingsButton className="absolute right-3 top-3 h-8 w-8" iconSize={16} />
         <div className="font-mono-ui text-sm font-black tracking-[0.14em]">
           {connStatus === 'error'
             ? `CO-OP ERROR // ${connError ?? 'Failed to connect'}`
@@ -176,8 +195,8 @@ export function CoopSessionView({
         fullDeck={myRun.deck}
         floor={room.floor}
         gold={myRun.gold}
-        onPlayCard={(cardUid, targetEnemyUid) =>
-          send({ type: 'play_card', cardUid, targetEnemyUid })
+        onPlayCard={(cardUid, targetEnemyUid, targetAllySlot) =>
+          send({ type: 'play_card', cardUid, targetEnemyUid, targetAllySlot })
         }
         onResolveHandChoice={(selectedUids) =>
           send({ type: 'resolve_hand_choice', selectedUids })
@@ -226,7 +245,7 @@ export function CoopSessionView({
     const finishMyNode = () => send({ type: 'finish_node' });
 
     if (myRun.phase === 'reward' && myRun.reward) {
-      return (
+      return withRunFx(
         <RewardModal
           reward={myRun.reward}
           gold={myRun.gold}
@@ -245,7 +264,7 @@ export function CoopSessionView({
       );
     }
     if (myRun.phase === 'checkpoint') {
-      return (
+      return withRunFx(
         <CheckpointScreen
           run={myRun}
           onChoose={(id) => updateMyNode((r) => chooseCheckpointOption(r, id))}
@@ -254,7 +273,7 @@ export function CoopSessionView({
       );
     }
     if (myRun.phase === 'camp') {
-      return (
+      return withRunFx(
         <CampScreen
           run={myRun}
           onRest={() => updateMyNode((r) => campRest(r))}
@@ -266,7 +285,7 @@ export function CoopSessionView({
       );
     }
     if (myRun.phase === 'event') {
-      return (
+      return withRunFx(
         <EventScreen
           run={myRun}
           onChoose={(id) => updateMyNode((r) => chooseEventOption(r, id))}
@@ -275,7 +294,7 @@ export function CoopSessionView({
       );
     }
     if (myRun.phase === 'shop') {
-      return (
+      return withRunFx(
         <ShopScreen
           run={myRun}
           onBuyCard={(id) => updateMyNode((r) => buyShopCard(r, id))}
@@ -287,7 +306,7 @@ export function CoopSessionView({
       );
     }
     if (myRun.phase === 'treasure') {
-      return (
+      return withRunFx(
         <TreasureScreen
           run={myRun}
           onOpenChest={() => updateMyNode((r) => openTreasureChest(r))}
@@ -334,7 +353,7 @@ export function CoopSessionView({
         )
       : undefined;
 
-  return (
+  return withRunFx(
     <div className="relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden">
       <MapScreen
         run={mapRun}

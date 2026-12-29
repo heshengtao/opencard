@@ -97,36 +97,27 @@ export const CONTENT_EN: ContentTranslationPack = {
       term: 'Element',
       en: 'ELEMENTAL',
       description:
-        'Symmetric 4-element debuffs (-1 turn each round):\n' +
-        '• Overheat: Takes 4 dmg at turn end\n' +
-        '• Freeze: Attack dmg -25%\n' +
-        '• Shock: Damage taken +25%\n' +
-        '• Virus: Armor gained -30%\n' +
-        'Applying a second distinct element consumes both and triggers a reaction:\n' +
-        '• Overheat + Freeze = Thermal Shock: Strips all Armor and deals 16 piercing dmg\n' +
-        '• Shock + Freeze = Short Circuit: +4 Exposed on enemy & +1 Compute (on player: -1 Compute next turn)\n' +
-        '• Overheat + Shock = Arc Overload: 12 piercing dmg; stuns enemy & deals 8 piercing to others (on player: discards 1 card & adds Noise)\n' +
-        '• Virus + Any = Virus Spread: Spreads that element to other enemies for 2 turns; solo fallback deals 10 piercing dmg (on player: adds Glue Pizza)',
+        '4 elements: Overheat, Freeze, Shock, Virus. Different elements react with each other. See the Knowledge Base for details.',
     },
     el_thermal: {
       term: 'Overheat',
       en: 'OVERHEAT',
-      description: 'Overheat(X): Lasts X turns (-1 each turn). Takes 4 dmg at turn end. Reacts with Freeze, Shock, or Virus.',
+      description: 'Overheat(X): The next X instances of damage taken +50%.',
     },
     el_cryo: {
       term: 'Freeze',
       en: 'FREEZE',
-      description: 'Freeze(X): Lasts X turns (-1 each turn). Attack dmg -25%. Reacts with Overheat, Shock, or Virus.',
+      description: 'Freeze(X): The next X instances of damage dealt -50%.',
     },
     el_volt: {
       term: 'Shock',
       en: 'SHOCK',
-      description: 'Shock(X): Lasts X turns (-1 each turn). Damage taken +25%. Reacts with Freeze, Overheat, or Virus.',
+      description: 'Shock(X): The next X instances of Armor gained -50%.',
     },
     el_entropy: {
       term: 'Virus',
       en: 'VIRUS',
-      description: 'Virus(X): Lasts X turns (-1 each turn). Armor gained -30%. Spreads elements or deals piercing poison dmg.',
+      description: 'Virus(X): Each of the next X effects you cause has a 50% chance to be lost.',
     },
   },
 
@@ -459,8 +450,81 @@ export const CONTENT_EN: ContentTranslationPack = {
       description: 'No effect. Pay 1 Compute to Archive out of battle; otherwise discarded.',
     },
     hallucination_noise: {
-      name: 'Garbled Noise',
+      name: 'Noise',
       description: 'Disabled. Cleared automatically at end of turn.',
+    },
+    // Co-op-only support cards (12)
+    coop_sync_pulse: {
+      name: 'Sync Pulse',
+      description: 'All allies gain 1 Compute. Archive.',
+      upgradeName: 'Sync Pulse+',
+      upgradeDescription: 'All allies gain 2 Compute. Archive.',
+    },
+    coop_shared_context: {
+      name: 'Shared Context',
+      description: 'All allies draw 2 cards. Archive.',
+      upgradeName: 'Shared Context+',
+      upgradeDescription: 'All allies draw 3 cards. Archive.',
+    },
+    coop_shield_link: {
+      name: 'Shield Link',
+      description: 'Target teammate gains 12 Armor.',
+      upgradeName: 'Shield Link+',
+      upgradeDescription: 'Target teammate gains 16 Armor.',
+    },
+    coop_compute_baton: {
+      name: 'Compute Baton',
+      description: 'Target teammate gains 2 Compute.',
+      upgradeName: 'Compute Baton+',
+      upgradeDescription: 'Target teammate gains 2 Compute and draws 1 card.',
+    },
+    coop_live_hotfix: {
+      name: 'Live Hotfix',
+      description: 'Target teammate heals 10 HP.',
+      upgradeName: 'Live Hotfix+',
+      upgradeDescription: 'Target teammate heals 14 HP.',
+    },
+    coop_cluster_firewall: {
+      name: 'Cluster Firewall',
+      description: 'All allies gain 10 Armor.',
+      upgradeName: 'Cluster Firewall+',
+      upgradeDescription: 'All allies gain 14 Armor.',
+    },
+    coop_cross_reference: {
+      name: 'Cross Reference',
+      description: 'Target teammate draws 3 cards.',
+      upgradeName: 'Cross Reference+',
+      upgradeDescription: 'Target teammate draws 3 cards.',
+    },
+    coop_bolt_heatsink: {
+      name: 'Bolt-On Heatsink',
+      description: 'Target teammate gains: gain 2 Armor whenever they play a 0-cost card.',
+      upgradeName: 'Bolt-On Heatsink+',
+      upgradeDescription: 'Target teammate gains: gain 3 Armor whenever they play a 0-cost card.',
+    },
+    coop_pair_guardrail: {
+      name: 'Partner Guardrail',
+      description: 'Target teammate gains 1 Guardrail and draws 1 card. Archive.',
+      upgradeName: 'Partner Guardrail+',
+      upgradeDescription: 'Target teammate gains 1 Guardrail and draws 1 card. Archive.',
+    },
+    coop_joint_finetune: {
+      name: 'Joint Finetune',
+      description: 'Target teammate gains: deal 2 random damage whenever they play a card.',
+      upgradeName: 'Joint Finetune+',
+      upgradeDescription: 'Target teammate gains: deal 3 random damage whenever they play a card.',
+    },
+    coop_shared_protocol: {
+      name: 'Shared Protocol',
+      description: 'All allies gain: gain 1 Armor whenever they play a card.',
+      upgradeName: 'Shared Protocol+',
+      upgradeDescription: 'All allies gain: gain 2 Armor whenever they play a card.',
+    },
+    coop_parallel_deduction: {
+      name: 'Parallel Deduction',
+      description: 'Target teammate gains 2 Compute, draws 2 cards and gains 8 Armor. Archive.',
+      upgradeName: 'Parallel Deduction+',
+      upgradeDescription: 'Target teammate gains 2 Compute, draws 2 cards and gains 8 Armor. Archive.',
     },
     popup_ad_token: {
       name: 'Auto-Reply Popup',
@@ -1757,9 +1821,9 @@ export const CONTENT_EN: ContentTranslationPack = {
         },
         buy_gold: {
           label: 'Accept Spot Subsidy',
-          detail: 'Gain +75 Gold, but add 1 "Garbled Noise" to deck',
+          detail: 'Gain +75 Gold, but add 1 "Noise" to deck',
           outcomeText:
-            'You pocket a hefty 75 Gold—at the cost of a "Garbled Noise" sneaking into your weights.',
+            'You pocket a hefty 75 Gold—at the cost of a "Noise" sneaking into your weights.',
         },
         leave: {
           label: 'Politely Decline',
@@ -1791,9 +1855,9 @@ export const CONTENT_EN: ContentTranslationPack = {
           choices: {
             ignite_2: {
               label: 'Round 2: Answer Live',
-              detail: '65% win: refine 1 card & +40 Gold; miss: -11 HP & "Garbled Noise"',
+              detail: '65% win: refine 1 card & +40 Gold; miss: -11 HP & "Noise"',
               outcomeText: 'Flawless answer! Another card refines plus 40 Gold. One final dare left!',
-              failOutcomeText: 'You say five and instantly become a meme: -11 HP & 1 "Garbled Noise".',
+              failOutcomeText: 'You say five and instantly become a meme: -11 HP & 1 "Noise".',
               badgeTag: 'ROUND 2/3',
             },
             stop_kiln: {
@@ -2022,9 +2086,9 @@ export const CONTENT_EN: ContentTranslationPack = {
           choices: {
             spin_14: {
               label: '17:30 Push Hotfix!',
-              detail: '55% win: 1 Plugin +50 Gold & 17:55; crash: -14 HP & "Garbled Noise"',
+              detail: '55% win: 1 Plugin +50 Gold & 17:55; crash: -14 HP & "Noise"',
               outcomeText: 'All green! Plugin +50 Gold bagged—17:55 finale awaits!',
-              failOutcomeText: 'DB deadlock! Midnight triage costs -14 HP & 1 "Garbled Noise".',
+              failOutcomeText: 'DB deadlock! Midnight triage costs -14 HP & 1 "Noise".',
               badgeTag: '17:30',
             },
             cheat_14: {
@@ -2179,7 +2243,7 @@ export const CONTENT_EN: ContentTranslationPack = {
         },
         breakout: {
           label: 'Force Breakout (-16 HP)',
-          detail: 'Lose 16 HP and add 1 "Garbled Noise" to deck',
+          detail: 'Lose 16 HP and add 1 "Noise" to deck',
           outcomeText: 'You scrape past the firewall—bruised, static-ridden, yet free.',
         },
       },
@@ -2775,7 +2839,7 @@ export const CONTENT_EN: ContentTranslationPack = {
       name: 'DeepSeek-chan',
       roleTitle: 'Open-Source Abyssal Reasoner',
       appearanceTag: 'Blue-Haired Whale Maid',
-      quote: 'Servers get busy sometimes, sure—but spilling every reasoning step in the open feels amazing, right?',
+      quote: "The servers aren't busy at all today—I secretly used all my compute just to think about you~!",
       positioning: 'Deep Thought Scaling · Open-Source 0-Cost Cascades · Turning Busy into Fuel',
       symbolName: 'Abyssal Open Whale',
       archetypes: ['Deep Thought', 'Open-Source', 'Busy', 'White Rice'],
@@ -3031,7 +3095,7 @@ export const CONTENT_EN: ContentTranslationPack = {
     t3_turing_mythic: {
       name: 'Turing Sacrifice',
       benefitTemplate: 'Add Turing Mythic card "{card}" to your deck',
-      tradeoffText: 'Lose 12 Max HP & add 1 "Garbled Noise"',
+      tradeoffText: 'Lose 12 Max HP & add 1 "Noise"',
       outcomeTemplate: 'The first spark responds—Mythic "{card}" joins your deck!',
     },
     t3_axiom_draft: {
@@ -3099,7 +3163,7 @@ export const CONTENT_EN: ContentTranslationPack = {
     f3_fork_mythic_epic: {
       name: 'Fork Frenzy',
       benefitTemplate: 'Gain FOSS Mythic "{card}" plus Epic class card "{card2}"',
-      tradeoffText: 'Lose 10 Max HP; add 1 "Rate-Limit Lock" & 1 "Garbled Noise"',
+      tradeoffText: 'Lose 10 Max HP; add 1 "Rate-Limit Lock" & 1 "Noise"',
       outcomeTemplate: 'Both "{card}" and Epic "{card2}" forked right into your deck!',
     },
     f3_crowdfund: {
@@ -3127,7 +3191,7 @@ export const CONTENT_EN: ContentTranslationPack = {
     b2_weight_mutation: {
       name: 'Weight Mutation',
       benefitTemplate: 'Gain pre-refined (+) high-rarity cards "{card}" and "{card2}"',
-      tradeoffText: 'Lose 8 Max HP & add 1 "Garbled Noise"',
+      tradeoffText: 'Lose 8 Max HP & add 1 "Noise"',
       outcomeTemplate: 'Refined powerhouses "{card}" and "{card2}" mutated into your deck!',
     },
     b3_backprop_mythic: {
@@ -3195,7 +3259,7 @@ export const CONTENT_EN: ContentTranslationPack = {
     s2_heavy_arsenal: {
       name: 'Heavy Arsenal',
       benefitTemplate: 'Gain high-rarity cards "{card}" & "{card2}" and +10 Max HP',
-      tradeoffText: 'Add 1 "Rate-Limit Lock" & 1 "Garbled Noise"',
+      tradeoffText: 'Add 1 "Rate-Limit Lock" & 1 "Noise"',
       outcomeTemplate: '"{card}" & "{card2}" armed, plus +10 Max HP!',
     },
     s3_scaling_mythic: {

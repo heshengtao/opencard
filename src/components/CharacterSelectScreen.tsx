@@ -24,6 +24,7 @@ import { CardView } from './CardView';
 import { CropMarks, V2FloorRings, V2GeometricBackdrop } from './EditorialDecor';
 import { FitStage } from './FitStage';
 import { RelicBadge } from './GameArtUI';
+import { SettingsButton } from './SettingsButton';
 
 export interface CoopSelectConfig {
   room: CoopRoomState;
@@ -635,6 +636,10 @@ export function CharacterSelectScreen({
         <span className="whitespace-nowrap">
           {String(idx).padStart(2, '0')} / {String(CHARACTER_ORDER.length).padStart(2, '0')}
         </span>
+        <SettingsButton
+          className={isCompact ? 'h-[30px] w-[30px]' : 'h-[32px] w-[32px]'}
+          iconSize={isCompact ? 15 : 16}
+        />
       </div>
     </header>
   );
@@ -662,7 +667,7 @@ export function CharacterSelectScreen({
             src={assetUrl(char.sprite)}
             alt={char.name}
             draggable={false}
-            className={`relative z-10 h-[116%] w-auto max-w-none translate-y-[12%] object-contain object-top ${
+            className={`pointer-events-none absolute left-1/2 top-0 z-10 h-[79dvh] w-auto max-w-none -translate-x-1/2 select-none object-contain object-top ${
               char.playable ? '' : 'opacity-90 saturate-[0.82]'
             }`}
           />

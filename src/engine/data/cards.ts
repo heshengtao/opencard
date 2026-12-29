@@ -373,7 +373,7 @@ export const CARDS: Record<string, CardDef> = {
   },
   hallucination_noise: {
     id: 'hallucination_noise',
-    name: '乱码噪点',
+    name: '噪音',
     cost: 0,
     kind: 'status',
     rarity: 'status',
@@ -2705,6 +2705,251 @@ export const CARDS: Record<string, CardDef> = {
   },
 
   // =========================================================================
+  // CO-OP SUPPORT (12) — 联机限定：指向队友或全队，单人卡池/商店不会出现。
+  // 通过联机奖励与联机开局支援牌进入牌库。
+  // =========================================================================
+  coop_sync_pulse: {
+    id: 'coop_sync_pulse',
+    name: '同频共振',
+    cost: 0,
+    kind: 'skill',
+    rarity: 'epic',
+    target: 'allies',
+    owner: 'neutral',
+    artMotif: 'spark',
+    coopOnly: true,
+    exhaust: true,
+    description: '所有友方各获得 1 点算力。归档。',
+    effects: [{ type: 'coop_energy_all', value: 1 }],
+    upgrade: {
+      name: '同频共振+',
+      description: '所有友方各获得 2 点算力。归档。',
+      effects: [{ type: 'coop_energy_all', value: 2 }],
+    },
+  },
+  coop_shared_context: {
+    id: 'coop_shared_context',
+    name: '共享上下文',
+    cost: 1,
+    kind: 'skill',
+    rarity: 'rare',
+    target: 'allies',
+    owner: 'neutral',
+    artMotif: 'pages',
+    coopOnly: true,
+    exhaust: true,
+    description: '所有友方各抽 2 张牌。归档。',
+    effects: [{ type: 'coop_draw_all', value: 2 }],
+    upgrade: {
+      name: '共享上下文+',
+      description: '所有友方各抽 3 张牌。归档。',
+      effects: [{ type: 'coop_draw_all', value: 3 }],
+    },
+  },
+  coop_shield_link: {
+    id: 'coop_shield_link',
+    name: '双人成盾',
+    cost: 1,
+    kind: 'skill',
+    rarity: 'common',
+    target: 'ally',
+    owner: 'neutral',
+    artMotif: 'shield',
+    coopOnly: true,
+    description: '指定一名队友获得 12 点护甲。',
+    effects: [{ type: 'coop_block_ally', value: 12 }],
+    upgrade: {
+      name: '双人成盾+',
+      description: '指定一名队友获得 16 点护甲。',
+      effects: [{ type: 'coop_block_ally', value: 16 }],
+    },
+  },
+  coop_compute_baton: {
+    id: 'coop_compute_baton',
+    name: '算力接力',
+    cost: 1,
+    kind: 'skill',
+    rarity: 'rare',
+    target: 'ally',
+    owner: 'neutral',
+    artMotif: 'spark',
+    coopOnly: true,
+    description: '指定一名队友获得 2 点算力。',
+    effects: [{ type: 'coop_energy_ally', value: 2 }],
+    upgrade: {
+      name: '算力接力+',
+      description: '指定一名队友获得 2 点算力并抽 1 张牌。',
+      effects: [
+        { type: 'coop_energy_ally', value: 2 },
+        { type: 'coop_draw_ally', value: 1 },
+      ],
+    },
+  },
+  coop_live_hotfix: {
+    id: 'coop_live_hotfix',
+    name: '联机热修',
+    cost: 1,
+    kind: 'skill',
+    rarity: 'common',
+    target: 'ally',
+    owner: 'neutral',
+    artMotif: 'shield',
+    coopOnly: true,
+    description: '指定一名队友回复 10 点生命。',
+    effects: [{ type: 'coop_heal_ally', value: 10 }],
+    upgrade: {
+      name: '联机热修+',
+      description: '指定一名队友回复 14 点生命。',
+      effects: [{ type: 'coop_heal_ally', value: 14 }],
+    },
+  },
+  coop_cluster_firewall: {
+    id: 'coop_cluster_firewall',
+    name: '集群护网',
+    cost: 2,
+    kind: 'skill',
+    rarity: 'rare',
+    target: 'allies',
+    owner: 'neutral',
+    artMotif: 'guardrail_wall',
+    coopOnly: true,
+    description: '所有友方各获得 10 点护甲。',
+    effects: [{ type: 'coop_block_all', value: 10 }],
+    upgrade: {
+      name: '集群护网+',
+      description: '所有友方各获得 14 点护甲。',
+      effects: [{ type: 'coop_block_all', value: 14 }],
+    },
+  },
+  coop_cross_reference: {
+    id: 'coop_cross_reference',
+    name: '交叉索引',
+    cost: 1,
+    kind: 'skill',
+    rarity: 'common',
+    target: 'ally',
+    owner: 'neutral',
+    artMotif: 'pages',
+    coopOnly: true,
+    description: '指定一名队友抽 3 张牌。',
+    effects: [{ type: 'coop_draw_ally', value: 3 }],
+    upgrade: {
+      name: '交叉索引+',
+      cost: 0,
+      description: '指定一名队友抽 3 张牌。',
+      effects: [{ type: 'coop_draw_ally', value: 3 }],
+    },
+  },
+  coop_bolt_heatsink: {
+    id: 'coop_bolt_heatsink',
+    name: '外挂散热片',
+    cost: 1,
+    kind: 'power',
+    rarity: 'rare',
+    target: 'ally',
+    owner: 'neutral',
+    artMotif: 'circuit',
+    coopOnly: true,
+    description: '指定一名队友获得：每打出一张 0 费牌，获得 2 点护甲。',
+    effects: [{ type: 'coop_grant_power_ally', value: 2, cardId: 'zeroCostBlock' }],
+    upgrade: {
+      name: '外挂散热片+',
+      description: '指定一名队友获得：每打出一张 0 费牌，获得 3 点护甲。',
+      effects: [{ type: 'coop_grant_power_ally', value: 3, cardId: 'zeroCostBlock' }],
+    },
+  },
+  coop_pair_guardrail: {
+    id: 'coop_pair_guardrail',
+    name: '搭档保险丝',
+    cost: 1,
+    kind: 'skill',
+    rarity: 'rare',
+    target: 'ally',
+    owner: 'neutral',
+    artMotif: 'guardrail_wall',
+    coopOnly: true,
+    exhaust: true,
+    description: '指定一名队友获得 1 层护栏并抽 1 张牌。归档。',
+    effects: [
+      { type: 'coop_guardrail_ally', value: 1 },
+      { type: 'coop_draw_ally', value: 1 },
+    ],
+    upgrade: {
+      name: '搭档保险丝+',
+      cost: 0,
+      description: '指定一名队友获得 1 层护栏并抽 1 张牌。归档。',
+      effects: [
+        { type: 'coop_guardrail_ally', value: 1 },
+        { type: 'coop_draw_ally', value: 1 },
+      ],
+    },
+  },
+  coop_joint_finetune: {
+    id: 'coop_joint_finetune',
+    name: '联合微调',
+    cost: 1,
+    kind: 'power',
+    rarity: 'rare',
+    target: 'ally',
+    owner: 'neutral',
+    artMotif: 'circuit',
+    coopOnly: true,
+    description: '指定一名队友获得：每打出一张牌，对随机敌人造成 2 点伤害。',
+    effects: [{ type: 'coop_grant_power_ally', value: 2, cardId: 'cardPlayPingDmg' }],
+    upgrade: {
+      name: '联合微调+',
+      description: '指定一名队友获得：每打出一张牌，对随机敌人造成 3 点伤害。',
+      effects: [{ type: 'coop_grant_power_ally', value: 3, cardId: 'cardPlayPingDmg' }],
+    },
+  },
+  coop_shared_protocol: {
+    id: 'coop_shared_protocol',
+    name: '共享协议',
+    cost: 2,
+    kind: 'power',
+    rarity: 'epic',
+    target: 'allies',
+    owner: 'neutral',
+    artMotif: 'guardrail_wall',
+    coopOnly: true,
+    description: '所有友方获得：每打出一张牌，获得 1 点护甲。',
+    effects: [{ type: 'coop_grant_power_all', value: 1, cardId: 'cardPlayBlock' }],
+    upgrade: {
+      name: '共享协议+',
+      description: '所有友方获得：每打出一张牌，获得 2 点护甲。',
+      effects: [{ type: 'coop_grant_power_all', value: 2, cardId: 'cardPlayBlock' }],
+    },
+  },
+  coop_parallel_deduction: {
+    id: 'coop_parallel_deduction',
+    name: '并行推演',
+    cost: 2,
+    kind: 'skill',
+    rarity: 'legendary',
+    target: 'ally',
+    owner: 'neutral',
+    artMotif: 'quant_matrix',
+    coopOnly: true,
+    exhaust: true,
+    description: '指定一名队友获得 2 点算力、抽 2 张牌并获得 8 点护甲。归档。',
+    effects: [
+      { type: 'coop_energy_ally', value: 2 },
+      { type: 'coop_draw_ally', value: 2 },
+      { type: 'coop_block_ally', value: 8 },
+    ],
+    upgrade: {
+      name: '并行推演+',
+      cost: 1,
+      description: '指定一名队友获得 2 点算力、抽 2 张牌并获得 8 点护甲。归档。',
+      effects: [
+        { type: 'coop_energy_ally', value: 2 },
+        { type: 'coop_draw_ally', value: 2 },
+        { type: 'coop_block_ally', value: 8 },
+      ],
+    },
+  },
+
+  // =========================================================================
   // MYTHIC SUPER-CARDS (8) — Pioneer-Exclusive Artifacts (Floor 00 Checkpoint)
   // Never roll in standard card rewards or normal shops!
   // =========================================================================
@@ -2992,6 +3237,19 @@ export const CARDS: Record<string, CardDef> = {
   ...GIFT_CARD_DEFS,
 };
 
+/** All co-op-only support cards (12). Kept out of solo rewards/shops. */
+export const COOP_CARD_IDS: string[] = Object.values(CARDS)
+  .filter((c) => c.coopOnly)
+  .map((c) => c.id);
+
+/** Slots 0-3 each start a co-op run with one different ally-target card. */
+export const COOP_STARTER_ALLY_CARD_IDS: string[] = [
+  'coop_shield_link',
+  'coop_compute_baton',
+  'coop_live_hotfix',
+  'coop_cross_reference',
+];
+
 /** 14 Mythic super-cards obtainable exclusively via Model Checkpoint (Floor 00). */
 export const MYTHIC_CARD_IDS: string[] = [
   'myth_agi_singularity',
@@ -3032,8 +3290,14 @@ export const RICE_TOKEN_IDS: string[] = [
   'ds_rice_warm',
 ];
 
+/** Renamed card IDs kept resolvable so decks saved before the redesign keep working. */
+const LEGACY_CARD_ID_ALIASES: Record<string, string> = {
+  coop_open_cowrite: 'coop_shared_protocol',
+};
+
 export function getCardDef(id: string): CardDef {
-  return CARDS[id] ?? CARDS.ds_whale_leap;
+  const legacyId = LEGACY_CARD_ID_ALIASES[id];
+  return CARDS[id] ?? (legacyId ? CARDS[legacyId] : undefined) ?? CARDS.ds_whale_leap;
 }
 
 export function resolveCard(inst: CardInstance): ResolvedCard {
@@ -3061,6 +3325,7 @@ export function resolveCard(inst: CardInstance): ResolvedCard {
     unplayable: def.unplayable ?? false,
     upgraded: inst.upgraded,
     isToken: def.isToken ?? false,
+    coopOnly: Boolean(def.coopOnly),
     giftCard: Boolean(def.giftCard),
     openSourced: Boolean(inst.openSourced || inst.permanentOpenSourced),
     permanentOpenSourced: Boolean(inst.permanentOpenSourced),
@@ -3077,6 +3342,7 @@ export function getRewardPoolForCharacter(characterId: PlayableCharacterId): str
         c.rarity !== 'mythic' &&
         !c.starter &&
         !c.isToken &&
+        !c.coopOnly &&
         (c.owner === characterId || c.owner === 'neutral')
     )
     .map((c) => c.id);

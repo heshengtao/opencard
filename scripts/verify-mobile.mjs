@@ -2042,7 +2042,8 @@ async function main() {
           if (!transparent || hz.borderTop !== '0px') {
             throw new Error(`hand zone still has panel chrome: ${JSON.stringify(hz)}`);
           }
-          if (vp.width < 1024) {
+          // Portrait phones (<1024, H >= W) use compact avatar HUD; phone landscape uses uniformly scaled desktop stage.
+          if (vp.width < 1024 && vp.height >= vp.width) {
             await page.locator('[data-player-avatar]').first().waitFor({ state: 'visible' });
             if ((await page.locator('[data-player-sprite]').count()) !== 0) throw new Error('compact battle should use avatar HUD, not full-body sprite');
           } else {
@@ -2095,8 +2096,8 @@ async function main() {
           await loadBattleRun(page, baseURL, big);
           await waitForFanSettled(page);
           const fan = await page.locator('[data-testid="battle-hand-zone"]').evaluate((el) => {
-            const s = parseFloat(el.getAttribute('data-hand-scale') || '1');
-            const step = parseFloat(el.getAttribute('data-fan-step') || '0');
+            const s = parseFloat(el.getAttribute('data-hand-screen-scale') || el.getAttribute('data-hand-scale') || '1');
+            const step = parseFloat(el.getAttribute('data-fan-screen-step') || el.getAttribute('data-fan-step') || '0');
             const cards = [...el.querySelectorAll('.card-shell')].map((c) => {
               const r = c.getBoundingClientRect();
               return { left: r.left, right: r.right, bottom: r.bottom, top: r.top };

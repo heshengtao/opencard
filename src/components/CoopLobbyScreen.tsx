@@ -12,6 +12,7 @@ import type { CoopPlayerProfile, CoopPublicRoomSummary } from '../shared/coopTyp
 import { useViewportSize } from '../ui/useViewportSize';
 import { ArkFrame } from './ArkShapes';
 import { IdentityBar } from './IdentityBar';
+import { SettingsButton } from './SettingsButton';
 
 export function CoopLobbyScreen({
   identity,
@@ -183,17 +184,22 @@ export function CoopLobbyScreen({
           </div>
         </div>
 
-        <IdentityBar
-          identity={identity}
-          authUser={authUser}
-          githubOAuthEnabled={githubOAuthEnabled}
-          compact={portraitMode}
-          onRerollGuest={onRerollGuest}
-          onSelectHistoryCodename={onSelectHistoryCodename}
-          onDeleteHistoryCodename={onDeleteHistoryCodename}
-          onLinkGithub={onLinkGithub}
-          onLogoutGithub={onLogoutGithub}
-        />
+        <div className="flex shrink-0 items-center gap-2">
+          <IdentityBar
+            identity={identity}
+            authUser={authUser}
+            githubOAuthEnabled={githubOAuthEnabled}
+            compact={portraitMode}
+            onRerollGuest={onRerollGuest}
+            onSelectHistoryCodename={onSelectHistoryCodename}
+            onDeleteHistoryCodename={onDeleteHistoryCodename}
+            onLinkGithub={onLinkGithub}
+            onLogoutGithub={onLogoutGithub}
+          />
+          <SettingsButton
+            className={portraitMode ? 'h-[30px] w-[30px]' : 'h-[32px] w-[32px]'}
+          />
+        </div>
       </header>
 
       {/* Main Content (Pure Lobby — NO teammate slots, NO player cap selector) */}

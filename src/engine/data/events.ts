@@ -286,8 +286,8 @@ export const EVENTS: EventDef[] = [
       {
         id: 'buy_gold',
         label: '承接零散黑市补贴',
-        detail: '获得 +75 金币，但加入 1 张「乱码噪点」',
-        outcomeText: '你收下了沉甸甸的金币袋，代价是牌库里混入了一段乱码噪点。',
+        detail: '获得 +75 金币，但加入 1 张「噪音」',
+        outcomeText: '你收下了沉甸甸的金币袋，代价是牌库里混入了一段噪音。',
         goldDelta: 75,
         addCardId: 'hallucination_noise',
       },
@@ -335,9 +335,9 @@ export const EVENTS: EventDef[] = [
           {
             id: 'ignite_2',
             label: '第二题硬算接招',
-            detail: '65% 成功：再精炼 1 张牌并获 +40 金币；翻车：-11 生命并获「乱码噪点」',
+            detail: '65% 成功：再精炼 1 张牌并获 +40 金币；翻车：-11 生命并获「噪音」',
             outcomeText: '丝滑秒答！又精炼 1 张提示词并进账 40 金币。只剩压轴地狱题了！',
-            failOutcomeText: '口误念成五个，全场瞬间做成表情包！扣血 11 并塞进 1 张「乱码噪点」。',
+            failOutcomeText: '口误念成五个，全场瞬间做成表情包！扣血 11 并塞进 1 张「噪音」。',
             badgeTag: '连闯 2/3',
             chancePercent: 65,
             upgradeRandomCard: true,
@@ -708,9 +708,9 @@ export const EVENTS: EventDef[] = [
           {
             id: 'spin_14',
             label: '17:30 再推一版热修！',
-            detail: '55% 成功：1 件插件 +50 金币并解锁 17:55；炸库：-14 生命并获「乱码噪点」',
+            detail: '55% 成功：1 件插件 +50 金币并解锁 17:55；炸库：-14 生命并获「噪音」',
             outcomeText: '居然全绿通过！插件和 50 金币落袋——只剩 17:55 终极大活！',
-            failOutcomeText: '数据库锁死告警刷屏！修到半夜扣 14 生命，还塞进 1 张「乱码噪点」。',
+            failOutcomeText: '数据库锁死告警刷屏！修到半夜扣 14 生命，还塞进 1 张「噪音」。',
             badgeTag: '17:30',
             chancePercent: 55,
             addRandomRelic: true,
@@ -993,7 +993,7 @@ export const EVENTS: EventDef[] = [
       {
         id: 'breakout',
         label: '强行突围逃跑（-16 生命）',
-        detail: '损失 16 点生命，并混入 1 张「乱码噪点」',
+        detail: '损失 16 点生命，并混入 1 张「噪音」',
         outcomeText: '你贴着防火墙擦肩突围，虽然狼狈不堪但总算甩开了追兵。',
         hpDelta: -16,
         addCardId: 'hallucination_noise',

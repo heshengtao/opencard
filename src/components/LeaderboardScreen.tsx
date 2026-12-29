@@ -26,6 +26,7 @@ import { assetUrl } from '../ui/assetUrl';
 import { useViewportSize } from '../ui/useViewportSize';
 import { ArkFrame } from './ArkShapes';
 import { GithubGlyph, IdentityBar } from './IdentityBar';
+import { SettingsButton } from './SettingsButton';
 
 function formatDuration(sec: number): string {
   const m = Math.floor(sec / 60);
@@ -803,17 +804,22 @@ export function LeaderboardScreen({
           </div>
         </div>
 
-        <IdentityBar
-          identity={identity}
-          authUser={authUser}
-          githubOAuthEnabled={githubOAuthEnabled}
-          compact={portraitMode}
-          onRerollGuest={onRerollGuest}
-          onSelectHistoryCodename={onSelectHistoryCodename}
-          onDeleteHistoryCodename={onDeleteHistoryCodename}
-          onLinkGithub={onLinkGithub}
-          onLogoutGithub={onLogoutGithub}
-        />
+        <div className="flex shrink-0 items-center gap-2">
+          <IdentityBar
+            identity={identity}
+            authUser={authUser}
+            githubOAuthEnabled={githubOAuthEnabled}
+            compact={portraitMode}
+            onRerollGuest={onRerollGuest}
+            onSelectHistoryCodename={onSelectHistoryCodename}
+            onDeleteHistoryCodename={onDeleteHistoryCodename}
+            onLinkGithub={onLinkGithub}
+            onLogoutGithub={onLogoutGithub}
+          />
+          <SettingsButton
+            className={portraitMode ? 'h-[30px] w-[30px]' : 'h-[32px] w-[32px]'}
+          />
+        </div>
       </header>
 
       {/* Body */}

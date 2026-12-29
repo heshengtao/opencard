@@ -92,12 +92,8 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     expect(neutralCards.length).toBeGreaterThanOrEqual(12);
 
     // Concise pure-mechanic keyword definitions (深思 / 开源 / 繁忙 / 护栏 / 反击 / 归档 / 常驻 / 禁用);
-    // `element` is the full 4-element + reaction reference entry in the Codex.
+    // `element` on card annotations is a concise pointer to the Knowledge Base.
     for (const kw of KEYWORDS) {
-      if (kw.id === 'element') {
-        expect(kw.description.length).toBeGreaterThan(52);
-        continue;
-      }
       expect(kw.description.length).toBeLessThanOrEqual(52);
     }
     const terms = KEYWORDS.map((k) => k.term);
@@ -703,9 +699,13 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
       zerosInHandForCollapse * 12
     );
     const bossHp3 = syn.enemies[0].hp;
+    const thermalChargesOnBoss = syn.enemies[0].elements?.thermal ?? 0;
+    // s5 applied 过热(2) to the boss: the next `thermalChargesOnBoss` hits of 12 damage each take +50% (+6).
+    const expectedCollapseLoss =
+      zerosInHandForCollapse * 12 + Math.min(zerosInHandForCollapse, thermalChargesOnBoss) * 6;
     // Re-add a fresh Root Override so we test Root Override right after!
     syn = playCard(syn, 's4').battle;
-    expect(syn.enemies[0].hp).toBe(bossHp3 - zerosInHandForCollapse * 12);
+    expect(syn.enemies[0].hp).toBe(bossHp3 - expectedCollapseLoss);
     syn = {
       ...syn,
       players: [
@@ -3145,8 +3145,7 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
   });
 
   it('v5 AI Enemy Ecosystem: elemental pure debuffs & symmetric reactions, multi-HP bars, hit/dmg caps, bounty/invincible timers, and mimic chest', () => {
-    // 1. Elemental reactions: Overheat + Freeze -> Thermal Shock (clears armor + 16 piercing dmg)
-    //    Also verify same-element stacking: Overheat(2) + Overheat(2) = Overheat(4), decays -1 each turn!
+    // 1. Elemental stacking: Overheat(2) + Overheat(2) = Overheat(4) charges, persists across turns without burn.
     let sb = startBattle({
       seed: 403,
       rngState: 403,
@@ -3161,7 +3160,7 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     });
     sb = {
       ...sb,
-      enemies: [{ ...sb.enemies[0], hp: 40, maxHp: 40, block: 0 }],
+      enemies: [{ ...sb.enemies[0], hp: 100, maxHp: 100, block: 0, currentIntent: { type: 'defend', value: 0, label: '休整' } }],
       players: [
         {
           ...sb.players[0],
@@ -3175,12 +3174,14 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     };
     sb = playCard(sb, 'h1', sb.enemies[0].uid).battle;
     expect(sb.enemies[0].elements?.thermal).toBe(2);
+    // h2's 7-damage hit consumes 1 thermal charge (damage 7 -> 11 rounded), then applies 过热(2): 2 - 1 + 2 = 3
     sb = playCard(sb, 'h2', sb.enemies[0].uid).battle;
-    expect(sb.enemies[0].elements?.thermal).toBe(4);
-    const hpBeforeBurn = sb.enemies[0].hp;
-    sb = endPlayerTurn(sb);
     expect(sb.enemies[0].elements?.thermal).toBe(3);
-    expect(sb.enemies[0].hp).toBeLessThanOrEqual(hpBeforeBurn - 4);
+    const hpBeforeTurn = sb.enemies[0].hp;
+    sb = endPlayerTurn(sb);
+    // Element charges do not decay on turn end and do not deal turn-end burn
+    expect(sb.enemies[0].elements?.thermal ?? 0).toBe(3);
+    expect(sb.enemies[0].hp).toBe(hpBeforeTurn);
 
     let eb = startBattle({
       seed: 404,

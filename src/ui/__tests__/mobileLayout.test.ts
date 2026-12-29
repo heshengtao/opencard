@@ -210,6 +210,38 @@ describe('card release rules', () => {
       })
     ).toEqual({ play: false });
   });
+
+  it('requires an explicit P-slot for co-op ally cards and never falls back to another teammate', () => {
+    expect(
+      resolveCardRelease({
+        target: 'ally',
+        playable: true,
+        inCastZone: true,
+        targetEnemyUid: null,
+        targetAllySlot: null,
+      })
+    ).toEqual({ play: false });
+
+    expect(
+      resolveCardRelease({
+        target: 'ally',
+        playable: true,
+        inCastZone: false,
+        targetEnemyUid: null,
+        targetAllySlot: 2,
+      })
+    ).toEqual({ play: true, targetAllySlot: 2 });
+
+    // Whole-team cards still use the shared arena cast-zone rule.
+    expect(
+      resolveCardRelease({
+        target: 'allies',
+        playable: true,
+        inCastZone: true,
+        targetEnemyUid: null,
+      })
+    ).toEqual({ play: true });
+  });
 });
 
 describe('touch aim, magnetic targeting, arrow and fit geometry', () => {

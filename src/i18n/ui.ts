@@ -42,6 +42,7 @@ export interface UIMessages {
     navKnowledgeSub: string;
     navSettingsTitle: string;
     navSettingsSub: string;
+    githubCta: string;
     coopModalTitle: string;
     coopModalBodyBeforeCode: string;
     coopModalBodyMid: string;
@@ -65,6 +66,21 @@ export interface UIMessages {
     homeSaveNone: string;
     closeTerminal: string;
     closeTerminalSub: string;
+    displaySectionTitle: string;
+    displaySectionHint: string;
+    fullscreenOn: string;
+    fullscreenOff: string;
+    fullscreenStandalone: string;
+    fullscreenHint: string;
+    fullscreenIosHint: string;
+    fullscreenErrorHint: string;
+    pwaSectionTitle: string;
+    pwaInstallBtn: string;
+    pwaInstalledLabel: string;
+    pwaIosGuide: string;
+    pwaAndroidGuide: string;
+    pwaDesktopGuide: string;
+    pwaInstallDismissed: string;
   };
   select: {
     readyBadge: (wipCount: number) => string;
@@ -223,6 +239,9 @@ export interface UIMessages {
     stickerDiscount: (diff: number) => string;
     stickerDiscountTitle: string;
     stickerDiscountDesc: (from: number, to: number) => string;
+    stickerSurcharge: (diff: number) => string;
+    stickerSurchargeTitle: string;
+    stickerSurchargeDesc: (from: number, to: number) => string;
   };
   knowledge: {
     title: string;
@@ -237,6 +256,8 @@ export interface UIMessages {
     emptyCards: string;
     charMechanicsTitle: (charName: string) => string;
     neutralKeywordsTitle: string;
+    coopFilter: string;
+    elementDescription: string;
   };
   deckModal: {
     defaultTitle: string;
@@ -578,6 +599,7 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       navKnowledgeSub: 'COMPENDIUM',
       navSettingsTitle: '系统设置',
       navSettingsSub: 'SETTINGS',
+      githubCta: '去GitHub提issue和PR',
       coopModalTitle: '多智能体联合盲测 · 架构已就绪',
       coopModalBodyBeforeCode: '核心战斗引擎采用纯 TypeScript 确定性状态机编写，并以 ',
       coopModalBodyMid: ' 数组建模。后续接入 ',
@@ -602,6 +624,26 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       homeSaveNone: '当前暂无进行中的盲测存档。',
       closeTerminal: '保存并返回',
       closeTerminalSub: 'APPLY & CLOSE',
+      displaySectionTitle: '全屏与桌面安装',
+      displaySectionHint: 'FULLSCREEN // PWA',
+      fullscreenOn: '退出全屏模式',
+      fullscreenOff: '开启全屏模式',
+      fullscreenStandalone: '独立全屏运行中',
+      fullscreenHint: '隐藏浏览器标签栏与地址栏，让游戏铺满整个屏幕。',
+      fullscreenIosHint:
+        'iPhone 浏览器不支持按钮直接全屏：请按下方引导「添加到主屏幕」，之后从桌面图标打开即为全屏。',
+      fullscreenErrorHint:
+        '浏览器拒绝了全屏请求，请再点击一次重试，或使用「添加到主屏幕」安装后游玩。',
+      pwaSectionTitle: '安装到桌面（PWA 免标签页）',
+      pwaInstallBtn: '安装到桌面 / 主屏幕',
+      pwaInstalledLabel: '已以独立全屏窗口运行：无浏览器地址栏与标签页。',
+      pwaIosGuide:
+        '安装后默认全屏：点击 Safari 底部「分享」图标 →「添加到主屏幕」。之后点桌面图标打开，即无地址栏与标签页。',
+      pwaAndroidGuide:
+        '安装后从桌面图标直接全屏打开（无地址栏与标签页）。可点上方按钮一键安装，或用浏览器菜单「安装应用 / 添加到主屏幕」。',
+      pwaDesktopGuide:
+        '安装后可作为独立桌面应用运行：点击浏览器地址栏右侧安装图标，或浏览器菜单中的「安装应用」。',
+      pwaInstallDismissed: '已取消安装，随时可以再次尝试。',
     },
     select: {
       readyBadge: (wipCount) => `1 READY · ${wipCount} 施工中`,
@@ -779,6 +821,10 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       stickerDiscountTitle: '已减费',
       stickerDiscountDesc: (from, to) =>
         `本牌本回合费用已由 ${from} 降至 ${to}，回合结束后恢复原费用。`,
+      stickerSurcharge: (diff) => `+${diff} 费`,
+      stickerSurchargeTitle: '已加费',
+      stickerSurchargeDesc: (from, to) =>
+        `本牌本回合费用已由 ${from} 提高至 ${to}，回合结束后恢复原费用。`,
     },
     knowledge: {
       title: '知识库',
@@ -793,6 +839,13 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       emptyCards: '当前筛选条件下没有匹配的提示词卡牌',
       charMechanicsTitle: (charName) => `${charName} · 专属核心机制`,
       neutralKeywordsTitle: '通用快捷指令',
+      coopFilter: '联机限定',
+      elementDescription:
+        '4 种元素（敌我通用）：过热、冰冻、触电、病毒。X 为剩余次数，不随回合减少；同种叠加，不同种相遇反应并消耗双方。\n' +
+        '基础效果（下X次）：过热受到的伤害+50%；冰冻造成的伤害-50%；触电获得的护甲-50%；病毒造成的任意效果50%概率丢失。\n' +
+        '双元素反应：过热+冰冻=炸管融化（清甲+16穿透）；触电+冰冻=死机短路（敌方暴露+4，我方+1算力）；过热+触电=机箱起火（12穿透+眩晕，波及8穿透）；病毒+任意=病毒扩散（向其余敌人扩散另一元素(2)，否则10穿透）。\n' +
+        '玩家触发反应时：短路改下回合算力-1；起火改12穿透并弃1牌、塞入1张噪音；扩散改10穿透并塞入1张胶水披萨。\n' +
+        '三种或四种元素同时相遇时，按反应先后顺序依次两两结算。',
     },
     deckModal: {
       defaultTitle: '当前提示词牌库',
@@ -1139,6 +1192,7 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       navKnowledgeSub: 'CARDS & PLUGINS',
       navSettingsTitle: 'Settings',
       navSettingsSub: 'LANGUAGE & SYSTEM',
+      githubCta: 'Issues & PRs on GitHub',
       coopModalTitle: 'Multi-Agent Co-op · Architecture Ready',
       coopModalBodyBeforeCode:
         'The core combat engine is a pure deterministic TypeScript state machine modeled around a ',
@@ -1166,6 +1220,26 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       homeSaveNone: 'No active benchmark run save found.',
       closeTerminal: 'Apply & Close',
       closeTerminalSub: 'SAVE SETTINGS',
+      displaySectionTitle: 'Fullscreen & App Install',
+      displaySectionHint: 'FULLSCREEN // PWA',
+      fullscreenOn: 'Exit Fullscreen',
+      fullscreenOff: 'Enter Fullscreen',
+      fullscreenStandalone: 'Standalone Fullscreen',
+      fullscreenHint: 'Hides browser tabs and the address bar so the game fills your screen.',
+      fullscreenIosHint:
+        'iPhone browsers block in-page fullscreen. Follow "Add to Home Screen" below to launch fullscreen from your home screen.',
+      fullscreenErrorHint:
+        'The browser declined fullscreen. Try tapping again, or install to your home screen instead.',
+      pwaSectionTitle: 'Install as App (PWA)',
+      pwaInstallBtn: 'Install App / Home Screen',
+      pwaInstalledLabel: 'Running as an installed app: fullscreen without browser tabs or address bar.',
+      pwaIosGuide:
+        'To install: tap Share in Safari → "Add to Home Screen". Opening from the icon launches fullscreen with no address bar or tabs.',
+      pwaAndroidGuide:
+        'Installed PWA opens fullscreen from your icon with no browser tabs. Use the button above or browser menu → "Install app / Add to Home screen".',
+      pwaDesktopGuide:
+        'Install for a standalone window: click the install icon in the address bar or browser menu → "Install app".',
+      pwaInstallDismissed: 'Install dismissed. You can try again anytime.',
     },
     select: {
       readyBadge: (wipCount) => `1 READY · ${wipCount} WIP`,
@@ -1354,6 +1428,10 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       stickerDiscountTitle: 'Discounted',
       stickerDiscountDesc: (from, to) =>
         `Cost reduced from ${from} to ${to} this turn. Resets at end of turn.`,
+      stickerSurcharge: (diff) => `+${diff} COST`,
+      stickerSurchargeTitle: 'Cost Increased',
+      stickerSurchargeDesc: (from, to) =>
+        `Cost increased from ${from} to ${to} this turn. Resets at end of turn.`,
     },
     knowledge: {
       title: 'Compendium',
@@ -1368,6 +1446,13 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       emptyCards: 'No prompt cards match the current filters.',
       charMechanicsTitle: (charName) => `${charName} · Core Mechanics`,
       neutralKeywordsTitle: 'Universal System Commands',
+      coopFilter: 'CO-OP ONLY',
+      elementDescription:
+        '4 elements (both sides): Overheat, Freeze, Shock, Virus. X = remaining charges (no per-turn decay); same element stacks, different elements react and consume both.\n' +
+        'Base (next X): Overheat = damage taken +50%; Freeze = damage dealt -50%; Shock = Armor gained -50%; Virus = each effect caused has a 50% chance to be lost.\n' +
+        'Reactions: Overheat+Freeze = Thermal Shock (strip Armor + 16 piercing); Shock+Freeze = Short Circuit (enemy Exposed +4, you +1 Compute); Overheat+Shock = Arc Overload (12 piercing + Stun, 8 splash); Virus+Any = Virus Spread (spread the non-Virus element (2) to other enemies, or 10 piercing if solo).\n' +
+        'When you trigger a reaction: Short Circuit becomes -1 Compute next turn; Arc Overload deals 12 piercing, discards 1 random card & adds 1 Noise; Virus Spread deals 10 piercing & adds 1 Glue Pizza.\n' +
+        'When 3 or 4 elements meet, they react sequentially pairwise in reaction order.',
     },
     deckModal: {
       defaultTitle: 'Prompt Deck',

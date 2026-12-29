@@ -343,7 +343,7 @@ function CostBadge({
 }
 
 interface CardStatusBadgeInfo {
-  id: 'open' | 'perm_open' | 'think_ready' | 'discounted';
+  id: 'open' | 'perm_open' | 'think_ready' | 'discounted' | 'cost_increased';
   badge: string;
   title: string;
   accent: string;
@@ -359,6 +359,7 @@ function CardStatusSticker({ status }: { status: CardStatusBadgeInfo }) {
     // Card 1: Holographic iridescent vinyl barcode sticker tilted slightly on top-right rim
     return (
       <div
+        data-card-status={status.id}
         className="relative inline-flex select-none items-center"
         style={{
           transform: 'rotate(-5deg)',
@@ -416,6 +417,7 @@ function CardStatusSticker({ status }: { status: CardStatusBadgeInfo }) {
     // Card 2 Left: Deep teal-obsidian gold-foil beveled index tab sticker ('始终开源 ∞')
     return (
       <div
+        data-card-status={status.id}
         className="relative inline-flex select-none items-center"
         style={{
           transform: 'rotate(-1.5deg)',
@@ -451,6 +453,7 @@ function CardStatusSticker({ status }: { status: CardStatusBadgeInfo }) {
     // Card 2 Right: Emerald retail price-tag sticker with die-cut white halo & punch hole ('-1 费')
     return (
       <div
+        data-card-status={status.id}
         className="relative inline-flex select-none items-center"
         style={{
           transform: 'rotate(-6deg)',
@@ -480,9 +483,44 @@ function CardStatusSticker({ status }: { status: CardStatusBadgeInfo }) {
     );
   }
 
+  if (status.id === 'cost_increased') {
+    // Surcharge counterpart: Crimson retail price-tag sticker with die-cut white halo & punch hole ('+1 费')
+    return (
+      <div
+        data-card-status={status.id}
+        className="relative inline-flex select-none items-center"
+        style={{
+          transform: 'rotate(-6deg)',
+          filter: 'drop-shadow(0 4px 6px rgba(24,26,31,0.3))',
+        }}
+      >
+        <div
+          className="bg-[#FFFFFF] p-[2.5px]"
+          style={{
+            clipPath: 'polygon(5px 0, calc(100% - 9px) 0, 100% 50%, calc(100% - 9px) 100%, 5px 100%, 0 calc(100% - 5px), 0 5px)',
+          }}
+        >
+          <div
+            className="flex items-center gap-1.5 pl-2 pr-3 py-[3.5px]"
+            style={{
+              background: 'linear-gradient(135deg, #B91C1C 0%, #E04832 100%)',
+              clipPath: 'polygon(4px 0, calc(100% - 8px) 0, 100% 50%, calc(100% - 8px) 100%, 4px 100%, 0 calc(100% - 4px), 0 4px)',
+            }}
+          >
+            <span className="whitespace-nowrap font-display text-[12px] font-bold tracking-[0.02em] text-[#FFFFFF]">
+              {status.badge}
+            </span>
+            <span className="inline-block h-[5px] w-[5px] rounded-full border-[1.2px] border-[#FFFFFF]/90 bg-[#7F1D1D]" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   // Card 3: Mustard-yellow & obsidian tactical adhesive tape sticker ('慢思考就绪')
   return (
     <div
+      data-card-status={status.id}
       className="relative inline-flex select-none items-center"
       style={{
         transform: 'rotate(2deg)',
@@ -584,6 +622,7 @@ export function CardView({
 
   const displayCost = effectiveCost !== undefined ? effectiveCost : resolved.cost;
   const isDiscounted = displayCost < resolved.baseCost;
+  const isCostIncreased = displayCost > resolved.baseCost;
   const descLen = resolved.description.length;
   const descFontSize = isEn
     ? descLen > 86
@@ -643,6 +682,15 @@ export function CardView({
       description: ui.card.stickerDiscountDesc(resolved.baseCost, displayCost),
     });
   }
+  if (isCostIncreased) {
+    cardStatuses.push({
+      id: 'cost_increased',
+      badge: ui.card.stickerSurcharge(displayCost - resolved.baseCost),
+      title: ui.card.stickerSurchargeTitle,
+      accent: '#E04832',
+      description: ui.card.stickerSurchargeDesc(resolved.baseCost, displayCost),
+    });
+  }
 
   const hasPopover = cardStatuses.length > 0 || keywords.length > 0 || referencedCards.length > 0;
 
@@ -694,10 +742,13 @@ export function CardView({
 
   const costBg = isDiscounted
     ? '#047857'
-    : playable && !disabled
-      ? theme.costBg
-      : '#6B7280';
-  const costColor = isDiscounted || resolved.upgraded ? '#FFE266' : theme.costText;
+    : isCostIncreased
+      ? '#B91C1C'
+      : playable && !disabled
+        ? theme.costBg
+        : '#6B7280';
+  const costColor =
+    isDiscounted || isCostIncreased || resolved.upgraded ? '#FFE266' : theme.costText;
 
   if (compact) {
     const compactClip =
@@ -777,7 +828,15 @@ export function CardView({
               {(resolved.openSourced || thinkReady || cardStatuses.length > 0) && (
                 <span
                   className="absolute right-0.5 top-0.5 px-1 py-[1px] font-mono-ui text-[8px] font-black text-white"
-                  style={{ backgroundColor: resolved.openSourced ? '#0284C7' : '#B45309' }}
+                  style={{
+                    backgroundColor: resolved.openSourced
+                      ? '#0284C7'
+                      : isDiscounted
+                        ? '#047857'
+                        : isCostIncreased
+                          ? '#B91C1C'
+                          : '#B45309',
+                  }}
                 >
                   {resolved.openSourced ? ui.card.stickerOpen : cardStatuses[0]?.badge}
                 </span>
@@ -1244,7 +1303,7 @@ export function CardView({
         {cardStatuses.length > 0 && (
           <div
             data-card-status-zone="true"
-            className="pointer-events-none absolute -top-[18px] left-[46px] right-[-6px] z-30 flex flex-wrap items-end justify-end gap-1.5"
+            className="pointer-events-none absolute -top-[24px] left-[46px] right-[-6px] z-30 flex flex-wrap items-end justify-end gap-1.5"
           >
             {cardStatuses.map((st) => (
               <CardStatusSticker key={st.id} status={st} />

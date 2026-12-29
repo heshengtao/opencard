@@ -10,6 +10,7 @@ import { useViewportSize } from '../ui/useViewportSize';
 import { ArkFrame } from './ArkShapes';
 import { FitStage } from './FitStage';
 import { RelicBadge } from './GameArtUI';
+import { SettingsButton } from './SettingsButton';
 
 export function RunEndScreen({
   run,
@@ -352,6 +353,7 @@ export function RunEndScreen({
         }}
       >
         {backgroundDecor}
+        <SettingsButton className="absolute right-3 top-3 z-30 h-8 w-8" iconSize={15} />
 
         <FitStage enabled minWidth={1080} maxWidth={1160} className="z-10 h-full min-h-0 w-full">
         <div className="animate-fade-in-up grid w-full grid-cols-12 items-center gap-8 px-10 py-6">
@@ -418,6 +420,7 @@ export function RunEndScreen({
       }}
     >
       {backgroundDecor}
+      <SettingsButton className="absolute right-3 top-3 z-30 h-8 w-8" iconSize={15} />
 
       <main className="relative z-10 min-h-0 w-full flex-1 overflow-hidden p-3">
         <FitStage
