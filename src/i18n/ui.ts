@@ -62,6 +62,9 @@ export interface UIMessages {
     saveExitSub: string;
     abortTitle: string;
     abortSub: string;
+    resumeShort: string;
+    saveExitShort: string;
+    abortShort: string;
     homeSaveActive: string;
     homeSaveNone: string;
     closeTerminal: string;
@@ -76,6 +79,7 @@ export interface UIMessages {
     fullscreenErrorHint: string;
     pwaSectionTitle: string;
     pwaInstallBtn: string;
+    pwaInstallCompact: string;
     pwaInstalledLabel: string;
     pwaIosGuide: string;
     pwaAndroidGuide: string;
@@ -620,6 +624,9 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       saveExitSub: 'AUTO-SAVED // SAFE EXIT',
       abortTitle: '放弃当期盲测并重选模型',
       abortSub: 'ABORT RUN // CLEAR CURRENT SEED',
+      resumeShort: '继续盲测',
+      saveExitShort: '暂存回封面',
+      abortShort: '放弃盲测',
       homeSaveActive: '检测到本地自动存档，可从封面点击「继续当期盲测」随时恢复。',
       homeSaveNone: '当前暂无进行中的盲测存档。',
       closeTerminal: '保存并返回',
@@ -636,6 +643,7 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
         '浏览器拒绝了全屏请求，请再点击一次重试，或使用「添加到主屏幕」安装后游玩。',
       pwaSectionTitle: '安装到桌面（PWA 免标签页）',
       pwaInstallBtn: '安装到桌面 / 主屏幕',
+      pwaInstallCompact: '安装到主屏幕',
       pwaInstalledLabel: '已以独立全屏窗口运行：无浏览器地址栏与标签页。',
       pwaIosGuide:
         '安装后默认全屏：点击 Safari 底部「分享」图标 →「添加到主屏幕」。之后点桌面图标打开，即无地址栏与标签页。',
@@ -1215,6 +1223,9 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       saveExitSub: 'AUTO-SAVED // SAFE EXIT',
       abortTitle: 'Abort Run & Reselect Model',
       abortSub: 'CLEAR CURRENT SEED',
+      resumeShort: 'Resume',
+      saveExitShort: 'Save & Exit',
+      abortShort: 'Abort',
       homeSaveActive:
         'An active auto-save was detected. Click "Resume Current Run" on the title screen anytime.',
       homeSaveNone: 'No active benchmark run save found.',
@@ -1232,6 +1243,7 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
         'The browser declined fullscreen. Try tapping again, or install to your home screen instead.',
       pwaSectionTitle: 'Install as App (PWA)',
       pwaInstallBtn: 'Install App / Home Screen',
+      pwaInstallCompact: 'Install App',
       pwaInstalledLabel: 'Running as an installed app: fullscreen without browser tabs or address bar.',
       pwaIosGuide:
         'To install: tap Share in Safari → "Add to Home Screen". Opening from the icon launches fullscreen with no address bar or tabs.',
