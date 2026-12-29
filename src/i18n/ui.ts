@@ -267,6 +267,14 @@ export interface UIMessages {
     defaultTitle: string;
     emptyPile: string;
   };
+  cardSelect: {
+    cancel: string;
+    clear: string;
+    confirm: string;
+    counter: (n: number, max: number) => string;
+    pageFooterHint: string;
+    battleFooterHint: string;
+  };
   relicsModal: {
     title: string;
     empty: string;
@@ -858,6 +866,14 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
     deckModal: {
       defaultTitle: '当前提示词牌库',
       emptyPile: '当前牌堆为空',
+    },
+    cardSelect: {
+      cancel: '取消',
+      clear: '清空',
+      confirm: '确认选择',
+      counter: (n, max) => (max > 1 ? `已选 ${n} / 最多 ${max}` : `已选 ${n} / ${max}`),
+      pageFooterHint: '确认后才会修改牌组并返回原界面 · 取消可返回重新选择其他方案',
+      battleFooterHint: '取消则不触发本次归档直接返回战斗 · 确认后按所选手牌结算',
     },
     relicsModal: {
       title: '已拾取插件',
@@ -1469,6 +1485,14 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
     deckModal: {
       defaultTitle: 'Prompt Deck',
       emptyPile: 'This pile is currently empty.',
+    },
+    cardSelect: {
+      cancel: 'Cancel',
+      clear: 'Clear',
+      confirm: 'Confirm Selection',
+      counter: (n, max) => (max > 1 ? `Selected ${n} / Max ${max}` : `Selected ${n} / ${max}`),
+      pageFooterHint: 'Confirm to apply and return · Cancel returns without any cost',
+      battleFooterHint: 'Cancel returns to battle without archiving · Confirm resolves the selected cards',
     },
     relicsModal: {
       title: 'Equipped Plugins',

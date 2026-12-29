@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { createPortal } from 'react-dom';
 import {
   ArrowRight,
   CheckCircle2,
@@ -7,7 +6,6 @@ import {
   Layers,
   Scissors,
   Sparkles,
-  X,
   type LucideIcon,
 } from 'lucide-react';
 import { getCardDef } from '../engine/data/cards';
@@ -17,11 +15,10 @@ import { useI18n } from '../i18n';
 import { assetUrl } from '../ui/assetUrl';
 import { useViewportSize } from '../ui/useViewportSize';
 import { ArkFrame } from './ArkShapes';
-import { CardView } from './CardView';
-import { DeckModal } from './DeckModal';
+import { CardSelectView } from './CardSelectView';
 import { V2FloorRings, V2GeometricBackdrop } from './EditorialDecor';
 import { FitStage } from './FitStage';
-import { OrnateHpBar, OrnateModalShell, OrnatePlaqueButton } from './GameArtUI';
+import { OrnateHpBar, OrnatePlaqueButton } from './GameArtUI';
 import { RunTopBar } from './RunTopBar';
 
 interface CampOptionSpec {
@@ -58,8 +55,8 @@ export function CampScreen({
   onLeave: () => void;
 }) {
   const { ui, tCharacter } = useI18n();
-  const { width, isCompact, isCompactLandscape } = useViewportSize();
-  const [activeModal, setActiveModal] = useState<'upgrade' | 'prune' | 'draft' | null>(null);
+  const { isCompact, isCompactLandscape } = useViewportSize();
+  const [activePicker, setActivePicker] = useState<'upgrade' | 'prune' | 'draft' | null>(null);
   const char = tCharacter(run.characterId);
   const restLocked = run.relics.includes('quant_core');
   const healAmt =
@@ -106,7 +103,7 @@ export function CampScreen({
       badgeBg: '#F0BE00',
       badgeText: '#181A1F',
       disabled: !hasUpgradable,
-      onClick: () => setActiveModal('upgrade'),
+      onClick: () => setActivePicker('upgrade'),
     },
     {
       key: 'prune',
@@ -125,7 +122,7 @@ export function CampScreen({
       badgeBg: pruneAllowed ? '#7C3AED' : '#64748B',
       badgeText: '#FFFDF8',
       disabled: !pruneAllowed,
-      onClick: () => setActiveModal('prune'),
+      onClick: () => setActivePicker('prune'),
     },
     {
       key: 'draft',
@@ -142,7 +139,7 @@ export function CampScreen({
       badgeBg: '#2563EB',
       badgeText: '#FFFDF8',
       disabled: false,
-      onClick: () => setActiveModal('draft'),
+      onClick: () => setActivePicker('draft'),
     },
   ];
 
@@ -357,112 +354,78 @@ export function CampScreen({
     </ArkFrame>
   );
 
-  const draftChoices = getCampDraftChoices(run);
-  const draftScale = Math.min(
-    0.68,
-    Math.max(0.3, (Math.min(width, 880) - 64) / Math.max(1, draftChoices.length) / 240)
-  );
+  // Full-screen Reward-styled card selection: swap the whole page while `run` stays untouched.
+  // Confirm calls the original engine callback exactly once; Cancel returns with zero side effects.
+  if (activePicker) {
+    const closePicker = () => setActivePicker(null);
 
-  const draftModal =
-    activeModal === 'draft' && typeof document !== 'undefined'
-      ? createPortal(
-          <div
-            data-modal-backdrop="camp-draft"
-            className="ark-backdrop-enter fixed inset-0 z-[70] flex items-center justify-center overflow-hidden bg-[#181A1F]/48 p-3 backdrop-blur-xs"
-            onClick={() => setActiveModal(null)}
-          >
-            <div
-              className="flex max-h-full w-full max-w-[900px] flex-col"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <OrnateModalShell className="flex max-h-full w-full flex-col p-3.5 sm:p-6">
-                <div data-modal="camp-draft" className="flex min-h-0 w-full flex-col">
-                  <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[#181A1F]/16 pb-2.5">
-                    <div className="min-w-0 flex-1">
-                      <h3 className="flex items-center gap-2 text-sm font-black tracking-[0.03em] text-[#181A1F] sm:text-lg">
-                        <span className="inline-block h-5 w-[4px] shrink-0 bg-[#2563EB]" />
-                        <span className="truncate">{ui.camp.draftModalTitle}</span>
-                      </h3>
-                      <p className="mt-1 line-clamp-2 pl-3 text-[11px] text-[#5B606B]">
-                        {ui.camp.draftModalSub}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      data-modal-close="true"
-                      onClick={() => setActiveModal(null)}
-                      aria-label={ui.common.close}
-                      className="touch-safe-button ark-chamfer-sm flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center border-[1.5px] border-[#181A1F]/35 bg-[#F5EFE0] text-[#181A1F] hover:bg-[#181A1F] hover:text-[#F0BE00]"
-                    >
-                      <X size={16} />
-                    </button>
-                  </div>
-
-                  <div
-                    className="mt-2 grid w-full items-start px-2 py-3"
-                    style={{
-                      gridTemplateColumns: `repeat(${Math.max(1, draftChoices.length)}, minmax(0, 1fr))`,
-                      gap: '10px',
-                    }}
-                  >
-                    {draftChoices.map((defId) => (
-                      <div
-                        key={defId}
-                        data-camp-draft-card={defId}
-                        onClick={() => {
-                          onDraft(defId);
-                          setActiveModal(null);
-                        }}
-                        className="flex cursor-pointer justify-center transition-transform hover:-translate-y-1"
-                      >
-                        <CardView
-                          defId={defId}
-                          scale={draftScale}
-                          playable
-                          disabled={false}
-                          showKeywords={false}
-                          nativeTitle={false}
-                        />
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </OrnateModalShell>
-            </div>
-          </div>,
-          document.body
-        )
-      : null;
-
-  const selectionModals = (
-    <>
-      {activeModal === 'upgrade' && (
-        <DeckModal
+    if (activePicker === 'upgrade') {
+      const items = run.deck
+        .filter((c) => !c.upgraded && Boolean(getCardDef(c.defId).upgrade))
+        .map((c) => ({ id: c.uid, card: c }));
+      return (
+        <CardSelectView
+          variant="page"
           title={ui.camp.upgradeModalTitle}
-          cards={run.deck}
-          filterFn={(c) => !c.upgraded && Boolean(getCardDef(c.defId).upgrade)}
-          onSelectCard={(uid) => {
-            onUpgrade(uid);
-            setActiveModal(null);
+          enTag="// SFT PROMPT"
+          subtitle={ui.camp.upgradeDesc}
+          items={items}
+          min={1}
+          max={1}
+          onCancel={closePicker}
+          onConfirm={(ids) => {
+            const uid = ids[0];
+            if (uid) onUpgrade(uid);
+            setActivePicker(null);
           }}
-          onClose={() => setActiveModal(null)}
         />
-      )}
-      {activeModal === 'prune' && (
-        <DeckModal
+      );
+    }
+
+    if (activePicker === 'prune') {
+      return (
+        <CardSelectView
+          variant="page"
           title={ui.camp.pruneModalTitle(CAMP_PRUNE_HP_COST)}
+          enTag="// PRUNE"
           subtitle={ui.camp.pruneDesc(CAMP_PRUNE_HP_COST)}
-          cards={run.deck}
-          onSelectCard={(uid) => {
-            onPrune(uid);
-            setActiveModal(null);
+          items={run.deck.map((c) => ({ id: c.uid, card: c }))}
+          min={1}
+          max={1}
+          onCancel={closePicker}
+          onConfirm={(ids) => {
+            const uid = ids[0];
+            if (uid) onPrune(uid);
+            setActivePicker(null);
           }}
-          onClose={() => setActiveModal(null)}
         />
-      )}
-      {draftModal}
-    </>
-  );
+      );
+    }
+
+    const choices = getCampDraftChoices(run);
+    return (
+      <CardSelectView
+        variant="page"
+        title={ui.camp.draftModalTitle}
+        enTag="// LORA DRAFT"
+        subtitle={ui.camp.draftModalSub}
+        items={choices.map((defId, idx) => ({
+          id: `draft_${idx}`,
+          card: { uid: `draft_${idx}`, defId, upgraded: false },
+        }))}
+        min={1}
+        max={1}
+        onCancel={closePicker}
+        onConfirm={(ids) => {
+          const raw = ids[0] ?? '';
+          const idx = raw.startsWith('draft_') ? Number(raw.slice(6)) : NaN;
+          const defId = Number.isInteger(idx) ? choices[idx] : undefined;
+          if (defId) onDraft(defId);
+          setActivePicker(null);
+        }}
+      />
+    );
+  }
 
   if (isCompact) {
     return (
@@ -556,7 +519,6 @@ export function CampScreen({
           </FitStage>
         </main>
 
-        {selectionModals}
       </div>
     );
   }
@@ -623,7 +585,6 @@ export function CampScreen({
         </FitStage>
       </main>
 
-      {selectionModals}
     </div>
   );
 }

@@ -10,7 +10,7 @@ import { assetUrl } from '../ui/assetUrl';
 import { useViewportSize } from '../ui/useViewportSize';
 import { ArkFrame } from './ArkShapes';
 import { CardView } from './CardView';
-import { DeckModal } from './DeckModal';
+import { CardSelectView } from './CardSelectView';
 import { ShardIcon, V2FloorRings, V2GeometricBackdrop } from './EditorialDecor';
 import { FitStage } from './FitStage';
 import { RelicBadge } from './GameArtUI';
@@ -97,6 +97,30 @@ export function ShopScreen({
 
   if (!run.shop) return null;
   const shop = run.shop;
+
+  // Weight Purge opens the full-screen Reward-styled selection page instead of a DeckModal.
+  // Hooks are all above this early return; `run` is untouched until Confirm.
+  if (purging) {
+    const price = run.freeShopPurgeAvailable ? 0 : shop.purgePrice;
+    return (
+      <CardSelectView
+        variant="page"
+        title={ui.shop.purgeModalTitle}
+        enTag="// WEIGHT PURGE"
+        subtitle={`${ui.shop.purgeDesc} · ${ui.shop.priceGold(price)}`}
+        items={run.deck.map((c) => ({ id: c.uid, card: c }))}
+        min={1}
+        max={1}
+        onCancel={() => setPurging(false)}
+        onConfirm={(ids) => {
+          const uid = ids[0];
+          if (uid) onPurgeCard(uid);
+          setPurging(false);
+        }}
+      />
+    );
+  }
+
   const isEn = locale === 'en';
   const cardsLockedByAxiom = run.relics.includes('virus_market_ban');
   const displayPurgePrice = run.freeShopPurgeAvailable ? 0 : shop.purgePrice;
@@ -492,18 +516,6 @@ export function ShopScreen({
       document.body
     );
 
-  const purgeModal = purging && (
-    <DeckModal
-      title={ui.shop.purgeModalTitle}
-      cards={run.deck}
-      onSelectCard={(uid) => {
-        onPurgeCard(uid);
-        setPurging(false);
-      }}
-      onClose={() => setPurging(false)}
-    />
-  );
-
   // ---------- mobile / compact ----------
   if (isCompact) {
     const stageW = Math.min(Math.max(240, width - 16), 820);
@@ -593,7 +605,6 @@ export function ShopScreen({
           </FitStage>
         </main>
         {modal}
-        {purgeModal}
       </div>
     );
   }
@@ -666,7 +677,6 @@ export function ShopScreen({
         </FitStage>
       </main>
       {tooltip}
-      {purgeModal}
     </div>
   );
 }

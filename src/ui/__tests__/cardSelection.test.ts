@@ -1,0 +1,41 @@
+import { describe, expect, it } from 'vitest';
+import {
+  canConfirmSelection,
+  normalizeSelectionBounds,
+  pruneSelectionToAvailable,
+  toggleSelectionId,
+} from '../cardSelection';
+
+describe('card selection rules', () => {
+  it('replaces selection on single-select (max=1) and toggles selected off, gating confirm on min=1', () => {
+    const bounds = normalizeSelectionBounds({ min: 1, max: 1 });
+    expect(toggleSelectionId([], 'a', bounds)).toEqual(['a']);
+    expect(toggleSelectionId(['a'], 'b', bounds)).toEqual(['b']);
+    expect(toggleSelectionId(['b'], 'b', bounds)).toEqual([]);
+    expect(canConfirmSelection(0, bounds)).toBe(false);
+    expect(canConfirmSelection(1, bounds)).toBe(true);
+    expect(canConfirmSelection(2, bounds)).toBe(false);
+  });
+
+  it('caps multi-select additions at max while allowing deselection down to zero and gates confirm on min', () => {
+    const bounds = normalizeSelectionBounds({ min: 2, max: 3 });
+    let s: string[] = [];
+    for (const id of ['a', 'b', 'c', 'd']) s = toggleSelectionId(s, id, bounds);
+    expect(s).toEqual(['a', 'b', 'c']);
+    expect(toggleSelectionId(s, 'b', bounds)).toEqual(['a', 'c']);
+    expect(canConfirmSelection(1, bounds)).toBe(false);
+    expect(canConfirmSelection(2, bounds)).toBe(true);
+    expect(canConfirmSelection(3, bounds)).toBe(true);
+  });
+
+  it('normalizes min/max integers and clamps min into [0, max]', () => {
+    expect(normalizeSelectionBounds({ min: -3, max: 4 })).toEqual({ min: 0, max: 4 });
+    expect(normalizeSelectionBounds({ min: 9, max: 2.7 })).toEqual({ min: 2, max: 2 });
+    expect(normalizeSelectionBounds({ max: 5 })).toEqual({ min: 0, max: 5 });
+  });
+
+  it('prunes stale unavailable ids preserving order and slices to max', () => {
+    const bounds = normalizeSelectionBounds({ min: 1, max: 2 });
+    expect(pruneSelectionToAvailable(['gone', 'b', 'c', 'a'], ['a', 'b', 'c'], bounds)).toEqual(['b', 'c']);
+  });
+});

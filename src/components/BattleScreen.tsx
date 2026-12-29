@@ -35,6 +35,7 @@ import { CARD_BASE_H, CARD_BASE_W, CardView } from './CardView';
 import { CoopCardQueue } from './CoopCardQueue';
 import { ScaledBox } from './ScaledBox';
 import { DeckModal } from './DeckModal';
+import { CardSelectView } from './CardSelectView';
 import { ShardIcon } from './EditorialDecor';
 import {
   ActivePowerBadge,
@@ -281,7 +282,6 @@ export function BattleScreen({
   const [showRelics, setShowRelics] = useState(false);
   const [focusedRelicId, setFocusedRelicId] = useState<string | null>(null);
   const [endingTurn, setEndingTurn] = useState(false);
-  const [archivePickedUids, setArchivePickedUids] = useState<string[]>([]);
   const [viewportW, setViewportW] = useState(() => (typeof window === 'undefined' ? 1440 : window.innerWidth));
   const [viewportH, setViewportH] = useState(() => (typeof window === 'undefined' ? 900 : window.innerHeight));
   const isCompact = viewportW < 1024 && viewportH >= viewportW;
@@ -294,10 +294,6 @@ export function BattleScreen({
   const stageScale = battleStage.scale;
   const isShortDesktop = !isCompact && (layoutW < 1200 || layoutH < 680);
   const desktopHandBottomPx = 20;
-
-  useEffect(() => {
-    setArchivePickedUids([]);
-  }, [battle.pendingHandChoice]);
 
   // Animation states
   const [drawAnims, setDrawAnims] = useState<Map<string, { gen: number; delay: number }>>(() => new Map());
@@ -3046,85 +3042,30 @@ export function BattleScreen({
       )}
 
       {battle.pendingHandChoice && onResolveHandChoice && (
-        <div
-          data-modal="hand-choice"
-          onClick={(e) => e.stopPropagation()}
-          className="fixed inset-0 z-[72] flex items-center justify-center overflow-hidden bg-[#181A1F]/70 p-2.5 backdrop-blur-xs sm:p-4"
-        >
-          <div className="flex h-[88dvh] max-h-[720px] w-full max-w-[1060px] flex-col overflow-hidden border-[2px] border-[#181A1F] bg-[#FAF6EC] shadow-[0_24px_60px_rgba(24,26,31,0.45)]">
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b-[1.5px] border-[#181A1F]/18 bg-[#181A1F] px-3 py-2.5 text-[#FFFDF8] sm:px-6 sm:py-4">
-              <div className="flex min-w-0 items-center gap-2.5">
-                <span className="h-6 w-[5px] shrink-0 bg-[#F0BE00]" />
-                <div className="min-w-0">
-                  <h2 className="truncate text-sm font-black tracking-[0.04em] sm:text-lg">
-                    {battle.pendingHandChoice.sourceCardName} · {ui.battle.archiveChoiceTitle}
-                  </h2>
-                  <p className="mt-0.5 line-clamp-2 font-mono-ui text-[10px] text-[#FFFDF8]/72 sm:text-[11px]">
-                    {battle.pendingHandChoice.reward === 'block_per_archived'
-                      ? ui.battle.archiveChoiceSubBlock(battle.pendingHandChoice.max, battle.pendingHandChoice.rewardValue ?? 4)
-                      : battle.pendingHandChoice.reward === 'rice_and_open_per_archived'
-                        ? ui.battle.archiveChoiceSubRice(Boolean(battle.pendingHandChoice.upgradedRice))
-                        : ui.battle.archiveChoiceSub(player.hand.length)}
-                  </p>
-                </div>
-              </div>
-              <span className="shrink-0 bg-[#F0BE00] px-2.5 py-1 font-mono-ui text-[10px] font-black text-[#181A1F] sm:text-xs">
-                {battle.pendingHandChoice.max < player.hand.length
-                  ? ui.battle.archiveChoiceSelectedMax(archivePickedUids.length, battle.pendingHandChoice.max)
-                  : ui.battle.archiveChoiceSelected(archivePickedUids.length)}
-              </span>
-            </div>
-
-            <div className="game-scroll min-h-0 flex-1 px-3 py-3 sm:px-6 sm:py-5">
-              <div className="flex flex-wrap items-start justify-center gap-2.5 sm:gap-5">
-                {player.hand.map((inst) => {
-                  const isPicked = archivePickedUids.includes(inst.uid);
-                  const maxAllowed = battle.pendingHandChoice?.max ?? player.hand.length;
-                  const canToggleOn = isPicked || archivePickedUids.length < maxAllowed;
-                  const resolved = resolveCard(inst);
-                  const effCost = getCardEffectiveCost(player, resolved);
-                  const s = isCompact ? (player.hand.length > 6 ? 0.46 : 0.56) : 0.68;
-                  return (
-                    <div
-                      key={inst.uid}
-                      onClick={() => {
-                        if (!canToggleOn) return;
-                        setArchivePickedUids((prev) => prev.includes(inst.uid) ? prev.filter((id) => id !== inst.uid) : [...prev, inst.uid]);
-                      }}
-                      className={`relative ${isPicked ? 'cursor-pointer -translate-y-1' : canToggleOn ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'}`}
-                    >
-                      <CardView instance={inst} effectiveCost={effCost} scale={s} playable selected={isPicked} showKeywords={false} nativeTitle={false} />
-                      {isPicked && (
-                        <div className="pointer-events-none absolute -top-2 left-1/2 z-40 -translate-x-1/2 border border-[#181A1F] bg-[#E04832] px-2 py-0.5 font-mono-ui text-[9px] font-black text-white shadow-md">
-                          {ui.battle.archiveChoiceTag}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[#181A1F]/18 bg-[#FFFDF8] px-3 py-2.5 sm:px-6 sm:py-3.5">
-              <button
-                type="button"
-                onClick={() => setArchivePickedUids([])}
-                disabled={archivePickedUids.length === 0}
-                className="touch-safe-button cursor-pointer border border-[#181A1F]/30 bg-[#FAF6EC] px-3 py-2 text-[11px] font-black text-[#181A1F] disabled:opacity-40"
-              >
-                {ui.battle.archiveChoiceClear}
-              </button>
-              <div className="flex items-center gap-2">
-                <button type="button" onClick={() => onResolveHandChoice([])} className="touch-safe-button cursor-pointer border border-[#181A1F] bg-[#FFFDF8] px-3 py-2 text-[11px] font-black text-[#181A1F]">
-                  {ui.battle.archiveChoiceSkip}
-                </button>
-                <button type="button" onClick={() => onResolveHandChoice(archivePickedUids)} className="touch-safe-button cursor-pointer border border-[#181A1F] bg-[#E04832] px-3.5 py-2 text-[11px] font-black text-white">
-                  {ui.battle.archiveChoiceConfirm(archivePickedUids.length)}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        <CardSelectView
+          variant="overlay"
+          title={ui.battle.archiveChoiceTitle}
+          enTag="// SELECT HAND"
+          subtitle={`${battle.pendingHandChoice.sourceCardName} · ${
+            battle.pendingHandChoice.reward === 'block_per_archived'
+              ? ui.battle.archiveChoiceSubBlock(battle.pendingHandChoice.max, battle.pendingHandChoice.rewardValue ?? 4)
+              : battle.pendingHandChoice.reward === 'rice_and_open_per_archived'
+                ? ui.battle.archiveChoiceSubRice(Boolean(battle.pendingHandChoice.upgradedRice))
+                : ui.battle.archiveChoiceSub(player.hand.length)
+          }`}
+          footerNote={ui.cardSelect.battleFooterHint}
+          items={player.hand.map((c) => ({ id: c.uid, card: c }))}
+          min={battle.pendingHandChoice.min}
+          max={
+            battle.pendingHandChoice.max > 0
+              ? Math.min(battle.pendingHandChoice.max, player.hand.length)
+              : player.hand.length
+          }
+          resetToken={battle.pendingHandChoice}
+          getEffectiveCost={(card) => getCardEffectiveCost(player, resolveCard(card))}
+          onCancel={() => onResolveHandChoice([])}
+          onConfirm={(ids) => onResolveHandChoice(ids)}
+        />
       )}
 
       {showRelics && (

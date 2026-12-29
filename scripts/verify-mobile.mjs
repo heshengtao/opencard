@@ -1855,16 +1855,47 @@ async function main() {
             const purgeBtn = page.locator('[data-shop-purge]:visible').first();
             await purgeBtn.waitFor({ state: 'visible' });
             await purgeBtn.click();
-            await page.waitForSelector('[data-modal="deck"]');
-            await page.waitForTimeout(300);
+            await page.waitForSelector('[data-screen="card-select"]', { timeout: 5000 });
+            await page.waitForTimeout(220);
+            if ((await page.locator('[data-modal="deck"]').count()) !== 0) throw new Error('purge opened old DeckModal instead of full-screen page');
             const beforePurge = await readSavedRun(page);
-            await page.locator('[data-modal="deck"] .card-shell').first().click();
+            const confirmBtn = page.locator('[data-card-select-confirm]');
+            if (!(await confirmBtn.isDisabled())) throw new Error('confirm should start disabled before any card is selected');
+
+            // Selecting alone must NOT mutate deck or gold in localStorage.
+            await page.locator('[data-card-select-item]').first().click();
             await page.waitForTimeout(300);
-            const afterPurge = await readSavedRun(page);
-            if (afterPurge.deck.length !== beforePurge.deck.length - 1) {
-              throw new Error(`purge did not remove one card: ${beforePurge.deck.length} -> ${afterPurge.deck.length}`);
+            const midSelect = await readSavedRun(page);
+            if (midSelect.deck.length !== beforePurge.deck.length || midSelect.gold !== beforePurge.gold) {
+              throw new Error('selecting a card applied purge before Confirm');
             }
-            if (await page.locator('[data-modal="deck"]').count()) throw new Error('DeckModal did not close after purge');
+            if (await confirmBtn.isDisabled()) throw new Error('confirm should enable after selecting 1 card');
+
+            // Cancel returns to shop with zero side effects.
+            await page.locator('[data-card-select-cancel]').click();
+            await page.waitForSelector('[data-screen="shop"]');
+            await page.waitForSelector('[data-screen="card-select"]', { state: 'detached' });
+            await page.waitForTimeout(250);
+            const afterCancel = await readSavedRun(page);
+            if (afterCancel.deck.length !== beforePurge.deck.length || afterCancel.gold !== beforePurge.gold || afterCancel.shop.purgeUsed) {
+              throw new Error('cancel purge changed shop/deck state');
+            }
+
+            // Re-open purge, choose the 2nd card specifically, then Confirm.
+            await page.locator('[data-shop-purge]:visible').first().click();
+            await page.waitForSelector('[data-screen="card-select"]');
+            const targetItem = page.locator('[data-card-select-item]').nth(1);
+            const targetUid = await targetItem.getAttribute('data-card-select-item');
+            await targetItem.click();
+            await page.waitForTimeout(120);
+            await page.locator('[data-card-select-confirm]').click();
+            await page.waitForTimeout(350);
+            const afterPurge = await readSavedRun(page);
+            if (afterPurge.deck.length !== beforePurge.deck.length - 1 || afterPurge.deck.some((c) => c.uid === targetUid) || !afterPurge.shop.purgeUsed) {
+              throw new Error('confirm purge did not remove the selected card and mark purgeUsed');
+            }
+            if ((await page.locator('[data-screen="card-select"]').count()) !== 0) throw new Error('card select page did not close after purge confirm');
+            if (!(await page.locator('[data-screen="shop"]').isVisible())) throw new Error('shop screen not shown after purge confirm');
             const pm = await measureScreen(page);
             assertScreenLocked(pm, `${vp.name}/shop-after-purge`);
           }
@@ -1888,44 +1919,98 @@ async function main() {
           assertScreenLocked(m, `${vp.name}/shop-after-gift-buy`);
         });
 
-        await runCase(`${vp.name} camp prune (remove for 8 HP) flow stays single-screen`, async () => {
+        await runCase(`${vp.name} camp prune cancel/re-choose/confirm flow stays single-screen`, async () => {
           await seedScenario(page, baseURL, 'camp');
           const opts = page.locator('[data-camp-option]');
           if ((await opts.count()) !== 4) throw new Error(`expected 4 camp options, found ${await opts.count()}`);
           await page.locator('[data-camp-option="prune"]').click();
-          await page.waitForSelector('[data-modal="deck"]', { timeout: 5000 });
-          await page.waitForTimeout(220);
+          await page.waitForSelector('[data-screen="card-select"]', { timeout: 5000 });
+          await page.waitForTimeout(180);
           const before = await readSavedRun(page);
-          await page.locator('[data-modal="deck"] .card-shell').first().click();
-          await page.waitForTimeout(320);
-          const after = await readSavedRun(page);
-          if (after.hp !== before.hp - 8) throw new Error(`prune HP cost mismatch: ${before.hp} -> ${after.hp} (expected -8)`);
-          if (after.deck.length !== before.deck.length - 1) {
-            throw new Error(`prune did not remove 1 card: ${before.deck.length} -> ${after.deck.length}`);
+          if (await page.locator('[data-card-select-item]').count() === 0) throw new Error('prune picker has no candidate cards');
+
+          // Select one card: nothing applied yet.
+          await page.locator('[data-card-select-item]').first().click();
+          await page.waitForTimeout(220);
+          const mid = await readSavedRun(page);
+          if (mid.hp !== before.hp || mid.deck.length !== before.deck.length || mid.campDone) {
+            throw new Error('selecting prune target applied HP/deck change before Confirm');
           }
-          if (!after.campDone) throw new Error('prune did not complete campDone');
-          if (await page.locator('[data-modal="deck"]').count()) throw new Error('DeckModal did not close after prune');
+
+          // Cancel returns to camp with zero cost.
+          await page.locator('[data-card-select-cancel]').click();
+          await page.waitForSelector('[data-screen="camp"]');
+          await page.waitForSelector('[data-screen="card-select"]', { state: 'detached' });
+          await page.waitForTimeout(200);
+          const afterCancel = await readSavedRun(page);
+          if (afterCancel.hp !== before.hp || afterCancel.deck.length !== before.deck.length || afterCancel.campDone) {
+            throw new Error('cancel prune mutated run state');
+          }
+
+          // Re-choose a different camp option (LoRA draft), cancel it too, camp still open and clean.
+          await page.locator('[data-camp-option="draft"]').click();
+          await page.waitForSelector('[data-screen="card-select"]');
+          await page.locator('[data-card-select-cancel]').click();
+          await page.waitForSelector('[data-screen="camp"]');
+          await page.waitForTimeout(180);
+          const afterSecondCancel = await readSavedRun(page);
+          if (afterSecondCancel.campDone || afterSecondCancel.hp !== before.hp || afterSecondCancel.deck.length !== before.deck.length) {
+            throw new Error('cancelled second camp choice altered state');
+          }
+
+          // Re-open prune and confirm a specific (2nd) card.
+          await page.locator('[data-camp-option="prune"]').click();
+          await page.waitForSelector('[data-screen="card-select"]');
+          const pick = page.locator('[data-card-select-item]').nth(1);
+          const pickedUid = await pick.getAttribute('data-card-select-item');
+          await pick.click();
+          await page.waitForTimeout(100);
+          await page.locator('[data-card-select-confirm]').click();
+          await page.waitForTimeout(350);
+          const after = await readSavedRun(page);
+          if (after.hp !== before.hp - 8) throw new Error(`prune HP cost mismatch after confirm: ${before.hp} -> ${after.hp} (expected -8)`);
+          if (after.deck.length !== before.deck.length - 1 || after.deck.some((c) => c.uid === pickedUid)) {
+            throw new Error('prune confirm did not remove the selected card');
+          }
+          if (!after.campDone) throw new Error('prune confirm did not complete campDone');
+          if ((await page.locator('[data-screen="card-select"]').count()) !== 0) throw new Error('selection page stayed open after prune confirm');
           const m = await measureScreen(page);
           assertScreenLocked(m, `${vp.name}/camp-after-prune`);
         });
 
         if (vp.name === '390x844' || vp.name === 'landscape-844x390') {
-          await runCase(`${vp.name} camp LoRA draft 3-pick-1 flow stays single-screen`, async () => {
+          await runCase(`${vp.name} camp LoRA draft cancel then confirm specific card`, async () => {
             await seedScenario(page, baseURL, 'camp');
             await page.locator('[data-camp-option="draft"]').click();
-            await page.waitForSelector('[data-modal="camp-draft"]', { timeout: 5000 });
-            await page.waitForTimeout(220);
-            if ((await page.locator('[data-camp-draft-card]').count()) !== 3) {
-              throw new Error('LoRA draft did not show 3 candidate cards');
+            await page.waitForSelector('[data-screen="card-select"]', { timeout: 5000 });
+            await page.waitForTimeout(180);
+            if ((await page.locator('[data-card-select-item]').count()) !== 3) {
+              throw new Error('LoRA draft did not show 3 candidate cards on selection page');
             }
             const before = await readSavedRun(page);
-            await page.locator('[data-camp-draft-card]').first().click();
-            await page.waitForTimeout(320);
+
+            // Select middle candidate then cancel: nothing added.
+            await page.locator('[data-card-select-item]').nth(1).click();
+            await page.waitForTimeout(200);
+            const mid = await readSavedRun(page);
+            if (mid.deck.length !== before.deck.length || mid.campDone) throw new Error('LoRA selection added card before confirm');
+            await page.locator('[data-card-select-cancel]').click();
+            await page.waitForSelector('[data-screen="camp"]');
+            await page.waitForTimeout(180);
+
+            // Re-open and confirm 3rd candidate specifically.
+            await page.locator('[data-camp-option="draft"]').click();
+            await page.waitForSelector('[data-screen="card-select"]');
+            const third = page.locator('[data-card-select-item]').nth(2);
+            const expectedDefId = await third.getAttribute('data-card-def-id');
+            await third.click();
+            await page.locator('[data-card-select-confirm]').click();
+            await page.waitForTimeout(350);
             const after = await readSavedRun(page);
-            if (after.deck.length !== before.deck.length + 1 || !after.campDone) {
-              throw new Error(`LoRA draft did not add 1 card and complete: deck ${before.deck.length}->${after.deck.length}, campDone=${after.campDone}`);
+            if (after.deck.length !== before.deck.length + 1 || !after.deck.some((c) => c.defId === expectedDefId) || !after.campDone) {
+              throw new Error(`LoRA confirm did not add chosen card ${expectedDefId} and complete: deck ${before.deck.length}->${after.deck.length}, campDone=${after.campDone}`);
             }
-            if (await page.locator('[data-modal="camp-draft"]').count()) throw new Error('draft modal did not close after pick');
+            if ((await page.locator('[data-screen="card-select"]').count()) !== 0) throw new Error('selection page did not close after LoRA confirm');
             const m = await measureScreen(page);
             assertScreenLocked(m, `${vp.name}/camp-after-draft`);
           });
