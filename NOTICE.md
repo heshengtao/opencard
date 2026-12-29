@@ -11,7 +11,7 @@
 本项目源代码（`src/`、`scripts/`、配置文件等）采用 **[MIT License](./LICENSE)** 授权，版权归 `heshengtao` 所有（`Copyright (c) 2026 heshengtao`）。
 
 ### 美术与内容素材 / Artwork & Game Content Assets
-`public/assets/`、`public/assets-m/`、`design/` 及 `docs/prototypes*/` 目录下的角色立绘、卡牌插画、背景场景、插件图标、原型图及原创文案等资源**不包含在 MIT 源代码授权范围内**，保留相关权利。若未来正式开源且需商用或大规模二次分发美术素材，请联系作者确认或替换为自有资源；非商业学习、本地运行与研究用途请保留来源署名。
+`public/assets/`、`public/assets-m/`、`design/`、`docs/prototypes*/` 及 `docs/readme/` 目录下的角色立绘、卡牌插画、背景场景、插件图标、原型图、README 封面与实机截图及原创文案等资源**不包含在 MIT 源代码授权范围内**，保留相关权利。若未来正式开源且需商用或大规模二次分发美术素材，请联系作者确认或替换为自有资源；非商业学习、本地运行与研究用途请保留来源署名。
 
 ### 第三方开源组件与字体 / Third-Party Components & Fonts
 - 图标库：[`lucide-react`](https://github.com/lucide-icons/lucide)（ISC License）
@@ -48,7 +48,7 @@
 ## English Summary
 
 - **Code License**: The source code of OpenCard (EVAL ∞) is licensed under the **MIT License** (`Copyright (c) 2026 heshengtao`). See [`LICENSE`](./LICENSE).
-- **Assets**: Art assets, illustrations, backgrounds, icons, prototypes, and original copy under `public/assets/`, `public/assets-m/`, `design/`, and `docs/prototypes*/` are **excluded from the MIT code license** unless separately licensed by the author.
+- **Assets**: Art assets, illustrations, backgrounds, icons, prototypes, README covers/screenshots, and original copy under `public/assets/`, `public/assets-m/`, `design/`, `docs/prototypes*/`, and `docs/readme/` are **excluded from the MIT code license** unless separately licensed by the author.
 - **Disclaimer**: This is an independent, unofficial fan-made parody deckbuilder and is **not affiliated with, endorsed by, or sponsored by** DeepSeek, OpenAI, Anthropic, Google, xAI, Meta, Alibaba (Qwen), Zhipu AI (GLM), Moonshot AI (Kimi), ByteDance (Seed), MiniMax, Mistral AI, Perplexity, or any other AI vendor. All trademarks belong to their respective owners and are used strictly for nominative/parody purposes. For takedown or rights inquiries, contact **`hst97@qq.com`**.
 - **AI-Assisted Assets**: Portions of the visual assets were created with AI assistance and manually curated, cleaned, and optimized.
 - **Privacy**: Static frontend only. Saves are stored strictly in browser `localStorage`; no personal data is collected.
