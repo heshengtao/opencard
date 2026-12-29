@@ -63,6 +63,12 @@ export const CONTENT_EN: ContentTranslationPack = {
       en: 'SYSTEM',
       description: 'Starts in your opening hand at the beginning of each battle.',
     },
+    hand_limit: {
+      term: 'Hand Limit',
+      en: 'HAND LIMIT',
+      description:
+        'Default max hand size is 10 (min 4). Once full, extra draws or generated cards cannot enter hand.',
+    },
     overclock: {
       term: 'Overclock',
       en: 'OVERCLOCK',
@@ -403,12 +409,12 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     cp_bounded_decode: {
       name: 'Bounded Decode',
-      description: 'Every 3rd card played each turn costs 0 and triggers twice. Downside: hand limit fixed at 6; max 5 draws/turn.',
+      description: 'Every 3rd card played each turn costs 0 and triggers twice. Downside: Hand Limit fixed at 6 (default 10); max 5 draws/turn.',
       shortTag: '3rd 0-Cost x2 / Cap 6',
     },
     cp_streaming_cache: {
       name: 'Streaming Cache',
-      description: 'Keep hand between turns (limit 12), retained cards cost -1 next turn. Downside: T1 draw -2; enemies gain +2 Armor each end turn.',
+      description: 'Keep hand between turns (Hand Limit 12, default 10), retained cards cost -1 next turn. Downside: T1 draw -2; enemies gain +2 Armor each end turn.',
       shortTag: 'Keep Hand -1 Cost',
     },
     cp_hackathon: {
@@ -453,7 +459,7 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     cp_overflow_nuke: {
       name: 'Overflow Matrix',
-      description: 'Drawing while hand is full deals 6 damage to all enemies per overflowed card. Downside: hand limit -4.',
+      description: 'Drawing while hand is full deals 6 damage to all enemies per overflowed card. Downside: Hand Limit -4 (default 10→6).',
       shortTag: 'Overdraw 6 AoE / Cap -4',
     },
     cp_loss_inversion: {
@@ -543,7 +549,7 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     cp_emergence_phase: {
       name: 'Emergence Phase',
-      description: 'Every 12th card played this battle sets hand to 0-cost, draws full hand & deals 35 piercing AoE; lose 8 HP that end turn.',
+      description: 'Every 12th card played this battle sets hand to 0-cost, draws to Hand Limit (default 10) & deals 35 piercing AoE; lose 8 HP that end turn.',
       shortTag: '12th Card: 35 AoE Surge',
     },
     // 8 Persistent Virus Plugins (4 retained + 4 v2.1 new)
@@ -574,7 +580,7 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     virus_oom_cap: {
       name: 'OOM Overflow Virus',
-      description: 'Virus Plugin: Maximum hand size -2 in every battle.',
+      description: 'Virus Plugin: Hand Limit -2 in every battle (default 10→8).',
       shortTag: 'Hand Limit -2',
     },
     virus_half_gold: {
@@ -1187,9 +1193,9 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     ds_infinite_context: {
       name: 'Million-Token Memory',
-      description: 'Never discard your hand at end of turn, and your max hand size becomes 12!',
+      description: 'Never discard your hand at end of turn, and raise Hand Limit from default 10 to 12!',
       upgradeName: 'Million-Token Memory+',
-      upgradeDescription: 'Never discard your hand at end of turn, and your max hand size becomes 12!',
+      upgradeDescription: 'Never discard your hand at end of turn, and raise Hand Limit from default 10 to 12!',
     },
     ds_open_manifesto: {
       name: 'Open Manifesto',
@@ -1423,7 +1429,7 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     gift_supermarket: {
       name: 'Supermarket Gift Card',
-      description: 'Fill your hand to the hand limit. Remove from deck after play.',
+      description: 'Fill your hand to your current Hand Limit (default 10). Remove from deck after play.',
     },
     gift_quota_reset: {
       name: 'Cloud Compute Card',
@@ -3309,18 +3315,18 @@ export const CONTENT_EN: ContentTranslationPack = {
     a3_bounded_decode: {
       name: 'Bounded Decode',
       benefitTemplate: 'Every 3rd card played each turn (3rd, 6th, 9th...) costs 0 and triggers twice.',
-      tradeoffText: 'Hand limit fixed at 6; max 5 cards drawn per turn',
+      tradeoffText: 'Hand Limit fixed at 6 (default 10); max 5 cards drawn per turn',
       outcomeTemplate: 'Equipped "Bounded Decode"!',
     },
     a3_dual_distill: {
       name: 'Dual Context Distill',
       benefitTemplate: 'Choose 2 of 3 Attention Mythic cards to add to your deck.',
-      tradeoffText: 'Lose 16 Max HP; infect Virus "OOM Overflow Virus" (hand limit -2)',
+      tradeoffText: 'Lose 16 Max HP; infect Virus "OOM Overflow Virus" (Hand Limit -2, default 10→8)',
       outcomeTemplate: '2 Attention Mythics distilled, -16 Max HP & infected "OOM Overflow Virus".',
     },
     a3_streaming_cache: {
       name: 'Streaming Cache',
-      benefitTemplate: 'Keep hand between turns (limit 12); retained cards cost -1 Compute next turn.',
+      benefitTemplate: 'Keep hand between turns (Hand Limit 12, default 10); retained cards cost -1 Compute next turn.',
       tradeoffText: 'Draw -2 on Turn 1; enemies gain +2 Armor each end turn',
       outcomeTemplate: 'Equipped "Streaming Cache"!',
     },
@@ -3395,7 +3401,7 @@ export const CONTENT_EN: ContentTranslationPack = {
     b2_overflow_nuke: {
       name: 'Overflow Matrix',
       benefitTemplate: 'Drawing while hand is full deals 6 damage to all enemies per overflowed card.',
-      tradeoffText: 'Hand limit -4',
+      tradeoffText: 'Hand Limit -4 (default 10→6)',
       outcomeTemplate: 'Equipped "Overflow Matrix"!',
     },
     b2_loss_inversion: {
@@ -3522,7 +3528,7 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     s3_emergence_phase: {
       name: 'Emergence Phase',
-      benefitTemplate: 'Every 12th card played this battle sets hand to 0-cost, draws full hand & deals 35 piercing AoE.',
+      benefitTemplate: 'Every 12th card played this battle sets hand to 0-cost, draws to Hand Limit (default 10) & deals 35 piercing AoE.',
       tradeoffText: 'End of a triggered turn (if battle continues): lose 8 HP (min 1)',
       outcomeTemplate: 'Equipped "Emergence Phase"!',
     },

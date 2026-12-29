@@ -109,6 +109,15 @@ export const KEYWORDS: KeywordDef[] = [
     description: '每场战斗开始时，会自动加入手牌。',
   },
   {
+    id: 'hand_limit',
+    term: '手牌上限',
+    en: 'HAND LIMIT',
+    owner: 'neutral',
+    colorLight: '#0369A1',
+    colorDark: '#7DD3FC',
+    description: '默认手牌上限为 10 张（最低 4 张）；满手牌时无法继续抽牌或向手牌置入新牌。',
+  },
+  {
     id: 'overclock',
     term: '过载',
     en: 'OVERCLOCK',
@@ -250,6 +259,9 @@ export function tokenizeDescription(
     termMap.set(kw.term, kw);
     if (useWordBoundary && kw.id === 'archive' && kw.term === 'Archive') {
       termMap.set('Archived', kw);
+    }
+    if (useWordBoundary && kw.id === 'hand_limit' && kw.term === 'Hand Limit') {
+      termMap.set('hand limit', kw);
     }
   }
   const sortedTerms = Array.from(termMap.keys()).sort((a, b) => b.length - a.length);

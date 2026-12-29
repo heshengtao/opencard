@@ -490,12 +490,75 @@ function dealPiercingToPlayerMut(
 }
 
 export const MAX_HAND_SIZE = 10;
+export const MIN_HAND_SIZE = 4;
 export const DEFAULT_DRAW_COUNT = 5;
 
 export function getMaxHandSize(player: PlayerState): number {
   if (hasActiveRelic(player, 'cp_bounded_decode')) return 6;
   const base = Math.max(MAX_HAND_SIZE, player.powers.infiniteContextHandMax || 0);
-  return Math.max(4, base - (player.handLimitPenalty || 0));
+  return Math.max(MIN_HAND_SIZE, base - (player.handLimitPenalty || 0));
+}
+
+export type HandLimitModifierSource =
+  | 'bounded_decode'
+  | 'infinite_context'
+  | 'virus_oom_cap'
+  | 'overflow_nuke'
+  | 'oom_leak';
+
+export interface HandLimitModifier {
+  source: HandLimitModifierSource;
+  delta?: number;
+  fixed?: number;
+  baseOverride?: number;
+}
+
+export interface HandLimitInfo {
+  current: number;
+  defaultLimit: number;
+  minLimit: number;
+  isFull: boolean;
+  hasOverflowBurn: boolean;
+  clampedToMin: boolean;
+  modifiers: HandLimitModifier[];
+}
+
+export function getHandLimitInfo(player: PlayerState): HandLimitInfo {
+  const current = getMaxHandSize(player);
+  const hasBoundedDecode = hasActiveRelic(player, 'cp_bounded_decode');
+  const hasOverflowBurn = hasActiveRelic(player, 'cp_overflow_nuke');
+  const modifiers: HandLimitModifier[] = [];
+  let clampedToMin = false;
+
+  if (hasBoundedDecode) {
+    modifiers.push({ source: 'bounded_decode', fixed: 6 });
+  } else {
+    const base = Math.max(MAX_HAND_SIZE, player.powers.infiniteContextHandMax || 0);
+    if ((player.powers.infiniteContextHandMax || 0) > MAX_HAND_SIZE) {
+      modifiers.push({
+        source: 'infinite_context',
+        baseOverride: player.powers.infiniteContextHandMax,
+      });
+    }
+    const totalPenalty = player.handLimitPenalty || 0;
+    const virusPenalty = hasActiveRelic(player, 'virus_oom_cap') ? 2 : 0;
+    const overflowPenalty = hasOverflowBurn ? 4 : 0;
+    const oomPenalty = Math.max(0, totalPenalty - virusPenalty - overflowPenalty);
+    if (virusPenalty > 0) modifiers.push({ source: 'virus_oom_cap', delta: -virusPenalty });
+    if (overflowPenalty > 0) modifiers.push({ source: 'overflow_nuke', delta: -overflowPenalty });
+    if (oomPenalty > 0) modifiers.push({ source: 'oom_leak', delta: -oomPenalty });
+    clampedToMin = base - totalPenalty < MIN_HAND_SIZE;
+  }
+
+  return {
+    current,
+    defaultLimit: MAX_HAND_SIZE,
+    minLimit: MIN_HAND_SIZE,
+    isFull: player.hand.length >= current,
+    hasOverflowBurn,
+    clampedToMin,
+    modifiers,
+  };
 }
 
 export function getEffectiveThinkReq(player: PlayerState, req: number): number {

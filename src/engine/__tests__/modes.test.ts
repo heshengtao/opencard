@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { CARDS } from '../data/cards';
 import { getEndlessLoopScaling, getGlobalActNumber } from '../data/acts';
 import { startBattle } from '../battle';
 import {
@@ -120,6 +121,30 @@ describe('Daily Benchmark mode', () => {
     expect(run1.map.map((n) => `${n.id}:${n.type}`)).toEqual(
       run2.map.map((n) => `${n.id}:${n.type}`)
     );
+  });
+
+  it('never rolls co-op-only or mythic cards in daily starting decks across all 365 days of 2026', () => {
+    const startUtc = Date.UTC(2026, 0, 1);
+    for (let day = 0; day < 365; day++) {
+      const d = new Date(startUtc + day * 24 * 60 * 60 * 1000);
+      const dateStr = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(
+        d.getUTCDate()
+      ).padStart(2, '0')}`;
+      const cfg = getDailyChallengeConfig(dateStr);
+      expect(cfg.startingDeckIds, `date ${dateStr}`).toHaveLength(12);
+      for (const id of cfg.startingDeckIds) {
+        const def = CARDS[id];
+        expect(def, `unknown card ${id} on ${dateStr}`).toBeDefined();
+        expect(def.coopOnly, `coop card ${id} leaked on ${dateStr}`).toBeFalsy();
+        expect(def.rarity, `mythic card ${id} leaked on ${dateStr}`).not.toBe('mythic');
+      }
+    }
+
+    const sanitized = createInitialRun('deepseek', 123, {
+      startingDeckIds: ['ds_whale_leap', 'coop_shield_link'],
+    });
+    expect(sanitized.deck.some((c) => c.defId === 'coop_shield_link')).toBe(false);
+    expect(sanitized.deck.some((c) => c.defId === 'ds_whale_leap')).toBe(true);
   });
 });
 

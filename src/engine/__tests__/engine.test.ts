@@ -5,6 +5,7 @@ import {
   endPlayerTurn,
   getCardEffectiveCost,
   getEffectiveThinkPlayCount,
+  getHandLimitInfo,
   isCardThinkReady,
   playCard,
   previewCardDamage,
@@ -97,10 +98,10 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
       expect(kw.description.length).toBeLessThanOrEqual(52);
     }
     const terms = KEYWORDS.map((k) => k.term);
-    for (const required of ['深思', '开源', '繁忙', '白饭', '护栏', '反击', '归档', '常驻', '禁用', '系统', '过载', '暴露', '眩晕', '注意力', '梯度', '镜像', '元素']) {
+    for (const required of ['深思', '开源', '繁忙', '白饭', '护栏', '反击', '归档', '常驻', '禁用', '系统', '手牌上限', '过载', '暴露', '眩晕', '注意力', '梯度', '镜像', '元素']) {
       expect(terms).toContain(required);
     }
-    expect(KEYWORDS.length).toBe(21);
+    expect(KEYWORDS.length).toBe(22);
     for (const forbidden of ['力量', '虚弱', '易伤', '能力', '算力', '护甲', '消耗', '保留', '慢思考', '不可执行']) {
       expect(terms).not.toContain(forbidden);
     }
@@ -1352,6 +1353,88 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
       'en'
     );
     expect(extractReferencedCards(enCheap, enMap).map((c) => c.id)).toEqual(['ds_busy_token']);
+
+    const zhSupermarket = resolveCard({ uid: 'hl1', defId: 'gift_supermarket', upgraded: false });
+    const zhInfinite = resolveCard({ uid: 'hl2', defId: 'ds_infinite_context', upgraded: false });
+    expect(extractCardKeywords(zhSupermarket).map((k) => k.id)).toContain('hand_limit');
+    expect(extractCardKeywords(zhInfinite).map((k) => k.id)).toContain('hand_limit');
+    expect(extractCardKeywords(localizeResolvedCard(zhSupermarket, 'en'), enKws, true).map((k) => k.id)).toContain('hand_limit');
+    expect(extractCardKeywords(localizeResolvedCard(zhInfinite, 'en'), enKws, true).map((k) => k.id)).toContain('hand_limit');
+
+    const baseRun = createInitialRun('deepseek', 2026);
+    const baseBattle = startBattle({
+      seed: 2026,
+      rngState: 2026,
+      act: 1,
+      nodeType: 'battle',
+      characterId: 'deepseek',
+      hp: baseRun.hp,
+      maxHp: baseRun.maxHp,
+      baseEnergy: 3,
+      deck: baseRun.deck,
+      relics: [],
+      enemyDefIds: ['en_overheat_fan'],
+    });
+    const basePlayer = baseBattle.players[0];
+    expect(getHandLimitInfo(basePlayer)).toMatchObject({
+      current: 10,
+      defaultLimit: 10,
+      minLimit: 4,
+      isFull: false,
+      hasOverflowBurn: false,
+      clampedToMin: false,
+    });
+    expect(
+      getHandLimitInfo({ ...basePlayer, relics: ['cp_bounded_decode'] })
+    ).toMatchObject({
+      current: 6,
+      modifiers: [{ source: 'bounded_decode', fixed: 6 }],
+    });
+    expect(
+      getHandLimitInfo({
+        ...basePlayer,
+        powers: { ...basePlayer.powers, infiniteContextHandMax: 12 },
+      })
+    ).toMatchObject({
+      current: 12,
+      modifiers: [{ source: 'infinite_context', baseOverride: 12 }],
+    });
+    expect(
+      getHandLimitInfo({
+        ...basePlayer,
+        relics: ['virus_oom_cap'],
+        handLimitPenalty: 2,
+      })
+    ).toMatchObject({
+      current: 8,
+      modifiers: [{ source: 'virus_oom_cap', delta: -2 }],
+    });
+    expect(
+      getHandLimitInfo({
+        ...basePlayer,
+        relics: ['cp_overflow_nuke'],
+        handLimitPenalty: 4,
+      })
+    ).toMatchObject({
+      current: 6,
+      hasOverflowBurn: true,
+      modifiers: [{ source: 'overflow_nuke', delta: -4 }],
+    });
+    expect(
+      getHandLimitInfo({
+        ...basePlayer,
+        relics: ['virus_oom_cap', 'cp_overflow_nuke'],
+        handLimitPenalty: 8,
+      })
+    ).toMatchObject({
+      current: 4,
+      clampedToMin: true,
+      modifiers: [
+        { source: 'virus_oom_cap', delta: -2 },
+        { source: 'overflow_nuke', delta: -4 },
+        { source: 'oom_leak', delta: -2 },
+      ],
+    });
 
     // Verify floating combat popups translate embedded Chinese card names cleanly into English
     expect(localizeCombatPopup('开源 MIT 开源协议', 'en')).toBe('Open: MIT License');

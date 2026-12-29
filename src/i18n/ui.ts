@@ -221,7 +221,7 @@ export interface UIMessages {
     intentNoteCap: (cap: number) => string;
     intentNoteGuardrail: (hits: number) => string;
     archiveChoiceTitle: string;
-    archiveChoiceSub: (handCount: number) => string;
+    archiveChoiceSub: (handCount: number, maxHandSize?: number) => string;
     archiveChoiceSubBlock: (maxPick: number, blkPerCard: number) => string;
     archiveChoiceSubRice: (upgraded: boolean) => string;
     archiveChoiceSelected: (count: number) => string;
@@ -230,6 +230,25 @@ export interface UIMessages {
     archiveChoiceClear: string;
     archiveChoiceSkip: string;
     archiveChoiceConfirm: (count: number) => string;
+    handLimitChipLabel: string;
+    handLimitTitle: string;
+    handLimitCatFull: string;
+    handLimitCatExpanded: string;
+    handLimitCatReduced: string;
+    handLimitDesc: (
+      count: number,
+      current: number,
+      defaultLimit: number,
+      minLimit: number
+    ) => string;
+    handLimitFullNote: string;
+    handLimitOverflowNote: string;
+    handLimitMinClampNote: (minLimit: number) => string;
+    handLimitModBounded: (fixed: number) => string;
+    handLimitModInfinite: (base: number) => string;
+    handLimitModVirus: (delta: number) => string;
+    handLimitModOverflow: (delta: number) => string;
+    handLimitModOomLeak: (delta: number) => string;
   };
   card: {
     unplayableTitle: (name: string) => string;
@@ -824,8 +843,10 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       intentNoteCap: (cap) => `单次承伤上限 ≤${cap}`,
       intentNoteGuardrail: (hits) => `你当前有 ${hits} 层护栏可抵消`,
       archiveChoiceTitle: '选择要归档的手牌',
-      archiveChoiceSub: (handCount) =>
-        `当前手牌共 ${handCount} 张 · 点击任意张卡牌标记归档，也可直接跳过`,
+      archiveChoiceSub: (handCount, maxHandSize) =>
+        maxHandSize !== undefined
+          ? `当前手牌 ${handCount} / ${maxHandSize} 张 · 点击任意张卡牌标记归档，也可直接跳过`
+          : `当前手牌共 ${handCount} 张 · 点击任意张卡牌标记归档，也可直接跳过`,
       archiveChoiceSubBlock: (maxPick, blkPerCard) =>
         `至多选择 ${maxPick} 张手牌归档 · 每归档 1 张获得 ${blkPerCard} 点护甲`,
       archiveChoiceSubRice: (upgraded) =>
@@ -836,6 +857,21 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       archiveChoiceClear: '清空选择',
       archiveChoiceSkip: '跳过不归档',
       archiveChoiceConfirm: (count) => (count > 0 ? `确认归档 (${count})` : '完成'),
+      handLimitChipLabel: '手牌',
+      handLimitTitle: '手牌上限',
+      handLimitCatFull: '已满',
+      handLimitCatExpanded: '扩容',
+      handLimitCatReduced: '受限',
+      handLimitDesc: (count, current, defaultLimit, minLimit) =>
+        `当前手牌 ${count} / ${current} 张（默认上限 ${defaultLimit}，最低 ${minLimit}）。达到上限后无法继续抽牌或向手牌置入新牌。`,
+      handLimitFullNote: '当前手牌已满：继续抽牌或衍生新牌将无法进入手牌。',
+      handLimitOverflowNote: '当前手牌已满：触发【溢出反噬矩阵】，每多抽 1 张将丢弃它并对全体敌人造成 6 点伤害！',
+      handLimitMinClampNote: (minLimit) => `受下限保护，最终手牌上限不会低于 ${minLimit} 张`,
+      handLimitModBounded: (fixed) => `受限解码窗口：手牌上限固定为 ${fixed}`,
+      handLimitModInfinite: (base) => `百万上下文 / 流式缓存：基础上限升至 ${base}`,
+      handLimitModVirus: (delta) => `病毒「内存溢出」：${delta}`,
+      handLimitModOverflow: (delta) => `溢出反噬矩阵：${delta}`,
+      handLimitModOomLeak: (delta) => `敌方「显存泄漏」：${delta}`,
     },
     card: {
       unplayableTitle: (name) => `${name}（无法打出）`,
@@ -1455,8 +1491,10 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       intentNoteCap: (cap) => `Per-hit cap ≤${cap}`,
       intentNoteGuardrail: (hits) => `Blocked by your ${hits} Guardrail stack(s)`,
       archiveChoiceTitle: 'Select Hand Cards to Archive',
-      archiveChoiceSub: (handCount) =>
-        `${handCount} cards in hand · Click any cards to Archive, or skip to keep all`,
+      archiveChoiceSub: (handCount, maxHandSize) =>
+        maxHandSize !== undefined
+          ? `${handCount} / ${maxHandSize} cards in hand · Click any cards to Archive, or skip to keep all`
+          : `${handCount} cards in hand · Click any cards to Archive, or skip to keep all`,
       archiveChoiceSubBlock: (maxPick, blkPerCard) =>
         `Archive up to ${maxPick} hand card(s) · Gain ${blkPerCard} Armor per card Archived`,
       archiveChoiceSubRice: (upgraded) =>
@@ -1469,6 +1507,21 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       archiveChoiceClear: 'Clear Selection',
       archiveChoiceSkip: 'Skip (Keep All)',
       archiveChoiceConfirm: (count) => (count > 0 ? `Archive (${count})` : 'Done'),
+      handLimitChipLabel: 'HAND',
+      handLimitTitle: 'Hand Limit',
+      handLimitCatFull: 'FULL',
+      handLimitCatExpanded: 'EXPANDED',
+      handLimitCatReduced: 'REDUCED',
+      handLimitDesc: (count, current, defaultLimit, minLimit) =>
+        `Holding ${count} / ${current} cards (default ${defaultLimit}, min ${minLimit}). Once full, extra draws or generated cards cannot enter hand.`,
+      handLimitFullNote: 'Hand is full: extra draws or generated cards cannot enter hand.',
+      handLimitOverflowNote: 'Hand is full: Overflow Matrix will discard each overdrawn card and deal 6 AoE damage!',
+      handLimitMinClampNote: (minLimit) => `Protected by minimum hand limit (${minLimit})`,
+      handLimitModBounded: (fixed) => `Bounded Decode: fixed at ${fixed}`,
+      handLimitModInfinite: (base) => `1M Context / Streaming Cache: base ${base}`,
+      handLimitModVirus: (delta) => `OOM Overflow Virus: ${delta}`,
+      handLimitModOverflow: (delta) => `Overflow Matrix: ${delta}`,
+      handLimitModOomLeak: (delta) => `Enemy VRAM Leak: ${delta}`,
     },
     card: {
       unplayableTitle: (name) => `${name} (Unplayable)`,

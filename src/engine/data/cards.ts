@@ -50,7 +50,7 @@ export const GIFT_CARD_DEFS: Record<string, CardDef> = {
     giftCard: true,
     isToken: true,
     shopPrice: 75,
-    description: `将手牌补至上限。${GIFT_REMOVE_SUFFIX}`,
+    description: `将手牌补至当前手牌上限（默认 10 张）。${GIFT_REMOVE_SUFFIX}`,
     effects: [{ type: 'draw_to_hand_limit', value: 1 }],
   },
   gift_quota_reset: {
@@ -2169,12 +2169,12 @@ export const CARDS: Record<string, CardDef> = {
     target: 'self',
     owner: 'deepseek',
     artMotif: 'knot',
-    description: '本场战斗回合结束时不再弃置手牌，且手牌上限变为 12！',
+    description: '本场战斗回合结束时不再弃置手牌，且手牌上限由默认 10 提升至 12！',
     effects: [{ type: 'power_infinite_context', value: 12 }],
     upgrade: {
       name: '百万上下文记忆+',
       cost: 2,
-      description: '本场战斗回合结束时不再弃置手牌，且手牌上限变为 12！',
+      description: '本场战斗回合结束时不再弃置手牌，且手牌上限由默认 10 提升至 12！',
       effects: [{ type: 'power_infinite_context', value: 12 }],
     },
   },

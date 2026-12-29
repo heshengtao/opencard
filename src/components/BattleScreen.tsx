@@ -16,6 +16,7 @@ import {
   canPlayCard,
   getCardEffectiveCost,
   getEffectiveThinkPlayCount,
+  getHandLimitInfo,
   getIntentPreviewDamage,
   isCardThinkReady,
   previewCardDamage,
@@ -45,6 +46,7 @@ import {
   EnemyTraitBadges,
   getActivePlayerPowers,
   getAdaptiveCounterSize,
+  HandLimitBadge,
   OrnateHpBar,
   PlayerTelemetryBar,
   RelicBadge,
@@ -1185,8 +1187,9 @@ export function BattleScreen({
     ...mechanicBadges.map((b) => ({ kind: 'm' as const, b })),
     ...activePowers.map((pw) => ({ kind: 'p' as const, pw })),
   ];
-  const desktopCounterSize = getAdaptiveCounterSize(unifiedStatusCounters.length, false);
-  const mobileCounterSize = getAdaptiveCounterSize(unifiedStatusCounters.length, true);
+  const handLimitInfo = getHandLimitInfo(player);
+  const desktopCounterSize = getAdaptiveCounterSize(unifiedStatusCounters.length + 1, false);
+  const mobileCounterSize = getAdaptiveCounterSize(unifiedStatusCounters.length + 1, true);
 
   // Single real hand-card lift/drag (no clones, no ghost slots): press and drag share identical scale & continuous offset.
   const COMPACT_PRESS_SCALE = 1.34;
@@ -2273,36 +2276,39 @@ export function BattleScreen({
               />
             </div>
 
-            {unifiedStatusCounters.length > 0 && (
-              <div
-                data-player-status-badges="true"
-                className={`flex w-full flex-wrap items-center justify-start ${
-                  unifiedStatusCounters.length <= 6
-                    ? 'gap-1.5'
-                    : unifiedStatusCounters.length <= 10
-                      ? 'gap-1'
-                      : 'gap-[3px]'
-                }`}
-              >
-                {unifiedStatusCounters.map((item) =>
-                  item.kind === 'm' ? (
-                    <StatusCounterBadge
-                      key={item.b.key}
-                      value={item.b.value}
-                      title={item.b.title}
-                      category={item.b.category}
-                      description={item.b.description}
-                      artCardId={item.b.artCardId}
-                      artMotif={item.b.artMotif}
-                      accentColor={item.b.accentColor}
-                      size={desktopCounterSize}
-                    />
-                  ) : (
-                    <ActivePowerBadge key={item.pw.id} power={item.pw} size={desktopCounterSize} />
-                  )
-                )}
-              </div>
-            )}
+            <div
+              data-player-status-badges="true"
+              className={`flex w-full flex-wrap items-center justify-start ${
+                unifiedStatusCounters.length + 1 <= 6
+                  ? 'gap-1.5'
+                  : unifiedStatusCounters.length + 1 <= 10
+                    ? 'gap-1'
+                    : 'gap-[3px]'
+              }`}
+            >
+              <HandLimitBadge
+                handCount={handCount}
+                limitInfo={handLimitInfo}
+                size={desktopCounterSize}
+              />
+              {unifiedStatusCounters.map((item) =>
+                item.kind === 'm' ? (
+                  <StatusCounterBadge
+                    key={item.b.key}
+                    value={item.b.value}
+                    title={item.b.title}
+                    category={item.b.category}
+                    description={item.b.description}
+                    artCardId={item.b.artCardId}
+                    artMotif={item.b.artMotif}
+                    accentColor={item.b.accentColor}
+                    size={desktopCounterSize}
+                  />
+                ) : (
+                  <ActivePowerBadge key={item.pw.id} power={item.pw} size={desktopCounterSize} />
+                )
+              )}
+            </div>
           </div>
           <div
             data-battle-hud="true"
@@ -2411,33 +2417,36 @@ export function BattleScreen({
                 </ArkFrame>
               </div>
 
-              {unifiedStatusCounters.length > 0 && (
-                <div
-                  data-player-status-badges="true"
-                  style={{ width: compactLandscape ? 196 : Math.min(352, viewportW - 20) }}
-                  className={`mt-1 flex flex-nowrap items-center overflow-x-auto no-scrollbar ${
-                    unifiedStatusCounters.length <= 6 ? 'gap-1' : 'gap-[3px]'
-                  }`}
-                >
-                  {unifiedStatusCounters.map((item) =>
-                    item.kind === 'm' ? (
-                      <StatusCounterBadge
-                        key={item.b.key}
-                        value={item.b.value}
-                        title={item.b.title}
-                        category={item.b.category}
-                        description={item.b.description}
-                        artCardId={item.b.artCardId}
-                        artMotif={item.b.artMotif}
-                        accentColor={item.b.accentColor}
-                        size={mobileCounterSize}
-                      />
-                    ) : (
-                      <ActivePowerBadge key={item.pw.id} power={item.pw} size={mobileCounterSize} />
-                    )
-                  )}
-                </div>
-              )}
+              <div
+                data-player-status-badges="true"
+                style={{ width: compactLandscape ? 196 : Math.min(352, viewportW - 20) }}
+                className={`mt-1 flex flex-nowrap items-center overflow-x-auto no-scrollbar ${
+                  unifiedStatusCounters.length + 1 <= 6 ? 'gap-1' : 'gap-[3px]'
+                }`}
+              >
+                <HandLimitBadge
+                  handCount={handCount}
+                  limitInfo={handLimitInfo}
+                  size={mobileCounterSize}
+                />
+                {unifiedStatusCounters.map((item) =>
+                  item.kind === 'm' ? (
+                    <StatusCounterBadge
+                      key={item.b.key}
+                      value={item.b.value}
+                      title={item.b.title}
+                      category={item.b.category}
+                      description={item.b.description}
+                      artCardId={item.b.artCardId}
+                      artMotif={item.b.artMotif}
+                      accentColor={item.b.accentColor}
+                      size={mobileCounterSize}
+                    />
+                  ) : (
+                    <ActivePowerBadge key={item.pw.id} power={item.pw} size={mobileCounterSize} />
+                  )
+                )}
+              </div>
             </div>
 
             {/* Right column (aligned with avatar top): integrated dual-bar HP+Armor / Compute */}
@@ -3092,7 +3101,7 @@ export function BattleScreen({
               ? ui.battle.archiveChoiceSubBlock(battle.pendingHandChoice.max, battle.pendingHandChoice.rewardValue ?? 4)
               : battle.pendingHandChoice.reward === 'rice_and_open_per_archived'
                 ? ui.battle.archiveChoiceSubRice(Boolean(battle.pendingHandChoice.upgradedRice))
-                : ui.battle.archiveChoiceSub(player.hand.length)
+                : ui.battle.archiveChoiceSub(player.hand.length, handLimitInfo.current)
           }`}
           footerNote={ui.cardSelect.battleFooterHint}
           items={player.hand.map((c) => ({ id: c.uid, card: c }))}

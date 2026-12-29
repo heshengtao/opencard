@@ -103,6 +103,8 @@ export function getDailyChallengeConfig(dateStr: string): DailyChallengeConfig {
         (c.owner === characterId || c.owner === 'neutral') &&
         !c.isToken &&
         !c.giftCard &&
+        !c.coopOnly &&
+        c.rarity !== 'mythic' &&
         c.kind !== 'status'
     )
     .sort((a, b) => a.id.localeCompare(b.id));

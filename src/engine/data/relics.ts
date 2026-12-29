@@ -440,7 +440,7 @@ export const RELICS: Record<string, RelicDef> = {
   cp_bounded_decode: {
     id: 'cp_bounded_decode',
     name: '受限解码窗口',
-    description: '每回合打出的每第 3 张牌（第 3、6、9… 张）费用变为 0 并触发两次。代价：手牌上限固定为 6，每回合最多抽 5 张牌。',
+    description: '每回合打出的每第 3 张牌（第 3、6、9… 张）费用变为 0 并触发两次。代价：手牌上限固定为 6（默认 10），每回合最多抽 5 张牌。',
     rarity: 'boss',
     motif: 'knot',
     checkpointOnly: true,
@@ -448,7 +448,7 @@ export const RELICS: Record<string, RelicDef> = {
   cp_streaming_cache: {
     id: 'cp_streaming_cache',
     name: '流式上下文缓存',
-    description: '回合结束时不弃置手牌（手牌上限 12），留牌下回合费用 -1。代价：第 1 回合少抽 2 张牌，敌方回合末所有敌人获得 2 点护甲。',
+    description: '回合结束时不弃置手牌（手牌上限升至 12，默认 10），留牌下回合费用 -1。代价：第 1 回合少抽 2 张牌，敌方回合末所有敌人获得 2 点护甲。',
     rarity: 'boss',
     motif: 'battery',
     powers: { infiniteContextHandMax: 12 },
@@ -527,7 +527,7 @@ export const RELICS: Record<string, RelicDef> = {
   cp_overflow_nuke: {
     id: 'cp_overflow_nuke',
     name: '溢出反噬矩阵',
-    description: '手牌已满时每多抽 1 张牌，直接丢弃它并对所有敌人造成 6 点伤害。代价：手牌上限 -4。',
+    description: '手牌已满时每多抽 1 张牌，直接丢弃它并对所有敌人造成 6 点伤害。代价：手牌上限 -4（默认 10→6）。',
     rarity: 'boss',
     motif: 'spark',
     checkpointOnly: true,
@@ -686,7 +686,7 @@ export const RELICS: Record<string, RelicDef> = {
   cp_emergence_phase: {
     id: 'cp_emergence_phase',
     name: '智能涌现相变',
-    description: '每场战斗每累计打出第 12 张牌时，本回合手牌变为 0 费、抽满手牌并对所有敌人造成 35 点无视护甲伤害；触发的回合末失去 8 点生命。',
+    description: '每场战斗每累计打出第 12 张牌时，本回合手牌变为 0 费、抽满至当前手牌上限（默认 10）并对所有敌人造成 35 点无视护甲伤害；触发的回合末失去 8 点生命。',
     rarity: 'boss',
     motif: 'spark',
     checkpointOnly: true,
@@ -738,7 +738,7 @@ export const RELICS: Record<string, RelicDef> = {
   virus_oom_cap: {
     id: 'virus_oom_cap',
     name: '内存溢出',
-    description: '常驻病毒：每场战斗手牌上限 -2。',
+    description: '常驻病毒：每场战斗手牌上限 -2（默认 10→8）。',
     rarity: 'virus',
     motif: 'virus',
     checkpointOnly: true,

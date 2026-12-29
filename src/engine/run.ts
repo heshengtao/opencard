@@ -80,7 +80,9 @@ export function createInitialRun(
 ): RunState {
   const char = getCharacterDef(characterId);
   let nextUid = 1;
-  const deckIds = opts?.startingDeckIds ?? char.startingDeck;
+  const deckIds = (opts?.startingDeckIds ?? char.startingDeck).filter(
+    (defId) => !getCardDef(defId).coopOnly
+  );
   const deck: CardInstance[] = deckIds.map((defId) => ({
     uid: `d_${nextUid++}`,
     defId,
@@ -361,6 +363,7 @@ export function transformDeckCards(run: RunState, spec: DeckCardTransformSpec): 
             (c) =>
               c.owner === run.characterId &&
               !c.isToken &&
+              !c.coopOnly &&
               (c.rarity === 'rare' || c.rarity === 'epic')
           )
           .map((c) => c.id)
@@ -895,6 +898,7 @@ function buildActiveCheckpoint(
           (c) =>
             c.owner === run.characterId &&
             !c.isToken &&
+            !c.coopOnly &&
             c.rarity === 'epic'
         )
         .map((c) => c.id);
@@ -910,6 +914,7 @@ function buildActiveCheckpoint(
           (c) =>
             c.owner === run.characterId &&
             !c.isToken &&
+            !c.coopOnly &&
             (c.rarity === 'epic' || c.rarity === 'legendary')
         )
         .map((c) => c.id);

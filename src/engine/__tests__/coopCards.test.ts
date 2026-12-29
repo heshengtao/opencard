@@ -14,7 +14,7 @@ import { CUSTOM_CARD_ART_IDS } from '../data/customCardArt';
 import { KEYWORDS } from '../data/keywords';
 import { getUIMessages } from '../../i18n';
 import { applyCoopAction, createCoopRoomState, getCoopEnemyHpScale, joinCoopRoom } from '../coop';
-import { buildRewardForCoopPlayer, createInitialRun } from '../run';
+import { buildRewardForCoopPlayer, createDailyRun, createInitialRun } from '../run';
 import type { CardInstance, PlayableCharacterId } from '../types';
 
 function instances(prefix: string, defIds: string[], upgraded = false): CardInstance[] {
@@ -208,6 +208,9 @@ describe('Co-op support card catalog and discovery', () => {
     expect(coopReward.reward.cardChoices.some((id) => CARDS[id].coopOnly)).toBe(true);
     const soloReward = buildRewardForCoopPlayer(run, 'battle', 1);
     expect(soloReward.reward.cardChoices.every((id) => !CARDS[id].coopOnly)).toBe(true);
+
+    const dailyRun = createDailyRun('2026-12-29');
+    expect(dailyRun.deck.every((c) => !CARDS[c.defId].coopOnly)).toBe(true);
   });
 });
 

@@ -24,6 +24,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { CUSTOM_CARD_ART_IDS } from '../engine/data/customCardArt';
+import type { HandLimitInfo } from '../engine/battle';
 import { RELIC_RARITY_COLOR } from '../engine/data/relics';
 import type { ArtMotif, EnemyState, PlayerState } from '../engine/types';
 import { useI18n } from '../i18n';
@@ -1755,6 +1756,252 @@ export function StatusCounterBadge({
   );
 }
 
+/**
+ * Compact always-visible hand count / limit badge sharing StatusCounterBadge's
+ * chamfered ArkFrame grammar and hover/tap tooltip portal.
+ */
+export function HandLimitBadge({
+  handCount,
+  limitInfo,
+  size = 32,
+}: {
+  handCount: number;
+  limitInfo: HandLimitInfo;
+  size?: number;
+}) {
+  const { ui } = useI18n();
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [tipPos, setTipPos] = useState<{ left: number; top: number; above: boolean } | null>(null);
+
+  const isExpanded = limitInfo.current > limitInfo.defaultLimit;
+  const isReduced = limitInfo.current < limitInfo.defaultLimit;
+  const isOverflowFull = limitInfo.isFull && limitInfo.hasOverflowBurn;
+  const isWarnFull = limitInfo.isFull && !limitInfo.hasOverflowBurn;
+
+  const fill = isOverflowFull
+    ? '#F5F3FF'
+    : isWarnFull
+      ? '#FEF2F2'
+      : isReduced
+        ? '#FFFBEB'
+        : isExpanded
+          ? '#F5F3FF'
+          : '#FFFDF8';
+  const stroke = isOverflowFull
+    ? '#7C3AED'
+    : isWarnFull
+      ? '#E04832'
+      : isReduced
+        ? '#D97706'
+        : isExpanded
+          ? '#7C3AED'
+          : '#181A1F';
+  const valueColor = isOverflowFull
+    ? '#6D28D9'
+    : isWarnFull
+      ? '#B91C1C'
+      : '#181A1F';
+  const limitColor = isOverflowFull
+    ? '#6D28D9'
+    : isWarnFull
+      ? '#B91C1C'
+      : isReduced
+        ? '#B45309'
+        : isExpanded
+          ? '#6D28D9'
+          : '#5B606B';
+  const accentColor = isOverflowFull
+    ? '#7C3AED'
+    : isWarnFull
+      ? '#E04832'
+      : isReduced
+        ? '#D97706'
+        : isExpanded
+          ? '#7C3AED'
+          : '#181A1F';
+  const category = limitInfo.isFull
+    ? ui.battle.handLimitCatFull
+    : isExpanded
+      ? ui.battle.handLimitCatExpanded
+      : isReduced
+        ? ui.battle.handLimitCatReduced
+        : ui.battle.catStatus;
+
+  const modifierLines = limitInfo.modifiers.map((m) => {
+    switch (m.source) {
+      case 'bounded_decode':
+        return ui.battle.handLimitModBounded(m.fixed ?? 6);
+      case 'infinite_context':
+        return ui.battle.handLimitModInfinite(m.baseOverride ?? limitInfo.current);
+      case 'virus_oom_cap':
+        return ui.battle.handLimitModVirus(m.delta ?? -2);
+      case 'overflow_nuke':
+        return ui.battle.handLimitModOverflow(m.delta ?? -4);
+      case 'oom_leak':
+        return ui.battle.handLimitModOomLeak(m.delta ?? -1);
+    }
+  });
+
+  const openTip = () => {
+    if (!ref.current) return;
+    const rect = ref.current.getBoundingClientRect();
+    const hudAnchor =
+      ref.current.closest('[data-desktop-player-hud], [data-player-hud-strip]')?.getBoundingClientRect() ??
+      rect;
+    const tipW = 272;
+    const estTipH = 148 + modifierLines.length * 18 + (limitInfo.isFull ? 36 : 0);
+    const left = Math.max(
+      12,
+      Math.min(rect.left + rect.width / 2 - tipW / 2, window.innerWidth - tipW - 12)
+    );
+    const preferAbove = hudAnchor.top > estTipH + 16;
+    const top = preferAbove
+      ? Math.max(12 + estTipH, hudAnchor.top - 8)
+      : Math.min(window.innerHeight - estTipH - 12, rect.bottom + 8);
+    setTipPos({ left, top, above: preferAbove });
+  };
+
+  useEffect(() => () => setTipPos(null), []);
+  useTouchTooltipDismiss(Boolean(tipPos), () => setTipPos(null), ref);
+
+  const cut = Math.max(4, Math.round(size * 0.2));
+  const isSmall = size <= 26;
+  const isTiny = size <= 20;
+  const fontSize = isTiny ? 9.5 : isSmall ? 10.5 : 12;
+  const labelSize = isTiny ? 8 : isSmall ? 8.5 : 9.5;
+  const iconSize = isSmall ? 10 : 12;
+
+  return (
+    <>
+      <div
+        ref={ref}
+        data-hand-limit-badge="true"
+        onMouseEnter={() => { if (isFinePointer()) openTip(); }}
+        onMouseLeave={() => { if (isFinePointer() && Date.now() - lastTouchPointerTs > 700) setTipPos(null); }}
+        {...touchTipHandlers(Boolean(tipPos), openTip, () => setTipPos(null))}
+        style={{ height: `${size}px` }}
+        className="relative shrink-0 cursor-help select-none transition-transform duration-150 hover:scale-105"
+      >
+        <ArkFrame
+          chamfer={{ tl: cut, tr: 2, br: cut, bl: 2 }}
+          fill={fill}
+          stroke={stroke}
+          strokeWidth={1.6}
+          strokeOnTop
+          shadow="drop-shadow(0 2px 5px rgba(24,26,31,0.2))"
+          className="h-full"
+        >
+          <div
+            className={`relative flex h-full items-center whitespace-nowrap ${
+              isTiny ? 'gap-0.5 px-1.5' : isSmall ? 'gap-1 px-2' : 'gap-1.5 px-2.5'
+            }`}
+          >
+            {!isTiny && (
+              <svg
+                viewBox="0 0 16 16"
+                width={iconSize}
+                height={iconSize}
+                fill="none"
+                stroke={stroke}
+                strokeWidth={1.6}
+                strokeLinejoin="round"
+                className="shrink-0 opacity-85"
+              >
+                <rect x="2.2" y="3.2" width="7.8" height="10" rx="1" fill="#FFFDF8" />
+                <path d="M6.5 2.2h6.2a1 1 0 0 1 1 1v8.6" />
+              </svg>
+            )}
+            <span
+              className="font-mono-ui font-black leading-none tracking-[0.02em] text-[#5B606B]"
+              style={{ fontSize: `${labelSize}px` }}
+            >
+              {ui.battle.handLimitChipLabel}
+            </span>
+            <span
+              className="font-display font-black leading-none tabular-nums"
+              style={{ fontSize: `${fontSize}px`, color: valueColor }}
+            >
+              {handCount}
+              <span className="mx-[1px] opacity-45">/</span>
+              <span style={{ color: limitColor }}>{limitInfo.current}</span>
+            </span>
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 bottom-0"
+              style={{ height: isTiny ? 1.5 : 2, backgroundColor: accentColor }}
+            />
+          </div>
+        </ArkFrame>
+      </div>
+
+      {tipPos &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="pointer-events-none fixed z-[150] w-[272px]"
+            style={{
+              left: tipPos.left,
+              top: tipPos.top,
+              transform: tipPos.above ? 'translateY(-100%)' : undefined,
+              filter: 'drop-shadow(0 14px 28px rgba(24,26,31,0.3))',
+            }}
+          >
+            <div className="overflow-hidden border-[1.8px] border-[#181A1F] bg-[#FFFDF8]">
+              <div className="flex items-center justify-between gap-2 bg-[#181A1F] px-3 py-1.5">
+                <span className="flex min-w-0 items-center gap-2 text-[12px] font-bold tracking-[0.04em] text-[#FFFDF8]">
+                  <span className="truncate">{ui.battle.handLimitTitle}</span>
+                  <span className="shrink-0 font-display text-[11.5px] font-black tabular-nums text-[#F0BE00]">
+                    {handCount}/{limitInfo.current}
+                  </span>
+                </span>
+                <span
+                  className="shrink-0 px-1.5 py-0.5 font-mono-ui text-[8.5px] font-black"
+                  style={{
+                    backgroundColor: limitInfo.isFull ? accentColor : '#F0BE00',
+                    color: limitInfo.isFull ? '#FFFDF8' : '#181A1F',
+                  }}
+                >
+                  {category}
+                </span>
+              </div>
+              <div className="space-y-1.5 bg-[#FFFDF8] px-3 py-2.5">
+                <p className="m-0 text-[11.2px] font-medium leading-[1.48] text-[#181A1F]">
+                  {ui.battle.handLimitDesc(
+                    handCount,
+                    limitInfo.current,
+                    limitInfo.defaultLimit,
+                    limitInfo.minLimit
+                  )}
+                </p>
+                {(modifierLines.length > 0 || limitInfo.clampedToMin) && (
+                  <ul className="m-0 space-y-0.5 border-t border-[#181A1F]/12 pt-1.5 pl-3.5 text-[10.5px] font-semibold leading-[1.4] text-[#4A4F5A]">
+                    {modifierLines.map((line, i) => (
+                      <li key={i}>{line}</li>
+                    ))}
+                    {limitInfo.clampedToMin && (
+                      <li>{ui.battle.handLimitMinClampNote(limitInfo.minLimit)}</li>
+                    )}
+                  </ul>
+                )}
+                {limitInfo.isFull && (
+                  <p
+                    className="m-0 border-t border-[#181A1F]/12 pt-1.5 text-[10.5px] font-bold leading-[1.4]"
+                    style={{ color: isOverflowFull ? '#6D28D9' : '#B91C1C' }}
+                  >
+                    {isOverflowFull
+                      ? ui.battle.handLimitOverflowNote
+                      : ui.battle.handLimitFullNote}
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+    </>
+  );
+}
+
 export interface ActivePowerDisplay {
   id: string;
   artCardId?: string;
@@ -1980,8 +2227,8 @@ export function getActivePlayerPowers(
       accentColor: '#A78BFA',
       icon: 'lock',
       description: isEn
-        ? `Never discard your hand at end of turn, and your max hand size becomes ${p.infiniteContextHandMax}.`
-        : `本场战斗回合结束时不再弃置手牌，且手牌上限变为 ${p.infiniteContextHandMax}。`,
+        ? `Never discard your hand at end of turn, and raise Hand Limit from default 10 to ${p.infiniteContextHandMax}.`
+        : `本场战斗回合结束时不再弃置手牌，且手牌上限由默认 10 提升至 ${p.infiniteContextHandMax}。`,
     });
   }
   if (p.riceTurnStartCount > 0 || p.riceAllUpgradedOpen) {
@@ -2697,11 +2944,11 @@ export function EnemyTraitBadges({
           description:
             enemy.traitCounter > 0
               ? isEn
-                ? 'Dormant for 2 turns (break Armor to wake early). Once awake, gains +3 Overclock & lowers max hand size!'
-                : '前 2 回合休眠（破盾提前惊醒）；苏醒后每回合过载 +3 且玩家手牌上限 -1。'
+                ? 'Dormant for 2 turns (break Armor to wake early). Once awake, gains +3 Overclock & lowers Hand Limit (default 10, max -3)!'
+                : '前 2 回合休眠（破盾提前惊醒）；苏醒后每回合过载 +3 且玩家手牌上限 -1（默认上限 10，最多 -3）。'
               : isEn
-                ? 'Awake! Gains +3 Overclock & lowers your max hand size by 1 each turn (max -3).'
-                : '已苏醒！每回合过载 +3 并令你的手牌上限 -1（最多 -3）。',
+                ? 'Awake! Gains +3 Overclock & lowers your Hand Limit by 1 each turn (default 10, max -3).'
+                : '已苏醒！每回合过载 +3 并令你的手牌上限 -1（默认上限 10，最多 -3）。',
           bg: enemy.traitCounter > 0 ? '#475569' : '#B91C1C',
           color: '#FFFDF8',
         });
