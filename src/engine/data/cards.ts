@@ -3303,7 +3303,8 @@ export function getCardDef(id: string): CardDef {
 export function resolveCard(inst: CardInstance): ResolvedCard {
   const def = getCardDef(inst.defId);
   const up = inst.upgraded && def.upgrade ? def.upgrade : null;
-  const baseCost = up?.cost ?? def.cost;
+  const rawBase = up?.cost ?? def.cost;
+  const baseCost = Math.max(0, rawBase + (inst.costDelta ?? 0));
   const cost = inst.tempCostOverride !== undefined ? inst.tempCostOverride : baseCost;
 
   return {
@@ -3311,7 +3312,7 @@ export function resolveCard(inst: CardInstance): ResolvedCard {
     defId: def.id,
     name: up?.name ?? (inst.upgraded ? `${def.name}+` : def.name),
     cost: Math.max(0, cost),
-    baseCost: Math.max(0, baseCost),
+    baseCost,
     kind: def.kind,
     rarity: def.rarity,
     target: def.target,
@@ -3321,7 +3322,7 @@ export function resolveCard(inst: CardInstance): ResolvedCard {
     effects: up?.effects ?? def.effects,
     exhaust: Boolean(inst.tempExhaust || (up?.exhaust ?? def.exhaust ?? false)),
     retain: up?.retain ?? def.retain ?? false,
-    innate: up?.innate ?? def.innate ?? false,
+    innate: Boolean(inst.forceInnate || up?.innate || def.innate),
     unplayable: def.unplayable ?? false,
     upgraded: inst.upgraded,
     isToken: def.isToken ?? false,

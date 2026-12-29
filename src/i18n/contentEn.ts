@@ -330,10 +330,10 @@ export const CONTENT_EN: ContentTranslationPack = {
       description: 'Whenever you play a Power card, gain 6 Armor and draw 1 card.',
       shortTag: 'Play Power: +6 Armor & +1D',
     },
-    // 15 Pioneer Overclock Plugins (checkpointOnly)
+    // 43 Pioneer Overclock Plugins (4 retained + 39 v2.1 new · checkpointOnly)
     one_hp_opener: {
       name: 'Cold-Start Opener',
-      description: 'In your next 3 normal Eval battles, all enemies start with only 1 HP.',
+      description: 'Consumes 1 charge when entering a normal Eval fight (3 total): all enemies start at 1 HP.',
       shortTag: 'Normal Fights: 1 HP',
     },
     turing_axiom_draft: {
@@ -341,86 +341,216 @@ export const CONTENT_EN: ContentTranslationPack = {
       description: 'Battle card rewards show +1 choice and are automatically Refined+.',
       shortTag: '+1 Draft & Refined+',
     },
-    multihead_preload: {
-      name: 'Multi-Head Preloader',
-      description: 'At Turn 1 start, apply Attention(3) to all enemies and draw +1 extra card.',
-      shortTag: 'T1 All Attention(3) +1D',
-    },
-    focus_retain: {
-      name: 'Focus Lock Drive',
-      description: 'At end of turn, keep 1 random highest-cost non-Error card at -1 cost next turn.',
-      shortTag: 'Keep Highest (-1 Cost)',
-    },
-    high_heat_attention: {
-      name: 'High-Heat Attn Core',
-      description: 'The 1st card costing ≥1 played each turn becomes 0-cost and draws 1 card.',
-      shortTag: '1st ≥1 Cost → 0 & +1D',
-    },
-    foss_class_gift: {
-      name: 'Open Weights Module',
-      description: 'At Turn 1 start of each battle, automatically Open-Source 2 cards in hand.',
-      shortTag: 'T1 Open 2 Hand Cards',
-    },
     open_crowdfund: {
       name: 'Crowdfund Engine',
       description: 'Reward card resampling is free and combat victories grant +25 extra Gold.',
       shortTag: 'Free Resample & +25G/Win',
-    },
-    gradient_descent: {
-      name: 'Gradient Calibrator',
-      description: 'After your next 4 combat wins, randomly refine 1 un-upgraded card and heal +4 HP.',
-      shortTag: 'Refine 1 & +4 HP (4 wins)',
-    },
-    backprop_rage: {
-      name: 'Backprop Gradient Chip',
-      description: 'Start each battle with Gradient(2) (whenever you Archive a card, deal 2 damage to a random enemy).',
-      shortTag: 'Start Gradient(2)',
-    },
-    residual_link: {
-      name: 'Residual Skip Module',
-      description: 'Your 4th card played each turn heals +2 HP & +6 Armor; normal fights drop Elite cards.',
-      shortTag: '4th Card: +2HP/+6A & Elite',
-    },
-    joseki_guard: {
-      name: 'Opening Joseki Unit',
-      description: 'Start Turn 1 of every battle with 1 Guardrail and 6 Armor.',
-      shortTag: 'T1: 1 Guardrail + 6A',
-    },
-    ko_counter: {
-      name: 'Ko Counter Core',
-      description: 'Gain Counter(5) each turn; full blocks draw 1 card (max 2×/turn).',
-      shortTag: 'Counter(5) / Block +1D',
-    },
-    fortress_contract: {
-      name: 'Endgame Fortress Core',
-      description: 'Retain at least 50% Armor at end of turn & gain 2 Guardrail on Turn 1.',
-      shortTag: 'Keep 50% Armor +2G',
-    },
-    scaling_heavy_discount: {
-      name: 'Chinchilla Ratio Rig',
-      description: 'The 1st card with base cost ≥2 drawn each turn costs -1 for this turn.',
-      shortTag: '1st Drawn ≥2 → -1 Cost',
     },
     scaling_law_pact: {
       name: 'Scaling Law Core',
       description: '+1 max Compute & +1 Turn 1 draw per 12 cards in deck.',
       shortTag: '+1E & +1D / 12 Cards',
     },
-    // 6 Persistent Virus Plugins
+    cp_recursive_axiom: {
+      name: 'Recursive Axiom',
+      description: 'Refund 1 Compute when playing a card with the same base cost as your previous card (max 2/turn).',
+      shortTag: 'Same Cost: +1E (2/T)',
+    },
+    cp_tape_order: {
+      name: 'Deterministic Tape',
+      description: 'Turn 1 prioritizes balanced draw (≥2 Attack & ≥2 Skill); first shuffle per battle draws +1 and grants +1 Compute.',
+      shortTag: 'Balanced T1 & Shuffle+',
+    },
+    cp_zero_fixed_point: {
+      name: 'Zero Fixed Point',
+      description: '4-win pact: 0-cost cards grant +4 Block and every 2nd draws 1; cards with original base cost ≥2 cost +1.',
+      shortTag: '0-Cost Engine (4W)',
+    },
+    cp_turn_limit_oath: {
+      name: 'Halting Time Oath',
+      description: 'Win in ≤4 turns (normal) or ≤6 (elite/boss) for Boss-tier card rewards & +35G; past limit, enemies gain +3 Overclock each end turn.',
+      shortTag: 'Speedrun Boss Loot',
+    },
+    cp_self_attention: {
+      name: 'Self-Attention Loop',
+      description: 'First card each turn pulls 1 same-name copy from draw pile; consecutive same-name play triggers twice (max 1/turn).',
+      shortTag: 'Fetch & Twin Double',
+    },
+    cp_full_attention: {
+      name: 'Full-Connect Attn',
+      description: 'Your first 3 cards played each turn apply Attention(1) to all enemies (max 3/turn).',
+      shortTag: 'First 3: All Attn(1)',
+    },
+    cp_autoregressive: {
+      name: 'Autoregressive Decoder',
+      description: 'Draw based on previous turn leftover hand: ≤1 card draws +2; ≥4 cards draws -1.',
+      shortTag: 'Leftover Hand Draw',
+    },
+    cp_thread_lock: {
+      name: 'Thread Lock',
+      description: 'Your 1st card each turn triggers twice. Downside: max 4 cards played per turn.',
+      shortTag: '1st Double / Cap 4',
+    },
+    cp_multimodal_fusion: {
+      name: 'Multimodal Head',
+      description: '1st Attack each turn applies 1 random element; each reaction draws 1 and deals 8 AoE. Downside: reward choices -1.',
+      shortTag: 'Element React +1D/8AoE',
+    },
+    cp_scatter_matrix: {
+      name: 'Scatter Matrix',
+      description: 'Single-target attacks splash 50% damage to other living enemies. Downside: start battles with Shock(1).',
+      shortTag: '50% Splash / T1 Shock',
+    },
+    cp_bounded_decode: {
+      name: 'Bounded Decode',
+      description: 'Every 3rd card played each turn costs 0 and triggers twice. Downside: hand limit fixed at 6; max 5 draws/turn.',
+      shortTag: '3rd 0-Cost x2 / Cap 6',
+    },
+    cp_streaming_cache: {
+      name: 'Streaming Cache',
+      description: 'Keep hand between turns (limit 12), retained cards cost -1 next turn. Downside: T1 draw -2; enemies +2 Block end turn.',
+      shortTag: 'Keep Hand -1 Cost',
+    },
+    cp_hackathon: {
+      name: 'Open Hackathon',
+      description: '+30 bonus Gold whenever entering an Event node, plus 1 free Market purge token.',
+      shortTag: 'Event +30G & Free Purge',
+    },
+    cp_code_review: {
+      name: 'Merge Code Review',
+      description: 'Adding a card you already own auto-Refines (+) it and grants +20 Gold bounty.',
+      shortTag: 'Dupes: Refined+ & +20G',
+    },
+    cp_pr_storm: {
+      name: 'PR Merge Storm',
+      description: '4-win pact: shuffle 2 temp Refined+ Rare/Epic Attacks (Archive, -1 cost) & 1 Rate-Limit Lock at battle start.',
+      shortTag: 'Temp PR Attacks (4W)',
+    },
+    cp_gpl_copyleft: {
+      name: 'Copyleft Protocol',
+      description: 'All cards cost -1 Compute (min 0). Downside: max 4 cards played per turn.',
+      shortTag: 'All -1E / Cap 4',
+    },
+    cp_compute_tithe: {
+      name: 'Compute Tithe',
+      description: 'All rewards use Boss-tier odds +1 free resample. Downside: cannot skip rewards; each new card added costs 5 HP (min 1).',
+      shortTag: 'Boss Loot / +Card -5HP',
+    },
+    cp_error_backprop: {
+      name: 'Error Backprop',
+      description: 'Every 5 actual HP lost in combat grants +1 Compute and draws 1 card (max 2/turn).',
+      shortTag: '-5 HP → +1E & +1D',
+    },
+    cp_last_relay: {
+      name: 'Cache Replay',
+      description: 'At end of turn, put the last non-Power card played from discard onto the top of your draw pile.',
+      shortTag: 'Last Card → Draw Top',
+    },
+    cp_momentum: {
+      name: 'Momentum Optimizer',
+      description: 'Starting from your 3rd card each turn, played cards cost -1 Compute (min 0).',
+      shortTag: '3rd+ Cards: -1E',
+    },
+    cp_overflow_nuke: {
+      name: 'Overflow Matrix',
+      description: 'Drawing while hand is full deals 6 damage to all enemies per overflowed card. Downside: hand limit -4.',
+      shortTag: 'Overdraw 6 AoE / Cap -4',
+    },
+    cp_loss_inversion: {
+      name: 'Loss Inversion',
+      description: '5-win pact: lose 5 HP at battle start; first time ≤70% HP, hand costs 0 this turn & Freeze(2) all enemies.',
+      shortTag: '≤70% HP: 0-Cost & Cryo',
+    },
+    cp_gradient_revenge: {
+      name: 'Gradient Revenge',
+      description: 'Each enemy hit (even blocked) adds 1 Error; next Attack consumes all for +6 dmg each & 1 random element. Downside: 1st card costs +1.',
+      shortTag: 'Hit→Burst / 1st +1E',
+    },
+    cp_checkpoint_restore: {
+      name: 'Retry Snapshot',
+      description: '1-time pact: on defeat, consume to retry the node from before entry. While active, win Gold -35%; winning a retry costs -6 Max HP.',
+      shortTag: '1x Node Retry Pact',
+    },
+    cp_biphasic_lr: {
+      name: 'Biphasic LR',
+      description: 'Odd turns: +2 max Compute & +25% Attack dmg. Even turns: retain hand & 100% Block, -1 max Compute (min 1).',
+      shortTag: 'Odd Burst / Even Hold',
+    },
+    cp_thick_shape: {
+      name: 'Thick Shape',
+      description: 'Start battles with 1 Guardrail & gain Counter(3) each turn; Guardrail negates deal 8 AoE damage.',
+      shortTag: 'T1 Shield / Cnt(3) / 8AoE',
+    },
+    cp_atari: {
+      name: 'Atari',
+      description: 'Once per enemy per battle, dropping below 50% HP immediately Stuns and applies Exposed(2).',
+      shortTag: '<50% HP: Stun & Exp(2)',
+    },
+    cp_map_mcts: {
+      name: 'Star Map MCTS',
+      description: 'Unlock 2 manual Map Rerolls. Each reroll (including pickup) permanently boosts Elite max HP by +8%.',
+      shortTag: 'Reroll Map / Elite +8%',
+    },
+    cp_handicap: {
+      name: 'Handicap Capture',
+      description: 'T1 +1 Guardrail; single-target attacks steal up to 6 Block (or gain +4 if target has none). Downside: no Attacks on Turn 1.',
+      shortTag: 'Steal Block / No T1 Atk',
+    },
+    cp_tenuki: {
+      name: 'Tenuki Switch',
+      description: '1/battle button "Tenuki": end turn immediately; next turn +2 Compute, +2 draw, 1st card triggers twice.',
+      shortTag: '1/Fight End→Burst',
+    },
+    cp_ko_takeback: {
+      name: 'Ko Takeback Mirror',
+      description: '1/battle button "Undo Turn": roll back battle to start of turn. Downside: Market prices +25% permanently.',
+      shortTag: '1/Fight Undo / Shop +25%',
+    },
+    cp_titan_go: {
+      name: 'Dragon Slayer Seal',
+      description: 'Each kill grants +2 Max HP & +2 HP; after 8 kills gain +1 max Compute. Before 8 kills: enemies +6 Block & T1 draw -1.',
+      shortTag: 'Kill +2HP / 8K +1E',
+    },
+    cp_scale_shift: {
+      name: 'Scale Gain Rig',
+      description: 'Cards with original base cost ≥2 deal +35% damage and grant +35% Block (rounded down).',
+      shortTag: 'Cost ≥2: +35% Power',
+    },
+    cp_relu_gate: {
+      name: 'ReLU Gate',
+      description: 'After dealing ≥25 damage in a turn, your next Attack this turn triggers twice (max 1/turn).',
+      shortTag: '25 Dmg → Next Atk x2',
+    },
+    cp_moore: {
+      name: 'Moore Law Coil',
+      description: 'Turns 2/4/6+: first Attack deals +50%/+100%/+200% damage (+200% every even turn after 6).',
+      shortTag: 'Even Turn Exp Burst',
+    },
+    cp_overparam: {
+      name: 'Overparam Core',
+      description: '+2 max Compute per turn (deck already doubled on pickup).',
+      shortTag: '+2 Max Compute',
+    },
+    cp_fp4_blood: {
+      name: 'INT4 Blood Quant',
+      description: 'All cards with original base cost ≥2 have base cost compressed to 1; playing one costs 2 HP (min 1).',
+      shortTag: 'Cost ≥2→1 / -2 HP',
+    },
+    cp_supercluster_sprint: {
+      name: 'Cluster Sprint',
+      description: '5-win pact: +2 max Compute & +1 base draw per turn. Downside: enemies start with +4 Overclock.',
+      shortTag: '+2E +1D / Enemy +4 (5W)',
+    },
+    cp_emergence_phase: {
+      name: 'Emergence Phase',
+      description: 'Every 12th card played this battle sets hand to 0-cost, draws full hand & deals 35 piercing AoE; lose 8 HP that end turn.',
+      shortTag: '12th Card: 35 AoE Surge',
+    },
+    // 8 Persistent Virus Plugins (4 retained + 4 v2.1 new)
     virus_market_ban: {
       name: 'Market Ban Worm',
       description: 'Virus Plugin: Cannot purchase Prompt or Gift cards in Open Market.',
       shortTag: 'Market Cards Locked',
-    },
-    virus_bandwidth_cap: {
-      name: 'Bandwidth Cap Leech',
-      description: 'Virus Plugin: Base draw per turn -1 (5→4).',
-      shortTag: 'Base Draw -1',
-    },
-    virus_thermal_leak: {
-      name: 'Thermal Leak Worm',
-      description: 'Virus Plugin: Lose 2 HP at the end of every turn (ignores Armor).',
-      shortTag: 'End Turn: -2 HP',
     },
     virus_skip_tax: {
       name: 'Zero-Sum Skip Lock',
@@ -436,6 +566,26 @@ export const CONTENT_EN: ContentTranslationPack = {
       name: 'Cold-Start Throttle',
       description: 'Virus Plugin: Start every battle with 1 "Rate-Limit Lock" in your Discard pile.',
       shortTag: 'Battle Start: +1 Lock',
+    },
+    virus_purge_ban: {
+      name: 'Axiom Gap Worm',
+      description: 'Virus Plugin: Card purge at Market and prune at Fine-Tune are permanently locked.',
+      shortTag: 'Deck Removal Locked',
+    },
+    virus_oom_cap: {
+      name: 'OOM Overflow Virus',
+      description: 'Virus Plugin: Maximum hand size -2 in every battle.',
+      shortTag: 'Hand Limit -2',
+    },
+    virus_half_gold: {
+      name: 'Open Revenue Cut',
+      description: 'Virus Plugin: All combat victory Gold rewards reduced by 50%.',
+      shortTag: 'Battle Gold -50%',
+    },
+    virus_overfit_shackle: {
+      name: 'Overfit Shackle',
+      description: 'Virus Plugin: Base draw per turn -1 (5→4).',
+      shortTag: 'Base Draw -1',
     },
   },
 
@@ -1677,7 +1827,7 @@ export const CONTENT_EN: ContentTranslationPack = {
         },
         prune_old: {
           label: 'Purge Legacy Weights',
-          detail: 'Remove 1 starter card you own 2+ copies of, gain +30 Gold',
+          detail: 'Randomly remove 1 duplicate starter card, gain +30 Gold',
           outcomeText:
             'A duplicate starter prompt is archived cleanly, making your deck rotation noticeably leaner.',
           conditionLabel: 'Requires 2+ copies of a starter card',
@@ -1917,7 +2067,7 @@ export const CONTENT_EN: ContentTranslationPack = {
       choices: {
         self_audit: {
           label: 'Spot the Trick & Reset',
-          detail: 'Remove 1 duplicate starter card and gain "Wipe Bad Context"',
+          detail: 'Randomly remove 1 duplicate starter card and gain "Wipe Bad Context"',
           outcomeText: 'You gently decline, reset the chat, and trim one redundant starter.',
           conditionLabel: 'Requires 2+ copies of a starter card',
         },
@@ -1964,7 +2114,7 @@ export const CONTENT_EN: ContentTranslationPack = {
         },
         polish_draft: {
           label: 'Tighten Paper Structure',
-          detail: 'Remove 1 duplicate starter card and restore 8 HP',
+          detail: 'Randomly remove 1 duplicate starter card and restore 8 HP',
           outcomeText:
             'Trimming the fluff leaves your deck sharper and your spirits refreshed.',
           conditionLabel: 'Requires 2+ copies of a starter card',
@@ -2008,7 +2158,7 @@ export const CONTENT_EN: ContentTranslationPack = {
         },
         slerp_merge: {
           label: 'Pluck Moth Live (-12 HP)',
-          detail: 'Refine 1 random card & remove 1 duplicate starter card',
+          detail: 'Refine 1 random card & randomly remove 1 duplicate starter card',
           outcomeText: 'Click—power hums back cleanly with one redundant starter trimmed!',
           conditionLabel: 'Requires 2+ copies of a starter card',
         },
@@ -2237,7 +2387,7 @@ export const CONTENT_EN: ContentTranslationPack = {
         },
         pawn_relic: {
           label: 'Pawn 1 Non-Starter Plugin',
-          detail: 'Surrender 1 non-starter Plugin and unlock finale "Black Auction"',
+          detail: 'Randomly surrender 1 non-starter Plugin and unlock finale "Black Auction"',
           outcomeText: 'You pry off a working module and leave with the underground auction cipher.',
           conditionLabel: 'Requires >=1 non-starter Plugin',
         },
@@ -2454,8 +2604,8 @@ export const CONTENT_EN: ContentTranslationPack = {
           badgeTag: '72H PLAY',
         },
         kpi_distill_prune: {
-          label: 'Cut Heavy Projects (Sacrifice Rare)',
-          detail: 'Remove 1 Rare/Epic card for +120 Gold & +10 Max HP; unlock next',
+          label: 'Cut Heavy Projects (Random Rare Sacrifice)',
+          detail: 'Randomly remove 1 non-starter Rare/Epic card for +120 Gold & +10 Max HP; unlock next',
           outcomeText: 'Leaner roadmap frees huge cash and architectural headroom!',
           badgeTag: '72H PLAY',
           conditionLabel: 'Requires >=1 non-starter Rare/Epic card',
@@ -2642,7 +2792,7 @@ export const CONTENT_EN: ContentTranslationPack = {
         },
         prune_dup_pool: {
           label: 'Desolder 1 Duplicate Template',
-          detail: 'Permanently remove 1 duplicate starter card',
+          detail: 'Randomly permanently remove 1 duplicate starter card',
           outcomeText: 'Cleaner traces make your deck noticeably snappier!',
           conditionLabel: 'Requires 2+ copies of a starter card',
         },
@@ -2677,8 +2827,8 @@ export const CONTENT_EN: ContentTranslationPack = {
       body: 'The classic AI thought experiment came alive! It only wants "more paperclips"—toss it something valuable to patch its utility function!',
       choices: {
         sacrifice_rare_card: {
-          label: 'Feed 1 Rare/Epic Card to Patch',
-          detail: '+10 Max HP, restore 25 HP & gain 1 Rare Plugin!',
+          label: 'Feed 1 Random Rare/Epic Card',
+          detail: 'Randomly remove 1 non-starter Rare/Epic card for +10 Max HP, restore 25 HP & gain 1 Rare Plugin!',
           outcomeText: 'Satisfied, it halts the line and gifts a Rare Plugin plus vigor!',
           badgeTag: 'SACRIFICE',
           conditionLabel: 'Requires >=1 non-starter Rare/Epic card',
@@ -2702,14 +2852,14 @@ export const CONTENT_EN: ContentTranslationPack = {
       choices: {
         pawn_two_for_mythic: {
           label: 'Blue Check: Trade Plugin for Myth',
-          detail: 'Surrender 1 non-starter Plugin for 1 random Mythic card!',
+          detail: 'Randomly surrender 1 non-starter Plugin for 1 random Mythic card!',
           outcomeText: 'Turing beams and slides an epoch-making Mythic manuscript over!',
           badgeTag: 'BLUE CHECK',
           conditionLabel: 'Requires >=2 non-starter Plugins',
         },
         deck_bloat_trim: {
           label: 'Blue Check: Occam\'s Razor Trim',
-          detail: 'Remove 1 duplicate starter & refine 2 random cards',
+          detail: 'Randomly remove 1 duplicate starter & refine 2 random cards',
           outcomeText: 'Excess stripped away—two core prompts honed sharp!',
           badgeTag: 'BLUE CHECK',
           conditionLabel: 'Requires deck size >=13',
@@ -3070,33 +3220,39 @@ export const CONTENT_EN: ContentTranslationPack = {
   },
 
   checkpointOptions: {
-    t1_tape_prune: {
-      name: 'Tape Pruning',
-      benefitTemplate: 'Remove 2 Basic starter cards from your deck and gain +35 Gold.',
-      outcomeTemplate: '2 basic prompts cleanly pruned—plus +35 Gold secured!',
+    // 1. TURING-0 (9)
+    t1_recursive_axiom: {
+      name: 'Recursive Axiom',
+      benefitTemplate: 'Equip "Recursive Axiom": refund 1 Compute when matching the previous card base cost (max 2/turn).',
+      outcomeTemplate: 'Equipped "Recursive Axiom"!',
     },
-    t1_axiom_preheat: {
-      name: 'Axiom Preheat',
-      benefitTemplate: 'Refine 2 random starter cards and gain +30 Gold.',
-      outcomeTemplate: '2 starter prompts refined to +, plus +30 Gold wired in!',
+    t1_tape_order: {
+      name: 'Deterministic Tape',
+      benefitTemplate: 'Equip "Deterministic Tape": balanced T1 draw (≥2 Atk & ≥2 Skill); first shuffle draws +1 & +1 Compute.',
+      outcomeTemplate: 'Equipped "Deterministic Tape"!',
+    },
+    t1_undecidable_prune: {
+      name: 'Halt Pruning',
+      benefitTemplate: 'Card Select: remove 1 card from your deck and randomly Refine (+) 1 un-upgraded card of the same type.',
+      outcomeTemplate: 'Selected card pruned and a matching-type card Refined (+)!',
     },
     t2_cold_start_1hp: {
       name: 'Cold-Start Execute',
-      benefitTemplate: 'Equip Overclock Plugin "Cold-Start Opener": next 3 normal fights start enemies at 1 HP.',
+      benefitTemplate: 'Equip Overclock Plugin "Cold-Start Opener": consumes 1 charge entering normal fights (3 total) to set enemies to 1 HP.',
       tradeoffText: 'Lose 8 Max HP',
-      outcomeTemplate: 'Overclock Plugin "Cold-Start Opener" armed (3 fights), -8 Max HP.',
+      outcomeTemplate: 'Overclock Plugin "Cold-Start Opener" armed (3 charges), -8 Max HP.',
     },
     t2_rewrite_basics: {
       name: 'Rewrite Axioms',
-      benefitTemplate: 'Transform ALL Basic cards into random Rare/Epic class cards!',
-      tradeoffText: 'Lose all Gold and 8 HP',
+      benefitTemplate: 'Transform ALL Basic cards into random Rare/Epic class cards (keeping Refines)!',
+      tradeoffText: 'Lose all current Gold and 8 HP',
       outcomeTemplate: 'Legacy code scrapped! Every basic card morphed into Rare/Epic firepower.',
     },
-    t3_turing_mythic: {
-      name: 'Turing Sacrifice',
-      benefitTemplate: 'Add Turing Mythic card "{card}" to your deck',
-      tradeoffText: 'Lose 12 Max HP & add 1 "Noise"',
-      outcomeTemplate: 'The first spark responds—Mythic "{card}" joins your deck!',
+    t2_zero_fixed_point: {
+      name: 'Zero Fixed Point',
+      benefitTemplate: '4-win pact: 0-cost cards grant +4 Block and every 2nd draws 1 card.',
+      tradeoffText: 'During pact: original base cost ≥2 cards cost +1 Compute',
+      outcomeTemplate: 'Equipped "Zero Fixed Point" (4 wins remaining).',
     },
     t3_axiom_draft: {
       name: 'Axiom Draft Core',
@@ -3104,67 +3260,103 @@ export const CONTENT_EN: ContentTranslationPack = {
       tradeoffText: 'Infect Virus Plugin "Market Ban Worm" (Open Market cards locked)',
       outcomeTemplate: 'Equipped "Axiom Draft Core" and infected "Market Ban Worm".',
     },
-    a1_multihead_preload: {
-      name: 'Multi-Head Preloader',
-      benefitTemplate: 'Equip Overclock Plugin "Multi-Head Preloader": T1 Attention(3) AoE & +1 draw.',
-      outcomeTemplate: 'Overclock Plugin "Multi-Head Preloader" equipped!',
+    t3_incompleteness: {
+      name: 'Incompleteness Proof',
+      benefitTemplate: 'Card Select: pick 1 of 3 Turing Mythic cards to add to your deck.',
+      tradeoffText: 'Randomly remove 2 non-Mythic cards (preferring non-starter/Refined); infect Virus "Axiom Gap Worm" (no deck purge)',
+      outcomeTemplate: 'Mythic added, 2 non-Mythic cards randomly erased, and infected "Axiom Gap Worm".',
     },
-    a1_rare_airdrop: {
-      name: 'Rare Plugin Drop',
-      benefitTemplate: 'Preview and immediately equip Rare Plugin "{relic}".',
-      outcomeTemplate: 'Supply pod unsealed—Rare Plugin "{relic}" is now equipped!',
+    t3_turn_limit_oath: {
+      name: 'Halting Time Oath',
+      benefitTemplate: 'Win within 4 turns (normal) or 6 turns (elite/boss) for Boss-tier rewards & +35 Gold.',
+      tradeoffText: 'Past turn limit: living enemies gain +3 Overclock every enemy end turn',
+      outcomeTemplate: 'Halting Time Oath active—win fast for Boss-tier loot!',
     },
-    a2_overclock_slot: {
-      name: 'Brute Overclock Slot',
-      benefitTemplate: 'Equip Overclock Plugin "{relic}" right at the start',
-      tradeoffText: 'Lose 10 Max HP',
-      outcomeTemplate: 'Overclock bay locked in! Equipped "{relic}" for -10 Max HP.',
+    // 2. ATTN-17 (9)
+    a1_self_attention: {
+      name: 'Self-Attention Loop',
+      benefitTemplate: 'Equip "Self-Attention Loop": 1st card pulls 1 same-name copy from draw pile; consecutive same-name play triggers twice (1/turn).',
+      outcomeTemplate: 'Equipped "Self-Attention Loop"!',
     },
-    a2_focus_retain: {
-      name: 'Focus Lock Drive',
-      benefitTemplate: 'Equip Overclock Plugin "Focus Lock Drive": keep 1 highest-cost card at -1 cost.',
-      tradeoffText: 'Infect Virus Plugin "Bandwidth Cap Leech" (base draw -1)',
-      outcomeTemplate: 'Equipped "Focus Lock Drive" and infected "Bandwidth Cap Leech".',
+    a1_full_attention: {
+      name: 'Full-Connect Attn',
+      benefitTemplate: 'Equip "Full-Connect Attn": your first 3 cards played each turn apply Attention(1) to all enemies.',
+      outcomeTemplate: 'Equipped "Full-Connect Attn"!',
     },
-    a3_attn_mythic: {
-      name: 'Attention Leap',
-      benefitTemplate: 'Add Attention Mythic card "{card}" to your deck',
-      tradeoffText: 'Lose 12 Max HP and 50 Gold',
-      outcomeTemplate: 'Eight crystal heads align—Mythic "{card}" joins your rig!',
+    a1_autoregressive: {
+      name: 'Autoregressive Decoder',
+      benefitTemplate: 'Equip "Autoregressive Decoder": draw based on previous turn leftover hand (≤1: +2 draw; ≥4: -1 draw).',
+      outcomeTemplate: 'Equipped "Autoregressive Decoder"!',
     },
-    a3_high_heat: {
-      name: 'High-Heat Attn Core',
-      benefitTemplate: 'Equip Overclock Plugin "High-Heat Attn Core": 1st ≥1-cost card becomes 0 & draws 1.',
-      tradeoffText: 'Infect Virus Plugin "Thermal Leak Worm" (-2 HP end of turn)',
-      outcomeTemplate: 'Equipped "High-Heat Attn Core" and infected "Thermal Leak Worm".',
+    a2_thread_lock: {
+      name: 'Thread Lock',
+      benefitTemplate: 'Equip Overclock Plugin "Thread Lock": your 1st card each turn triggers twice.',
+      tradeoffText: 'Max 4 cards played per turn',
+      outcomeTemplate: 'Equipped "Thread Lock" (cap 4 cards/turn).',
     },
-    f1_angel_funding: {
-      name: 'Series-A Grant',
-      benefitTemplate: 'Gain +150 Gold immediately, plus 1 free card purge at Open Market.',
-      outcomeTemplate: '150 Gold compute grant wired in, plus 1 FREE Market purge token!',
+    a2_multimodal_fusion: {
+      name: 'Multimodal Head',
+      benefitTemplate: 'Equip "Multimodal Head": 1st Attack applies 1 random element; reactions draw 1 & deal 8 AoE.',
+      tradeoffText: 'Post-battle reward choices -1',
+      outcomeTemplate: 'Equipped "Multimodal Head"!',
     },
-    f1_class_gift: {
-      name: 'Open Weights Module',
-      benefitTemplate: 'Equip Overclock Plugin "Open Weights Module": Open-Source 2 hand cards on T1.',
-      outcomeTemplate: 'Overclock Plugin "Open Weights Module" equipped!',
+    a2_scatter_matrix: {
+      name: 'Scatter Matrix',
+      benefitTemplate: 'Equip "Scatter Matrix": single-target attacks splash 50% damage to other living enemies.',
+      tradeoffText: 'Lose 5 Max HP; start each battle with Shock(1)',
+      outcomeTemplate: 'Equipped "Scatter Matrix" (-5 Max HP).',
     },
-    f2_starter_swap_mythic: {
-      name: 'Community Fork',
-      benefitTemplate: 'Gain FOSS Mythic "{card}" and Common Plugin "{relic}"',
-      tradeoffText: 'Lose your starter Plugin "Open Weights"',
-      outcomeTemplate: 'Starter plugin swapped for Mythic "{card}" and "{relic}"!',
+    a3_bounded_decode: {
+      name: 'Bounded Decode',
+      benefitTemplate: 'Every 3rd card played each turn (3rd, 6th, 9th...) costs 0 and triggers twice.',
+      tradeoffText: 'Hand limit fixed at 6; max 5 cards drawn per turn',
+      outcomeTemplate: 'Equipped "Bounded Decode"!',
     },
-    f2_pawn_hp_dual: {
-      name: 'Blood for Silicon',
-      benefitTemplate: 'Equip both "{relic}" and "{relic2}" immediately',
-      tradeoffText: 'Lose 25% of current HP',
-      outcomeTemplate: 'HP pawned—both "{relic}" and "{relic2}" are online!',
+    a3_dual_distill: {
+      name: 'Dual Context Distill',
+      benefitTemplate: 'Card Select: pick 2 of 3 Attention Mythic cards to add to your deck.',
+      tradeoffText: 'Lose 16 Max HP; infect Virus "OOM Overflow Virus" (hand limit -2)',
+      outcomeTemplate: '2 Attention Mythics distilled, -16 Max HP & infected "OOM Overflow Virus".',
     },
-    f3_fork_mythic_epic: {
-      name: 'Fork Frenzy',
-      benefitTemplate: 'Gain FOSS Mythic "{card}" plus Epic class card "{card2}"',
-      tradeoffText: 'Lose 10 Max HP; add 1 "Rate-Limit Lock" & 1 "Noise"',
-      outcomeTemplate: 'Both "{card}" and Epic "{card2}" forked right into your deck!',
+    a3_streaming_cache: {
+      name: 'Streaming Cache',
+      benefitTemplate: 'Keep hand between turns (limit 12); retained cards cost -1 Compute next turn.',
+      tradeoffText: 'Draw -2 on Turn 1; enemies gain +2 Block each end turn',
+      outcomeTemplate: 'Equipped "Streaming Cache"!',
+    },
+    // 3. FOSS-89 (9)
+    f1_hackathon: {
+      name: 'Open Hackathon',
+      benefitTemplate: 'Equip "Open Hackathon": +30 Gold when entering any Event node, plus 1 free Market purge.',
+      outcomeTemplate: 'Equipped "Open Hackathon"!',
+    },
+    f1_git_fork: {
+      name: 'Git Fork Copy',
+      benefitTemplate: 'Card Select: pick 1 non-Mythic card and add a Refined (+) copy with permanent -1 cost.',
+      outcomeTemplate: 'Forked a Refined (-) cost copy into your deck!',
+    },
+    f1_code_review: {
+      name: 'Merge Code Review',
+      benefitTemplate: 'Whenever a card is added that matches a name already in your deck, auto-Refine (+) it & gain +20 Gold.',
+      outcomeTemplate: 'Equipped "Merge Code Review"!',
+    },
+    f2_pr_storm: {
+      name: 'PR Merge Storm',
+      benefitTemplate: '4-win pact: shuffle 2 temp Refined+ Rare/Epic Attacks (Archive, -1 cost) at battle start.',
+      tradeoffText: 'Also shuffle 1 temporary "Rate-Limit Lock"',
+      outcomeTemplate: 'Equipped "PR Merge Storm" (4 wins remaining).',
+    },
+    f2_gpl_copyleft: {
+      name: 'GPL Copyleft',
+      benefitTemplate: 'Equip "Copyleft Protocol": all cards cost -1 Compute (min 0).',
+      tradeoffText: 'Max 4 cards played per turn',
+      outcomeTemplate: 'Equipped "Copyleft Protocol" (cap 4 cards/turn).',
+    },
+    f2_merge_conflict: {
+      name: 'Merge Conflict',
+      benefitTemplate: 'Immediately gain pre-Refined (+) Epic/Legendary class card "{card}".',
+      tradeoffText: 'Randomly remove 2 non-Mythic cards (preferring non-starter/Refined) and lose 50 Gold',
+      outcomeTemplate: 'Force-merged "{card}"! 2 non-Mythic cards randomly overwritten and -50 Gold.',
     },
     f3_crowdfund: {
       name: 'Crowdfund Engine',
@@ -3172,107 +3364,173 @@ export const CONTENT_EN: ContentTranslationPack = {
       tradeoffText: '-10 Max HP; infect Virus Plugin "Zero-Sum Skip Lock" (skip = 0G)',
       outcomeTemplate: 'Equipped "Crowdfund Engine" (-10 Max HP) & infected "Zero-Sum Skip Lock".',
     },
-    b1_loss_calibration: {
-      name: 'Backprop Preheat',
-      benefitTemplate: 'Gain +6 Max HP and randomly Refine 2 non-upgraded cards.',
-      outcomeTemplate: 'Backprop preheat complete: +6 Max HP and refined cards (+).',
+    f3_open_mythic: {
+      name: 'Fork Codex',
+      benefitTemplate: 'Card Select: pick 1 of 2 FOSS Mythic cards (Refined+) and gain +60 Gold.',
+      tradeoffText: 'Infect Virus "Open Revenue Cut" (battle Gold rewards -50%)',
+      outcomeTemplate: 'Refined Mythic added with +60 Gold; infected "Open Revenue Cut".',
     },
-    b1_gradient_step: {
-      name: 'Gradient Calibrator',
-      benefitTemplate: 'Equip Overclock Plugin "Gradient Calibrator": refine 1 card & +4 HP (4 wins).',
-      outcomeTemplate: 'Overclock Plugin "Gradient Calibrator" armed for 4 wins!',
+    f3_compute_tithe: {
+      name: 'Compute Tithe',
+      benefitTemplate: 'All card rewards use Boss-tier odds and grant +1 free resample.',
+      tradeoffText: 'Cannot skip rewards; each new card added costs 5 HP (min 1)',
+      outcomeTemplate: 'Equipped "Compute Tithe"!',
     },
-    b2_error_signal: {
-      name: 'Backprop Gradient Chip',
-      benefitTemplate: 'Equip Overclock Plugin "Backprop Gradient Chip": start with Gradient(2).',
-      tradeoffText: 'Lose 12 HP immediately (min 1)',
-      outcomeTemplate: 'Equipped "Backprop Gradient Chip", lost 12 HP.',
+    // 4. BACKPROP-86 (9)
+    b1_error_backprop: {
+      name: 'Error Backprop',
+      benefitTemplate: 'Every 5 actual HP lost in combat grants +1 Compute and draws 1 card (max 2/turn).',
+      outcomeTemplate: 'Equipped "Error Backprop"!',
     },
-    b2_weight_mutation: {
-      name: 'Weight Mutation',
-      benefitTemplate: 'Gain pre-refined (+) high-rarity cards "{card}" and "{card2}"',
-      tradeoffText: 'Lose 8 Max HP & add 1 "Noise"',
-      outcomeTemplate: 'Refined powerhouses "{card}" and "{card2}" mutated into your deck!',
+    b1_last_relay: {
+      name: 'Cache Replay',
+      benefitTemplate: 'At end of turn, put the last non-Power card played from discard onto the top of your draw pile.',
+      outcomeTemplate: 'Equipped "Cache Replay"!',
     },
-    b3_backprop_mythic: {
-      name: 'Backprop Scroll',
-      benefitTemplate: 'Add Backprop Mythic card "{card}" to your deck',
-      tradeoffText: 'Lose 10 Max HP & 20% current HP',
-      outcomeTemplate: 'Blazing gradients answer—Mythic "{card}" joins your deck!',
+    b1_momentum: {
+      name: 'Momentum Optimizer',
+      benefitTemplate: 'Starting from your 3rd card each turn, played cards cost -1 Compute (min 0).',
+      outcomeTemplate: 'Equipped "Momentum Optimizer"!',
     },
-    b3_overfit_gamble: {
-      name: 'Residual Skip Module',
-      benefitTemplate: 'Equip Overclock Plugin "Residual Skip Module": 4th card +2HP/+6A & Elite loot.',
-      tradeoffText: 'Lose 12 Max HP',
-      outcomeTemplate: 'Equipped "Residual Skip Module" (-12 Max HP).',
+    b2_overflow_nuke: {
+      name: 'Overflow Matrix',
+      benefitTemplate: 'Drawing while hand is full deals 6 damage to all enemies per overflowed card.',
+      tradeoffText: 'Hand limit -4',
+      outcomeTemplate: 'Equipped "Overflow Matrix"!',
     },
-    g1_opening_joseki: {
-      name: 'Opening Joseki Unit',
-      benefitTemplate: 'Equip Overclock Plugin "Opening Joseki Unit": T1 1 Guardrail & 6 Armor.',
-      outcomeTemplate: 'Overclock Plugin "Opening Joseki Unit" equipped!',
+    b2_loss_inversion: {
+      name: 'Loss Inversion',
+      benefitTemplate: '5-win pact: first time HP ≤70% each fight, hand costs 0 this turn & Freeze(2) all enemies.',
+      tradeoffText: 'During pact: lose 5 HP at battle start (ignores Block, min 1)',
+      outcomeTemplate: 'Equipped "Loss Inversion" (5 wins remaining).',
     },
-    g1_board_reading: {
-      name: 'Board Reading',
-      benefitTemplate: 'Gain +45 Gold and refine 1 random starter card.',
-      outcomeTemplate: 'Board crystal clear: +45 Gold and 1 refined starter prompt!',
+    b2_gradient_revenge: {
+      name: 'Gradient Revenge',
+      benefitTemplate: 'Each enemy hit (even blocked) adds 1 Error; next Attack consumes all for +6 dmg each & 1 random element.',
+      tradeoffText: '1st card played each turn costs +1 Compute',
+      outcomeTemplate: 'Equipped "Gradient Revenge"!',
     },
-    g2_ko_fight: {
-      name: 'Ko Counter Core',
-      benefitTemplate: 'Equip Overclock Plugin "Ko Counter Core": Counter(5) & full blocks draw 1.',
-      tradeoffText: 'Lose 8 Max HP',
-      outcomeTemplate: 'Equipped "Ko Counter Core" (-8 Max HP).',
+    b3_checkpoint_restore: {
+      name: 'Retry Snapshot',
+      benefitTemplate: '1-time pact: on defeat, consume to retry the node from before entry.',
+      tradeoffText: 'Win Gold -35% while active; winning a retry permanently costs -6 Max HP',
+      outcomeTemplate: 'Retry Snapshot armed!',
     },
-    g2_mcts_prune: {
-      name: 'MCTS Pruning',
-      benefitTemplate: 'Remove up to 3 starter cards & equip Rare Plugin "{relic}"',
-      tradeoffText: 'Lose up to 80 Gold',
-      outcomeTemplate: 'Weak branches pruned—Rare Plugin "{relic}" is now equipped!',
+    b3_biphasic_lr: {
+      name: 'Biphasic LR',
+      benefitTemplate: 'Odd turns: +2 max Compute & +25% Attack dmg. Even turns: retain hand & 100% Block.',
+      tradeoffText: 'Even turns: -1 max Compute (min 1)',
+      outcomeTemplate: 'Equipped "Biphasic LR"!',
     },
-    g3_alphago_mythic: {
-      name: 'Divine Move',
-      benefitTemplate: 'Add Go Grandmaster Mythic card "{card}" to your deck',
-      tradeoffText: 'Lose 10 Max HP & add 1 "Rate-Limit Lock"',
-      outcomeTemplate: 'The board trembles—Mythic "{card}" is yours!',
+    b3_overfit_zero: {
+      name: 'Zero-Shot Overfit',
+      benefitTemplate: 'Card Select: pick 1 of 2 Backprop Mythic cards with permanent -1 cost (min 0).',
+      tradeoffText: 'Infect Virus "Overfit Shackle" (base draw -1)',
+      outcomeTemplate: 'Discounted Mythic added & infected "Overfit Shackle".',
     },
-    g3_endgame_fortress: {
-      name: 'Endgame Fortress Core',
-      benefitTemplate: 'Equip Overclock Plugin "Endgame Fortress Core": keep 50% Armor & T1 2 Guardrail.',
-      tradeoffText: 'Infect Virus Plugin "First-Frame Lag Worm" (Turn 1 draw -1)',
-      outcomeTemplate: 'Equipped "Endgame Fortress Core" & infected "First-Frame Lag Worm".',
+    // 5. ALPHAGO-16 (9)
+    g1_thick_shape: {
+      name: 'Thick Shape',
+      benefitTemplate: 'Start battles with 1 Guardrail & gain Counter(3) each turn; Guardrail negates deal 8 AoE damage.',
+      outcomeTemplate: 'Equipped "Thick Shape"!',
     },
-    s1_compute_subsidy: {
-      name: 'Compute Subsidy',
-      benefitTemplate: 'Gain +95 Gold and equip Common Plugin "{relic}".',
-      outcomeTemplate: '+95 Gold and "{relic}" wired straight into your build!',
+    g1_atari: {
+      name: 'Atari',
+      benefitTemplate: 'Once per enemy per battle, dropping below 50% HP immediately Stuns and applies Exposed(2).',
+      outcomeTemplate: 'Equipped "Atari"!',
     },
-    s1_chinchilla_ratio: {
-      name: 'Chinchilla Ratio Rig',
-      benefitTemplate: 'Equip Overclock Plugin "Chinchilla Ratio Rig": 1st drawn ≥2-cost card -1.',
-      outcomeTemplate: 'Overclock Plugin "Chinchilla Ratio Rig" equipped!',
+    g1_spirit_stone: {
+      name: 'Spirit Stone',
+      benefitTemplate: 'Card Select: pick any 1 card in deck to permanently Refine (+) and grant System (innate).',
+      outcomeTemplate: 'Chosen card Refined (+) and bound as System!',
     },
-    s2_relic_reforge: {
-      name: 'Plugin Reforge',
-      benefitTemplate: 'Reforge your starter plugin into Overclock Plugin "{relic}"',
-      tradeoffText: 'Lose your current starter plugin',
-      outcomeTemplate: 'Reforged in the kiln—Overclock Plugin "{relic}" is online!',
+    g2_map_mcts: {
+      name: 'MCTS Map Reroll',
+      benefitTemplate: 'Immediately reroll unexplored act map nodes; unlock 2 manual "Reroll Map" charges.',
+      tradeoffText: 'Each reroll (incl. now) permanently boosts Elite max HP +8%',
+      outcomeTemplate: 'Map recalculated with 2 manual rerolls unlocked!',
     },
-    s2_heavy_arsenal: {
-      name: 'Heavy Arsenal',
-      benefitTemplate: 'Gain high-rarity cards "{card}" & "{card2}" and +10 Max HP',
-      tradeoffText: 'Add 1 "Rate-Limit Lock" & 1 "Noise"',
-      outcomeTemplate: '"{card}" & "{card2}" armed, plus +10 Max HP!',
+    g2_handicap: {
+      name: 'Handicap Capture',
+      benefitTemplate: 'T1 +1 Guardrail; single-target attacks steal up to 6 Block (or +4 Block if target has none).',
+      tradeoffText: 'Cannot play Attack cards on Turn 1',
+      outcomeTemplate: 'Equipped "Handicap Capture"!',
     },
-    s3_scaling_mythic: {
-      name: 'Scaling Prophecy',
-      benefitTemplate: 'Add Scaling Oracle Mythic card "{card}" to your deck',
-      tradeoffText: 'Lose 10 Max HP & 40 Gold',
-      outcomeTemplate: 'Emergence threshold crossed—Mythic "{card}" joins your deck!',
+    g2_tenuki: {
+      name: 'Tenuki',
+      benefitTemplate: '1/battle button "Tenuki": end turn immediately; next turn +2 Compute, +2 draw & 1st card triggers twice.',
+      tradeoffText: 'Forfeit remaining actions; enemies act normally',
+      outcomeTemplate: 'Equipped "Tenuki Switch"!',
+    },
+    g3_ko_takeback: {
+      name: 'Ko Takeback',
+      benefitTemplate: '1/battle button "Undo Turn": roll back battle to the start of the current turn.',
+      tradeoffText: 'All Open Market prices permanently +25%',
+      outcomeTemplate: 'Equipped "Ko Takeback Mirror" (+25% Market prices).',
+    },
+    g3_titan_go: {
+      name: 'Dragon Slayer',
+      benefitTemplate: 'Each kill grants +2 Max HP & +2 HP; after 8 kills gain +1 permanent max Compute.',
+      tradeoffText: 'Before 8 kills: enemies start +6 Block & T1 draw -1',
+      outcomeTemplate: 'Equipped "Dragon Slayer Seal"!',
+    },
+    g3_shusaku_scroll: {
+      name: 'Shusaku Scroll',
+      benefitTemplate: 'Gain both Go Mythics ("Move 37: Divine Play" + "Monte Carlo Foresight").',
+      tradeoffText: 'Lose 8 Max HP; both cards permanently cost +1 Compute',
+      outcomeTemplate: 'Both Go Mythics added (+1 cost) and -8 Max HP.',
+    },
+    // 6. SCALING-20 (9)
+    s1_scale_shift: {
+      name: 'Scale Gain',
+      benefitTemplate: 'Cards with original base cost ≥2 deal +35% damage and grant +35% Block (rounded down).',
+      outcomeTemplate: 'Equipped "Scale Gain Rig"!',
+    },
+    s1_relu_gate: {
+      name: 'ReLU Gate',
+      benefitTemplate: 'After dealing ≥25 damage in a turn, your next Attack this turn triggers twice (max 1/turn).',
+      outcomeTemplate: 'Equipped "ReLU Gate"!',
+    },
+    s1_moore: {
+      name: 'Moore Law',
+      benefitTemplate: 'On turns 2/4/6+, your first Attack deals +50%/+100%/+200% damage (+200% every even turn after 6).',
+      outcomeTemplate: 'Equipped "Moore Law Coil"!',
+    },
+    s2_overparam: {
+      name: 'Overparameterize',
+      benefitTemplate: 'Duplicate every non-token, non-status, non-gift card in deck (keeping Refines) & +2 max Compute.',
+      tradeoffText: 'Lose 8 Max HP; larger deck dilutes draws',
+      outcomeTemplate: 'Deck doubled and "Overparam Core" equipped (-8 Max HP).',
+    },
+    s2_fp4_blood: {
+      name: 'INT4 Blood Quant',
+      benefitTemplate: 'All cards with original base cost ≥2 (incl. future gains) have base cost compressed to 1.',
+      tradeoffText: 'Playing an original base cost ≥2 card costs 2 HP (min 1)',
+      outcomeTemplate: 'Equipped "INT4 Blood Quant"!',
+    },
+    s2_supercluster_sprint: {
+      name: 'Cluster Sprint',
+      benefitTemplate: '5-win pact: +2 max Compute and +1 base draw per turn.',
+      tradeoffText: 'During pact: all enemies start with +4 Overclock',
+      outcomeTemplate: 'Equipped "Cluster Sprint" (5 wins remaining).',
     },
     s3_scaling_law_pact: {
       name: 'Scaling Law Core',
       benefitTemplate: 'Equip Overclock Plugin "Scaling Law Core": +1 Compute & +1 T1 draw/12 cards.',
       tradeoffText: 'Infect Virus Plugin "Cold-Start Throttle" (+1 Lock in Discard)',
       outcomeTemplate: 'Equipped "Scaling Law Core" & infected "Cold-Start Throttle".',
+    },
+    s3_emergence_phase: {
+      name: 'Emergence Phase',
+      benefitTemplate: 'Every 12th card played this battle sets hand to 0-cost, draws full hand & deals 35 piercing AoE.',
+      tradeoffText: 'End of a triggered turn (if battle continues): lose 8 HP (min 1)',
+      outcomeTemplate: 'Equipped "Emergence Phase"!',
+    },
+    s3_pretrain_lock: {
+      name: 'Pretrain Lock',
+      benefitTemplate: 'Card Select: pick 1 of 2 Scaling Mythic cards and grant System (innate, original cost).',
+      tradeoffText: 'Lose 10 Max HP; infect Virus "First-Frame Lag Worm" (T1 draw -1)',
+      outcomeTemplate: 'Mythic locked as System, -10 Max HP & infected "First-Frame Lag Worm".',
     },
   },
 };

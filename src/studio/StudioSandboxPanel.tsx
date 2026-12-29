@@ -432,7 +432,7 @@ export function StudioSandboxPanel({
           {activeSandbox.kind === 'checkpoint' && (
             <CheckpointScreen
               run={activeSandbox.run}
-              onChoose={(optId) => updateRun((r) => chooseCheckpointOption(r, optId))}
+              onChoose={(optId, payload) => updateRun((r) => chooseCheckpointOption(r, optId, payload))}
               onLeave={onClose}
             />
           )}

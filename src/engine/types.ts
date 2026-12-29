@@ -270,6 +270,10 @@ export interface CardInstance {
   uid: string;
   defId: string;
   upgraded: boolean;
+  /** Permanent cost adjustment applied to card base cost (checkpoint forks, curses, etc.). */
+  costDelta?: number;
+  /** Permanently grants innate ("系统") keyword regardless of card definition. */
+  forceInnate?: boolean;
   tempCostOverride?: number;
   /** DeepSeek 开源标记（默认打出一次后消失） */
   openSourced?: boolean;
@@ -341,6 +345,18 @@ export interface RelicDef {
   replacesRelicId?: string;
   /** Remaining combat/victory charges for finite-use Overclock plugins (e.g. 冷启动 = 3, 梯度校准 = 4). */
   defaultCharges?: number;
+  /** When finite-use plugin charges decrement. */
+  chargeTrigger?: 'victory' | 'enter_normal';
+  /** Declarative battle passives merged into player.powers when active (not exhausted/muted). */
+  powers?: Partial<PlayerPowers>;
+  /** Optional HP lost (ignoring block, min 1) at battle start. */
+  battleStartHpLoss?: number;
+  /** Optional starting block granted to enemies at battle start. */
+  enemyStartBlock?: number;
+  /** Optional starting overclock granted to enemies at battle start. */
+  enemyStartOverclock?: number;
+  /** Optional shop price multiplier (e.g. 1.25 for +25%). */
+  shopPriceMult?: number;
   /** If true, granted exclusively by Model Checkpoint pioneers (excluded from random Boss/Elite/Shop pools). */
   checkpointOnly?: boolean;
 }
@@ -521,6 +537,7 @@ export interface EnemyState {
   kpiTask?: EnemyKpiTask | null;
   damageReductionPct?: number;
   escaped?: boolean;
+  atariTriggered?: boolean;
 }
 
 export interface PlayerPowers {
@@ -570,6 +587,12 @@ export interface PlayerPowers {
   playerEndTurnBlockToRandomDmg: boolean; // 蒙特卡洛推演+：己方回合结束护甲转为随机敌人伤害
   heavyCardsCostOne: boolean; // 万亿参数过载+：所有基础费≥2的牌费用降为 1
   allCardsCostOne: boolean; // 万亿参数过载：所有牌算力消耗全部变为 1
+  // v2.1 Checkpoint Overhaul universal power slots
+  allCardsCostDelta: number; // 所有牌算力消耗偏移（如 GPL -1）
+  lateTurnDiscount: number; // 动量优化：每回合第 3 张牌起费用减少 N
+  baseDrawDelta: number; // 每回合基础抽牌数偏移（可正可负）
+  heavyCardPowerPct: number; // 原始基础费用 ≥2 的牌伤害/护甲加成百分比（如 35）
+  heavyBaseCostToOne: boolean; // INT4 极限量化：原始基础费用 ≥2 的牌基础费压缩为 1
 }
 
 export interface PlayerState {
@@ -667,6 +690,27 @@ export interface PlayerState {
   mutedRelics?: string[];
   /** Remaining charges for finite-use plugins (e.g. one_hp_opener, gradient_descent). */
   relicCharges?: Record<string, number>;
+  /** v2.1 Checkpoint Overhaul lightweight battle tracking fields */
+  lastCardDefIdThisTurn: string | null;
+  sameCostRefundsThisTurn: number;
+  selfAttentionDoubledThisTurn: boolean;
+  attentionOnPlayCountThisTurn: number;
+  prevTurnRemainingHandCount: number | null;
+  firstShuffleBonusUsed: boolean;
+  cardsDrawnThisTurn: number;
+  errorStacks: number;
+  errorHpLossPool: number;
+  errorBackpropTriggersThisTurn: number;
+  lastNonPowerPlayedUidThisTurn: string | null;
+  damageDealtThisTurn: number;
+  reluTriggeredThisTurn: boolean;
+  mooreAttackUsedThisTurn: boolean;
+  firstAttackElementUsedThisTurn: boolean;
+  battleCardsPlayed: number;
+  emergenceTriggeredThisTurn: boolean;
+  tenukiPendingNextTurn: boolean;
+  tenukiUsed: boolean;
+  koTakebackUsed: boolean;
   /** Last card defId that applied each turn/status counter (for card-art counter badges). */
   counterCardSources?: Record<string, string>;
   /** Extensible numeric state bag reserved for future AI characters & community mods */
@@ -739,6 +783,8 @@ export interface BattleState {
   coopEnemyTargets?: Record<string, number | 'all'>;
   coopEndedTurn?: Record<number, boolean>;
   coopAssistUsed?: Record<number, boolean>;
+  koTakebackSnapshot?: BattleState | null;
+  turnLimitViolated?: boolean;
   nextUid: number;
   nextEventId: number;
 }
@@ -1007,6 +1053,11 @@ export interface CheckpointOptionRoll {
   penaltyRelicIds?: string[];
 }
 
+export interface CheckpointChoicePayload {
+  selectedCardUids?: string[];
+  selectedMythicIds?: string[];
+}
+
 export interface ActiveCheckpointState {
   pioneerId: AncientPioneerId;
   options: CheckpointOptionRoll[];
@@ -1069,6 +1120,10 @@ export interface RunState {
   quests?: RunQuest[];
   campDone: boolean;
   campCardChoices?: string[];
+  /** Extensible per-run numeric counters (e.g. titanKills, mapMctsStacks, retryActive). */
+  runCounters?: Record<string, number>;
+  /** Saved run snapshot before entering a battle node (for b3_checkpoint_restore retry). */
+  retrySnapshot?: RunState;
   nextUid: number;
   stats: {
     turnsPlayed: number;

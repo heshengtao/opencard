@@ -64,7 +64,8 @@ export function CampScreen({
     (run.relics.includes('salvaged_heatsink') ? 8 : 0);
   const upgradableCount = run.deck.filter((c) => !c.upgraded && getCardDef(c.defId).upgrade).length;
   const hasUpgradable = upgradableCount > 0;
-  const pruneAllowed = run.hp > CAMP_PRUNE_HP_COST;
+  const pruneLockedByVirus = run.relics.includes('virus_purge_ban');
+  const pruneAllowed = run.hp > CAMP_PRUNE_HP_COST && !pruneLockedByVirus;
 
   const options: CampOptionSpec[] = [
     {
@@ -111,9 +112,11 @@ export function CampScreen({
       en: '// PRUNE',
       title: ui.camp.pruneTitle,
       desc: ui.camp.pruneDesc(CAMP_PRUNE_HP_COST),
-      badge: pruneAllowed
-        ? ui.camp.pruneBadge(CAMP_PRUNE_HP_COST)
-        : ui.camp.pruneLockedBadge(CAMP_PRUNE_HP_COST),
+      badge: pruneLockedByVirus
+        ? ui.camp.pruneLockedByVirus
+        : pruneAllowed
+          ? ui.camp.pruneBadge(CAMP_PRUNE_HP_COST)
+          : ui.camp.pruneLockedBadge(CAMP_PRUNE_HP_COST),
       art: '/assets/camp/camp_prune.webp',
       icon: Scissors,
       accent: '#7C3AED',

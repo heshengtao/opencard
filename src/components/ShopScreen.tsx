@@ -125,12 +125,19 @@ export function ShopScreen({
   const cardsLockedByAxiom = run.relics.includes('virus_market_ban');
   const displayPurgePrice = run.freeShopPurgeAvailable ? 0 : shop.purgePrice;
   const giftItems = shop.giftCards ?? [];
+  const purgeLockedByVirus = run.relics.includes('virus_purge_ban');
   const purgeDisabled =
-    shop.purgeUsed || run.relics.includes('async_context_box') || run.gold < displayPurgePrice || run.deck.length <= 4;
-  const purgeSub = run.relics.includes('async_context_box')
-    ? ui.shop.purgeLockedByBox
-    : shop.purgeUsed
-      ? ui.shop.purgeUsedSub
+    shop.purgeUsed ||
+    run.relics.includes('async_context_box') ||
+    purgeLockedByVirus ||
+    run.gold < displayPurgePrice ||
+    run.deck.length <= 4;
+  const purgeSub = purgeLockedByVirus
+    ? ui.shop.purgeLockedByVirus
+    : run.relics.includes('async_context_box')
+      ? ui.shop.purgeLockedByBox
+      : shop.purgeUsed
+        ? ui.shop.purgeUsedSub
       : run.freeShopPurgeAvailable
         ? isEn
           ? 'FREE!'

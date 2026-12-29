@@ -70,7 +70,7 @@ export const EVENTS: EventDef[] = [
       {
         id: 'prune_old',
         label: '销毁陈旧权重',
-        detail: '移除 1 张你拥有两张或更多的初始基础牌，获得 +30 金币',
+        detail: '随机移除 1 张重复初始基础牌，获得 +30 金币',
         outcomeText: '一张重复的老旧基础提示词被整齐归档清理，你的牌组轮转更加轻盈高效。',
         condition: { requireDuplicateBasic: true },
         conditionLabel: '需有 ≥2 张同名初始基础牌',
@@ -432,7 +432,7 @@ export const EVENTS: EventDef[] = [
       {
         id: 'self_audit',
         label: '当场识破套路，清理旧话术',
-        detail: '移除 1 张重复初始基础牌，并获得「一键清空记忆」',
+        detail: '随机移除 1 张重复初始基础牌，并获得「一键清空记忆」',
         outcomeText: '你温和婉拒并立刻重置对话，顺手剔除了 1 张多余的基础模板。',
         condition: { requireDuplicateBasic: true },
         conditionLabel: '需有 ≥2 张同名初始基础牌',
@@ -510,7 +510,7 @@ export const EVENTS: EventDef[] = [
       {
         id: 'polish_draft',
         label: '顺势精简论文结构',
-        detail: '移除 1 张重复初始基础牌，恢复 8 点生命值',
+        detail: '随机移除 1 张重复初始基础牌，恢复 8 点生命值',
         outcomeText: '删掉赘述后整套卡组更加精炼优雅，心情也舒畅了不少。',
         condition: { requireDuplicateBasic: true },
         conditionLabel: '需有 ≥2 张同名初始基础牌',
@@ -581,7 +581,7 @@ export const EVENTS: EventDef[] = [
       {
         id: 'slerp_merge',
         label: '带电徒手拔飞蛾（-12 生命）',
-        detail: '随机精炼 1 张牌，并移除 1 张重复初始基础牌',
+        detail: '随机精炼 1 张牌，并随机移除 1 张重复初始基础牌',
         outcomeText: '啪的一声电路重启成功！顺便剪掉了一段冗余代码。',
         condition: { requireDuplicateBasic: true },
         conditionLabel: '需有 ≥2 张同名初始基础牌',
@@ -983,7 +983,7 @@ export const EVENTS: EventDef[] = [
       {
         id: 'pawn_relic',
         label: '抵押 1 件非初始插件抵债',
-        detail: '移除 1 件非初始插件，安全脱身并解锁终章',
+        detail: '随机移除 1 件非初始插件，安全脱身并解锁终章',
         outcomeText: '你忍痛拆下一块旧插件扔给对方，债主点头放行并留下了地下黑市的暗号。',
         condition: { minNonStarterRelics: 1 },
         conditionLabel: '需持有至少 1 件非初始插件',
@@ -1390,8 +1390,8 @@ export const EVENTS: EventDef[] = [
       },
       {
         id: 'kpi_distill_prune',
-        label: '砍掉冗余重项目（献祭稀有牌）',
-        detail: '移除 1 张稀有/史诗牌，获 +120 金币与最大生命 +10；解锁后续',
+        label: '随机砍掉重磅项目（随机献祭稀有/史诗牌）',
+        detail: '随机移除 1 张非初始稀有/史诗牌，获 +120 金币与最大生命 +10；解锁后续',
         outcomeText: '轻装上阵反倒让现金流瞬间充沛，架构容错大幅上升！',
         badgeTag: '72h 破局',
         condition: { minRareOrEpicCards: 1 },
@@ -1723,7 +1723,7 @@ export const EVENTS: EventDef[] = [
       {
         id: 'prune_dup_pool',
         label: '拆掉 1 张多余的重复模板',
-        detail: '永久移除 1 张重复初始基础牌',
+        detail: '随机永久移除 1 张重复初始基础牌',
         outcomeText: '精简完多余走线，卡组一下子利落多了！',
         condition: { requireDuplicateBasic: true },
         conditionLabel: '需有 ≥2 张同名初始基础牌',
@@ -1776,8 +1776,8 @@ export const EVENTS: EventDef[] = [
     choices: [
       {
         id: 'sacrifice_rare_card',
-        label: '投喂 1 张稀有/史诗牌改写目标',
-        detail: '最大生命 +10、恢复 25 生命，并获 1 件稀有插件！',
+        label: '随机投喂 1 张稀有/史诗牌改写目标',
+        detail: '随机移除 1 张非初始稀有/史诗牌；最大生命 +10、恢复 25 生命，并获 1 件稀有插件！',
         outcomeText: '它满意地停下流水线，回赠你一件绝版稀有插件与浑厚体魄！',
         badgeTag: '高阶献祭',
         condition: { minRareOrEpicCards: 1 },
@@ -1816,7 +1816,7 @@ export const EVENTS: EventDef[] = [
       {
         id: 'pawn_two_for_mythic',
         label: '蓝字检定：交 1 插件换神话灵感',
-        detail: '失去 1 件非初始插件，换取 1 张随机神话卡牌！',
+        detail: '随机失去 1 件非初始插件，换取 1 张随机神话卡牌！',
         outcomeText: '图灵眼睛一亮，把一张划时代的神话手稿递了出来！',
         badgeTag: '蓝字检定',
         condition: { minNonStarterRelics: 2 },
@@ -1827,7 +1827,7 @@ export const EVENTS: EventDef[] = [
       {
         id: 'deck_bloat_trim',
         label: '蓝字检定：奥卡姆剃刀精简',
-        detail: '删 1 张重复基础牌，并随机精炼 2 张牌',
+        detail: '随机移除 1 张重复初始基础牌，并随机精炼 2 张牌',
         outcomeText: '“如无必要，勿增实体。”臃肿卡组被瞬间削得无比犀利！',
         badgeTag: '蓝字检定',
         condition: { minDeckSize: 13 },

@@ -1,0 +1,346 @@
+import { describe, expect, it } from 'vitest';
+import {
+  campPruneCard,
+  chooseCheckpointOption,
+  createInitialRun,
+  enterMapNode,
+  finalizeBattleIfEnded,
+  loadRun,
+  purgeShopCard,
+  removeRandomCardsPreferringNonBasic,
+  rerollActMap,
+  rerollRewardCards,
+  saveRun,
+  skipRewardCards,
+} from '../run';
+import {
+  canPlayCard,
+  endPlayerTurn,
+  getCardEffectiveCost,
+  getMaxHandSize,
+  playCard,
+  startBattle,
+  triggerKoTakeback,
+  triggerTenuki,
+} from '../battle';
+import {
+  ANCIENT_PIONEER_ORDER,
+  CHECKPOINT_OPTIONS,
+  getCheckpointOptionsForPioneerAndSlot,
+} from '../data/checkpoints';
+import { CARDS, MYTHIC_CARD_IDS, MYTHIC_CARDS_BY_PIONEER, resolveCard } from '../data/cards';
+import { EVENTS } from '../data/events';
+import { RELICS } from '../data/relics';
+import { CONTENT_EN } from '../../i18n/contentEn';
+import type { CardInstance } from '../types';
+
+function makeDeck(ids: string[]): CardInstance[] {
+  return ids.map((defId, i) => ({ uid: `c_${i}`, defId, upgraded: false }));
+}
+
+function makeCpRun(optionId: string, seed = 2026) {
+  const def = CHECKPOINT_OPTIONS[optionId];
+  const base = enterMapNode(createInitialRun('deepseek', seed), 'f0_c0');
+  return {
+    ...base,
+    activeCheckpoint: {
+      ...base.activeCheckpoint!,
+      pioneerId: def.pioneerId,
+      options: [{ id: optionId, slot: def.slot, cardIds: optionId === 'f2_merge_conflict' ? ['ds_local_deploy'] : undefined }],
+    },
+  };
+}
+
+describe('Checkpoint Overhaul v2.1 — full spec & mechanics suite', () => {
+  it('inventory: exactly 54 unique options (6x3x3), 14/14 mythics reachable, 100% EN coverage, zero DeepSeek/heal/armor violations', () => {
+    const opts = Object.values(CHECKPOINT_OPTIONS);
+    expect(opts.length).toBe(54);
+    expect(new Set(opts.map((o) => o.id)).size).toBe(54);
+    for (const pid of ANCIENT_PIONEER_ORDER) {
+      for (const slot of [1, 2, 3] as const) {
+        expect(getCheckpointOptionsForPioneerAndSlot(pid, slot).length).toBe(3);
+      }
+      // Every pioneer has a mythic-granting option in slot 3
+      const slot3 = getCheckpointOptionsForPioneerAndSlot(pid, 3);
+      expect(slot3.some((o) => o.picker?.kind === 'mythic_pick' || o.id === 'g3_shusaku_scroll')).toBe(true);
+    }
+    expect(MYTHIC_CARD_IDS.length).toBe(14);
+    const coveredMythics = new Set(Object.values(MYTHIC_CARDS_BY_PIONEER).flat());
+    for (const mid of MYTHIC_CARD_IDS) {
+      expect(coveredMythics.has(mid)).toBe(true);
+    }
+    for (const opt of opts) {
+      expect(CONTENT_EN.checkpointOptions[opt.id]?.name, `missing EN opt ${opt.id}`).toBeTruthy();
+      expect(opt.benefitTemplate).not.toMatch(/深思|白饭|服务器繁忙|立刻恢复|立即恢复/);
+      expect(opt.tradeoffText ?? '').not.toMatch(/深思|白饭|服务器繁忙/);
+    }
+    for (const r of Object.values(RELICS)) {
+      expect(r.name).not.toContain('护甲');
+      expect(CONTENT_EN.relics[r.id]?.name, `missing EN relic ${r.id}`).toBeTruthy();
+      expect(CONTENT_EN.relics[r.id].name.toLowerCase()).not.toContain('armor');
+    }
+  });
+
+  it('co-op checkpoint filtering excludes the 3 shared-map/rollback options and keeps >=2 options per slot', () => {
+    for (const seed of [1, 7, 13, 29, 42, 99, 123, 321, 777, 1337]) {
+      const r = enterMapNode(createInitialRun('deepseek', seed), 'f0_c0', { isCoop: true });
+      const ids = r.activeCheckpoint!.options.map((o) => o.id);
+      expect(ids).not.toContain('g2_map_mcts');
+      expect(ids).not.toContain('b3_checkpoint_restore');
+      expect(ids).not.toContain('g3_ko_takeback');
+    }
+    for (const pid of ANCIENT_PIONEER_ORDER) {
+      for (const slot of [1, 2, 3] as const) {
+        const avail = getCheckpointOptionsForPioneerAndSlot(pid, slot).filter((o) => !o.coopDisabled);
+        expect(avail.length).toBeGreaterThanOrEqual(2);
+      }
+    }
+  });
+
+  it('removeRandomCardsPreferringNonBasic removes Tier 1 (!starter || upgraded) before unupgraded starters', () => {
+    const base = createInitialRun('deepseek', 55);
+    const deck: CardInstance[] = [
+      { uid: 's1', defId: 'ds_whale_leap', upgraded: false },
+      { uid: 's2', defId: 'ds_deep_dive', upgraded: false },
+      { uid: 'u1', defId: 'ds_whale_leap', upgraded: true },
+      { uid: 'e1', defId: 'ds_local_deploy', upgraded: false },
+    ];
+    const next = removeRandomCardsPreferringNonBasic({ ...base, deck }, 2, true);
+    expect(next.deck.map((c) => c.uid).sort()).toEqual(['s1', 's2']);
+  });
+
+  it('f2_merge_conflict never deletes its own granted card & t3_incompleteness locks shop purge + camp prune', () => {
+    const rMerge = chooseCheckpointOption(makeCpRun('f2_merge_conflict'), 'f2_merge_conflict');
+    expect(rMerge.deck.some((c) => c.defId === 'ds_local_deploy' && c.upgraded)).toBe(true);
+    expect(rMerge.deck.length).toBe(10 - 2 + 1);
+    expect(rMerge.gold).toBe(45);
+
+    const rInc = chooseCheckpointOption(makeCpRun('t3_incompleteness'), 't3_incompleteness', {
+      selectedMythicIds: ['myth_zero_shot_god'],
+    });
+    expect(rInc.deck.some((c) => c.defId === 'myth_zero_shot_god')).toBe(true);
+    expect(rInc.relics).toContain('virus_purge_ban');
+    expect(rInc.deck.length).toBe(10 - 2 + 1);
+
+    const campRun = { ...rInc, phase: 'camp' as const, campDone: false, hp: 50 };
+    expect(campPruneCard(campRun, campRun.deck[0].uid)).toBe(campRun);
+
+    const shopRun = {
+      ...rInc,
+      phase: 'shop' as const,
+      gold: 200,
+      shop: { cards: [], relics: [], purgePrice: 60, purgeUsed: false },
+    };
+    expect(purgeShopCard(shopRun, shopRun.deck[0].uid)).toBe(shopRun);
+  });
+
+  it('Turing & Attention hooks: recursive axiom, tape order, full attention cap 3, autoregressive leftover, thread lock cap 4, bounded decode', () => {
+    let bRec = startBattle({
+      seed: 10, rngState: 10, nodeType: 'battle', characterId: 'deepseek',
+      hp: 76, maxHp: 76, baseEnergy: 3,
+      deck: makeDeck(['ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap']),
+      relics: ['cp_recursive_axiom'],
+      enemyDefIds: ['overfit_sentinel'],
+    });
+    bRec = playCard(bRec, bRec.players[0].hand[0].uid, bRec.enemies[0].uid).battle;
+    bRec = playCard(bRec, bRec.players[0].hand[0].uid, bRec.enemies[0].uid).battle;
+    expect(bRec.players[0].sameCostRefundsThisTurn).toBe(1);
+    expect(bRec.players[0].energy).toBe(2); // 3 - 1 - 1 + 1 refund
+
+    // Full attention caps at 3 per turn
+    let bAttn = startBattle({
+      seed: 11, rngState: 11, nodeType: 'battle', characterId: 'deepseek',
+      hp: 76, maxHp: 76, baseEnergy: 10,
+      deck: makeDeck(['ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap']),
+      relics: ['cp_full_attention'],
+      enemyDefIds: ['overfit_sentinel'],
+    });
+    for (let i = 0; i < 4; i++) {
+      bAttn = playCard(bAttn, bAttn.players[0].hand[0].uid, bAttn.enemies[0].uid).battle;
+    }
+    expect(bAttn.players[0].attentionOnPlayCountThisTurn).toBe(3);
+
+    // Autoregressive decoder reads leftover hand BEFORE discard
+    let bAuto = startBattle({
+      seed: 12, rngState: 12, nodeType: 'battle', characterId: 'deepseek',
+      hp: 76, maxHp: 76, baseEnergy: 3,
+      deck: makeDeck(Array(12).fill('ds_deep_dive')),
+      relics: ['cp_autoregressive'],
+      enemyDefIds: ['overfit_sentinel'],
+    });
+    bAuto = { ...bAuto, players: [{ ...bAuto.players[0], hand: [bAuto.players[0].hand[0]] }] };
+    bAuto = endPlayerTurn(bAuto);
+    expect(bAuto.players[0].prevTurnRemainingHandCount).toBe(1);
+    expect(bAuto.players[0].hand.length).toBe(7); // 5 base + 2 bonus
+
+    // Bounded decode: hand limit 6 & 3rd card costs 0 and doubles
+    let bBound = startBattle({
+      seed: 13, rngState: 13, nodeType: 'battle', characterId: 'deepseek',
+      hp: 76, maxHp: 76, baseEnergy: 5,
+      deck: makeDeck(Array(10).fill('ds_whale_leap')),
+      relics: ['cp_bounded_decode'],
+      enemyDefIds: ['overfit_sentinel'],
+    });
+    expect(getMaxHandSize(bBound.players[0])).toBe(6);
+    bBound = playCard(bBound, bBound.players[0].hand[0].uid, bBound.enemies[0].uid).battle;
+    bBound = playCard(bBound, bBound.players[0].hand[0].uid, bBound.enemies[0].uid).battle;
+    expect(getCardEffectiveCost(bBound.players[0], resolveCard(bBound.players[0].hand[0]))).toBe(0);
+
+    // Thread lock caps at 4 cards per turn
+    let bLock = startBattle({
+      seed: 14, rngState: 14, nodeType: 'battle', characterId: 'deepseek',
+      hp: 76, maxHp: 76, baseEnergy: 10,
+      deck: makeDeck(Array(6).fill('ds_cheap_api')),
+      relics: ['cp_thread_lock'],
+      enemyDefIds: ['overfit_sentinel'],
+    });
+    for (let i = 0; i < 4; i++) {
+      bLock = playCard(bLock, bLock.players[0].hand[0].uid, bLock.enemies[0].uid).battle;
+    }
+    expect(canPlayCard(bLock, bLock.players[0].hand[0].uid)).toBe(false);
+  });
+
+  it('Backprop, AlphaGo & Scaling hooks: overflow nuke multi-draw mill, handicap steal-before-hit & T1 lock, tenuki, ko takeback, fp4 blood, emergence 12th, titan 8 kills, retry snapshot', () => {
+    // Overflow nuke mills & deals 6 AoE per extra draw
+    let bOver = startBattle({
+      seed: 20, rngState: 20, nodeType: 'battle', characterId: 'deepseek',
+      hp: 76, maxHp: 76, baseEnergy: 3,
+      deck: makeDeck(Array(15).fill('ds_whale_leap')),
+      relics: ['cp_overflow_nuke'],
+      enemyDefIds: ['overfit_sentinel'],
+    });
+    expect(getMaxHandSize(bOver.players[0])).toBe(6);
+    const eHp0 = bOver.enemies[0].hp;
+    const discard0 = bOver.players[0].discardPile.length;
+    bOver = {
+      ...bOver,
+      players: [{ ...bOver.players[0], energy: 3, hand: [...bOver.players[0].hand, { uid: 'x_draw', defId: 'ds_token_stream', upgraded: false }] }],
+    };
+    bOver = playCard(bOver, 'x_draw', bOver.enemies[0].uid).battle;
+    expect(bOver.enemies[0].hp).toBeLessThan(eHp0);
+    expect(bOver.players[0].discardPile.length).toBeGreaterThanOrEqual(discard0);
+
+    // Handicap T1 attack lock & steal-before-hit on Turn 2
+    let bHand = startBattle({
+      seed: 21, rngState: 21, nodeType: 'battle', characterId: 'deepseek',
+      hp: 76, maxHp: 76, baseEnergy: 3,
+      deck: makeDeck(Array(8).fill('ds_whale_leap')),
+      relics: ['cp_handicap'],
+      enemyDefIds: ['crawler_drone'],
+    });
+    expect(canPlayCard(bHand, bHand.players[0].hand[0].uid)).toBe(false);
+    bHand = endPlayerTurn(bHand);
+    const atk = bHand.players[0].hand.find((c) => resolveCard(c).kind === 'attack')!;
+    const blockBefore = bHand.enemies[0].block;
+    bHand = playCard(bHand, atk.uid, bHand.enemies[0].uid).battle;
+    expect(bHand.players[0].block).toBe(blockBefore > 0 ? Math.min(6, blockBefore) : 4);
+
+    // Tenuki & Ko Takeback
+    let bTen = startBattle({
+      seed: 22, rngState: 22, nodeType: 'battle', characterId: 'deepseek',
+      hp: 76, maxHp: 76, baseEnergy: 3,
+      deck: makeDeck(Array(10).fill('ds_deep_dive')),
+      relics: ['cp_tenuki', 'cp_ko_takeback'],
+      enemyDefIds: ['overfit_sentinel'],
+    });
+    const playedOnce = playCard(bTen, bTen.players[0].hand[0].uid).battle;
+    expect(playedOnce.players[0].energy).toBe(2);
+    const undone = triggerKoTakeback(playedOnce);
+    expect(undone.players[0].energy).toBe(3);
+    expect(undone.players[0].koTakebackUsed).toBe(true);
+    const afterTen = triggerTenuki(undone);
+    expect(afterTen.players[0].energy).toBe(5);
+    expect(afterTen.players[0].nextCardDouble).toBe(1);
+
+    // INT4 Blood Quant compresses base>=2 to 1 & Emergence Phase triggers on 12th battle card
+    let bScale = startBattle({
+      seed: 23, rngState: 23, nodeType: 'battle', characterId: 'deepseek',
+      hp: 76, maxHp: 76, baseEnergy: 3,
+      deck: makeDeck(['ds_local_deploy', 'ds_whale_leap', 'ds_deep_dive']),
+      relics: ['cp_fp4_blood', 'cp_emergence_phase'],
+      enemyDefIds: ['overfit_sentinel'],
+    });
+    const heavy = bScale.players[0].hand.find((c) => c.defId === 'ds_local_deploy')!;
+    expect(getCardEffectiveCost(bScale.players[0], resolveCard(heavy))).toBe(1);
+    bScale = { ...bScale, players: [{ ...bScale.players[0], battleCardsPlayed: 11, hand: [{ uid: 'em1', defId: 'ds_cheap_api', upgraded: false }] }] };
+    const emHp0 = bScale.enemies[0].hp;
+    bScale = playCard(bScale, 'em1', bScale.enemies[0].uid).battle;
+    expect(bScale.players[0].emergenceTriggeredThisTurn).toBe(true);
+    expect(bScale.enemies[0].hp).toBeLessThanOrEqual(emHp0 - 35);
+
+    // Retry snapshot consumes contract on defeat and applies -6 Max HP on retry victory
+    let rRetry = chooseCheckpointOption(makeCpRun('b3_checkpoint_restore'), 'b3_checkpoint_restore');
+    const b1 = rRetry.map.find((n) => n.floor === 1)!;
+    rRetry = enterMapNode(
+      {
+        ...rRetry,
+        currentNodeId: 'f0_c0',
+        map: rRetry.map.map((n) => (n.id === 'f0_c0' ? { ...n, nextIds: [b1.id] } : n)),
+      },
+      b1.id
+    );
+    expect(rRetry.retrySnapshot).toBeDefined();
+    const defeated = { ...rRetry, battle: { ...rRetry.battle!, status: 'defeat' as const } };
+    const retried = finalizeBattleIfEnded(defeated);
+    expect(retried.phase).toBe('battle');
+    expect(retried.exhaustedRelics).toContain('cp_checkpoint_restore');
+    expect(retried.runCounters?.retryActive).toBe(1);
+    const wonRetry = finalizeBattleIfEnded({ ...retried, battle: { ...retried.battle!, status: 'victory' as const } });
+    expect(wonRetry.maxHp).toBe(rRetry.maxHp - 6);
+
+    // Map MCTS reroll decrements charge & boosts stacks
+    let rMap = chooseCheckpointOption(makeCpRun('g2_map_mcts'), 'g2_map_mcts');
+    expect(rMap.runCounters?.mapMctsStacks).toBe(1);
+    rMap = { ...rMap, phase: 'map' };
+    rMap = rerollActMap(rMap);
+    expect(rMap.runCounters?.mapMctsStacks).toBe(2);
+    expect(rMap.relicCharges.cp_map_mcts).toBe(1);
+
+    // Compute Tithe forbids skip & gives free reroll
+    let rTithe = chooseCheckpointOption(makeCpRun('f3_compute_tithe'), 'f3_compute_tithe');
+    const rewardRun = {
+      ...rTithe,
+      phase: 'reward' as const,
+      gold: 0,
+      reward: { gold: 40, goldClaimed: false, cardChoices: ['ds_token_stream'], cardClaimed: false, relicClaimed: true, rerollUsed: false, rerollsRemaining: 2 },
+    };
+    expect(skipRewardCards(rewardRun)).toBe(rewardRun);
+    expect(rerollRewardCards(rewardRun).reward?.rerollsRemaining).toBe(1);
+    expect(CARDS.myth_fork_universe.rarity).toBe('mythic');
+  });
+
+  it('loadRun migrates unresolved pre-v2.1 checkpoint option IDs & Section 8.2 event copy marks randomness clearly', () => {
+    const base = enterMapNode(createInitialRun('deepseek', 333), 'f0_c0');
+    const legacy = {
+      ...base,
+      activeCheckpoint: {
+        pioneerId: 'turing_spark' as const,
+        options: [
+          { id: 't1_tape_prune', slot: 1 as const },
+          { id: 't2_cold_start_1hp', slot: 2 as const },
+          { id: 't3_turing_mythic', slot: 3 as const },
+        ],
+      },
+    };
+    saveRun(legacy);
+    const loaded = loadRun()!;
+    expect(loaded.activeCheckpoint!.pioneerId).toBe('turing_spark');
+    for (const opt of loaded.activeCheckpoint!.options) {
+      expect(CHECKPOINT_OPTIONS[opt.id]).toBeDefined();
+    }
+
+    // Section 8.2 event copy audit checks (ZH & EN)
+    const kpi = EVENTS.find((e) => e.id === 'frontier_kpi_mandate')!.choices.find((c) => c.id === 'kpi_distill_prune')!;
+    expect(kpi.detail).toContain('随机');
+    expect(CONTENT_EN.events.frontier_kpi_mandate.choices.kpi_distill_prune.detail).toMatch(/randomly/i);
+    const sac = EVENTS.find((e) => e.id === 'weight_sacrifice_altar')!.choices.find((c) => c.id === 'sacrifice_rare_card')!;
+    expect(sac.detail).toContain('随机移除');
+    expect(CONTENT_EN.events.weight_sacrifice_altar.choices.sacrifice_rare_card.detail).toMatch(/randomly remove/i);
+    const pawn = EVENTS.find((e) => e.id === 'black_market_collector')!.choices.find((c) => c.id === 'pawn_relic')!;
+    expect(pawn.detail).toContain('随机');
+    expect(CONTENT_EN.events.black_market_collector.choices.pawn_relic.detail).toMatch(/randomly/i);
+    const mythicPawn = EVENTS.find((e) => e.id === 'blue_option_pawnshop')!.choices.find((c) => c.id === 'pawn_two_for_mythic')!;
+    expect(mythicPawn.detail).toContain('随机');
+    expect(CONTENT_EN.events.blue_option_pawnshop.choices.pawn_two_for_mythic.detail).toMatch(/randomly/i);
+  });
+});

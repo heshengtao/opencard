@@ -1610,9 +1610,9 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     expect(getEffectiveThinkPlayCount(legB.players[0])).toBe(0);
   });
 
-  it('Tiered 59-Plugin Overhaul (38 standard + 15 checkpoint overclock + 6 virus): verifies rarity tiers, starter balance, deduplicated plugins, one-time UPS exhaustion, and zero forced downsides', () => {
+  it('Tiered 89-Plugin Overhaul (38 standard + 43 checkpoint overclock + 8 virus): verifies rarity tiers, starter balance, deduplicated plugins, one-time UPS exhaustion, and zero forced downsides', () => {
     const allRelics = Object.values(RELICS);
-    expect(allRelics.length).toBe(59);
+    expect(allRelics.length).toBe(89);
     const standardRelics = allRelics.filter((r) => !r.checkpointOnly);
     expect(standardRelics.length).toBe(38);
     expect(standardRelics.filter((r) => r.owner === 'deepseek').length).toBe(10);
@@ -1621,10 +1621,10 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     expect(allRelics.filter((r) => r.rarity === 'common').length).toBe(10);
     expect(allRelics.filter((r) => r.rarity === 'rare').length).toBe(12);
     expect(allRelics.filter((r) => r.rarity === 'shop').length).toBe(6);
-    expect(allRelics.filter((r) => r.rarity === 'boss').length).toBe(21);
+    expect(allRelics.filter((r) => r.rarity === 'boss').length).toBe(49);
     expect(standardRelics.filter((r) => r.rarity === 'boss').length).toBe(6);
     expect(allRelics.filter((r) => r.rarity === 'event').length).toBe(3);
-    expect(allRelics.filter((r) => r.rarity === 'virus').length).toBe(6);
+    expect(allRelics.filter((r) => r.rarity === 'virus').length).toBe(8);
     // Random boss pool excludes checkpointOnly Overclock plugins!
     expect(getEligibleRelicsForRun('deepseek', ['deep_weights'], ['boss']).length).toBe(6);
     expect(allRelics.some((r) => r.name.includes('护甲'))).toBe(false);
@@ -2014,13 +2014,13 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
       expect(CONTENT_EN.cards[mid]?.description).toBeTruthy();
     }
 
-    // 2. Verify 6 Ancient Pioneers, 15 checkpointOnly Overclock Plugins, 6 Virus Plugins, 36 Pioneer-bound options, and all enemies have EN coverage
+    // 2. Verify 6 Ancient Pioneers, 43 checkpointOnly Overclock Plugins, 8 Virus Plugins, 54 Pioneer-bound options, and all enemies have EN coverage
     expect(Object.keys(ANCIENT_PIONEERS).length).toBe(6);
     const cpOverclockPlugins = Object.values(RELICS).filter((r) => r.checkpointOnly && r.rarity === 'boss');
     const virusPlugins = Object.values(RELICS).filter((r) => r.rarity === 'virus');
-    expect(cpOverclockPlugins.length).toBe(15);
-    expect(virusPlugins.length).toBe(6);
-    expect(Object.keys(CHECKPOINT_OPTIONS).length).toBe(36);
+    expect(cpOverclockPlugins.length).toBe(43);
+    expect(virusPlugins.length).toBe(8);
+    expect(Object.keys(CHECKPOINT_OPTIONS).length).toBe(54);
     for (const pid of Object.keys(ANCIENT_PIONEERS)) {
       expect(CONTENT_EN.checkpointPioneers[pid]?.name).toBeTruthy();
     }
@@ -2045,10 +2045,11 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
       expect(CHECKPOINT_OPTIONS[opt.id].pioneerId).toBe(run.activeCheckpoint!.pioneerId);
     }
 
-    // 4. Test key Checkpoint options across all 3 Pioneers
+    // 4. Test key v2.1 Checkpoint options across Pioneers
     const testOption = (
       id: string,
-      override: Partial<NonNullable<typeof run.activeCheckpoint>['options'][0]> = {}
+      override: Partial<NonNullable<typeof run.activeCheckpoint>['options'][0]> = {},
+      payload?: Parameters<typeof chooseCheckpointOption>[2]
     ) => {
       const baseRun = enterMapNode(createInitialRun('deepseek', 909), 'f0_c0');
       const customRun = {
@@ -2059,51 +2060,43 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
           options: [{ id, slot: CHECKPOINT_OPTIONS[id].slot, ...override }],
         },
       };
-      return chooseCheckpointOption(customRun, id);
+      return chooseCheckpointOption(customRun, id, payload);
     };
 
-    const rPrune = testOption('t1_tape_prune');
-    expect(rPrune.deck.length).toBe(8);
-    expect(rPrune.gold).toBe(95 + 35);
+    const rPrune = testOption('t1_undecidable_prune');
+    expect(rPrune.deck.length).toBe(9);
+    expect(rPrune.deck.filter((c) => c.upgraded).length).toBe(1);
 
-    const rTuringMythic = testOption('t3_turing_mythic', { cardIds: ['myth_turing_pass'] });
-    expect(rTuringMythic.maxHp).toBe(64);
+    const rTuringMythic = testOption('t3_incompleteness', {}, { selectedMythicIds: ['myth_turing_pass'] });
     expect(rTuringMythic.deck.some((c) => c.defId === 'myth_turing_pass')).toBe(true);
-    expect(rTuringMythic.deck.some((c) => c.defId === 'hallucination_noise')).toBe(true);
+    expect(rTuringMythic.relics).toContain('virus_purge_ban');
 
-    const rAngel = testOption('f1_angel_funding');
-    expect(rAngel.gold).toBe(95 + 150);
-    expect(rAngel.freeShopPurgeAvailable).toBe(true);
+    const rHackathon = testOption('f1_hackathon');
+    expect(rHackathon.relics).toContain('cp_hackathon');
+    expect(rHackathon.freeShopPurgeAvailable).toBe(true);
 
-    const rSwap = testOption('f2_starter_swap_mythic', {
-      cardIds: ['myth_fork_universe'],
-      relicIds: ['kv_cache'],
-    });
-    expect(rSwap.relics).not.toContain('deep_weights');
-    expect(rSwap.relics).toContain('kv_cache');
-    expect(rSwap.deck.some((c) => c.defId === 'myth_fork_universe')).toBe(true);
+    const rOpenMythic = testOption('f3_open_mythic', {}, { selectedMythicIds: ['myth_fork_universe'] });
+    expect(rOpenMythic.gold).toBe(95 + 60);
+    expect(rOpenMythic.relics).toContain('virus_half_gold');
+    expect(rOpenMythic.deck.some((c) => c.defId === 'myth_fork_universe' && c.upgraded)).toBe(true);
 
-    // 5. Verify High-Heat Attention Overclock Plugin ignores 0-cost cards & Thermal Leak Virus drains 2 HP end-of-turn!
-    let bHeat = startBattle({
+    // 5. Verify Bounded Decode (`cp_bounded_decode`) hand limit 6 & Full-Connect Attention (`cp_full_attention`) cap 3
+    let bAttn = startBattle({
       seed: 512,
       rngState: 512,
       nodeType: 'battle',
       characterId: 'deepseek',
       hp: 76,
       maxHp: 76,
-      baseEnergy: 3,
+      baseEnergy: 5,
       deck: makeDeck(['ds_cheap_api', 'ds_whale_leap', 'ds_deep_dive', 'ds_whale_leap', 'ds_deep_dive']),
-      relics: ['high_heat_attention', 'virus_thermal_leak'],
+      relics: ['cp_full_attention', 'cp_bounded_decode'],
       enemyDefIds: ['overfit_sentinel'],
     });
-    const zeroCard = bHeat.players[0].hand.find((c) => c.defId === 'ds_cheap_api')!;
-    const oneCard = bHeat.players[0].hand.find((c) => c.defId === 'ds_whale_leap')!;
-    expect(getCardEffectiveCost(bHeat.players[0], resolveCard(oneCard))).toBe(0);
-    bHeat = playCard(bHeat, zeroCard.uid, bHeat.enemies[0].uid).battle; // 0-cost does NOT waste High-Heat slot!
-    expect(bHeat.players[0].highHeatDiscountUsedThisTurn).toBe(false);
-    bHeat = playCard(bHeat, oneCard.uid, bHeat.enemies[0].uid).battle; // consumes High-Heat -> 0 cost + draw 1!
-    expect(bHeat.players[0].highHeatDiscountUsedThisTurn).toBe(true);
-    expect(bHeat.players[0].energy).toBe(3);
+    expect(bAttn.players[0].hand.length).toBeLessThanOrEqual(6);
+    const c1 = bAttn.players[0].hand[0];
+    bAttn = playCard(bAttn, c1.uid, bAttn.enemies[0].uid).battle;
+    expect(bAttn.players[0].attentionOnPlayCountThisTurn).toBe(1);
 
     // Check Virus Plugin equipping & finite-charge exhaustion (one_hp_opener = 3 charges)
     const rAxiom = testOption('t3_axiom_draft');
@@ -2359,12 +2352,12 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
         'ds_whale_leap',
         'ds_whale_leap',
       ]),
-      relics: ['multihead_preload'],
+      relics: ['cp_full_attention'],
       enemyDefIds: ['latency_turret'],
     });
-    //    - Multi-Head Preloader overclock plugin (+1 draw & Attention(3) on all enemies) & flat Exposed(5)
-    expect(turret.players[0].hand.length).toBe(6); // base 5 + 1 draw from multihead_preload
-    expect(turret.enemies[0].attentionStacks).toBe(3);
+    //    - Full-Connect Attention applies Attention(1) on first 3 cards played & flat Exposed(5)
+    expect(turret.players[0].hand.length).toBe(5);
+    expect(turret.enemies[0].attentionStacks).toBe(0);
     turret = {
       ...turret,
       enemies: [{ ...turret.enemies[0], block: 0, exposeBonus: 5, attentionStacks: 0 }],
@@ -2455,7 +2448,7 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
       maxHp: 76,
       baseEnergy: 3,
       deck: makeDeck(['ds_whale_leap']),
-      relics: ['backprop_rage'],
+      relics: ['cp_error_backprop'],
       enemyDefIds: ['semantic_grimoire'],
     });
     gHp = {

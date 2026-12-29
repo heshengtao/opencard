@@ -164,6 +164,7 @@ export interface MapNodeVoteChip {
 export function MapScreen({
   run,
   onEnterNode,
+  onRerollMap,
   onOpenDeck,
   onGoHome,
   onOpenSettings,
@@ -174,6 +175,7 @@ export function MapScreen({
 }: {
   run: RunState;
   onEnterNode: (nodeId: string) => void;
+  onRerollMap?: () => void;
   onOpenDeck: () => void;
   onGoHome: () => void;
   onOpenSettings?: () => void;
@@ -1279,6 +1281,22 @@ export function MapScreen({
 
           {/* Bottom Matte-Obsidian Chamfered Deck CTA */}
           <div className="mt-3 shrink-0 space-y-2 pt-1">
+            {onRerollMap &&
+              !previewMode &&
+              run.relics.includes('cp_map_mcts') &&
+              !run.exhaustedRelics.includes('cp_map_mcts') &&
+              (run.relicCharges?.cp_map_mcts ?? 0) > 0 && (
+                <button
+                  type="button"
+                  onClick={onRerollMap}
+                  data-map-reroll="true"
+                  className="touch-safe-button w-full cursor-pointer border-[1.6px] border-[#181A1F] bg-[#F0BE00] py-2 font-display text-[12px] font-black tracking-[0.08em] text-[#181A1F] transition-transform duration-150 hover:-translate-y-0.5"
+                >
+                  {isEn
+                    ? `Reroll Map (${run.relicCharges?.cp_map_mcts ?? 0})`
+                    : `重算星图 (${run.relicCharges?.cp_map_mcts ?? 0})`}
+                </button>
+              )}
             <button
               type="button"
               onClick={onOpenDeck}
@@ -1368,6 +1386,22 @@ export function MapScreen({
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
+          {onRerollMap &&
+            !previewMode &&
+            run.relics.includes('cp_map_mcts') &&
+            !run.exhaustedRelics.includes('cp_map_mcts') &&
+            (run.relicCharges?.cp_map_mcts ?? 0) > 0 && (
+              <button
+                type="button"
+                onClick={onRerollMap}
+                data-map-reroll="true"
+                className="touch-safe-button flex h-9 cursor-pointer items-center border-[1.5px] border-[#181A1F] bg-[#F0BE00] px-2 text-[10px] font-black text-[#181A1F]"
+              >
+                {isEn
+                  ? `Reroll (${run.relicCharges?.cp_map_mcts ?? 0})`
+                  : `重算(${run.relicCharges?.cp_map_mcts ?? 0})`}
+              </button>
+            )}
           <button
             type="button"
             data-relics-btn="true"

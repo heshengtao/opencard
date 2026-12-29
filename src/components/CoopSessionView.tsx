@@ -255,7 +255,7 @@ export function CoopSessionView({
       return withRunFx(
         <CheckpointScreen
           run={myRun}
-          onChoose={(id) => updateMyNode((r) => chooseCheckpointOption(r, id))}
+          onChoose={(id, payload) => updateMyNode((r) => chooseCheckpointOption(r, id, payload))}
           onLeave={finishMyNode}
         />
       );

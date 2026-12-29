@@ -347,6 +347,7 @@ export interface UIMessages {
     purgeBtnTitle: string;
     purgeUsedSub: string;
     purgeLockedByBox: string;
+    purgeLockedByVirus: string;
     purgeDeckSub: (count: number) => string;
     purgeUsedBadge: string;
     purgeModalTitle: string;
@@ -382,6 +383,7 @@ export interface UIMessages {
     pruneDesc: (cost: number) => string;
     pruneBadge: (cost: number) => string;
     pruneLockedBadge: (cost: number) => string;
+    pruneLockedByVirus: string;
     pruneModalTitle: (cost: number) => string;
     draftTitle: string;
     draftDesc: string;
@@ -960,6 +962,7 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       purgeBtnTitle: '移除 1 张提示词',
       purgeUsedSub: '本次集市已清理',
       purgeLockedByBox: '黑箱白嫖代理池已锁定清理',
+      purgeLockedByVirus: '公理残缺已禁用清理',
       purgeDeckSub: (count) => `当前牌库 ${count} 张`,
       purgeUsedBadge: '已用',
       purgeModalTitle: '选择要永久移除的提示词牌',
@@ -995,6 +998,7 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       pruneDesc: (cost) => `移除牌库中 1 张冗余卡牌优化牌序，代价是失去 ${cost} 点生命。`,
       pruneBadge: (cost) => `-${cost} 生命删牌`,
       pruneLockedBadge: () => `生命不足`,
+      pruneLockedByVirus: '公理残缺禁剪枝',
       pruneModalTitle: (cost) => `剪枝：移除 1 张牌（失去 ${cost} 生命）`,
       draftTitle: 'LORA微调',
       draftDesc: '挂载低秩适配模块定向扩展能力，从随机候选提示词中挑选新牌。',
@@ -1593,6 +1597,7 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       purgeBtnTitle: 'Purge 1 Prompt Card',
       purgeUsedSub: 'Already purged in this market',
       purgeLockedByBox: 'Locked by Black-Box Proxy Pool',
+      purgeLockedByVirus: 'Locked by Axiom Gap Worm',
       purgeDeckSub: (count) => `${count} cards in deck`,
       purgeUsedBadge: 'USED',
       purgeModalTitle: 'Choose a Prompt Card to Purge',
@@ -1631,6 +1636,7 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       pruneDesc: (cost) => `Remove 1 card from your deck to slim draws, losing ${cost} HP.`,
       pruneBadge: (cost) => `-${cost} HP · Remove 1`,
       pruneLockedBadge: () => `Not enough HP`,
+      pruneLockedByVirus: 'Locked by Virus',
       pruneModalTitle: (cost) => `Pruning: Remove 1 Card (-${cost} HP)`,
       draftTitle: 'LoRA Tuning',
       draftDesc: 'Mount a low-rank adapter module to learn 1 new prompt card from 3 candidates.',

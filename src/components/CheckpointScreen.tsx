@@ -6,7 +6,7 @@ import {
   Eye,
   X,
 } from 'lucide-react';
-import { CARDS, extractReferencedCards, resolveCard } from '../engine/data/cards';
+import { CARDS, extractReferencedCards, getCardDef, MYTHIC_CARDS_BY_PIONEER, resolveCard } from '../engine/data/cards';
 import { formatCheckpointText } from '../engine/data/checkpoints';
 import type {
   CheckpointIconKind,
@@ -15,12 +15,13 @@ import type {
 import { extractCardKeywords, tokenizeDescription } from '../engine/data/keywords';
 import type { KeywordDef } from '../engine/data/keywords';
 import { RELIC_RARITY_COLOR } from '../engine/data/relics';
-import type { CheckpointOptionRoll, RunState } from '../engine/types';
+import type { CardInstance, CheckpointChoicePayload, CheckpointOptionRoll, RunState } from '../engine/types';
 import { useI18n } from '../i18n';
 import { assetUrl } from '../ui/assetUrl';
 import { isFinePointer } from '../ui/pointerEnv';
 import { useViewportSize } from '../ui/useViewportSize';
 import { ArkFrame } from './ArkShapes';
+import { CardSelectView } from './CardSelectView';
 import { CardView } from './CardView';
 import { V2GeometricBackdrop } from './EditorialDecor';
 import { FitStage } from './FitStage';
@@ -1172,17 +1173,68 @@ export function CheckpointScreen({
   onLeave,
 }: {
   run: RunState;
-  onChoose: (optionId: string) => void;
+  onChoose: (optionId: string, payload?: CheckpointChoicePayload) => void;
   onLeave: () => void;
 }) {
   const { locale, ui, tPioneer, tCheckpointOption, tCardDef, tRelic } = useI18n();
   const { isCompact } = useViewportSize();
   const [inspectRoll, setInspectRoll] = useState<CheckpointOptionRoll | null>(null);
+  const [activePickerOptionId, setActivePickerOptionId] = useState<string | null>(null);
   const isEn = locale === 'en';
   if (!run.activeCheckpoint) return null;
 
   const cp = run.activeCheckpoint;
   const pioneer = tPioneer(cp.pioneerId);
+
+  const handleOptionSelect = (optionId: string) => {
+    const optDef = tCheckpointOption(optionId);
+    if (optDef.picker && !cp.resolvedOptionId) {
+      setActivePickerOptionId(optionId);
+      return;
+    }
+    onChoose(optionId);
+  };
+
+  if (activePickerOptionId && !cp.resolvedOptionId) {
+    const pickerDef = tCheckpointOption(activePickerOptionId);
+    const spec = pickerDef.picker;
+    if (spec) {
+      const isMythic = spec.kind === 'mythic_pick';
+      const cards: CardInstance[] = isMythic
+        ? (MYTHIC_CARDS_BY_PIONEER[cp.pioneerId] ?? []).map((mid) => ({
+            uid: mid,
+            defId: mid,
+            upgraded: activePickerOptionId === 'f3_open_mythic',
+            costDelta: activePickerOptionId === 'b3_overfit_zero' ? -1 : undefined,
+            forceInnate: activePickerOptionId === 's3_pretrain_lock',
+          }))
+        : spec.kind === 'deck_fork'
+          ? run.deck.filter((c) => getCardDef(c.defId).rarity !== 'mythic')
+          : run.deck;
+      const clampedMax = Math.min(spec.max, Math.max(1, cards.length));
+      const clampedMin = Math.min(spec.min, clampedMax);
+      return (
+        <CardSelectView
+          variant="page"
+          title={pickerDef.name}
+          enTag="// CHECKPOINT PROTOCOL"
+          subtitle={pickerDef.benefitTemplate}
+          items={cards.map((c) => ({ id: c.uid, card: c }))}
+          min={clampedMin}
+          max={clampedMax}
+          onConfirm={(selectedIds) => {
+            setActivePickerOptionId(null);
+            if (isMythic) {
+              onChoose(activePickerOptionId, { selectedMythicIds: selectedIds });
+            } else {
+              onChoose(activePickerOptionId, { selectedCardUids: selectedIds });
+            }
+          }}
+          onCancel={() => setActivePickerOptionId(null)}
+        />
+      );
+    }
+  }
   const resolvedRoll = cp.resolvedOptionId
     ? cp.options.find((o) => o.id === cp.resolvedOptionId)
     : undefined;
@@ -1288,7 +1340,7 @@ export function CheckpointScreen({
                     key={opt.id}
                     roll={opt}
                     index={idx}
-                    onChoose={onChoose}
+                    onChoose={handleOptionSelect}
                     onInspectMobile={setInspectRoll}
                     compact
                   />
@@ -1302,7 +1354,7 @@ export function CheckpointScreen({
           <MobileCheckpointInspectModal
             roll={inspectRoll}
             onClose={() => setInspectRoll(null)}
-            onChoose={onChoose}
+            onChoose={handleOptionSelect}
           />
         )}
       </div>
@@ -1425,7 +1477,7 @@ export function CheckpointScreen({
                       key={opt.id}
                       roll={opt}
                       index={idx}
-                      onChoose={onChoose}
+                      onChoose={handleOptionSelect}
                     />
                   ))}
                 </div>

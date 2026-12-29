@@ -261,7 +261,7 @@ function enterNodeForSquad(state: CoopRoomState, nodeId: string): CoopRoomState 
       visitedNodeIds: state.visitedNodeIds,
       floor: state.floor,
     };
-    const entered = enterMapNode(synced, nodeId);
+    const entered = enterMapNode(synced, nodeId, { isCoop: true });
     // Avoid solo mimic battle trapping co-op inside single-player battle
     if (entered.phase === 'battle') {
       nextRuns[m.playerId] = { ...entered, phase: 'treasure', battle: null };

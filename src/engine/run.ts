@@ -6,6 +6,8 @@ import {
   resolveSingleEnemyTurn,
   startBattle,
   startNextPlayerTurn,
+  triggerKoTakeback,
+  triggerTenuki,
 } from './battle';
 import { TOTAL_ACTS } from './data/acts';
 import {
@@ -20,6 +22,7 @@ import {
 import { getCharacterDef } from './data/characters';
 import {
   ANCIENT_PIONEER_ORDER,
+  CHECKPOINT_OPTIONS,
   formatCheckpointText,
   getCheckpointOptionDef,
   getCheckpointOptionsForPioneerAndSlot,
@@ -43,6 +46,7 @@ import type {
   CardInstance,
   CardRarity,
   CharacterId,
+  CheckpointChoicePayload,
   CheckpointOptionRoll,
   Context21State,
   DeckCardTransformSpec,
@@ -105,6 +109,7 @@ export function createInitialRun(
     relics: [startingRelicId],
     exhaustedRelics: [],
     relicCharges: {},
+    runCounters: {},
     freeShopPurgeAvailable: false,
     act: 1,
     visitedPioneers: [],
@@ -184,6 +189,92 @@ function stripConsumedGiftCards(deck: CardInstance[], battle: BattleState): Card
  * Adds a card to the player's run deck and triggers `arch_seal` (技术白皮书):
  * +3 Max HP & +3 HP whenever an Epic or Legendary card is added!
  */
+function hasActiveRunRelic(run: RunState, relicId: string): boolean {
+  return run.relics.includes(relicId) && !(run.exhaustedRelics ?? []).includes(relicId);
+}
+
+/**
+ * Deterministic priority random card removal (v2.1 deckbuilder cost rule):
+ * Tier 1: non-starter or upgraded cards (`!starter || upgraded`).
+ * Tier 2: unupgraded starter cards (fallback only when Tier 1 is exhausted).
+ */
+export function removeRandomCardsPreferringNonBasic(
+  run: RunState,
+  count: number,
+  excludeMythic = true
+): RunState {
+  if (count <= 0) return run;
+  let s = run.rngState;
+  const pool = run.deck.filter((c) => {
+    const def = getCardDef(c.defId);
+    return excludeMythic ? def.rarity !== 'mythic' : true;
+  });
+  const tier1 = pool.filter((c) => !getCardDef(c.defId).starter || c.upgraded);
+  const tier2 = pool.filter((c) => getCardDef(c.defId).starter && !c.upgraded);
+  const sh1 = shuffleDeterministic(tier1, s);
+  s = sh1.state;
+  const sh2 = shuffleDeterministic(tier2, s);
+  s = sh2.state;
+  const dropUids = new Set([...sh1.items, ...sh2.items].slice(0, count).map((c) => c.uid));
+  return {
+    ...run,
+    rngState: s,
+    deck: run.deck.filter((c) => !dropUids.has(c.uid)),
+  };
+}
+
+function consumeRelicCharges(
+  run: RunState,
+  trigger: 'enter_normal' | 'victory'
+): { run: RunState; triggeredIds: string[] } {
+  const triggeredIds: string[] = [];
+  const nextCharges = { ...(run.relicCharges ?? {}) };
+  let nextExhausted = [...(run.exhaustedRelics ?? [])];
+  for (const rid of run.relics) {
+    if (nextExhausted.includes(rid)) continue;
+    const def = getRelicDef(rid);
+    if (def.chargeTrigger !== trigger) continue;
+    const cur = nextCharges[rid] ?? def.defaultCharges ?? 0;
+    if (cur <= 0) continue;
+    triggeredIds.push(rid);
+    const left = Math.max(0, cur - 1);
+    nextCharges[rid] = left;
+    if (left === 0 && !nextExhausted.includes(rid)) {
+      nextExhausted.push(rid);
+    }
+  }
+  if (triggeredIds.length === 0) return { run, triggeredIds };
+  return {
+    run: {
+      ...run,
+      relicCharges: nextCharges,
+      exhaustedRelics: nextExhausted,
+    },
+    triggeredIds,
+  };
+}
+
+function cloneRunForRetrySnapshot(run: RunState): RunState {
+  return {
+    ...run,
+    retrySnapshot: undefined,
+    deck: run.deck.map((c) => ({ ...c })),
+    relics: [...run.relics],
+    exhaustedRelics: [...(run.exhaustedRelics ?? [])],
+    relicCharges: { ...(run.relicCharges ?? {}) },
+    runCounters: { ...(run.runCounters ?? {}) },
+    map: run.map.map((n) => ({ ...n, nextIds: [...n.nextIds] })),
+    visitedNodeIds: [...run.visitedNodeIds],
+    visitedPioneers: [...(run.visitedPioneers ?? [])],
+    seenEventIds: [...run.seenEventIds],
+    unlockedEventIds: run.unlockedEventIds ? [...run.unlockedEventIds] : undefined,
+    eventFlags: run.eventFlags ? [...run.eventFlags] : undefined,
+    quests: run.quests ? run.quests.map((q) => ({ ...q })) : undefined,
+    stats: { ...run.stats },
+    battle: null,
+  };
+}
+
 function addCardToRunDeck(
   run: RunState,
   defId: string,
@@ -191,9 +282,13 @@ function addCardToRunDeck(
   opts?: { fromQuest?: boolean }
 ): RunState {
   const def = getCardDef(defId);
-  const nextDeck = [...run.deck, makeDeckCard(run, defId, upgraded)];
+  const hasDuplicate = run.deck.some((c) => c.defId === defId);
+  const reviewBonus = hasActiveRunRelic(run, 'cp_code_review') && hasDuplicate;
+  const finalUpgraded = upgraded || reviewBonus;
+  const nextDeck = [...run.deck, makeDeckCard(run, defId, finalUpgraded)];
   let maxHp = run.maxHp;
   let hp = run.hp;
+  let gold = run.gold + (reviewBonus ? 20 : 0);
   if (
     !def.giftCard &&
     run.relics.includes('arch_seal') &&
@@ -202,11 +297,15 @@ function addCardToRunDeck(
     maxHp += 3;
     hp = Math.min(maxHp, hp + 3);
   }
+  if (hasActiveRunRelic(run, 'cp_compute_tithe')) {
+    hp = Math.max(1, hp - 5);
+  }
   const updated: RunState = {
     ...run,
     deck: nextDeck,
     maxHp,
     hp,
+    gold,
   };
   if (!opts?.fromQuest && def.kind !== 'status' && !def.giftCard) {
     return advanceQuests(updated, 'cards_gained', 1);
@@ -494,7 +593,13 @@ function rollCardChoices(
 function generateShop(run: RunState): { shop: ShopState; state: number } {
   let s = run.rngState;
   const disc = run.relics.includes('vip_api_key') ? 0.75 : 1;
-  const applyPrice = (base: number) => Math.max(10, Math.round(base * disc));
+  let mult = 1;
+  for (const rid of run.relics) {
+    if ((run.exhaustedRelics ?? []).includes(rid)) continue;
+    const rDef = getRelicDef(rid);
+    if (rDef.shopPriceMult) mult *= rDef.shopPriceMult;
+  }
+  const applyPrice = (base: number) => Math.max(10, Math.round(base * disc * mult));
 
   const pool = getRewardPoolForCharacter(run.characterId);
   const shuffledCards = shuffleDeterministic(pool, s);
@@ -631,7 +736,8 @@ export function buildRewardForCoopPlayer(
 
 function buildReward(
   run: RunState,
-  nodeType: 'battle' | 'elite' | 'boss'
+  nodeType: 'battle' | 'elite' | 'boss',
+  opts?: { speedrunBonus?: boolean }
 ): { reward: RewardState; state: number } {
   let s = run.rngState;
   const goldRoll = randInt(
@@ -642,13 +748,24 @@ function buildReward(
   s = goldRoll.state;
   const bountyBonus = run.relics.includes('bounty_crawler') ? 15 : 0;
   const crowdfundBonus = run.relics.includes('open_crowdfund') ? 25 : 0;
+  const speedrunGold = opts?.speedrunBonus ? 35 : 0;
   const noGold = run.relics.includes('async_context_box');
+  let goldMult = 1;
+  if (hasActiveRunRelic(run, 'virus_half_gold')) goldMult *= 0.5;
+  if (hasActiveRunRelic(run, 'cp_checkpoint_restore')) goldMult *= 0.65;
+  const rawGold = goldRoll.value + bountyBonus + crowdfundBonus + speedrunGold;
+  const finalGold = noGold ? 0 : Math.max(0, Math.round(rawGold * goldMult));
 
   const hasAxiomDraft = run.relics.includes('turing_axiom_draft');
-  const hasResidualLink = run.relics.includes('residual_link');
-  const choiceCount = 3 + (hasAxiomDraft ? 1 : 0);
+  const hasMultimodal = hasActiveRunRelic(run, 'cp_multimodal_fusion');
+  const hasComputeTithe = hasActiveRunRelic(run, 'cp_compute_tithe');
+  const choiceCount = Math.max(1, 3 + (hasAxiomDraft ? 1 : 0) - (hasMultimodal ? 1 : 0));
   const rollTier: 'normal' | 'elite' | 'boss' =
-    nodeType === 'boss' ? 'boss' : nodeType === 'elite' || hasResidualLink ? 'elite' : 'normal';
+    nodeType === 'boss' || hasComputeTithe || opts?.speedrunBonus
+      ? 'boss'
+      : nodeType === 'elite'
+        ? 'elite'
+        : 'normal';
   const cardRoll = rollCardChoices(run.characterId, s, choiceCount, rollTier);
   s = cardRoll.state;
 
@@ -690,7 +807,8 @@ function buildReward(
     relicId = rp.relicId;
   }
 
-  const rerollsRemaining = run.relics.includes('free_reroll_chip') ? 2 : 1;
+  const rerollsRemaining =
+    (run.relics.includes('free_reroll_chip') ? 2 : 1) + (hasComputeTithe ? 1 : 0);
   const isBossReward = nodeType === 'boss';
   const isEndlessLoopWrap = isBossReward && (run.mode ?? 'standard') === 'endless' && run.act >= TOTAL_ACTS;
   const nextActNumber = isBossReward
@@ -707,7 +825,7 @@ function buildReward(
 
   return {
     reward: {
-      gold: noGold ? 0 : goldRoll.value + bountyBonus + crowdfundBonus,
+      gold: finalGold,
       goldClaimed: noGold,
       cardChoices: cardRoll.choices,
       upgradedChoiceIds: computeUpgradedChoiceIds(run, cardRoll.choices),
@@ -726,32 +844,35 @@ function buildReward(
   };
 }
 
-function buildActiveCheckpoint(run: RunState): { checkpoint: ActiveCheckpointState; state: number } {
+function buildActiveCheckpoint(
+  run: RunState,
+  opts?: { isCoop?: boolean; forcedPioneerId?: ActiveCheckpointState['pioneerId'] }
+): { checkpoint: ActiveCheckpointState; state: number } {
   let s = run.rngState;
   const unvisited = ANCIENT_PIONEER_ORDER.filter((id) => !(run.visitedPioneers ?? []).includes(id));
   const pioneerPool = unvisited.length > 0 ? unvisited : ANCIENT_PIONEER_ORDER;
-  const pioneerPick = pickOneDeterministic(pioneerPool, s);
-  s = pioneerPick.state;
-  const pioneerId = pioneerPick.item;
+  let pioneerId: ActiveCheckpointState['pioneerId'];
+  if (opts?.forcedPioneerId && ANCIENT_PIONEER_ORDER.includes(opts.forcedPioneerId)) {
+    pioneerId = opts.forcedPioneerId;
+  } else {
+    const pioneerPick = pickOneDeterministic(pioneerPool, s);
+    s = pioneerPick.state;
+    pioneerId = pioneerPick.item;
+  }
   const pioneerMythicPool = MYTHIC_CARDS_BY_PIONEER[pioneerId];
 
   const usedMythics = new Set<string>();
   const usedRelics = new Set<string>(run.relics);
-  const starterRelicId = getCharacterDef(run.characterId).startingRelicId;
   const hasBasicCard = run.deck.some((c) => Boolean(getCardDef(c.defId).starter));
   const options: CheckpointOptionRoll[] = [];
 
   for (const slot of [1, 2, 3] as const) {
     let candidates = getCheckpointOptionsForPioneerAndSlot(pioneerId, slot);
-    if (!run.relics.includes(starterRelicId)) {
-      candidates = candidates.filter(
-        (o) => o.id !== 'f2_starter_swap_mythic' && o.id !== 's2_relic_reforge'
-      );
-    }
     if (!hasBasicCard) {
-      candidates = candidates.filter(
-        (o) => o.id !== 't1_tape_prune' && o.id !== 't2_rewrite_basics' && o.id !== 'g2_mcts_prune'
-      );
+      candidates = candidates.filter((o) => o.id !== 't2_rewrite_basics');
+    }
+    if (opts?.isCoop) {
+      candidates = candidates.filter((o) => !o.coopDisabled);
     }
     const pickedOpt = pickOneDeterministic(candidates, s);
     s = pickedOpt.state;
@@ -789,7 +910,7 @@ function buildActiveCheckpoint(run: RunState): { checkpoint: ActiveCheckpointSta
           (c) =>
             c.owner === run.characterId &&
             !c.isToken &&
-            (c.rarity === 'rare' || c.rarity === 'epic' || c.rarity === 'legendary')
+            (c.rarity === 'epic' || c.rarity === 'legendary')
         )
         .map((c) => c.id);
       const pickedHigh = new Set<string>();
@@ -802,6 +923,9 @@ function buildActiveCheckpoint(run: RunState): { checkpoint: ActiveCheckpointSta
         pickedHigh.add(hpPick.item);
         cardIds.push(hpPick.item);
       }
+    }
+    if (def.id === 'g3_shusaku_scroll') {
+      cardIds.push('myth_move_37', 'myth_mcts_foresight');
     }
 
     const relicIds: string[] = [...(def.grantRelicIds ?? [])];
@@ -841,7 +965,11 @@ function buildActiveCheckpoint(run: RunState): { checkpoint: ActiveCheckpointSta
   };
 }
 
-export function enterMapNode(run: RunState, nodeId: string): RunState {
+export function enterMapNode(
+  run: RunState,
+  nodeId: string,
+  opts?: { isCoop?: boolean }
+): RunState {
   const selectable = getSelectableNodeIds(run.map, run.currentNodeId);
   if (!selectable.includes(nodeId)) return run;
   const node = run.map.find((n) => n.id === nodeId);
@@ -869,7 +997,7 @@ export function enterMapNode(run: RunState, nodeId: string): RunState {
   }
 
   if (node.type === 'checkpoint') {
-    const built = buildActiveCheckpoint(next);
+    const built = buildActiveCheckpoint(next, { isCoop: opts?.isCoop });
     next.activeCheckpoint = built.checkpoint;
     next.visitedPioneers = next.visitedPioneers.includes(built.checkpoint.pioneerId)
       ? [...next.visitedPioneers]
@@ -879,7 +1007,21 @@ export function enterMapNode(run: RunState, nodeId: string): RunState {
     return next;
   }
 
+  if (node.type === 'event' && hasActiveRunRelic(next, 'cp_hackathon')) {
+    next.gold += 30;
+  }
+
   if (node.type === 'battle' || node.type === 'elite' || node.type === 'boss') {
+    // Save retry snapshot BEFORE entering battle when Retry Snapshot contract is armed
+    if (
+      !opts?.isCoop &&
+      hasActiveRunRelic(next, 'cp_checkpoint_restore') &&
+      !(next.runCounters?.retryActive)
+    ) {
+      next.retrySnapshot = cloneRunForRetrySnapshot(run);
+      next.runCounters = { ...(next.runCounters ?? {}), retryNodeId: node.floor };
+    }
+
     let enemyDefIds: string[];
     if (node.type === 'boss') {
       const bossPool = getBossPoolForAct(next.act);
@@ -897,19 +1039,10 @@ export function enterMapNode(run: RunState, nodeId: string): RunState {
     }
 
     let applyOneHpOpener = false;
-    const charges = { ...(next.relicCharges ?? {}) };
-    if (
-      node.type === 'battle' &&
-      next.relics.includes('one_hp_opener') &&
-      (charges.one_hp_opener ?? 0) > 0
-    ) {
-      applyOneHpOpener = true;
-      const left = Math.max(0, (charges.one_hp_opener ?? 1) - 1);
-      charges.one_hp_opener = left;
-      next.relicCharges = charges;
-      if (left === 0 && !(next.exhaustedRelics ?? []).includes('one_hp_opener')) {
-        next.exhaustedRelics = [...(next.exhaustedRelics ?? []), 'one_hp_opener'];
-      }
+    if (node.type === 'battle') {
+      const consumed = consumeRelicCharges(next, 'enter_normal');
+      next = consumed.run;
+      applyOneHpOpener = consumed.triggeredIds.includes('one_hp_opener');
     }
 
     next.battle = startBattle({
@@ -927,6 +1060,7 @@ export function enterMapNode(run: RunState, nodeId: string): RunState {
       relics: next.relics,
       exhaustedRelics: next.exhaustedRelics ?? [],
       relicCharges: next.relicCharges ?? {},
+      runCounters: next.runCounters ?? {},
       applyOneHpOpener,
       enemyDefIds,
     });
@@ -1083,6 +1217,27 @@ export function finalizeBattleIfEnded(run: RunState): RunState {
   };
 
   if (b.status === 'defeat') {
+    // Retry Snapshot (`cp_checkpoint_restore`): consume once & replay the node cleanly!
+    if (hasActiveRunRelic(updated, 'cp_checkpoint_restore') && updated.retrySnapshot) {
+      const snap = cloneRunForRetrySnapshot(updated.retrySnapshot);
+      const nextExhausted = [...(snap.exhaustedRelics ?? [])];
+      if (!nextExhausted.includes('cp_checkpoint_restore')) {
+        nextExhausted.push('cp_checkpoint_restore');
+      }
+      const nextCharges = { ...(snap.relicCharges ?? {}), cp_checkpoint_restore: 0 };
+      const retryReady: RunState = {
+        ...snap,
+        exhaustedRelics: nextExhausted,
+        relicCharges: nextCharges,
+        runCounters: { ...(snap.runCounters ?? {}), retryActive: 1 },
+        retrySnapshot: undefined,
+      };
+      const targetNodeId = updated.currentNodeId;
+      if (targetNodeId) {
+        return enterMapNode(retryReady, targetNodeId);
+      }
+      return retryReady;
+    }
     updated.phase = 'defeat';
     updated.finishedAtMs = Date.now();
     return updated;
@@ -1090,30 +1245,37 @@ export function finalizeBattleIfEnded(run: RunState): RunState {
 
   if (b.status === 'victory') {
     let winState: RunState = { ...updated };
+    // Clear retrySnapshot & apply -6 Max HP penalty if this win came from a triggered retry
+    winState.retrySnapshot = undefined;
+    if (winState.runCounters?.retryActive) {
+      winState.maxHp = Math.max(20, winState.maxHp - 6);
+      winState.hp = Math.min(winState.hp, winState.maxHp);
+      winState.runCounters = { ...(winState.runCounters ?? {}), retryActive: 0 };
+    }
     if (winState.relics.includes('cooldown_fan')) {
       winState.hp = Math.min(winState.maxHp, winState.hp + 5);
     }
     if (winState.relics.includes('github_sponsor') && p.openSourceCount >= 4) {
       winState.hp = Math.min(winState.maxHp, winState.hp + 6);
     }
-    // Gradient Descent (`梯度校准模块`): auto-refine 1 random card & heal +4 HP (4 wins)
-    const gradCharges = winState.relicCharges?.gradient_descent ?? 0;
-    if (winState.relics.includes('gradient_descent') && gradCharges > 0) {
-      winState.hp = Math.min(winState.maxHp, winState.hp + 4);
-      const upgradable = winState.deck.filter((c) => !c.upgraded && getCardDef(c.defId).upgrade);
-      if (upgradable.length > 0) {
-        const upPick = pickOneDeterministic(upgradable, winState.rngState);
-        winState.rngState = upPick.state;
-        winState.deck = winState.deck.map((c) =>
-          c.uid === upPick.item.uid ? { ...c, upgraded: true } : c
-        );
-      }
-      const left = Math.max(0, gradCharges - 1);
-      winState.relicCharges = { ...(winState.relicCharges ?? {}), gradient_descent: left };
-      if (left === 0 && !winState.exhaustedRelics.includes('gradient_descent')) {
-        winState.exhaustedRelics = [...winState.exhaustedRelics, 'gradient_descent'];
-      }
+    // Dragon Slayer (`cp_titan_go`): relative kills since pickup; +2 Max HP & +2 HP per kill
+    if (hasActiveRunRelic(winState, 'cp_titan_go')) {
+      const gained = b.enemies.length;
+      const prevKills = winState.runCounters?.titanKills ?? 0;
+      winState.runCounters = {
+        ...(winState.runCounters ?? {}),
+        titanKills: prevKills + gained,
+      };
+      winState.maxHp += gained * 2;
+      winState.hp = Math.min(winState.maxHp, winState.hp + gained * 2);
     }
+    // Generic K1 victory charge decrement (cp_zero_fixed_point, cp_pr_storm, cp_loss_inversion, cp_supercluster_sprint)
+    winState = consumeRelicCharges(winState, 'victory').run;
+
+    const speedrunBonus =
+      hasActiveRunRelic(winState, 'cp_turn_limit_oath') &&
+      b.turn <= (b.nodeType === 'battle' ? 4 : 6);
+
     winState.gold = Math.max(0, winState.gold + b.bonusGoldEarned + (b.isMimicBattle ? 50 : 0));
     if (b.bountyRefineGranted) {
       const upgradable = winState.deck.filter((c) => !c.upgraded && getCardDef(c.defId).upgrade);
@@ -1143,14 +1305,14 @@ export function finalizeBattleIfEnded(run: RunState): RunState {
         winState.finishedAtMs = Date.now();
         return winState;
       }
-      const r = buildReward(winState, 'boss');
+      const r = buildReward(winState, 'boss', { speedrunBonus });
       winState.reward = r.reward;
       winState.rngState = r.state;
       winState.battle = null;
       winState.phase = 'reward';
       return winState;
     }
-    const r = buildReward(winState, b.nodeType === 'elite' ? 'elite' : 'battle');
+    const r = buildReward(winState, b.nodeType === 'elite' ? 'elite' : 'battle', { speedrunBonus });
     if (b.isMimicBattle && !r.reward.relicId) {
       const mRelic = rollWeightedRelic(winState.characterId, winState.relics, r.state, [
         { rarity: 'rare', weight: 100 },
@@ -1287,6 +1449,7 @@ export function pickRewardCard(run: RunState, defId: string): RunState {
 
 export function skipRewardCards(run: RunState): RunState {
   if (!run.reward || run.reward.cardClaimed) return run;
+  if (hasActiveRunRelic(run, 'cp_compute_tithe')) return run;
   const bonus = run.relics.includes('virus_skip_tax') ? 0 : 25;
   return {
     ...run,
@@ -1353,7 +1516,8 @@ export function advanceToNextAct(run: RunState): RunState {
 export function rerollRewardCards(run: RunState): RunState {
   const freeReroll =
     run.relics.includes('free_reroll_chip') ||
-    run.relics.includes('open_crowdfund');
+    run.relics.includes('open_crowdfund') ||
+    hasActiveRunRelic(run, 'cp_compute_tithe');
   const rerollCost = freeReroll ? 0 : 20;
   const remaining =
     run.reward?.rerollsRemaining ?? (run.reward?.rerollUsed ? 0 : 1);
@@ -1361,9 +1525,11 @@ export function rerollRewardCards(run: RunState): RunState {
     return run;
   }
   const hasAxiomDraft = run.relics.includes('turing_axiom_draft');
-  const hasResidualLink = run.relics.includes('residual_link');
-  const choiceCount = 3 + (hasAxiomDraft ? 1 : 0);
-  const rollTier = run.reward.isBossReward ? 'boss' : hasResidualLink ? 'elite' : 'normal';
+  const hasMultimodal = hasActiveRunRelic(run, 'cp_multimodal_fusion');
+  const hasComputeTithe = hasActiveRunRelic(run, 'cp_compute_tithe');
+  const choiceCount = Math.max(1, 3 + (hasAxiomDraft ? 1 : 0) - (hasMultimodal ? 1 : 0));
+  const rollTier =
+    run.reward.isBossReward || hasComputeTithe ? 'boss' : 'normal';
   const rolled = rollCardChoices(run.characterId, run.rngState, choiceCount, rollTier);
   const nextRemaining = remaining - 1;
   return {
@@ -1444,6 +1610,7 @@ export const CAMP_PRUNE_HP_COST = 8;
 /** 剪枝：删除牌库中自选 1 张牌，但失去 8 点生命（需当前生命 > 8，绝不因删牌致死）。 */
 export function campPruneCard(run: RunState, cardUid: string): RunState {
   if (run.phase !== 'camp' || run.campDone) return run;
+  if (run.relics.includes('virus_purge_ban')) return run;
   if (run.hp <= CAMP_PRUNE_HP_COST) return run;
   if (!run.deck.some((c) => c.uid === cardUid)) return run;
   return {
@@ -1540,7 +1707,7 @@ export function buyShopGiftCard(run: RunState, itemId: string): RunState {
 
 export function purgeShopCard(run: RunState, cardUid: string): RunState {
   if (!run.shop || run.shop.purgeUsed) return run;
-  if (run.relics.includes('async_context_box')) return run;
+  if (run.relics.includes('async_context_box') || run.relics.includes('virus_purge_ban')) return run;
   const price = run.freeShopPurgeAvailable ? 0 : run.shop.purgePrice;
   if (run.gold < price) return run;
   if (!run.deck.some((c) => c.uid === cardUid)) return run;
@@ -2403,7 +2570,76 @@ export function openTreasureChest(run: RunState): RunState {
   return next;
 }
 
-export function chooseCheckpointOption(run: RunState, optionId: string): RunState {
+function rerollUnexploredMap(run: RunState): RunState {
+  const curNode = run.currentNodeId
+    ? run.map.find((n) => n.id === run.currentNodeId)
+    : undefined;
+  const curFloor = curNode?.floor ?? 0;
+  const rerollSeed = ((run.rngState ^ 0x5bd1e995 ^ Math.imul(curFloor + 1, 0x9e3779b1)) >>> 0) || 1337;
+  const nextRng = nextRand(rerollSeed).state;
+  const freshMap = generateActMap(rerollSeed, run.act);
+
+  const kept = run.map
+    .filter((n) => n.floor <= curFloor)
+    .map((n) => ({ ...n, nextIds: [...n.nextIds] }));
+  const future = freshMap
+    .filter((n) => n.floor > curFloor)
+    .map((n) => ({ ...n, nextIds: [...n.nextIds] }));
+  const nextFloorIds = future.filter((n) => n.floor === curFloor + 1).map((n) => n.id);
+  for (const n of kept) {
+    if (n.floor === curFloor) {
+      n.nextIds = nextFloorIds.length > 0 ? [...nextFloorIds] : n.nextIds;
+    }
+  }
+  const prevStacks = run.runCounters?.mapMctsStacks ?? 0;
+  return {
+    ...run,
+    rngState: nextRng,
+    map: [...kept, ...future],
+    runCounters: {
+      ...(run.runCounters ?? {}),
+      mapMctsStacks: prevStacks + 1,
+    },
+  };
+}
+
+/** Manual "重算星图" map action (`cp_map_mcts`): consumes 1 charge, rerolls unexplored floors, +8% Elite max HP permanently. */
+export function rerollActMap(run: RunState): RunState {
+  if (run.phase !== 'map' || !hasActiveRunRelic(run, 'cp_map_mcts')) return run;
+  const charges = { ...(run.relicCharges ?? {}) };
+  const left = charges.cp_map_mcts ?? 0;
+  if (left <= 0) return run;
+  let next = rerollUnexploredMap(run);
+  const nextLeft = left - 1;
+  charges.cp_map_mcts = nextLeft;
+  next.relicCharges = charges;
+  if (nextLeft === 0 && !(next.exhaustedRelics ?? []).includes('cp_map_mcts')) {
+    next.exhaustedRelics = [...(next.exhaustedRelics ?? []), 'cp_map_mcts'];
+  }
+  return next;
+}
+
+/** Solo battle wrapper for Tenuki (`cp_tenuki`). */
+export function runTriggerTenuki(run: RunState): RunState {
+  if (run.phase !== 'battle' || !run.battle) return run;
+  const nextBattle = triggerTenuki(run.battle);
+  if (nextBattle === run.battle) return run;
+  return finalizeBattleIfEnded({ ...run, battle: nextBattle });
+}
+
+/** Solo battle wrapper for Ko Takeback (`cp_ko_takeback`). */
+export function runTriggerKoTakeback(run: RunState): RunState {
+  if (run.phase !== 'battle' || !run.battle) return run;
+  const nextBattle = triggerKoTakeback(run.battle);
+  if (nextBattle === run.battle) return run;
+  return { ...run, battle: nextBattle };
+}
+
+export function chooseCheckpointOption(
+  run: RunState,
+  optionId: string,
+  payload?: CheckpointChoicePayload
+): RunState {
   if (
     run.phase !== 'checkpoint' ||
     !run.activeCheckpoint ||
@@ -2414,6 +2650,7 @@ export function chooseCheckpointOption(run: RunState, optionId: string): RunStat
   const roll = run.activeCheckpoint.options.find((o) => o.id === optionId);
   if (!roll) return run;
   const def = getCheckpointOptionDef(roll.id);
+  const pioneerMythicPool = MYTHIC_CARDS_BY_PIONEER[run.activeCheckpoint.pioneerId] ?? [];
 
   let next: RunState = {
     ...run,
@@ -2421,14 +2658,7 @@ export function chooseCheckpointOption(run: RunState, optionId: string): RunStat
     relics: [...run.relics],
     exhaustedRelics: [...(run.exhaustedRelics ?? [])],
     relicCharges: { ...(run.relicCharges ?? {}) },
-  };
-
-  const upgradeRandom = (count: number) => {
-    const upgradable = next.deck.filter((c) => !c.upgraded && getCardDef(c.defId).upgrade);
-    const shuffled = shuffleDeterministic(upgradable, next.rngState);
-    next.rngState = shuffled.state;
-    const pickedUids = new Set(shuffled.items.slice(0, count).map((c) => c.uid));
-    next.deck = next.deck.map((c) => (pickedUids.has(c.uid) ? { ...c, upgraded: true } : c));
+    runCounters: { ...(run.runCounters ?? {}) },
   };
 
   const reduceMaxHp = (delta: number) => {
@@ -2446,25 +2676,56 @@ export function chooseCheckpointOption(run: RunState, optionId: string): RunStat
     }
   };
 
+  // Helper to resolve selected mythic card IDs (with safe deterministic fallback if omitted)
+  const resolveMythicPicks = (count: number): string[] => {
+    const requested = (payload?.selectedMythicIds ?? []).filter((id) =>
+      pioneerMythicPool.includes(id)
+    );
+    if (requested.length >= count) return requested.slice(0, count);
+    const out = [...requested];
+    for (const id of pioneerMythicPool) {
+      if (out.length >= count) break;
+      if (!out.includes(id)) out.push(id);
+    }
+    return out;
+  };
+
   // Declarative in-place card transforms shared with event outcomes.
   if (def.transformCards) {
     next = transformDeckCards(next, def.transformCards);
   }
 
   switch (roll.id) {
-    // ===== 1. 图灵初火 TURING-0 =====
-    case 't1_tape_prune': {
-      const basics = next.deck.filter((c) => Boolean(getCardDef(c.defId).starter));
-      const shuffled = shuffleDeterministic(basics, next.rngState);
-      next.rngState = shuffled.state;
-      const dropUids = new Set(shuffled.items.slice(0, 2).map((c) => c.uid));
-      next.deck = next.deck.filter((c) => !dropUids.has(c.uid));
-      next.gold += 35;
+    // ===== 1. 图灵初火 TURING-0 (9) =====
+    case 't1_recursive_axiom':
+    case 't1_tape_order':
+    case 't2_zero_fixed_point':
+    case 't3_axiom_draft':
+    case 't3_turn_limit_oath': {
+      grantOptionPlugins();
       break;
     }
-    case 't1_axiom_preheat': {
-      upgradeRandom(2);
-      next.gold += 30;
+    case 't1_undecidable_prune': {
+      const targetUid = payload?.selectedCardUids?.[0];
+      const chosen =
+        (targetUid ? next.deck.find((c) => c.uid === targetUid) : undefined) ?? next.deck[0];
+      if (chosen) {
+        const chosenKind = getCardDef(chosen.defId).kind;
+        next.deck = next.deck.filter((c) => c.uid !== chosen.uid);
+        const sameKindUpgradable = next.deck.filter(
+          (c) =>
+            !c.upgraded &&
+            getCardDef(c.defId).kind === chosenKind &&
+            Boolean(getCardDef(c.defId).upgrade)
+        );
+        if (sameKindUpgradable.length > 0) {
+          const upPick = pickOneDeterministic(sameKindUpgradable, next.rngState);
+          next.rngState = upPick.state;
+          next.deck = next.deck.map((c) =>
+            c.uid === upPick.item.uid ? { ...c, upgraded: true } : c
+          );
+        }
+      }
       break;
     }
     case 't2_cold_start_1hp': {
@@ -2477,90 +2738,76 @@ export function chooseCheckpointOption(run: RunState, optionId: string): RunStat
       next.hp = Math.max(1, next.hp - 8);
       break;
     }
-    case 't3_turing_mythic': {
-      if (roll.cardIds?.[0]) {
-        next.deck.push(makeDeckCard(next, roll.cardIds[0]));
+    case 't3_incompleteness': {
+      next = removeRandomCardsPreferringNonBasic(next, 2, true);
+      for (const mid of resolveMythicPicks(1)) {
+        next = addCardToRunDeck(next, mid, false);
       }
-      reduceMaxHp(12);
-      next.deck.push(makeDeckCard(next, 'hallucination_noise'));
-      break;
-    }
-    case 't3_axiom_draft': {
       grantOptionPlugins();
       break;
     }
 
-    // ===== 2. 注意力始祖 ATTN-17 =====
-    case 'a1_multihead_preload': {
+    // ===== 2. 注意力始祖 ATTN-17 (9) =====
+    case 'a1_self_attention':
+    case 'a1_full_attention':
+    case 'a1_autoregressive':
+    case 'a2_thread_lock':
+    case 'a2_multimodal_fusion':
+    case 'a3_bounded_decode':
+    case 'a3_streaming_cache': {
       grantOptionPlugins();
       break;
     }
-    case 'a1_rare_airdrop': {
-      if (roll.relicIds?.[0]) {
-        next = equipRelicOntoRun(next, roll.relicIds[0]);
-      }
-      break;
-    }
-    case 'a2_overclock_slot': {
-      if (roll.relicIds?.[0]) {
-        next = equipRelicOntoRun(next, roll.relicIds[0]);
-      }
-      reduceMaxHp(10);
-      break;
-    }
-    case 'a2_focus_retain': {
+    case 'a2_scatter_matrix': {
       grantOptionPlugins();
+      reduceMaxHp(5);
       break;
     }
-    case 'a3_attn_mythic': {
-      if (roll.cardIds?.[0]) {
-        next.deck.push(makeDeckCard(next, roll.cardIds[0]));
+    case 'a3_dual_distill': {
+      for (const mid of resolveMythicPicks(2)) {
+        next = addCardToRunDeck(next, mid, false);
       }
-      reduceMaxHp(12);
-      next.gold = Math.max(0, next.gold - 50);
-      break;
-    }
-    case 'a3_high_heat': {
+      reduceMaxHp(16);
       grantOptionPlugins();
       break;
     }
 
-    // ===== 3. 开源布道者 FOSS-89 =====
-    case 'f1_angel_funding': {
-      next.gold += 150;
+    // ===== 3. 开源布道者 FOSS-89 (9) =====
+    case 'f1_hackathon': {
+      grantOptionPlugins();
       next.freeShopPurgeAvailable = true;
       break;
     }
-    case 'f1_class_gift': {
+    case 'f1_git_fork': {
+      const targetUid = payload?.selectedCardUids?.[0];
+      const candidates = next.deck.filter((c) => getCardDef(c.defId).rarity !== 'mythic');
+      const chosen =
+        (targetUid ? candidates.find((c) => c.uid === targetUid) : undefined) ?? candidates[0];
+      if (chosen) {
+        const copy: CardInstance = {
+          uid: `d_${next.nextUid++}`,
+          defId: chosen.defId,
+          upgraded: true,
+          costDelta: (chosen.costDelta ?? 0) - 1,
+          forceInnate: chosen.forceInnate,
+        };
+        next.deck.push(copy);
+      }
+      break;
+    }
+    case 'f1_code_review':
+    case 'f2_pr_storm':
+    case 'f2_gpl_copyleft':
+    case 'f3_compute_tithe': {
       grantOptionPlugins();
       break;
     }
-    case 'f2_starter_swap_mythic': {
-      const starterRelicId = getCharacterDef(next.characterId).startingRelicId;
-      next.relics = next.relics.filter((id) => id !== starterRelicId);
+    case 'f2_merge_conflict': {
+      next = removeRandomCardsPreferringNonBasic(next, 2, true);
       if (roll.cardIds?.[0]) {
-        next.deck.push(makeDeckCard(next, roll.cardIds[0]));
+        next = addCardToRunDeck(next, roll.cardIds[0], true);
       }
-      if (roll.relicIds?.[0]) {
-        next = equipRelicOntoRun(next, roll.relicIds[0]);
-      }
-      break;
-    }
-    case 'f2_pawn_hp_dual': {
-      for (const rid of roll.relicIds ?? []) {
-        next = equipRelicOntoRun(next, rid);
-      }
-      const loss = Math.max(1, Math.round(next.hp * 0.25));
-      next.hp = Math.max(1, next.hp - loss);
-      break;
-    }
-    case 'f3_fork_mythic_epic': {
-      for (const cid of roll.cardIds ?? []) {
-        next = addCardToRunDeck(next, cid);
-      }
-      reduceMaxHp(10);
-      next.deck.push(makeDeckCard(next, 'rate_limit_block'));
-      next.deck.push(makeDeckCard(next, 'hallucination_noise'));
+      next.gold = Math.max(0, next.gold - 50);
       break;
     }
     case 'f3_crowdfund': {
@@ -2568,135 +2815,119 @@ export function chooseCheckpointOption(run: RunState, optionId: string): RunStat
       reduceMaxHp(10);
       break;
     }
+    case 'f3_open_mythic': {
+      for (const mid of resolveMythicPicks(1)) {
+        next = addCardToRunDeck(next, mid, true);
+      }
+      next.gold += 60;
+      grantOptionPlugins();
+      break;
+    }
 
-    // ===== 4. 反向传播先驱 BACKPROP-86 =====
-    case 'b1_loss_calibration': {
-      next.maxHp += 6;
-      next.hp = Math.min(next.maxHp, next.hp + 6);
-      upgradeRandom(2);
-      break;
-    }
-    case 'b1_gradient_step': {
+    // ===== 4. 反向传播先驱 BACKPROP-86 (9) =====
+    case 'b1_error_backprop':
+    case 'b1_last_relay':
+    case 'b1_momentum':
+    case 'b2_overflow_nuke':
+    case 'b2_loss_inversion':
+    case 'b2_gradient_revenge':
+    case 'b3_checkpoint_restore':
+    case 'b3_biphasic_lr': {
       grantOptionPlugins();
       break;
     }
-    case 'b2_error_signal': {
+    case 'b3_overfit_zero': {
+      for (const mid of resolveMythicPicks(1)) {
+        const card: CardInstance = {
+          uid: `d_${next.nextUid++}`,
+          defId: mid,
+          upgraded: false,
+          costDelta: -1,
+        };
+        next.deck.push(card);
+      }
       grantOptionPlugins();
-      next.hp = Math.max(1, next.hp - 12);
       break;
     }
-    case 'b2_weight_mutation': {
-      for (const cid of roll.cardIds ?? []) {
-        next = addCardToRunDeck(next, cid, true);
+
+    // ===== 5. 博弈棋圣 ALPHAGO-16 (9) =====
+    case 'g1_thick_shape':
+    case 'g1_atari':
+    case 'g2_handicap':
+    case 'g2_tenuki':
+    case 'g3_ko_takeback':
+    case 'g3_titan_go': {
+      grantOptionPlugins();
+      break;
+    }
+    case 'g1_spirit_stone': {
+      const targetUid = payload?.selectedCardUids?.[0];
+      const chosen =
+        (targetUid ? next.deck.find((c) => c.uid === targetUid) : undefined) ?? next.deck[0];
+      if (chosen) {
+        next.deck = next.deck.map((c) =>
+          c.uid === chosen.uid ? { ...c, upgraded: true, forceInnate: true } : c
+        );
+      }
+      break;
+    }
+    case 'g2_map_mcts': {
+      grantOptionPlugins();
+      next = rerollUnexploredMap(next);
+      break;
+    }
+    case 'g3_shusaku_scroll': {
+      for (const mid of ['myth_move_37', 'myth_mcts_foresight']) {
+        next.deck.push({
+          uid: `d_${next.nextUid++}`,
+          defId: mid,
+          upgraded: false,
+          costDelta: 1,
+        });
       }
       reduceMaxHp(8);
-      next.deck.push(makeDeckCard(next, 'hallucination_noise'));
-      break;
-    }
-    case 'b3_backprop_mythic': {
-      if (roll.cardIds?.[0]) {
-        next.deck.push(makeDeckCard(next, roll.cardIds[0]));
-      }
-      reduceMaxHp(10);
-      next.hp = Math.max(1, next.hp - Math.round(next.hp * 0.2));
-      break;
-    }
-    case 'b3_overfit_gamble': {
-      grantOptionPlugins();
-      reduceMaxHp(12);
       break;
     }
 
-    // ===== 5. 博弈棋圣 ALPHAGO-16 =====
-    case 'g1_opening_joseki': {
+    // ===== 6. 缩放预言家 SCALING-20 (9) =====
+    case 's1_scale_shift':
+    case 's1_relu_gate':
+    case 's1_moore':
+    case 's2_fp4_blood':
+    case 's2_supercluster_sprint':
+    case 's3_scaling_law_pact':
+    case 's3_emergence_phase': {
       grantOptionPlugins();
       break;
     }
-    case 'g1_board_reading': {
-      next.gold += 45;
-      const upgradableBasics = next.deck.filter(
-        (c) => !c.upgraded && Boolean(getCardDef(c.defId).starter) && getCardDef(c.defId).upgrade
-      );
-      const pool =
-        upgradableBasics.length > 0
-          ? upgradableBasics
-          : next.deck.filter((c) => !c.upgraded && getCardDef(c.defId).upgrade);
-      if (pool.length > 0) {
-        const up = pickOneDeterministic(pool, next.rngState);
-        next.rngState = up.state;
-        next.deck = next.deck.map((c) => (c.uid === up.item.uid ? { ...c, upgraded: true } : c));
+    case 's2_overparam': {
+      const copies: CardInstance[] = [];
+      for (const c of next.deck) {
+        const cDef = getCardDef(c.defId);
+        if (cDef.isToken || cDef.kind === 'status' || cDef.giftCard) continue;
+        copies.push({
+          uid: `d_${next.nextUid++}`,
+          defId: c.defId,
+          upgraded: c.upgraded,
+          costDelta: c.costDelta,
+          forceInnate: c.forceInnate,
+        });
       }
-      break;
-    }
-    case 'g2_ko_fight': {
+      next.deck.push(...copies);
       grantOptionPlugins();
       reduceMaxHp(8);
       break;
     }
-    case 'g2_mcts_prune': {
-      const basics = next.deck.filter((c) => Boolean(getCardDef(c.defId).starter));
-      const shuffled = shuffleDeterministic(basics, next.rngState);
-      next.rngState = shuffled.state;
-      const dropUids = new Set(shuffled.items.slice(0, 3).map((c) => c.uid));
-      next.deck = next.deck.filter((c) => !dropUids.has(c.uid));
-      if (roll.relicIds?.[0]) {
-        next = equipRelicOntoRun(next, roll.relicIds[0]);
-      }
-      next.gold = Math.max(0, next.gold - 80);
-      break;
-    }
-    case 'g3_alphago_mythic': {
-      if (roll.cardIds?.[0]) {
-        next.deck.push(makeDeckCard(next, roll.cardIds[0]));
+    case 's3_pretrain_lock': {
+      for (const mid of resolveMythicPicks(1)) {
+        next.deck.push({
+          uid: `d_${next.nextUid++}`,
+          defId: mid,
+          upgraded: false,
+          forceInnate: true,
+        });
       }
       reduceMaxHp(10);
-      next.deck.push(makeDeckCard(next, 'rate_limit_block'));
-      break;
-    }
-    case 'g3_endgame_fortress': {
-      grantOptionPlugins();
-      break;
-    }
-
-    // ===== 6. 缩放预言家 SCALING-20 =====
-    case 's1_compute_subsidy': {
-      next.gold += 95;
-      if (roll.relicIds?.[0]) {
-        next = equipRelicOntoRun(next, roll.relicIds[0]);
-      }
-      break;
-    }
-    case 's1_chinchilla_ratio': {
-      grantOptionPlugins();
-      break;
-    }
-    case 's2_relic_reforge': {
-      const starterRelicId = getCharacterDef(next.characterId).startingRelicId;
-      next.relics = next.relics.filter((id) => id !== starterRelicId);
-      if (roll.relicIds?.[0]) {
-        next = equipRelicOntoRun(next, roll.relicIds[0]);
-      }
-      break;
-    }
-    case 's2_heavy_arsenal': {
-      for (const cid of roll.cardIds ?? []) {
-        next = addCardToRunDeck(next, cid);
-      }
-      next.maxHp += 10;
-      next.hp = Math.min(next.maxHp, next.hp + 10);
-      next.deck.push(makeDeckCard(next, 'rate_limit_block'));
-      next.deck.push(makeDeckCard(next, 'hallucination_noise'));
-      break;
-    }
-    case 's3_scaling_mythic': {
-      if (roll.cardIds?.[0]) {
-        next.deck.push(makeDeckCard(next, roll.cardIds[0]));
-      }
-      reduceMaxHp(10);
-      next.gold = Math.max(0, next.gold - 40);
-      break;
-    }
-    case 's3_scaling_law_pact': {
       grantOptionPlugins();
       break;
     }
@@ -2770,17 +3001,37 @@ export function loadRun(): RunState | null {
           if (virusId && !relics.includes(virusId)) relics.push(virusId);
         }
       }
-      return {
+      const normalized: RunState = {
         ...parsed,
         relics,
         relicCharges,
         exhaustedRelics: Array.isArray(parsed.exhaustedRelics) ? parsed.exhaustedRelics : [],
+        runCounters:
+          parsed.runCounters && typeof parsed.runCounters === 'object'
+            ? { ...parsed.runCounters }
+            : {},
+        retrySnapshot: parsed.retrySnapshot
+          ? { ...parsed.retrySnapshot, retrySnapshot: undefined }
+          : undefined,
         freeShopPurgeAvailable: Boolean(parsed.freeShopPurgeAvailable),
         act: parsed.act === 2 || parsed.act === 3 ? parsed.act : 1,
         visitedPioneers: Array.isArray(parsed.visitedPioneers) ? parsed.visitedPioneers : [],
         totalFloorsCleared: parsed.totalFloorsCleared ?? parsed.floor ?? 0,
         activeCheckpoint: parsed.activeCheckpoint ?? null,
       };
+      // Migrate unresolved checkpoints referencing removed pre-v2.1 option IDs
+      if (
+        normalized.activeCheckpoint &&
+        !normalized.activeCheckpoint.resolvedOptionId &&
+        normalized.activeCheckpoint.options.some((o) => !CHECKPOINT_OPTIONS[o.id])
+      ) {
+        const rebuilt = buildActiveCheckpoint(normalized, {
+          forcedPioneerId: normalized.activeCheckpoint.pioneerId,
+        });
+        normalized.activeCheckpoint = rebuilt.checkpoint;
+        normalized.rngState = rebuilt.state;
+      }
+      return normalized;
     }
     return null;
   } catch {

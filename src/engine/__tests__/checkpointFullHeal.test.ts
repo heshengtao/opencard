@@ -13,7 +13,7 @@ import { applyCoopAction, createCoopRoomState, joinCoopRoom } from '../coop';
 import { CHECKPOINT_OPTIONS, getCheckpointOptionDef } from '../data/checkpoints';
 import { localizeCheckpointOption } from '../../i18n';
 
-function makeCpRun(hp: number, maxHp = 76) {
+function makeCpRun(pioneerId: 'turing_spark' | 'backprop_forge', optionId: string, slot: 1 | 2 | 3, hp: number, maxHp = 76) {
   const base = enterMapNode(createInitialRun('deepseek', 909), 'f0_c0');
   return {
     ...base,
@@ -22,8 +22,8 @@ function makeCpRun(hp: number, maxHp = 76) {
     deck: base.deck.map((c) => ({ ...c, upgraded: false })),
     activeCheckpoint: {
       ...base.activeCheckpoint!,
-      pioneerId: 'backprop_forge' as const,
-      options: [{ id: 'b1_loss_calibration', slot: 1 as const }],
+      pioneerId,
+      options: [{ id: optionId, slot }],
     },
   };
 }
@@ -130,36 +130,35 @@ describe('Chapter clear full-HP restore & full-HP checkpoint options', () => {
     expect(next.playerRuns.p2.hp).toBe(next.playerRuns.p2.maxHp);
   });
 
-  it('b1_loss_calibration is now non-heal gradient preheat: +6 Max HP and 2 random refinements (never +18 HP heal)', () => {
-    const full = chooseCheckpointOption(makeCpRun(76, 76), 'b1_loss_calibration');
-    expect(full.maxHp).toBe(82);
-    expect(full.hp).toBe(82);
-    expect(full.deck.filter((c) => c.upgraded).length).toBe(2);
+  it('t1_undecidable_prune and b3_checkpoint_restore never grant instant current-HP heal', () => {
+    const pruneRun = makeCpRun('turing_spark', 't1_undecidable_prune', 1, 40, 76);
+    const chosenUid = pruneRun.deck[0].uid;
+    const chosenKind = pruneRun.deck[0].defId;
+    const pruned = chooseCheckpointOption(pruneRun, 't1_undecidable_prune', {
+      selectedCardUids: [chosenUid],
+    });
+    expect(pruned.hp).toBe(40);
+    expect(pruned.deck.length).toBe(pruneRun.deck.length - 1);
+    expect(pruned.deck.some((c) => c.uid === chosenUid)).toBe(false);
+    expect(pruned.deck.filter((c) => c.upgraded).length).toBe(1);
+    expect(chosenKind).toBeTruthy();
 
-    // Even if exercised below max HP, it must NOT run the old instant +18 HP heal:
-    // expected HP = min(82, 40 + 6) = 46 (old heal produced 58).
-    const hurt = chooseCheckpointOption(makeCpRun(40, 76), 'b1_loss_calibration');
-    expect(hurt.maxHp).toBe(82);
-    expect(hurt.hp).toBe(46);
-    expect(hurt.deck.filter((c) => c.upgraded).length).toBe(2);
-    expect(hurt.activeCheckpoint?.resolvedOptionId).toBe('b1_loss_calibration');
+    const retryRun = makeCpRun('backprop_forge', 'b3_checkpoint_restore', 3, 50, 76);
+    const afterRetry = chooseCheckpointOption(retryRun, 'b3_checkpoint_restore');
+    expect(afterRetry.hp).toBe(50);
+    expect(afterRetry.relics).toContain('cp_checkpoint_restore');
+    expect(afterRetry.activeCheckpoint?.resolvedOptionId).toBe('b3_checkpoint_restore');
   });
 
-  it('localized checkpoint texts and pool contain no instant current-HP heal benefit', () => {
-    const def = getCheckpointOptionDef('b1_loss_calibration');
-    expect(def.name).toBe('反向梯度预热');
-    expect(def.benefitTemplate).not.toContain('恢复');
-    expect(def.benefitTemplate).toContain('最大生命 +6');
-    expect(def.benefitTemplate).toContain('精炼');
-
-    const en = localizeCheckpointOption(def, 'en');
-    expect(en.name).toBe('Backprop Preheat');
-    expect(en.benefitTemplate).not.toMatch(/Restore\s+18\s+HP/i);
-    expect(en.benefitTemplate).toMatch(/Max HP|Refine/i);
-
+  it('all 54 localized checkpoint texts contain no instant current-HP heal benefit', () => {
+    expect(Object.keys(CHECKPOINT_OPTIONS).length).toBe(54);
     for (const opt of Object.values(CHECKPOINT_OPTIONS)) {
-      const ben = opt.benefitTemplate;
-      expect(ben).not.toMatch(/立刻恢复\s*\d+\s*点生命|立即恢复\s*\d+\s*点生命/);
+      expect(opt.benefitTemplate).not.toMatch(/立刻恢复\s*\d+\s*点生命|立即恢复\s*\d+\s*点生命|恢复\s*\d+\s*点生命/);
+      const en = localizeCheckpointOption(opt, 'en');
+      expect(en.benefitTemplate).not.toMatch(/Restore\s+\d+\s+HP|Heal\s+\d+\s+HP/i);
     }
+    const def = getCheckpointOptionDef('t1_undecidable_prune');
+    expect(def.name).toBe('停机裁剪');
+    expect(localizeCheckpointOption(def, 'en').name).toBe('Halt Pruning');
   });
 });

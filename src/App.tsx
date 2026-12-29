@@ -45,6 +45,7 @@ import {
   pickBossRewardRelic,
   pickRewardCard,
   purgeShopCard,
+  rerollActMap,
   rerollRewardCards,
   returnToMap,
   runBeginEndTurn,
@@ -53,6 +54,8 @@ import {
   runPlayCard,
   runResolvePendingHandChoice,
   runStepEnemyTurn,
+  runTriggerKoTakeback,
+  runTriggerTenuki,
   saveRun,
   skipRewardCards,
 } from './engine/run';
@@ -632,6 +635,8 @@ function GameApp() {
           }
           onFinishEnemyPhase={() => updateRun((r) => runFinishEnemyPhaseToNextTurn(r))}
           onFinalizeBattle={() => updateRun((r) => finalizeBattleIfEnded(r))}
+          onTenuki={() => updateRun((r) => runTriggerTenuki(r))}
+          onKoTakeback={() => updateRun((r) => runTriggerKoTakeback(r))}
           onReturnHome={() => setPhase('home')}
           onRestartRun={() => {
             clearSave();
@@ -650,9 +655,11 @@ function GameApp() {
           gold={run.gold}
           freeReroll={
             run.relics.includes('free_reroll_chip') ||
-            run.relics.includes('open_crowdfund')
+            run.relics.includes('open_crowdfund') ||
+            run.relics.includes('cp_compute_tithe')
           }
           noSkipGold={run.relics.includes('virus_skip_tax')}
+          disableSkip={run.relics.includes('cp_compute_tithe')}
           onPickCard={(defId) => updateRun((r) => pickRewardCard(r, defId))}
           onSkipCards={() => updateRun((r) => skipRewardCards(r))}
           onReroll={() => updateRun((r) => rerollRewardCards(r))}
@@ -667,7 +674,7 @@ function GameApp() {
       return (
         <CheckpointScreen
           run={run}
-          onChoose={(id) => updateRun((r) => chooseCheckpointOption(r, id))}
+          onChoose={(id, payload) => updateRun((r) => chooseCheckpointOption(r, id, payload))}
           onLeave={() => updateRun((r) => returnToMap(r))}
         />
       );
@@ -768,6 +775,7 @@ function GameApp() {
         <MapScreen
           run={run}
           onEnterNode={(nodeId) => updateRun((r) => enterMapNode(r, nodeId))}
+          onRerollMap={() => updateRun((r) => rerollActMap(r))}
           onOpenDeck={() => setShowDeck(true)}
           onGoHome={() => setPhase('home')}
           onOpenSettings={openSettings}

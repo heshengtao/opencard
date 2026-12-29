@@ -93,6 +93,7 @@ export function RewardModal({
   gold,
   freeReroll = false,
   noSkipGold = false,
+  disableSkip = false,
   onPickCard,
   onSkipCards,
   onReroll,
@@ -104,6 +105,7 @@ export function RewardModal({
   gold: number;
   freeReroll?: boolean;
   noSkipGold?: boolean;
+  disableSkip?: boolean;
   onPickCard: (defId: string) => void;
   onSkipCards: () => void;
   onReroll: () => void;
@@ -154,11 +156,15 @@ export function RewardModal({
       ? `Skip cards & enter Act ${nextAct} (Full HP Restore) →`
       : `直接进入${nextActDef.name}（补满生命值）→`
     : ui.reward.returnDirect;
-  const skipLabel = noSkipGold
+  const skipLabel = disableSkip
     ? isEn
-      ? 'Skip (+0 Gold)'
-      : '跳过 (+0 金币)'
-    : ui.reward.skipBtn;
+      ? 'Cannot Skip (Tithe)'
+      : '什一税不可跳过'
+    : noSkipGold
+      ? isEn
+        ? 'Skip (+0 Gold)'
+        : '跳过 (+0 金币)'
+      : ui.reward.skipBtn;
   const rerollLabel = freeReroll
     ? `${ui.reward.rerollFreeBtn}${rerollsLeft > 1 ? ` (${rerollsLeft})` : ''}`
     : ui.reward.rerollBtn;
@@ -618,6 +624,7 @@ export function RewardModal({
                     textColor="#181A1F"
                     icon={<ShardIcon size={15} />}
                     onClick={onSkipCards}
+                    disabled={disableSkip}
                     className="h-[46px] min-w-[196px]"
                   >
                     {skipLabel}
@@ -774,6 +781,7 @@ export function RewardModal({
                       textColor="#181A1F"
                       icon={<ShardIcon size={13} />}
                       onClick={onSkipCards}
+                      disabled={disableSkip}
                       className="h-10 flex-1"
                       contentClassName="flex h-full w-full items-center justify-center gap-1 whitespace-nowrap px-2 text-[11px] font-black"
                     >

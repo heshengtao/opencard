@@ -165,6 +165,8 @@ export function BattleScreen({
   onStepEnemyTurn,
   onFinishEnemyPhase,
   onFinalizeBattle,
+  onTenuki,
+  onKoTakeback,
   onReturnHome,
   coop,
 }: {
@@ -180,6 +182,8 @@ export function BattleScreen({
   onStepEnemyTurn?: (enemyUid: string) => void;
   onFinishEnemyPhase?: () => void;
   onFinalizeBattle?: () => void;
+  onTenuki?: () => void;
+  onKoTakeback?: () => void;
   onReturnHome: () => void;
   onRestartRun: () => void;
   coop?: BattleCoopConfig;
@@ -3010,6 +3014,50 @@ export function BattleScreen({
           onClose={() => setPileView(null)}
         />
       )}
+
+      {battle.status === 'ongoing' &&
+        !battle.pendingHandChoice &&
+        ((onTenuki &&
+          player.relics.includes('cp_tenuki') &&
+          !player.exhaustedRelics.includes('cp_tenuki') &&
+          !player.tenukiUsed) ||
+          (onKoTakeback &&
+            !coop &&
+            player.relics.includes('cp_ko_takeback') &&
+            !player.exhaustedRelics.includes('cp_ko_takeback') &&
+            !player.koTakebackUsed &&
+            Boolean(battle.koTakebackSnapshot))) && (
+          <div className="fixed right-3 top-[64px] z-[35] flex items-center gap-1.5 sm:right-4 sm:top-[72px]">
+            {onTenuki &&
+              player.relics.includes('cp_tenuki') &&
+              !player.exhaustedRelics.includes('cp_tenuki') &&
+              !player.tenukiUsed && (
+                <button
+                  type="button"
+                  data-battle-action="tenuki"
+                  onClick={onTenuki}
+                  className="touch-safe-button cursor-pointer border-[1.5px] border-[#181A1F] bg-[#0D9488] px-2.5 py-1 text-[11px] font-black tracking-[0.06em] text-[#FFFDF8] shadow-sm transition-transform hover:-translate-y-0.5"
+                >
+                  {locale === 'en' ? 'Tenuki' : '脱先'}
+                </button>
+              )}
+            {onKoTakeback &&
+              !coop &&
+              player.relics.includes('cp_ko_takeback') &&
+              !player.exhaustedRelics.includes('cp_ko_takeback') &&
+              !player.koTakebackUsed &&
+              Boolean(battle.koTakebackSnapshot) && (
+                <button
+                  type="button"
+                  data-battle-action="ko-takeback"
+                  onClick={onKoTakeback}
+                  className="touch-safe-button cursor-pointer border-[1.5px] border-[#181A1F] bg-[#F0BE00] px-2.5 py-1 text-[11px] font-black tracking-[0.06em] text-[#181A1F] shadow-sm transition-transform hover:-translate-y-0.5"
+                >
+                  {locale === 'en' ? 'Undo Turn' : '悔棋'}
+                </button>
+              )}
+          </div>
+        )}
 
       {showMapPreview && (
         <div
