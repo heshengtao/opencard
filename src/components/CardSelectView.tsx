@@ -5,13 +5,15 @@ import type { CardInstance, CardKind } from '../engine/types';
 import { useI18n } from '../i18n';
 import {
   canConfirmSelection,
+  computeBalancedCardLayout,
   normalizeSelectionBounds,
   pruneSelectionToAvailable,
+  splitIntoBalancedRows,
   toggleSelectionId,
 } from '../ui/cardSelection';
 import { useViewportSize } from '../ui/useViewportSize';
 import { ArkFrame } from './ArkShapes';
-import { CARD_BASE_H, CARD_BASE_W, CardView } from './CardView';
+import { CardView } from './CardView';
 import { SettingsButton } from './SettingsButton';
 
 export interface CardSelectItem {
@@ -125,18 +127,17 @@ export function CardSelectView({
   onConfirm,
   onCancel,
 }: CardSelectViewProps) {
-  const { locale, ui } = useI18n();
+  const { ui } = useI18n();
   const { isCompact, height: viewportHeight } = useViewportSize();
   const isPage = variant === 'page';
+  const isShortLandscape = !isCompact && viewportHeight < 520;
   const showFilters = showFilterBar ?? isPage;
   const bounds = useMemo(() => normalizeSelectionBounds({ min, max }), [min, max]);
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [kindFilter, setKindFilter] = useState<'all' | CardKind>('all');
-  const [regionSize, setRegionSize] = useState({ w: 900, h: 420 });
+  const [regionSize, setRegionSize] = useState({ w: 960, h: 460 });
   const regionRef = useRef<HTMLDivElement | null>(null);
-  const headerRef = useRef<HTMLDivElement | null>(null);
-  const footerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setSelectedIds([]);
@@ -162,27 +163,17 @@ export function CardSelectView({
       const cs = window.getComputedStyle(el);
       const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
       const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
-      const w = Math.max(120, el.clientWidth - padX || el.clientWidth || 360);
-      // Overlay panel height is content-driven (max-height only): deriving available card
-      // height from viewport minus measured header/footer avoids a flex-1 height collapse loop.
-      const panelBudgetH = Math.min(viewportHeight * (isCompact ? 0.86 : 0.76), viewportHeight - 32);
-      const chromeH = (headerRef.current?.offsetHeight ?? 0) + (footerRef.current?.offsetHeight ?? 0) + 5;
-      const overlayAvailH = Math.max(120, panelBudgetH - chromeH - 58);
       setRegionSize({
-        w,
-        h: isPage ? Math.max(120, el.clientHeight - padY || el.clientHeight || 360) : overlayAvailH,
+        w: Math.max(120, el.clientWidth - padX || el.clientWidth || 360),
+        h: Math.max(120, el.clientHeight - padY || el.clientHeight || 360),
       });
     };
     measure();
-    const hdr = headerRef.current;
-    const ftr = footerRef.current;
     if (typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(measure);
     ro.observe(el);
-    if (hdr) ro.observe(hdr);
-    if (ftr) ro.observe(ftr);
     return () => ro.disconnect();
-  }, [isPage, isCompact, viewportHeight, locale]);
+  }, [isPage, isCompact, viewportHeight]);
 
   const allIds = useMemo(() => items.map((it) => it.id), [items]);
   const effectiveSelected = useMemo(
@@ -198,30 +189,32 @@ export function CardSelectView({
   const displayItems =
     kindFilter === 'all' ? items : items.filter((it) => getCardDef(it.card.defId).kind === kindFilter);
 
-  // Column & card scale geometry. Page scrolls vertically for large decks; overlay constrains
-  // both width and height so the whole hand choice fits inside the floating panel over battle.
+  // Balanced explicit card rows: zero accidental CSS wrapping, clean 2x2 / 3+2 / 3+3 / 3+2+2 / 3+3+2
+  // on portrait phones and wide single/balanced rows on desktop and mobile landscape.
   const isHeroOffer = isPage && items.length > 0 && items.length <= 4;
-  const cols = isPage
-    ? isHeroOffer && regionSize.w >= 480
-      ? Math.max(1, items.length)
-      : regionSize.w < 480
-        ? 3
-        : 4
-    : isCompact
-      ? 3
-      : Math.min(Math.max(1, displayItems.length), 6);
-
-  const gap = isPage ? (regionSize.w < 480 ? 10 : 18) : isCompact ? 10 : 20;
-  const rows = Math.max(1, Math.ceil(Math.max(1, displayItems.length) / cols));
-  const maxScale = isHeroOffer && cols >= items.length ? 0.96 : 0.84;
-  const scaleFromW = (regionSize.w - 4 - gap * (cols - 1)) / (cols * CARD_BASE_W);
-  const scaleFromH = isPage
-    ? maxScale
-    : (regionSize.h - gap * (rows - 1)) / (rows * CARD_BASE_H);
-  const scale = Math.max(0.24, Math.min(maxScale, scaleFromW, scaleFromH));
-  const cardW = Math.round(CARD_BASE_W * scale);
-  const cardH = Math.round(CARD_BASE_H * scale);
-  const gridMaxW = Math.min(regionSize.w, cols * cardW + (cols - 1) * gap + 16);
+  const layout = computeBalancedCardLayout({
+    count: displayItems.length,
+    availableWidth: Math.min(regionSize.w, isPage ? 1560 : 1640),
+    availableHeight: isPage ? Infinity : regionSize.h,
+    isPortrait: isCompact,
+    isShortLandscape,
+    maxColsPortrait: 3,
+    maxColsWide: isPage ? 5 : 6,
+    minScale: 0.24,
+    maxScale: isPage
+      ? isHeroOffer
+        ? 0.96
+        : 0.84
+      : isCompact
+        ? displayItems.length === 4
+          ? 0.64
+          : 0.56
+        : 0.94,
+    colGap: isCompact ? 10 : isShortLandscape ? 14 : 22,
+    rowGap: isCompact ? 16 : isShortLandscape ? 12 : 22,
+  });
+  const cardRows = splitIntoBalancedRows(displayItems, layout.rowCounts);
+  const { cardW, cardH, scale } = layout;
 
   const handleToggle = (id: string) => {
     setSelectedIds(toggleSelectionId(effectiveSelected, id, bounds));
@@ -246,19 +239,30 @@ export function CardSelectView({
     <div className="flex w-full items-center justify-between gap-2">
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
-          <svg viewBox="0 0 18 22" width={isCompact ? 12 : 16} height={isCompact ? 15 : 20} className="shrink-0">
+          <svg viewBox="0 0 18 22" width={isCompact || isShortLandscape ? 12 : 16} height={isCompact || isShortLandscape ? 15 : 20} className="shrink-0">
             <polygon points="1,1 17,11 1,21" fill="#F0BE00" />
           </svg>
-          <h2 title={title} className={`truncate font-black tracking-[0.05em] text-[#181A1F] ${isCompact ? 'text-[16px]' : 'text-[22px]'}`}>
+          <h2
+            title={title}
+            className={`truncate font-black tracking-[0.05em] ${isPage ? 'text-[#181A1F]' : 'text-[#FFFDF8] drop-shadow-[0_2px_8px_rgba(0,0,0,0.65)]'} ${
+              isCompact || isShortLandscape ? 'text-[15.5px]' : 'text-[22px]'
+            }`}
+          >
             {title}
           </h2>
-          {enTag && !isCompact && (
-            <span className="shrink-0 font-mono-ui text-[12px] font-bold tracking-[0.14em] text-[#5B606B]">
+          {enTag && !isCompact && !isShortLandscape && (
+            <span className={`shrink-0 font-mono-ui text-[12px] font-bold tracking-[0.14em] ${isPage ? 'text-[#5B606B]' : 'text-[#E2E8F0]/75'}`}>
               {enTag.startsWith('//') ? enTag : `// ${enTag}`}
             </span>
           )}
         </div>
-        <p className={`mt-0.5 truncate pl-5 text-[#5B606B] ${isCompact ? 'text-[10px]' : 'text-[11.5px]'}`}>
+        <p
+          className={`mt-0.5 pl-5 ${
+            isPage
+              ? 'truncate text-[#5B606B]'
+              : 'leading-[1.3] text-[#E2E8F0]/90 drop-shadow-[0_1px_4px_rgba(0,0,0,0.6)]'
+          } ${isCompact || isShortLandscape ? 'text-[10px]' : 'text-[12px]'}`}
+        >
           {subtitle}
         </p>
       </div>
@@ -268,11 +272,13 @@ export function CardSelectView({
           fill="#F0BE00"
           stroke="#181A1F"
           strokeWidth={1.8}
-          className="h-[32px] shrink-0 sm:h-[38px]"
+          className={`${isShortLandscape ? 'h-[30px]' : 'h-[32px] sm:h-[38px]'} shrink-0`}
         >
           <span
             data-card-select-counter="true"
-            className={`flex h-full items-center whitespace-nowrap font-display font-black text-[#181A1F] ${isCompact ? 'px-2.5 text-[11px]' : 'px-3.5 text-[13px]'}`}
+            className={`flex h-full items-center whitespace-nowrap font-display font-black text-[#181A1F] ${
+              isCompact || isShortLandscape ? 'px-2.5 text-[11px]' : 'px-3.5 text-[13px]'
+            }`}
           >
             {ui.cardSelect.counter(effectiveSelected.length, bounds.max)}
           </span>
@@ -320,27 +326,35 @@ export function CardSelectView({
     <div
       ref={regionRef}
       data-scroll-region="card-select"
-      className={`game-scroll relative z-10 ${isPage ? 'min-h-0 flex-1 overflow-y-auto px-3 py-5 sm:px-8 sm:py-6' : 'flex-none overflow-hidden px-3 py-4 sm:px-6'}`}
+      className={`game-scroll relative z-10 min-h-0 flex-1 overflow-y-auto ${
+        isPage
+          ? 'flex flex-col px-3 py-5 sm:px-8 sm:py-6'
+          : isShortLandscape
+            ? 'flex flex-col px-3 pb-2 pt-3'
+            : 'flex flex-col px-3 py-3 sm:px-8 sm:py-4'
+      }`}
     >
       {displayItems.length === 0 ? (
-        <div className="flex min-h-[160px] items-center justify-center text-sm font-bold text-[#5B606B]">
+        <div
+          className={`m-auto flex min-h-[160px] items-center justify-center text-sm font-bold ${
+            isPage ? 'text-[#5B606B]' : 'text-[#E2E8F0]'
+          }`}
+        >
           {ui.deckModal.emptyPile}
         </div>
       ) : (
-        <div className={`flex w-full flex-col ${isPage ? 'min-h-full' : ''}`}>
-          <div className="m-auto w-full" style={{ maxWidth: `${gridMaxW}px` }}>
-            {/* Exact per-row track width (+6px anti-rounding slack, < 1 extra card) keeps full rows
-                at exactly `cols` items while flex-wrap centers a partial last row. */}
+        <div
+          className="m-auto flex w-full flex-col items-center py-2"
+          style={{ gap: `${layout.rowGap}px` }}
+        >
+          {cardRows.map((rowItems, rowIdx) => (
             <div
-              className="flex flex-wrap items-start justify-center"
-              style={{
-                width: `${cols * cardW + (cols - 1) * gap + 6}px`,
-                margin: '0 auto',
-                columnGap: `${gap}px`,
-                rowGap: `${gap + 10}px`,
-              }}
+              key={rowIdx}
+              data-card-select-row
+              className="flex flex-nowrap items-center justify-center"
+              style={{ gap: `${layout.colGap}px` }}
             >
-              {displayItems.map((item) => {
+              {rowItems.map((item) => {
                 const isSelected = effectiveSelected.includes(item.id);
                 return (
                   <button
@@ -362,7 +376,7 @@ export function CardSelectView({
                         transform: isSelected ? 'translateY(-8px)' : 'translateY(0px)',
                       }}
                     >
-                      <FocusCornerTriangles active={isSelected} size={15} />
+                      <FocusCornerTriangles active={isSelected} size={isShortLandscape ? 11 : 15} />
                       <CardView
                         instance={item.card}
                         scale={scale}
@@ -385,7 +399,7 @@ export function CardSelectView({
                 );
               })}
             </div>
-          </div>
+          ))}
         </div>
       )}
     </div>
@@ -397,7 +411,13 @@ export function CardSelectView({
         fill="#5C6D82"
         textColor="#FFFDF8"
         onClick={onCancel}
-        className={`${isCompact ? 'h-[40px] flex-1' : 'h-[46px] min-w-[180px]'}`}
+        className={`${
+          isCompact
+            ? 'h-[40px] flex-1'
+            : isShortLandscape
+              ? 'h-[36px] min-w-[140px]'
+              : 'h-[46px] min-w-[180px]'
+        }`}
         contentClassName="flex h-full w-full items-center justify-center whitespace-nowrap px-2 text-[12px] font-black sm:px-5 sm:text-[12.5px]"
         dataAttr={{ 'data-card-select-cancel': 'true' }}
       >
@@ -410,7 +430,13 @@ export function CardSelectView({
           textColor="#181A1F"
           disabled={effectiveSelected.length === 0}
           onClick={() => setSelectedIds([])}
-          className={isCompact ? 'h-[40px] w-[58px] shrink-0' : 'h-[46px] min-w-[120px]'}
+          className={
+            isCompact
+              ? 'h-[40px] w-[58px] shrink-0'
+              : isShortLandscape
+                ? 'h-[36px] min-w-[96px]'
+                : 'h-[46px] min-w-[120px]'
+          }
           contentClassName="flex h-full w-full items-center justify-center whitespace-nowrap px-2 text-[11.5px] font-black sm:text-[12px]"
           dataAttr={{ 'data-card-select-clear': 'true' }}
         >
@@ -426,7 +452,13 @@ export function CardSelectView({
         onClick={() => {
           if (canConfirm) onConfirm(effectiveSelected);
         }}
-        className={isCompact ? 'h-[40px] flex-[1.45]' : 'h-[46px] min-w-[200px]'}
+        className={
+          isCompact
+            ? 'h-[40px] flex-[1.45]'
+            : isShortLandscape
+              ? 'h-[36px] min-w-[160px]'
+              : 'h-[46px] min-w-[200px]'
+        }
         contentClassName="flex h-full w-full items-center justify-center gap-1.5 whitespace-nowrap px-2 text-[12px] font-black sm:px-5 sm:text-[12.5px]"
         dataAttr={{ 'data-card-select-confirm': 'true' }}
       >
@@ -471,30 +503,34 @@ export function CardSelectView({
     <div
       data-screen="card-select"
       data-variant="overlay"
-      className="fixed inset-0 z-[72] flex items-center justify-center overflow-hidden bg-[#181A1F]/42 p-3 backdrop-blur-[1px] sm:p-5"
+      data-overlay-frameless="true"
+      className="fixed inset-0 z-[72] flex flex-col overflow-hidden bg-[#0E1117]/74 backdrop-blur-[3px] select-none"
+      style={{
+        paddingTop: 'env(safe-area-inset-top, 0px)',
+        paddingBottom: 'env(safe-area-inset-bottom, 0px)',
+        paddingLeft: 'env(safe-area-inset-left, 0px)',
+        paddingRight: 'env(safe-area-inset-right, 0px)',
+      }}
       onClick={(e) => e.stopPropagation()}
       onContextMenu={(e) => e.preventDefault()}
     >
       <div
-        data-panel="card-select-overlay"
-        className="pointer-events-auto flex w-full max-w-[1180px] flex-col overflow-hidden border-2 border-[#181A1F] shadow-[0_24px_60px_rgba(0,0,0,0.42)]"
-        style={{
-          backgroundColor: 'rgba(250,246,236,0.92)',
-          maxHeight: isCompact ? '86dvh' : '76dvh',
-        }}
+        className={`relative z-20 w-full shrink-0 bg-gradient-to-b from-[#0E1117]/70 via-[#0E1117]/35 to-transparent ${
+          isShortLandscape ? 'px-4 pb-1 pt-2' : isCompact ? 'px-3.5 pb-1.5 pt-3.5' : 'px-8 pb-2 pt-5'
+        }`}
       >
-        <div className="flex h-[5px] w-full shrink-0">
-          <div className="w-28 bg-[#F0BE00]" />
-          <div className="flex-1 bg-[#181A1F]" />
-        </div>
-        <div ref={headerRef} className={`w-full shrink-0 border-b border-[#181A1F]/15 ${isCompact ? 'px-3 py-2' : 'px-6 py-3'}`}>
-          {headerInner}
-        </div>
-        {cardGrid}
-        <div ref={footerRef} className={`w-full shrink-0 border-t border-[#181A1F]/15 bg-[#FFFDF8]/80 ${isCompact ? 'px-3 py-2.5' : 'px-6 py-3.5'}`}>
+        <div className="mx-auto w-full max-w-[1640px]">{headerInner}</div>
+      </div>
+      {cardGrid}
+      <div
+        className={`relative z-20 w-full shrink-0 bg-gradient-to-t from-[#0E1117]/75 via-[#0E1117]/40 to-transparent ${
+          isShortLandscape ? 'px-4 pb-2 pt-1.5' : isCompact ? 'px-3.5 pb-3.5 pt-2' : 'px-8 pb-5 pt-3'
+        }`}
+      >
+        <div className="mx-auto w-full max-w-[1640px]">
           {actionButtons}
-          {footerNote && (
-            <p className="mt-1.5 text-center text-[10px] font-medium text-[#5B606B] sm:text-[11px]">
+          {footerNote && !isShortLandscape && (
+            <p className="mt-1.5 text-center text-[10px] font-medium text-[#CBD5E1]/85 sm:text-[11px]">
               {footerNote}
             </p>
           )}

@@ -343,4 +343,41 @@ describe('Checkpoint Overhaul v2.1 — full spec & mechanics suite', () => {
     expect(mythicPawn.detail).toContain('随机');
     expect(CONTENT_EN.events.blue_option_pawnshop.choices.pawn_two_for_mythic.detail).toMatch(/randomly/i);
   });
+
+  it('copy hygiene: no spec/dev jargon or stray EN Block terminology in checkpoints, relics, or events', () => {
+    const zhBanned = /充能契约|胜利扣次|选牌页：|原始基础费|四象元素|蓝字检定|休整校准|抽 1 张入库|blind test|humming/;
+    const enBanned = /Card Select:|4-win pact|5-win pact|1-time pact|consumes 1 charge|\+\d+\s+Block\b|steal up to \d+ Block|100% Block|\+35% Block|ignores Block|Blue Check:/i;
+
+    for (const opt of Object.values(CHECKPOINT_OPTIONS)) {
+      const zhText = `${opt.name} ${opt.benefitTemplate} ${opt.tradeoffText ?? ''} ${opt.outcomeTemplate}`;
+      expect(zhText, `ZH checkpoint jargon in ${opt.id}`).not.toMatch(zhBanned);
+      const en = CONTENT_EN.checkpointOptions[opt.id];
+      const enText = `${en.name} ${en.benefitTemplate} ${en.tradeoffText ?? ''} ${en.outcomeTemplate}`;
+      expect(enText, `EN checkpoint jargon in ${opt.id}`).not.toMatch(enBanned);
+    }
+
+    for (const r of Object.values(RELICS)) {
+      expect(`${r.name} ${r.description}`, `ZH relic jargon in ${r.id}`).not.toMatch(zhBanned);
+      const en = CONTENT_EN.relics[r.id];
+      expect(`${en.name} ${en.description}`, `EN relic jargon in ${r.id}`).not.toMatch(enBanned);
+    }
+
+    for (const ev of EVENTS) {
+      for (const c of ev.choices) {
+        const zhText = `${c.label} ${c.detail} ${c.outcomeText} ${c.badgeTag ?? ''}`;
+        expect(zhText, `ZH event jargon in ${ev.id}.${c.id}`).not.toMatch(zhBanned);
+        const en = CONTENT_EN.events[ev.id]?.choices[c.id];
+        if (en) {
+          const enText = `${en.label} ${en.detail} ${en.outcomeText} ${en.badgeTag ?? ''}`;
+          expect(enText, `EN event jargon in ${ev.id}.${c.id}`).not.toMatch(enBanned);
+        }
+      }
+      for (const st of Object.values(ev.stages ?? {})) {
+        for (const c of st.choices) {
+          const zhText = `${c.label} ${c.detail} ${c.outcomeText} ${c.badgeTag ?? ''}`;
+          expect(zhText, `ZH event stage jargon in ${ev.id}.${st.id}.${c.id}`).not.toMatch(zhBanned);
+        }
+      }
+    }
+  });
 });

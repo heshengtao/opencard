@@ -943,7 +943,7 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       penaltyCardPreviewTitle: '混入牌库的负面牌',
       resolvedNotice: '检查点方案已装配完毕，可即刻踏入盲测路线',
       departBtn: '踏入盲测路线',
-      chargesLeft: (n) => `剩余 ${n} 场`,
+      chargesLeft: (n) => `剩余 ${n} 次`,
     },
     shop: {
       topTitle: '开源集市',

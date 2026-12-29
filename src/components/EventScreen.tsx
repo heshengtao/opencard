@@ -224,7 +224,7 @@ function ChoiceDeltaChips({
   if (choice.duplicateRandomNonStarterCard) {
     chips.push({
       key: 'dup_card',
-      label: locale === 'en' ? 'Duplicate Core' : '复制核心牌',
+      label: locale === 'en' ? 'Random Copy' : '随机复制 1 牌',
       bg: '#181A1F',
       border: '#181A1F',
       color: '#7DD3FC',
@@ -251,7 +251,7 @@ function ChoiceDeltaChips({
   if (choice.removeRandomRareOrEpicCard) {
     chips.push({
       key: 'rm_rare',
-      label: locale === 'en' ? 'Sacrifice Rare/Epic' : '献祭高稀有牌',
+      label: locale === 'en' ? 'Lose Random Rare' : '随机删高阶牌',
       bg: '#E04832',
       border: '#181A1F',
       color: '#FFFDF8',
@@ -261,7 +261,7 @@ function ChoiceDeltaChips({
   if (choice.removeRandomBasicCard) {
     chips.push({
       key: 'rm',
-      label: locale === 'en' ? 'Prune Dup Starter' : '删重复基础牌',
+      label: locale === 'en' ? 'Prune Random Dup' : '随机删重复基础牌',
       bg: '#5C6D82',
       border: '#181A1F',
       color: '#FFFDF8',
@@ -279,7 +279,7 @@ function ChoiceDeltaChips({
   if (choice.removeRandomNonStarterRelic) {
     chips.push({
       key: 'rm_relic',
-      label: locale === 'en' ? 'Surrender Plugin' : '抵押 1 插件',
+      label: locale === 'en' ? 'Lose Random Plugin' : '随机失 1 插件',
       bg: '#E04832',
       border: '#181A1F',
       color: '#FFFDF8',

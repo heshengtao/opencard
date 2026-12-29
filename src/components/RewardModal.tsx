@@ -7,6 +7,7 @@ import { extractCardKeywords } from '../engine/data/keywords';
 import { RELIC_RARITY_COLOR } from '../engine/data/relics';
 import type { RewardState } from '../engine/types';
 import { useI18n } from '../i18n';
+import { computeBalancedCardLayout, splitIntoBalancedRows } from '../ui/cardSelection';
 import { useViewportSize } from '../ui/useViewportSize';
 import { ArkFrame } from './ArkShapes';
 import { CARD_BASE_H, CARD_BASE_W, CardView } from './CardView';
@@ -285,11 +286,23 @@ export function RewardModal({
 
   const renderRewardGrid = (extraClass = '') => {
     const n = Math.max(1, reward.cardChoices.length);
-    const gap = 6;
-    const availW = Math.min(520, width - 20) - 16;
-    const maxScaleByWidth = (availW - (n - 1) * gap) / (n * CARD_BASE_W);
-    const maxScaleByHeight = 0.48;
-    const cardScale = Math.max(0.28, Math.min(0.48, maxScaleByWidth, maxScaleByHeight));
+    const bossReserve =
+      isBoss && bossChoices.length > 0 ? (reward.relicClaimed ? 36 : 156) : 0;
+    const availW = Math.min(520, width - 20) - 12;
+    const availH = Math.max(180, height - 224 - bossReserve);
+    const layout = computeBalancedCardLayout({
+      count: n,
+      availableWidth: availW,
+      availableHeight: availH,
+      isPortrait: true,
+      maxColsPortrait: 3,
+      colGap: n <= 3 ? 6 : 10,
+      rowGap: 10,
+      extraRowHeight: 38,
+      minScale: 0.28,
+      maxScale: n === 4 ? 0.56 : 0.48,
+    });
+    const cardRows = splitIntoBalancedRows(reward.cardChoices, layout.rowCounts);
     const pickLabel = isEn ? 'PICK' : '选择';
     const hintText = isEn
       ? 'Tap card to zoom · Tap button below to pick'
@@ -298,55 +311,63 @@ export function RewardModal({
     return (
       <div className={`flex flex-col items-center gap-1.5 ${extraClass}`}>
         <div
-          data-reward-card-row
-          className="flex w-full items-stretch justify-center px-1 pb-1 pt-2"
-          style={{ gap: `${gap}px` }}
+          className="flex w-full flex-col items-center px-1 pb-1 pt-1.5"
+          style={{ gap: `${layout.rowGap}px` }}
         >
-          {reward.cardChoices.map((defId) => {
-            const focused = isCardFocused(defId);
-            const upgraded = Boolean(reward.upgradedChoiceIds?.includes(defId));
-            return (
-              <div
-                key={defId}
-                data-reward-card
-                className={`relative flex min-w-0 flex-col items-center gap-2 transition-transform duration-150 ${
-                  focused ? '-translate-y-0.5' : ''
-                }`}
-              >
-                <div className="relative">
-                  <FocusCornerTriangles active={focused} size={9} />
-                  <CardView
-                    instance={{ uid: 'rew_' + defId, defId, upgraded }}
-                    scale={cardScale}
-                    nativeTitle={false}
-                    playable
-                    showKeywords={false}
-                    onClick={() => setInspectCardId(defId)}
-                  />
-                </div>
-                <button
-                  type="button"
-                  data-reward-pick={defId}
-                  onClick={() => onPickCard(defId)}
-                  style={{ width: `${Math.round(CARD_BASE_W * cardScale)}px` }}
-                  className="touch-safe-button cursor-pointer transition-transform active:scale-[0.97]"
-                >
-                  <ArkFrame
-                    chamfer={{ tl: 6, tr: 6, br: 6, bl: 6 }}
-                    fill="#181A1F"
-                    stroke="#181A1F"
-                    strokeWidth={1.6}
-                    cornerAccent="yellow-br"
-                    className="h-8 w-full"
+          {cardRows.map((rowIds, rowIdx) => (
+            <div
+              key={rowIdx}
+              data-reward-card-row
+              className="flex w-full flex-nowrap items-stretch justify-center"
+              style={{ gap: `${layout.colGap}px` }}
+            >
+              {rowIds.map((defId) => {
+                const focused = isCardFocused(defId);
+                const upgraded = Boolean(reward.upgradedChoiceIds?.includes(defId));
+                return (
+                  <div
+                    key={defId}
+                    data-reward-card
+                    className={`relative flex min-w-0 flex-col items-center gap-1.5 transition-transform duration-150 ${
+                      focused ? '-translate-y-0.5' : ''
+                    }`}
                   >
-                    <span className="flex h-full w-full items-center justify-center font-mono-ui text-[11px] font-black tracking-[0.08em] text-[#F0BE00]">
-                      ▸ {pickLabel}
-                    </span>
-                  </ArkFrame>
-                </button>
-              </div>
-            );
-          })}
+                    <div className="relative">
+                      <FocusCornerTriangles active={focused} size={9} />
+                      <CardView
+                        instance={{ uid: 'rew_' + defId, defId, upgraded }}
+                        scale={layout.scale}
+                        nativeTitle={false}
+                        playable
+                        showKeywords={false}
+                        onClick={() => setInspectCardId(defId)}
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      data-reward-pick={defId}
+                      onClick={() => onPickCard(defId)}
+                      style={{ width: `${Math.round(CARD_BASE_W * layout.scale)}px` }}
+                      className="touch-safe-button cursor-pointer transition-transform active:scale-[0.97]"
+                    >
+                      <ArkFrame
+                        chamfer={{ tl: 6, tr: 6, br: 6, bl: 6 }}
+                        fill="#181A1F"
+                        stroke="#181A1F"
+                        strokeWidth={1.6}
+                        cornerAccent="yellow-br"
+                        className="h-8 w-full"
+                      >
+                        <span className="flex h-full w-full items-center justify-center font-mono-ui text-[11px] font-black tracking-[0.08em] text-[#F0BE00]">
+                          ▸ {pickLabel}
+                        </span>
+                      </ArkFrame>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          ))}
         </div>
         <div className="font-mono-ui text-[9px] font-bold tracking-[0.06em] text-[#5C6D82]">
           {hintText}
@@ -469,8 +490,36 @@ export function RewardModal({
     </div>
   );
 
-  // ==================== DESKTOP (1:1 matching proto_v2_reward_desktop.png) ====================
+  // ==================== DESKTOP & LANDSCAPE ====================
   if (!isCompact) {
+    const headerH = isShortDesktop ? 44 : 64;
+    const bossSectionReserve =
+      isBoss && bossChoices.length > 0 ? (isShortDesktop ? 86 : 148) : 0;
+    const actionsReserve = isShortDesktop ? 44 : 64;
+    const verticalChrome = isShortDesktop ? 32 : 76;
+    const desktopAvailW = Math.max(320, Math.min(width - (isShortDesktop ? 28 : 64), 1560));
+    const desktopAvailH = Math.max(
+      140,
+      height - headerH - bossSectionReserve - actionsReserve - verticalChrome
+    );
+    const desktopColGap = isShortDesktop
+      ? 16
+      : Math.min(34, Math.max(18, Math.round(desktopAvailW * 0.022)));
+    const desktopRowGap = isShortDesktop ? 10 : 20;
+    const desktopLayout = computeBalancedCardLayout({
+      count: reward.cardChoices.length,
+      availableWidth: desktopAvailW,
+      availableHeight: desktopAvailH,
+      isPortrait: false,
+      isShortLandscape: isShortDesktop,
+      maxColsWide: 5,
+      minScale: 0.3,
+      maxScale: isShortDesktop ? 0.84 : 0.96,
+      colGap: desktopColGap,
+      rowGap: desktopRowGap,
+    });
+    const desktopCardRows = splitIntoBalancedRows(reward.cardChoices, desktopLayout.rowCounts);
+
     return (
       <div
         data-screen="reward"
@@ -516,17 +565,28 @@ export function RewardModal({
           </div>
         </header>
 
-        {/* Open Center Stage */}
-        <main className="relative z-10 min-h-0 w-full flex-1 overflow-hidden px-4 py-2 md:px-10 md:py-4">
-          <FitStage enabled minWidth={1020} maxWidth={1040} className="h-full min-h-0 w-full">
-          <div className="animate-fade-in-up flex w-full flex-col items-center gap-6 px-2 py-2">
+        {/* Open Center Stage (full-width responsive; zero cramped 1040px wrap!) */}
+        <main
+          className={`relative z-10 flex min-h-0 w-full flex-1 flex-col items-center justify-center overflow-hidden ${
+            isShortDesktop ? 'px-3 py-1.5' : 'px-8 py-4'
+          }`}
+        >
+          <div
+            className={`animate-fade-in-up flex w-full max-w-[1560px] flex-col items-center ${
+              isShortDesktop ? 'gap-2' : 'gap-6'
+            }`}
+          >
             {/* Boss 3-Choice Overclock Plugin Selector */}
             {isBoss && bossChoices.length > 0 && (
-              <div className="w-full">
-                <div className="mb-2.5 flex items-center justify-center gap-2 font-mono-ui text-[11px] font-black tracking-[0.14em] text-[#B91C1C]">
+              <div className="w-full max-w-[1080px] shrink-0">
+                <div
+                  className={`flex items-center justify-center gap-2 font-mono-ui font-black tracking-[0.14em] text-[#B91C1C] ${
+                    isShortDesktop ? 'mb-1 text-[9.5px]' : 'mb-2.5 text-[11px]'
+                  }`}
+                >
                   <span>{bossLabelText}</span>
                 </div>
-                <div className="grid grid-cols-3 gap-3">
+                <div className={`grid grid-cols-3 ${isShortDesktop ? 'gap-2' : 'gap-3'}`}>
                   {bossChoices.map((rid) => {
                     const br = tRelic(rid);
                     const bp = RELIC_RARITY_COLOR[br.rarity];
@@ -538,7 +598,9 @@ export function RewardModal({
                         data-boss-relic-option={rid}
                         disabled={reward.relicClaimed}
                         onClick={() => onPickBossRelic?.(rid)}
-                        className={`relative flex cursor-pointer items-start gap-3 border-[1.8px] p-3 text-left transition-colors ${
+                        className={`relative flex cursor-pointer items-start border-[1.8px] text-left transition-colors ${
+                          isShortDesktop ? 'gap-2 p-1.5' : 'gap-3 p-3'
+                        } ${
                           picked
                             ? 'border-[#181A1F] bg-[#F0BE00]/30'
                             : reward.relicClaimed
@@ -547,18 +609,24 @@ export function RewardModal({
                         }`}
                       >
                         <span className="absolute inset-x-0 top-0 h-[3px] bg-[#E04832]" />
-                        <RelicBadge relicId={br.id} size={40} showTooltip={false} />
+                        <RelicBadge relicId={br.id} size={isShortDesktop ? 26 : 40} showTooltip={false} />
                         <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="text-[13px] font-black text-[#181A1F]">{br.name}</span>
+                          <div className="flex flex-wrap items-center gap-1">
+                            <span className={`${isShortDesktop ? 'text-[10.5px]' : 'text-[13px]'} font-black text-[#181A1F]`}>
+                              {br.name}
+                            </span>
                             <span
-                              className="border px-1.5 py-[0.5px] font-mono-ui text-[8.5px] font-black"
+                              className="border px-1 py-[0.5px] font-mono-ui text-[8px] font-black"
                               style={{ backgroundColor: bp.bg, color: bp.text, borderColor: bp.border }}
                             >
                               {picked ? (isEn ? 'PICKED' : '已选') : ui.relicRarities[br.rarity]}
                             </span>
                           </div>
-                          <p className="mt-1 text-[11px] leading-snug text-[#4A4F5A]">
+                          <p
+                            className={`mt-0.5 text-[#4A4F5A] ${
+                              isShortDesktop ? 'line-clamp-2 text-[9px] leading-tight' : 'text-[11px] leading-snug'
+                            }`}
+                          >
                             {br.description}
                           </p>
                         </div>
@@ -569,73 +637,103 @@ export function RewardModal({
               </div>
             )}
 
-            {/* 3 Hero Cards with yellow corner triangles around focused/center card */}
+            {/* Balanced Card Rows (4 cards stay on 1 wide row on desktop & landscape!) */}
             {!reward.cardClaimed ? (
               <div
-                className="flex flex-wrap items-center justify-center gap-10 px-4 pb-3 pt-5"
+                className={`flex w-full flex-col items-center ${
+                  isShortDesktop ? 'py-1' : 'pb-2 pt-3'
+                }`}
+                style={{ gap: `${desktopLayout.rowGap}px` }}
                 onMouseLeave={() => setHoveredCardId(null)}
               >
-                {reward.cardChoices.map((defId) => {
-                  const focused = isCardFocused(defId);
-                  return (
-                    <div
-                      key={defId}
-                      onMouseEnter={() => setHoveredCardId(defId)}
-                      onMouseLeave={() => setHoveredCardId(null)}
-                      className={`relative transition-transform duration-150 ${
-                        focused ? '-translate-y-3' : 'hover:-translate-y-2'
-                      }`}
-                    >
-                      <FocusCornerTriangles active={focused} size={15} />
-                      <CardView
-                        instance={{
-                          uid: `rew_${defId}`,
-                          defId,
-                          upgraded: Boolean(reward.upgradedChoiceIds?.includes(defId)),
-                        }}
-                        size="lg"
-                        playable
-                        onClick={() => onPickCard(defId)}
-                      />
-                    </div>
-                  );
-                })}
+                {desktopCardRows.map((rowIds, rowIdx) => (
+                  <div
+                    key={rowIdx}
+                    data-reward-card-row
+                    className="flex flex-nowrap items-center justify-center"
+                    style={{ gap: `${desktopLayout.colGap}px` }}
+                  >
+                    {rowIds.map((defId) => {
+                      const focused = isCardFocused(defId);
+                      return (
+                        <div
+                          key={defId}
+                          data-reward-card
+                          onMouseEnter={() => setHoveredCardId(defId)}
+                          onMouseLeave={() => setHoveredCardId(null)}
+                          className={`relative shrink-0 transition-transform duration-150 ${
+                            focused ? (isShortDesktop ? '-translate-y-1.5' : '-translate-y-3') : 'hover:-translate-y-2'
+                          }`}
+                        >
+                          <FocusCornerTriangles active={focused} size={isShortDesktop ? 10 : 15} />
+                          <CardView
+                            instance={{
+                              uid: `rew_${defId}`,
+                              defId,
+                              upgraded: Boolean(reward.upgradedChoiceIds?.includes(defId)),
+                            }}
+                            scale={desktopLayout.scale}
+                            playable
+                            onClick={() => onPickCard(defId)}
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                ))}
               </div>
             ) : (
-              <div className="my-8 flex flex-col items-center gap-4 text-center">
+              <div className={`flex flex-col items-center text-center ${isShortDesktop ? 'my-3 gap-2' : 'my-8 gap-4'}`}>
                 <div
-                  className="flex h-16 w-16 items-center justify-center border-[2px] border-[#181A1F] bg-[#181A1F] text-[#F0BE00]"
+                  className={`flex items-center justify-center border-[2px] border-[#181A1F] bg-[#181A1F] text-[#F0BE00] ${
+                    isShortDesktop ? 'h-12 w-12' : 'h-16 w-16'
+                  }`}
                   style={{ transform: 'rotate(45deg)' }}
                 >
-                  <Sparkles size={26} style={{ transform: 'rotate(-45deg)' }} />
+                  <Sparkles size={isShortDesktop ? 20 : 26} style={{ transform: 'rotate(-45deg)' }} />
                 </div>
-                <p className="mt-2 text-base font-bold tracking-[0.06em] text-[#181A1F]">
+                <p className={`${isShortDesktop ? 'text-sm' : 'text-base'} mt-1 font-bold tracking-[0.06em] text-[#181A1F]`}>
                   {ui.reward.doneText}
                 </p>
               </div>
             )}
 
             {/* Bottom 3 flat chamfered buttons: Yellow Skip | Slate Resample | Teal Return */}
-            <div data-reward-actions className="flex flex-wrap items-center justify-center gap-5 pt-2">
+            <div
+              data-reward-actions
+              className={`flex shrink-0 flex-wrap items-center justify-center ${
+                isShortDesktop ? 'gap-3 pt-0.5' : 'gap-5 pt-1'
+              }`}
+            >
               {!reward.cardClaimed ? (
                 <>
                   <FlatRewardButton
                     fill="#F0BE00"
                     textColor="#181A1F"
-                    icon={<ShardIcon size={15} />}
+                    icon={<ShardIcon size={isShortDesktop ? 13 : 15} />}
                     onClick={onSkipCards}
                     disabled={disableSkip}
-                    className="h-[46px] min-w-[196px]"
+                    className={isShortDesktop ? 'h-[36px] min-w-[148px]' : 'h-[46px] min-w-[196px]'}
+                    contentClassName={
+                      isShortDesktop
+                        ? 'flex h-full w-full items-center justify-center gap-1.5 whitespace-nowrap px-3 text-[11px] font-black tracking-[0.04em]'
+                        : undefined
+                    }
                   >
                     {skipLabel}
                   </FlatRewardButton>
                   <FlatRewardButton
                     fill="#5C6D82"
                     textColor="#FFFDF8"
-                    icon={<RefreshCw size={14} />}
+                    icon={<RefreshCw size={isShortDesktop ? 12 : 14} />}
                     onClick={onReroll}
                     disabled={rerollsLeft <= 0 || (!freeReroll && gold < 20)}
-                    className="h-[46px] min-w-[196px]"
+                    className={isShortDesktop ? 'h-[36px] min-w-[148px]' : 'h-[46px] min-w-[196px]'}
+                    contentClassName={
+                      isShortDesktop
+                        ? 'flex h-full w-full items-center justify-center gap-1.5 whitespace-nowrap px-3 text-[11px] font-black tracking-[0.04em]'
+                        : undefined
+                    }
                   >
                     {rerollLabel}
                   </FlatRewardButton>
@@ -643,7 +741,12 @@ export function RewardModal({
                     fill="#0D9488"
                     textColor="#FFFDF8"
                     onClick={onContinue}
-                    className="h-[46px] min-w-[206px]"
+                    className={isShortDesktop ? 'h-[36px] min-w-[156px]' : 'h-[46px] min-w-[206px]'}
+                    contentClassName={
+                      isShortDesktop
+                        ? 'flex h-full w-full items-center justify-center gap-1.5 whitespace-nowrap px-3 text-[11px] font-black tracking-[0.04em]'
+                        : undefined
+                    }
                   >
                     {directReturnLabel}
                   </FlatRewardButton>
@@ -653,9 +756,9 @@ export function RewardModal({
                   <FlatRewardButton
                     fill="#0D9488"
                     textColor="#FFFDF8"
-                    icon={<ArrowRight size={16} />}
+                    icon={<ArrowRight size={isShortDesktop ? 14 : 16} />}
                     onClick={onContinue}
-                    className="h-[48px] min-w-[240px]"
+                    className={isShortDesktop ? 'h-[38px] min-w-[200px]' : 'h-[48px] min-w-[240px]'}
                   >
                     {continueLabel}
                   </FlatRewardButton>
@@ -663,7 +766,6 @@ export function RewardModal({
               )}
             </div>
           </div>
-          </FitStage>
         </main>
       </div>
     );

@@ -322,8 +322,9 @@ try {
       assert.equal(await page.locator('[data-screen="battle"]').count(), 1, 'battle screen unmounted under overlay');
       assert.equal(await page.locator('[data-modal="hand-choice"]').count(), 0, 'old hand-choice modal still rendered');
 
-      const panelBox = await page.locator('[data-panel="card-select-overlay"]').boundingBox();
-      assert.ok(panelBox && panelBox.y > 20 && panelBox.y + panelBox.height < 900 - 20, `overlay panel leaves no battle margin: ${JSON.stringify(panelBox)}`);
+      assert.equal(await page.locator('[data-panel="card-select-overlay"]').count(), 0, 'boxed overlay panel should be removed');
+      const scrimBox = await page.locator('[data-overlay-frameless="true"]').boundingBox();
+      assert.ok(scrimBox && scrimBox.width >= 1400 && scrimBox.height >= 880, `frameless scrim should fill viewport: ${JSON.stringify(scrimBox)}`);
 
       // Multi-select cap (max=2): select 2 then click 3rd -> stays 2.
       const items = page.locator('[data-card-select-item]');
@@ -398,8 +399,9 @@ try {
       await resumeSavedRun(page, 'battle');
       await page.waitForSelector('[data-screen="card-select"][data-variant="overlay"]');
       await page.waitForTimeout(450);
-      const panelBox = await page.locator('[data-panel="card-select-overlay"]').boundingBox();
-      assert.ok(panelBox && panelBox.y > 15 && panelBox.y + panelBox.height < 844 - 15, `mobile overlay panel leaves no margin: ${JSON.stringify(panelBox)}`);
+      assert.equal(await page.locator('[data-panel="card-select-overlay"]').count(), 0, 'boxed overlay panel should be removed on mobile');
+      const scrimBox = await page.locator('[data-overlay-frameless="true"]').boundingBox();
+      assert.ok(scrimBox && scrimBox.width >= 380 && scrimBox.height >= 830, `mobile frameless scrim should fill viewport: ${JSON.stringify(scrimBox)}`);
       await page.locator('[data-card-select-item]').nth(1).click();
       await page.locator('[data-card-select-item]').nth(3).click();
       await page.locator('[data-card-select-item]').nth(0).click(); // beyond max=2 -> ignored

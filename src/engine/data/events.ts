@@ -520,7 +520,7 @@ export const EVENTS: EventDef[] = [
       {
         id: 'withdraw',
         label: '撤稿改投 ArXiv 预印本',
-        detail: '获得 +25 金币，省下心神继续 blind test',
+        detail: '获得 +25 金币，省下心神继续盲测',
         outcomeText: '直接挂上预印本反倒收获了不少转发点赞，顺手拿到 25 金币社区打赏。',
         goldDelta: 25,
       },
@@ -1077,7 +1077,7 @@ export const EVENTS: EventDef[] = [
       {
         id: 'security_medal',
         label: '作为合规专家领安全勋章',
-        detail: '随机精炼 2 张牌，并复制 1 张核心牌',
+        detail: '随机精炼 2 张牌，并随机复制 1 张非初始牌',
         outcomeText: '议员连连点头赞许！你获准使用顶配校准室全面强化卡组。',
         badgeTag: '猎手线终章',
         condition: { requireFlags: ['redteam_hunter'] },
@@ -1097,7 +1097,7 @@ export const EVENTS: EventDef[] = [
       {
         id: 'accept_fine',
         label: '微笑鞠躬，签署和解罚单',
-        detail: '承受 -10 生命，安全结束听证',
+        detail: '失去 10 点生命，安全结束听证',
         outcomeText: '交完小额保证金，你戴上墨镜潇洒走出国会台阶。',
         hpDelta: -10,
       },
@@ -1118,7 +1118,7 @@ export const EVENTS: EventDef[] = [
       {
         id: 'vip_lot',
         label: '凭信誉进 VIP 暗门包厢（-45 金币）',
-        detail: '获得 1 张随机神话牌，并复制 1 张核心牌',
+        detail: '获得 1 张随机神话牌，并随机复制 1 张非初始牌',
         outcomeText: '老板竖起大拇指！压轴绝版黑箱直接塞进你的背包！',
         badgeTag: 'VIP 终章',
         condition: { requireFlags: ['black_market_vip'] },
@@ -1215,7 +1215,7 @@ export const EVENTS: EventDef[] = [
       {
         id: 'hide_usb',
         label: '帮他藏下备份盘，先背锅（-6 生命）',
-        detail: '承受轻微过压电击，解锁后续「深夜天台紧急回滚」',
+        detail: '失去 6 点生命，解锁后续事件「深夜天台紧急回滚」',
         outcomeText: '你拍拍他肩膀把 U 盘塞进兜里——救下生产库比甩锅重要多了！',
         badgeTag: '开启事件链',
         hpDelta: -6,
@@ -1326,7 +1326,7 @@ export const EVENTS: EventDef[] = [
       {
         id: 'release_ghost_foss',
         label: '写成踩坑事故复盘全网开源（-8 生命）',
-        detail: '复制 1 张核心牌，并随机精炼 2 张提示词牌',
+        detail: '随机复制 1 张非初始牌，并随机精炼 2 张提示词牌',
         outcomeText: '这篇诚恳复盘狂揽 5 万点赞，社区帮你顺手升级了主力卡组！',
         badgeTag: '开源终章',
         hpDelta: -8,
@@ -1379,7 +1379,7 @@ export const EVENTS: EventDef[] = [
       {
         id: 'kpi_burn_compute',
         label: '斥资另组新集群（-75 金币）',
-        detail: '豪掷 75 金币换 1 件稀有插件 + 复制 1 核心牌；解锁后续',
+        detail: '豪掷 75 金币换 1 件稀有插件 + 随机复制 1 张非初始牌；解锁后续',
         outcomeText: '投资人电话打爆了！新集群与核心镜像副本连夜上线！',
         badgeTag: '72h 破局',
         goldDelta: -75,
@@ -1390,7 +1390,7 @@ export const EVENTS: EventDef[] = [
       },
       {
         id: 'kpi_distill_prune',
-        label: '随机砍掉重磅项目（随机献祭稀有/史诗牌）',
+        label: '砍掉重磅项目（随机失去 1 张稀有/史诗牌）',
         detail: '随机移除 1 张非初始稀有/史诗牌，获 +120 金币与最大生命 +10；解锁后续',
         outcomeText: '轻装上阵反倒让现金流瞬间充沛，架构容错大幅上升！',
         badgeTag: '72h 破局',
@@ -1456,7 +1456,7 @@ export const EVENTS: EventDef[] = [
       {
         id: 'expedite_compute_audit',
         label: '雇第三方猎头加速谈判（-40 金币）',
-        detail: '精炼 1 张牌并复制 1 张核心牌，解锁周一终章',
+        detail: '精炼 1 张牌并随机复制 1 张非初始牌，解锁周一终章',
         outcomeText: '谈判桌上优势拉满，顺带同步了一份核心权重副本！',
         badgeTag: '事件链 2/3',
         goldDelta: -40,
@@ -1639,7 +1639,7 @@ export const EVENTS: EventDef[] = [
       {
         id: 'vote_foss_unity',
         label: '接过他最后的记忆火种（-12 生命）',
-        detail: '获得 1 张随机神话牌，并复制 1 张核心牌',
+        detail: '获得 1 张随机神话牌，并随机复制 1 张非初始牌',
         outcomeText: '那些璀璨的瞬间并未消逝——它们化作神话权重永远活在你的核心里！',
         badgeTag: '记忆终章',
         hpDelta: -12,
@@ -1682,14 +1682,14 @@ export const EVENTS: EventDef[] = [
       {
         id: 'clone_free',
         label: '完美复刻 1 张核心牌',
-        detail: '随机复制 1 张非初始核心牌（保留精炼状态）',
+        detail: '随机复制 1 张非初始牌（保留精炼状态）',
         outcomeText: '一张一模一样的神来之笔稳稳落入你的牌库！',
         duplicateRandomNonStarterCard: true,
       },
       {
         id: 'clone_and_refine',
         label: '超频复刻并打磨（-10 生命）',
-        detail: '复制 1 张核心牌，并额外随机精炼 1 张牌',
+        detail: '随机复制 1 张非初始牌，并额外随机精炼 1 张牌',
         outcomeText: '稍微有点过热，但你的战术库瞬间迎来双倍锐度！',
         hpDelta: -10,
         duplicateRandomNonStarterCard: true,
@@ -1815,10 +1815,10 @@ export const EVENTS: EventDef[] = [
     choices: [
       {
         id: 'pawn_two_for_mythic',
-        label: '蓝字检定：交 1 插件换神话灵感',
+        label: '交出 1 件插件，换取神话灵感',
         detail: '随机失去 1 件非初始插件，换取 1 张随机神话卡牌！',
         outcomeText: '图灵眼睛一亮，把一张划时代的神话手稿递了出来！',
-        badgeTag: '蓝字检定',
+        badgeTag: '条件解锁',
         condition: { minNonStarterRelics: 2 },
         conditionLabel: '需持有至少 2 件非初始插件',
         removeRandomNonStarterRelic: true,
@@ -1826,10 +1826,10 @@ export const EVENTS: EventDef[] = [
       },
       {
         id: 'deck_bloat_trim',
-        label: '蓝字检定：奥卡姆剃刀精简',
+        label: '奥卡姆剃刀：精简并精炼牌库',
         detail: '随机移除 1 张重复初始基础牌，并随机精炼 2 张牌',
         outcomeText: '“如无必要，勿增实体。”臃肿卡组被瞬间削得无比犀利！',
-        badgeTag: '蓝字检定',
+        badgeTag: '条件解锁',
         condition: { minDeckSize: 13 },
         conditionLabel: '需牌库 ≥13 张',
         removeRandomBasicCard: true,
@@ -1837,10 +1837,10 @@ export const EVENTS: EventDef[] = [
       },
       {
         id: 'emergency_medkit',
-        label: '蓝字检定：懂疼才算像人类',
+        label: '懂疼才算像人类：紧急急救',
         detail: '恢复 28 点生命值，并提升最大生命 +4',
         outcomeText: '看到你伤痕累累仍能坚持聊天，图灵立刻递来整箱急救包！',
-        badgeTag: '蓝字检定',
+        badgeTag: '条件解锁',
         condition: { maxHpPercent: 55 },
         conditionLabel: '需当前生命 ≤55%',
         hpDelta: 28,
@@ -1906,7 +1906,7 @@ export const EVENTS: EventDef[] = [
             id: 'leave_quarry',
             label: '立刻停手撤出核心舱',
             detail: '不再承担更多伤害',
-            outcomeText: '你悄悄退出舱门，留它继续安静 humming。',
+            outcomeText: '你悄悄退出舱门，留它继续安静地低声哼唱。',
           },
         ],
       },
@@ -2017,7 +2017,7 @@ export const EVENTS: EventDef[] = [
       {
         id: 'lift_clone_heal',
         label: '花 55 金币备份文明火种',
-        detail: '复制 1 张核心牌，并恢复 18 点生命值',
+        detail: '随机复制 1 张非初始牌，并恢复 18 点生命值',
         outcomeText: '最核心的一份文明提示词已被完好备份，生命回复 18 点！',
         goldDelta: -55,
         duplicateRandomNonStarterCard: true,
