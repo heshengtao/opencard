@@ -276,9 +276,8 @@ export default function StudioApp() {
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
 
-  // Load saved delta overrides from design/content-spec.json and auto-reconcile against live code baselines (dev only)
+  // Load saved delta overrides from design/content-spec.json and auto-reconcile against live code baselines
   useEffect(() => {
-    if (!import.meta.env.DEV) return;
     let active = true;
     fetch('/__studio/spec')
       .then((r) => r.json())
@@ -527,10 +526,6 @@ export default function StudioApp() {
   };
 
   const saveSpecToDisk = async () => {
-    if (!import.meta.env.DEV) {
-      setStatusMsg('线上模式仅开放实测实验室（如需写回代码请使用本地 dev 工作台）');
-      return;
-    }
     setSaving(true);
     setStatusMsg(null);
     const payload = buildDeltaSpecPayload(
@@ -593,13 +588,11 @@ export default function StudioApp() {
             <div className="flex items-baseline gap-2">
               <h1 className="text-lg font-black tracking-[0.06em]">无限盲测 · 策划工作台</h1>
               <span className="font-mono-ui bg-[#2563EB] px-2 py-0.5 text-[10px] font-bold text-[#FFFFFF]">
-                {import.meta.env.DEV ? 'LOCAL DEV STUDIO' : 'ONLINE TEST STUDIO'}
+                LOCAL DEV STUDIO
               </span>
             </div>
             <p className="font-mono-ui text-[10px] text-[#5B606B]">
-              {import.meta.env.DEV
-                ? '修改卡牌 / 插件 / 快捷指令描述 → 提交保存到 design/content-spec.json → 让 AI 批量同步重写代码逻辑'
-                : '线上卡牌实测实验室：在「卡牌」页点「实测此卡」，或进入「界面与实战测试」随时发牌测试每张牌效果'}
+              修改卡牌 / 插件 / 快捷指令描述 → 提交保存到 design/content-spec.json → 让 AI 批量同步重写代码逻辑
             </p>
           </div>
         </div>
