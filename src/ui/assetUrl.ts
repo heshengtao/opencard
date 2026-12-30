@@ -6,6 +6,7 @@ export const MOBILE_ASSET_PREFIXES = [
   '/assets/cards/art/',
   '/assets/camp/',
   '/assets/checkpoint/',
+  '/assets/options/',
   '/assets/relics/',
 ] as const;
 

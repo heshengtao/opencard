@@ -5,6 +5,7 @@ import { CARDS, extractReferencedCards, resolveCard } from '../engine/data/cards
 import { CUSTOM_CARD_ART_IDS } from '../engine/data/customCardArt';
 import { extractCardKeywords, tokenizeDescription } from '../engine/data/keywords';
 import type { KeywordDef } from '../engine/data/keywords';
+import { getEventChoiceArtSrc } from '../engine/data/optionArt';
 import { RELIC_RARITY_COLOR } from '../engine/data/relics';
 import { checkEventChoiceCondition } from '../engine/run';
 import type {
@@ -2100,7 +2101,54 @@ function Context21Table({
   );
 }
 
+function EventChoiceArt({
+  eventId,
+  choice,
+  size,
+  accent,
+}: {
+  eventId: string;
+  choice: EventChoice;
+  size: number;
+  accent: string;
+}) {
+  const src = getEventChoiceArtSrc(eventId, choice);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
+  const cut = size <= 46 ? 6 : 8;
+  return (
+    <span
+      data-event-choice-icon
+      data-event-choice-icon-src={failed ? '/assets/checkpoint/cp_protocol.webp' : src}
+      className="relative inline-flex shrink-0 items-center justify-center overflow-hidden border-2 border-[#181A1F] bg-[#EDE7D9]"
+      style={{
+        width: size,
+        height: size,
+        clipPath: `polygon(${cut}px 0, 100% 0, 100% calc(100% - ${cut}px), calc(100% - ${cut}px) 100%, 0 100%, 0 ${cut}px)`,
+      }}
+    >
+      <img
+        src={assetUrl(failed ? '/assets/checkpoint/cp_protocol.webp' : src)}
+        alt=""
+        aria-hidden="true"
+        draggable={false}
+        decoding="async"
+        onError={() => setFailed(true)}
+        className="h-full w-full object-cover"
+      />
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute bottom-0 right-0 h-3 w-3"
+        style={{ backgroundColor: accent, clipPath: 'polygon(100% 0, 100% 100%, 0 100%)' }}
+      />
+    </span>
+  );
+}
+
 function EventChoicePlaque({
+  eventId,
   choice,
   index,
   cantAfford,
@@ -2109,6 +2157,7 @@ function EventChoicePlaque({
   onInspectMobile,
   compact = false,
 }: {
+  eventId: string;
   choice: EventChoice;
   index: number;
   cantAfford: boolean;
@@ -2259,42 +2308,50 @@ function EventChoicePlaque({
               </div>
 
               <div className="flex min-w-0 flex-1 flex-col">
-                <div className="px-3 pb-2 pt-2.5">
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="text-[14.5px] font-black leading-tight text-[#181A1F]">
-                      {choice.label}
-                    </span>
-                    {hasTooltip && onInspectMobile && (
-                      <span
-                        role="button"
-                        tabIndex={0}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onInspectMobile(choice);
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
+                <div className="flex items-start gap-2.5 px-3 pb-2 pt-2.5">
+                  <EventChoiceArt
+                    eventId={eventId}
+                    choice={choice}
+                    size={44}
+                    accent={hasNegative ? '#E04832' : spine.bg}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="text-[14.5px] font-black leading-tight text-[#181A1F]">
+                        {choice.label}
+                      </span>
+                      {hasTooltip && onInspectMobile && (
+                        <span
+                          role="button"
+                          tabIndex={0}
+                          onClick={(e) => {
                             e.stopPropagation();
-                            e.preventDefault();
                             onInspectMobile(choice);
-                          }
-                        }}
-                        className="touch-safe-button inline-flex shrink-0 items-center gap-0.5 border border-[#181A1F]/40 bg-[#FAF6EC] px-1.5 py-0.5 font-mono-ui text-[8.5px] font-black text-[#181A1F]"
-                      >
-                        <Eye size={10} />
-                        <span>{isEn ? 'INFO' : '详情'}</span>
-                      </span>
-                    )}
-                  </div>
-                  <div className="mt-1 text-[11px] font-semibold leading-[1.35] text-[#4A4F5A]">
-                    {cantAfford ? (
-                      <span className="inline-flex items-center gap-1 font-bold text-[#B91C1C]">
-                        <Lock size={11} />
-                        {lockReason ?? ui.event.insufficientGold}
-                      </span>
-                    ) : (
-                      renderDetailText(choice.detail)
-                    )}
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.stopPropagation();
+                              e.preventDefault();
+                              onInspectMobile(choice);
+                            }
+                          }}
+                          className="touch-safe-button inline-flex shrink-0 items-center gap-0.5 border border-[#181A1F]/40 bg-[#FAF6EC] px-1.5 py-0.5 font-mono-ui text-[8.5px] font-black text-[#181A1F]"
+                        >
+                          <Eye size={10} />
+                          <span>{isEn ? 'INFO' : '详情'}</span>
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-1 text-[11px] font-semibold leading-[1.35] text-[#4A4F5A]">
+                      {cantAfford ? (
+                        <span className="inline-flex items-center gap-1 font-bold text-[#B91C1C]">
+                          <Lock size={11} />
+                          {lockReason ?? ui.event.insufficientGold}
+                        </span>
+                      ) : (
+                        renderDetailText(choice.detail)
+                      )}
+                    </div>
                   </div>
                 </div>
 
@@ -2378,27 +2435,35 @@ function EventChoicePlaque({
                 </span>
               </div>
 
-              {/* Title + concise description */}
-              <div className="flex min-w-0 flex-1 flex-col justify-center gap-1 px-5 py-4">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[18px] font-black tracking-[0.02em] text-[#181A1F] transition-colors group-hover:text-[#BE123C]">
-                    {choice.label}
-                  </span>
-                  {choice.badgeTag && !cantAfford && (
-                    <span className="shrink-0 whitespace-nowrap border border-[#181A1F] bg-[#181A1F] px-1.5 py-[1.5px] font-mono-ui text-[8.5px] font-black tracking-[0.08em] text-[#F0BE00]">
-                      {choice.badgeTag}
+              {/* Option art + title + concise description */}
+              <div className="flex min-w-0 flex-1 items-center gap-4 px-5 py-4">
+                <EventChoiceArt
+                  eventId={eventId}
+                  choice={choice}
+                  size={62}
+                  accent={hasNegative ? '#E04832' : spine.bg}
+                />
+                <div className="flex min-w-0 flex-1 flex-col justify-center gap-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[18px] font-black tracking-[0.02em] text-[#181A1F] transition-colors group-hover:text-[#BE123C]">
+                      {choice.label}
                     </span>
-                  )}
-                </div>
-                <div className="text-[12.5px] font-semibold leading-[1.45] text-[#4A4F5A]">
-                  {cantAfford ? (
-                    <span className="inline-flex items-center gap-1.5 font-bold text-[#B91C1C]">
-                      <Lock size={12} />
-                      {lockReason ?? ui.event.insufficientGold}
-                    </span>
-                  ) : (
-                    renderDetailText(choice.detail)
-                  )}
+                    {choice.badgeTag && !cantAfford && (
+                      <span className="shrink-0 whitespace-nowrap border border-[#181A1F] bg-[#181A1F] px-1.5 py-[1.5px] font-mono-ui text-[8.5px] font-black tracking-[0.08em] text-[#F0BE00]">
+                        {choice.badgeTag}
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[12.5px] font-semibold leading-[1.45] text-[#4A4F5A]">
+                    {cantAfford ? (
+                      <span className="inline-flex items-center gap-1.5 font-bold text-[#B91C1C]">
+                        <Lock size={12} />
+                        {lockReason ?? ui.event.insufficientGold}
+                      </span>
+                    ) : (
+                      renderDetailText(choice.detail)
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -2902,6 +2967,7 @@ export function EventScreen({
                       return (
                         <EventChoicePlaque
                           key={ch.id}
+                          eventId={ev.id}
                           choice={ch}
                           index={idx}
                           cantAfford={!cond.allowed}
@@ -3100,6 +3166,7 @@ export function EventScreen({
                       return (
                         <EventChoicePlaque
                           key={ch.id}
+                          eventId={ev.id}
                           choice={ch}
                           index={idx}
                           cantAfford={!cond.allowed}

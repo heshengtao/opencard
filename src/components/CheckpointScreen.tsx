@@ -12,6 +12,7 @@ import type {
   CheckpointIconKind,
   CheckpointOptionDef,
 } from '../engine/data/checkpoints';
+import { getCheckpointOptionFallbackArt } from '../engine/data/optionArt';
 import { extractCardKeywords, tokenizeDescription } from '../engine/data/keywords';
 import type { KeywordDef } from '../engine/data/keywords';
 import { RELIC_RARITY_COLOR } from '../engine/data/relics';
@@ -121,15 +122,16 @@ function OptionVisualShowcase({
 }) {
   const accent =
     tier === 'mythic' ? '#BE123C' : tier === 'overclock' ? '#F0BE00' : '#0D9488';
-  const fallbackArt =
-    tier === 'mythic' && iconKind === 'gold'
-      ? '/assets/checkpoint/cp_mythic.webp'
-      : (CHECKPOINT_ART_MAP[iconKind] ?? '/assets/checkpoint/cp_protocol.webp');
+  const fallbackArt = getCheckpointOptionFallbackArt(roll.id);
   const [imgFailed, setImgFailed] = useState(false);
+  const [fallbackArtFailed, setFallbackArtFailed] = useState(false);
   const firstCardId = roll.cardIds?.[0];
   useEffect(() => {
     setImgFailed(false);
   }, [firstCardId]);
+  useEffect(() => {
+    setFallbackArtFailed(false);
+  }, [fallbackArt]);
 
   const cut = size <= 54 ? 6 : 8;
   const clipStyle = {
@@ -206,10 +208,15 @@ function OptionVisualShowcase({
       style={clipStyle}
     >
       <img
-        src={assetUrl(fallbackArt)}
+        src={assetUrl(
+          fallbackArtFailed
+            ? (CHECKPOINT_ART_MAP[iconKind] ?? '/assets/checkpoint/cp_protocol.webp')
+            : fallbackArt
+        )}
         alt=""
         draggable={false}
         decoding="async"
+        onError={() => setFallbackArtFailed(true)}
         className="h-full w-full object-cover"
       />
       <span

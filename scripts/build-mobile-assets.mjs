@@ -19,6 +19,7 @@ const PROFILES = [
   { subdir: 'cards/art', args: ['-resize', '280', '0', '-q', '74', '-m', '6'] },
   { subdir: 'camp', args: ['-resize', '260', '0', '-q', '76', '-alpha_q', '85', '-m', '6'] },
   { subdir: 'checkpoint', args: ['-resize', '260', '0', '-q', '76', '-alpha_q', '85', '-m', '6'] },
+  { subdir: 'options', args: ['-resize', '260', '0', '-q', '76', '-alpha_q', '85', '-m', '6'] },
   { subdir: 'relics', args: ['-resize', '112', '0', '-q', '78', '-alpha_q', '85', '-m', '6'] },
 ];
 
