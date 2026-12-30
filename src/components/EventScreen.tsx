@@ -715,7 +715,7 @@ function TokenMatchBoard({
           <div className="flex items-center gap-1.5">
             <span className="font-mono-ui text-[8.5px] font-black text-[#181A1F]">TRY</span>
             <div className="flex items-center gap-[3px]">
-              {[0, 1, 2, 3, 4].map((i) => (
+              {[0, 1, 2, 3].map((i) => (
                 <span
                   key={i}
                   className="h-[10px] w-[12px] border-[1.5px] border-[#181A1F]"
@@ -728,8 +728,13 @@ function TokenMatchBoard({
               ))}
             </div>
             <span className="font-mono-ui text-[11.5px] font-black text-[#E04832]">
-              {String(mg.attemptsLeft).padStart(2, '0')}/05
+              {String(mg.attemptsLeft).padStart(2, '0')}/04
             </span>
+            {(mg.streak ?? 0) >= 1 && (
+              <span className="rounded bg-[#FFE27A] px-1 py-[1px] font-mono-ui text-[8px] font-black text-[#181A1F]">
+                x{mg.streak}
+              </span>
+            )}
           </div>
           <ArkFrame
             chamfer={{ tr: 5, bl: 5 }}
@@ -750,7 +755,7 @@ function TokenMatchBoard({
               {isEn ? 'ATTEMPTS' : 'ATTEMPTS // 剩余配对'}
             </span>
             <div className="flex items-center gap-[5px]">
-              {[0, 1, 2, 3, 4].map((i) => (
+              {[0, 1, 2, 3].map((i) => (
                 <span
                   key={i}
                   className="h-[14px] w-[18px] border-[1.8px] border-[#181A1F]"
@@ -764,8 +769,13 @@ function TokenMatchBoard({
             </div>
             <span className="font-mono-ui text-[15px] font-black leading-none text-[#E04832]">
               {String(mg.attemptsLeft).padStart(2, '0')}
-              <span className="text-[11px] text-[#5C6D82]"> / 05</span>
+              <span className="text-[11px] text-[#5C6D82]"> / 04</span>
             </span>
+            {(mg.streak ?? 0) >= 1 && (
+              <span className="rounded border border-[#181A1F] bg-[#FFE27A] px-2 py-[2px] font-mono-ui text-[10px] font-black text-[#181A1F]">
+                {isEn ? `STREAK x${mg.streak}` : `连击 x${mg.streak}`}
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-2.5">
@@ -795,7 +805,10 @@ function TokenMatchBoard({
       {/* 4x3 Chamfered Token Module Grid */}
       <div className={`grid grid-cols-4 ${compact ? 'gap-[7px] py-0.5' : 'gap-[13px] py-1 pr-1'}`}>
         {mg.tiles.map((tile) => {
-          const revealed = tile.matched || mg.flipped.includes(tile.index);
+          const isPeeked = Boolean(mg.peekedIndices?.includes(tile.index));
+          const isFlipped = mg.flipped.includes(tile.index);
+          const revealed = tile.matched || isFlipped || isPeeked;
+          const isHintOnly = isPeeked && !tile.matched && !isFlipped;
           const isFocused = !revealed && !mg.finished && hoveredIdx === tile.index;
           const code = `T-${String(tile.index + 1).padStart(2, '0')}`;
           const isTrap = tile.rewardKind === 'trap';
@@ -1006,15 +1019,17 @@ function TokenMatchBoard({
                         }}
                       >
                         <span className="tracking-[0.1em]">
-                          {isCard
-                            ? 'CARD'
-                            : isRelic
-                              ? 'PLUGIN'
-                              : isTrap
-                                ? 'TRAP'
-                                : tile.rewardKind === 'heal'
-                                  ? 'HEAL'
-                                  : 'GOLD'}
+                          {isHintOnly
+                            ? 'HINT'
+                            : isCard
+                              ? 'CARD'
+                              : isRelic
+                                ? 'PLUGIN'
+                                : isTrap
+                                  ? 'TRAP'
+                                  : tile.rewardKind === 'heal'
+                                    ? 'HEAL'
+                                    : 'GOLD'}
                         </span>
                         <span className="opacity-85">{code}</span>
                       </div>

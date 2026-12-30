@@ -9,6 +9,11 @@ function renderCard(instance: {
   defId: string;
   upgraded: boolean;
   tempCostOverride?: number;
+  doubleEffect?: boolean;
+  forceInnate?: boolean;
+  gplFreeFinisher?: boolean;
+  isLiveMirror?: boolean;
+  tempExhaust?: boolean;
 }, effectiveCost?: number): string {
   return renderToStaticMarkup(
     createElement(CardView, {
@@ -100,5 +105,55 @@ describe('CardView cost modifier stickers & cost badge', () => {
     expect(en.stickerSurchargeTitle).toBe('Cost Increased');
     expect(en.stickerSurchargeDesc(1, 3)).toContain('1');
     expect(en.stickerSurchargeDesc(1, 3)).toContain('3');
+  });
+
+  it('renders reusable top-right vinyl stickers for doubleEffect, forceInnate, gplFreeFinisher, isLiveMirror, and tempExhaust', () => {
+    const dbl = renderCard({ uid: 'fx1', defId: 'ds_whale_leap', upgraded: false, doubleEffect: true });
+    expect(dbl).toContain('data-card-status="double_effect"');
+    expect(dbl).toContain('×2');
+
+    const compactDbl = renderToStaticMarkup(
+      createElement(CardView, {
+        instance: { uid: 'fx1c', defId: 'ds_whale_leap', upgraded: false, doubleEffect: true },
+        compact: true,
+        playable: true,
+      })
+    );
+    expect(compactDbl).toContain('×2');
+
+    const inn = renderCard({ uid: 'fx2', defId: 'ds_whale_leap', upgraded: false, forceInnate: true });
+    expect(inn).toContain('data-card-status="innate"');
+    expect(inn).toContain('系统');
+
+    const gpl = renderCard({
+      uid: 'fx3',
+      defId: 'ds_whale_leap',
+      upgraded: false,
+      gplFreeFinisher: true,
+      tempCostOverride: 0,
+    });
+    expect(gpl).toContain('data-card-status="gpl_finisher"');
+    expect(gpl).toContain('0费·终结');
+    expect(gpl).not.toContain('data-card-status="discounted"');
+
+    const mir = renderCard({
+      uid: 'fx4',
+      defId: 'ds_whale_leap',
+      upgraded: false,
+      isLiveMirror: true,
+      tempExhaust: true,
+    });
+    expect(mir).toContain('data-card-status="live_mirror"');
+    expect(mir).toContain('镜像');
+    expect(mir).not.toContain('data-card-status="temp_archive"');
+
+    const tmp = renderCard({
+      uid: 'fx5',
+      defId: 'ds_whale_leap',
+      upgraded: false,
+      tempExhaust: true,
+    });
+    expect(tmp).toContain('data-card-status="temp_archive"');
+    expect(tmp).toContain('临时');
   });
 });

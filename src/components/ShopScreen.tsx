@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowRight, Trash2, X } from 'lucide-react';
 import { RELIC_RARITY_COLOR } from '../engine/data/relics';
+import { getShopItemPrice, isShopNextItemFree } from '../engine/run';
 import { extractReferencedCards } from '../engine/data/cards';
 import { tokenizeDescription, type KeywordDef } from '../engine/data/keywords';
 import type { ResolvedCard, RunState } from '../engine/types';
@@ -28,6 +29,7 @@ function PriceTag({
   height = 28,
   fontSize = 13,
   soldLabel,
+  freeLabel,
   dataAttr,
 }: {
   price: number;
@@ -38,6 +40,7 @@ function PriceTag({
   height?: number;
   fontSize?: number;
   soldLabel: string;
+  freeLabel?: string;
   dataAttr?: Record<string, string | boolean>;
 }) {
   return (
@@ -63,8 +66,8 @@ function PriceTag({
         className="flex items-center gap-1 whitespace-nowrap font-display font-bold text-[#FFFDF8]"
         style={{ fontSize }}
       >
-        {!sold && <ShardIcon size={Math.round(fontSize)} />}
-        <span>{sold ? soldLabel : price}</span>
+        {!sold && price > 0 && <ShardIcon size={Math.round(fontSize)} />}
+        <span>{sold ? soldLabel : price === 0 ? (freeLabel ?? 'FREE') : price}</span>
       </span>
     </button>
   );
@@ -128,16 +131,13 @@ export function ShopScreen({
   const purgeLockedByVirus = run.relics.includes('virus_purge_ban');
   const purgeDisabled =
     shop.purgeUsed ||
-    run.relics.includes('async_context_box') ||
     purgeLockedByVirus ||
     run.gold < displayPurgePrice ||
     run.deck.length <= 4;
   const purgeSub = purgeLockedByVirus
     ? ui.shop.purgeLockedByVirus
-    : run.relics.includes('async_context_box')
-      ? ui.shop.purgeLockedByBox
-      : shop.purgeUsed
-        ? ui.shop.purgeUsedSub
+    : shop.purgeUsed
+      ? ui.shop.purgeUsedSub
       : run.freeShopPurgeAvailable
         ? isEn
           ? 'FREE!'
@@ -205,7 +205,8 @@ export function ShopScreen({
 
   const relicTile = (item: NonNullable<RunState['shop']>['relics'][number], iconSize: number, mobile: boolean) => {
     const r = tRelic(item.relicId);
-    const affordable = run.gold >= item.price && !item.sold;
+    const displayPrice = getShopItemPrice(run, item.price);
+    const affordable = run.gold >= displayPrice && !item.sold;
     return (
       <div key={item.id} className="flex flex-col items-center gap-1">
         <button
@@ -231,7 +232,7 @@ export function ShopScreen({
           <RelicBadge relicId={r.id} size={iconSize} showTooltip={false} />
         </button>
         <PriceTag
-          price={item.price}
+          price={displayPrice}
           sold={item.sold}
           affordable={affordable}
           onClick={() => onBuyRelic(item.id)}
@@ -239,13 +240,15 @@ export function ShopScreen({
           height={TAG_H}
           fontSize={TAG_F}
           soldLabel={ui.shop.equipped}
+          freeLabel={ui.shop.freeTag}
         />
       </div>
     );
   };
 
   const giftTile = (item: NonNullable<typeof giftItems>[number], scale: number, mobile: boolean) => {
-    const affordable = !cardsLockedByAxiom && run.gold >= item.price && !item.sold;
+    const displayPrice = getShopItemPrice(run, item.price);
+    const affordable = !cardsLockedByAxiom && run.gold >= displayPrice && !item.sold;
     return (
       <div key={item.id} className="flex flex-col items-center gap-1.5">
         <div
@@ -263,7 +266,7 @@ export function ShopScreen({
           />
         </div>
         <PriceTag
-          price={item.price}
+          price={displayPrice}
           sold={item.sold}
           affordable={affordable}
           onClick={() => onBuyGift(item.id)}
@@ -271,6 +274,7 @@ export function ShopScreen({
           height={TAG_H}
           fontSize={TAG_F}
           soldLabel={ui.shop.soldOut}
+          freeLabel={ui.shop.freeTag}
           dataAttr={{ 'data-shop-buy-gift': item.id }}
         />
       </div>
@@ -278,7 +282,8 @@ export function ShopScreen({
   };
 
   const cardTile = (item: (typeof shop.cards)[number], scale: number, mobile: boolean) => {
-    const affordable = !cardsLockedByAxiom && run.gold >= item.price && !item.sold;
+    const displayPrice = getShopItemPrice(run, item.price);
+    const affordable = !cardsLockedByAxiom && run.gold >= displayPrice && !item.sold;
     return (
       <div key={item.id} className="flex flex-col items-center gap-1.5">
         <div
@@ -296,7 +301,7 @@ export function ShopScreen({
           />
         </div>
         <PriceTag
-          price={item.price}
+          price={displayPrice}
           sold={item.sold}
           affordable={affordable}
           onClick={() => onBuyCard(item.id)}
@@ -304,17 +309,38 @@ export function ShopScreen({
           height={TAG_H}
           fontSize={TAG_F}
           soldLabel={ui.shop.soldOut}
+          freeLabel={ui.shop.freeTag}
           dataAttr={{ 'data-shop-buy-price': true }}
         />
       </div>
     );
   };
 
-  const axiomWarning = cardsLockedByAxiom ? (
-    <div className="mb-1 border border-[#B45309] bg-[#FEF3C7] px-2 py-0.5 text-center text-[10px] font-bold text-[#92400E]">
-      {isEn ? 'Card purchases locked (Market Ban Worm).' : '病毒插件「集市封禁木马」：卡牌采购已锁定'}
+  const hasVip = run.relics.includes('vip_api_key') && !(run.exhaustedRelics ?? []).includes('vip_api_key');
+  const vipFreeNow = isShopNextItemFree(run);
+  const vipBanner = hasVip ? (
+    <div
+      data-vip-banner="true"
+      className={`mb-1 border px-2 py-0.5 text-center text-[10px] font-black ${
+        vipFreeNow
+          ? 'border-[#047857] bg-[#D1FAE5] text-[#065F46]'
+          : 'border-[#D97706] bg-[#FEF3C7] text-[#92400E]'
+      }`}
+    >
+      {vipFreeNow ? ui.shop.vipFreeBanner : ui.shop.vipProgress((shop.purchasesThisVisit ?? 0) % 3)}
     </div>
   ) : null;
+
+  const axiomWarning = (
+    <>
+      {vipBanner}
+      {cardsLockedByAxiom ? (
+        <div className="mb-1 border border-[#B45309] bg-[#FEF3C7] px-2 py-0.5 text-center text-[10px] font-bold text-[#92400E]">
+          {isEn ? 'Card purchases locked (Market Ban Worm).' : '病毒插件「集市封禁木马」：卡牌采购已锁定'}
+        </div>
+      ) : null}
+    </>
+  );
 
   const purgeButton = (mobile: boolean) => (
     <button
@@ -424,10 +450,11 @@ export function ShopScreen({
             <RelicDetail relicId={item.relicId} />
           </div>
         );
+        const displayPrice = getShopItemPrice(run, item.price);
         buy = {
-          price: item.price,
+          price: displayPrice,
           sold: item.sold,
-          affordable: run.gold >= item.price && !item.sold,
+          affordable: run.gold >= displayPrice && !item.sold,
           fn: () => onBuyRelic(item.id),
         };
       }
@@ -437,7 +464,8 @@ export function ShopScreen({
           ? shop.cards.find((x) => x.id === inspect.id)
           : giftItems.find((x) => x.id === inspect.id);
       if (item) {
-        const affordable = !cardsLockedByAxiom && run.gold >= item.price && !item.sold;
+        const displayPrice = getShopItemPrice(run, item.price);
+        const affordable = !cardsLockedByAxiom && run.gold >= displayPrice && !item.sold;
         body = (
           <CardView
             defId={item.defId}
@@ -449,7 +477,7 @@ export function ShopScreen({
           />
         );
         buy = {
-          price: item.price,
+          price: displayPrice,
           sold: item.sold,
           affordable,
           fn: () => (inspect.kind === 'card' ? onBuyCard(item.id) : onBuyGift(item.id)),
@@ -490,6 +518,8 @@ export function ShopScreen({
               >
                 {b.sold ? (
                   <span>{ui.shop.soldOut}</span>
+                ) : b.price === 0 ? (
+                  <span>{ui.shop.freeTag}</span>
                 ) : (
                   <>
                     <ShardIcon size={13} />

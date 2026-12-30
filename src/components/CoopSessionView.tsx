@@ -16,6 +16,7 @@ import {
   pickRewardCard,
   purgeShopCard,
   rerollRewardCards,
+  resolvePendingRelicDeckPicker,
   skipRewardCards,
 } from '../engine/run';
 import type { BattleState, CharacterId, RunState } from '../engine/types';
@@ -33,6 +34,7 @@ import {
 import { BattleScreen } from './BattleScreen';
 import { SettingsButton } from './SettingsButton';
 import { CampScreen } from './CampScreen';
+import { CardSelectView } from './CardSelectView';
 import { CharacterSelectScreen } from './CharacterSelectScreen';
 import { CheckpointScreen } from './CheckpointScreen';
 import { DeckModal } from './DeckModal';
@@ -231,6 +233,22 @@ export function CoopSessionView({
       }
     };
     const finishMyNode = () => send({ type: 'finish_node' });
+
+    if (myRun.pendingRelicDeckPicker) {
+      return withRunFx(
+        <CardSelectView
+          variant="overlay"
+          title={ui.shop.innatePickerTitle}
+          enTag="// SYSTEM PIN"
+          subtitle={ui.shop.innatePickerSub}
+          items={myRun.deck.map((c) => ({ id: c.uid, card: c }))}
+          min={1}
+          max={1}
+          onCancel={() => updateMyNode((r) => resolvePendingRelicDeckPicker(r, null))}
+          onConfirm={(ids) => updateMyNode((r) => resolvePendingRelicDeckPicker(r, ids[0] ?? null))}
+        />
+      );
+    }
 
     if (myRun.phase === 'reward' && myRun.reward) {
       return withRunFx(

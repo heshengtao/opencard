@@ -343,7 +343,17 @@ function CostBadge({
 }
 
 interface CardStatusBadgeInfo {
-  id: 'open' | 'perm_open' | 'think_ready' | 'discounted' | 'cost_increased';
+  id:
+    | 'open'
+    | 'perm_open'
+    | 'think_ready'
+    | 'discounted'
+    | 'cost_increased'
+    | 'double_effect'
+    | 'innate'
+    | 'gpl_finisher'
+    | 'live_mirror'
+    | 'temp_archive';
   badge: string;
   title: string;
   accent: string;
@@ -351,65 +361,160 @@ interface CardStatusBadgeInfo {
 }
 
 /**
+ * Reusable holographic die-cut adhesive vinyl barcode sticker (modeled 1:1 on the `开源` sticker)
+ * for card effects such as `×2`, `系统`, `0费·终结`, `镜像`, and `临时`.
+ */
+function VinylHoloSticker({
+  statusId,
+  badge,
+  gradient,
+  borderColor,
+  textColor,
+  barcodeColor,
+  rotate = -4,
+}: {
+  statusId: CardStatusBadgeInfo['id'];
+  badge: string;
+  gradient: string;
+  borderColor: string;
+  textColor: string;
+  barcodeColor: string;
+  rotate?: number;
+}) {
+  return (
+    <div
+      data-card-status={statusId}
+      className="relative inline-flex select-none items-center"
+      style={{
+        transform: `rotate(${rotate}deg)`,
+        filter: 'drop-shadow(0 4px 6px rgba(24,26,31,0.34))',
+      }}
+    >
+      <div className="rounded-[6px] bg-[#FFFFFF] p-[2.5px]">
+        <div
+          className="relative overflow-hidden rounded-[4px] border-[1.4px] px-2.5 pb-[5px] pt-[3px]"
+          style={{ background: gradient, borderColor }}
+        >
+          <span
+            className="pointer-events-none absolute -left-2 top-0 h-full w-6 opacity-55"
+            style={{
+              background: 'linear-gradient(90deg, transparent, #FFFFFF, transparent)',
+              transform: 'skewX(-22deg)',
+            }}
+          />
+          <div className="relative z-10 flex flex-col items-end leading-none">
+            <span
+              className="whitespace-nowrap text-[12.5px] font-black tracking-[0.06em]"
+              style={{ color: textColor }}
+            >
+              {badge}
+            </span>
+            <svg
+              viewBox="0 0 38 5"
+              width={32}
+              height={4}
+              className="mt-[2px] opacity-80"
+              fill={barcodeColor}
+            >
+              <rect x="0" y="0" width="2" height="5" />
+              <rect x="4" y="0" width="1" height="5" />
+              <rect x="7" y="0" width="3" height="5" />
+              <rect x="12" y="0" width="1" height="5" />
+              <rect x="15" y="0" width="2" height="5" />
+              <rect x="19" y="0" width="3" height="5" />
+              <rect x="24" y="0" width="1.5" height="5" />
+              <rect x="27" y="0" width="2.5" height="5" />
+              <rect x="31" y="0" width="1" height="5" />
+              <rect x="34" y="0" width="3" height="5" />
+            </svg>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
  * Tactile die-cut adhesive vinyl sticker / index tab affixed to the outer top rim of a card
  * (1:1 modeled on v4_06_card_status_stickers.png — zero overlap with the card illustration!).
  */
 function CardStatusSticker({ status }: { status: CardStatusBadgeInfo }) {
-  if (status.id === 'open') {
-    // Card 1: Holographic iridescent vinyl barcode sticker tilted slightly on top-right rim
+  if (status.id === 'double_effect') {
     return (
-      <div
-        data-card-status={status.id}
-        className="relative inline-flex select-none items-center"
-        style={{
-          transform: 'rotate(-5deg)',
-          filter: 'drop-shadow(0 4px 6px rgba(24,26,31,0.34))',
-        }}
-      >
-        {/* Crisp white die-cut vinyl sticker halo */}
-        <div className="rounded-[6px] bg-[#FFFFFF] p-[2.5px]">
-          <div
-            className="relative overflow-hidden rounded-[4px] border-[1.4px] border-[#0284C7] px-2.5 pb-[5px] pt-[3px]"
-            style={{
-              background:
-                'linear-gradient(125deg, #E0F7FF 0%, #BAE6FD 34%, #E9D5FF 68%, #CFFAFE 100%)',
-            }}
-          >
-            {/* Subtle diagonal holographic gloss sheen */}
-            <span
-              className="pointer-events-none absolute -left-2 top-0 h-full w-6 opacity-55"
-              style={{
-                background: 'linear-gradient(90deg, transparent, #FFFFFF, transparent)',
-                transform: 'skewX(-22deg)',
-              }}
-            />
-            <div className="relative z-10 flex flex-col items-end leading-none">
-              <span className="whitespace-nowrap text-[12.5px] font-black tracking-[0.06em] text-[#0C2A4A]">
-                {status.badge}
-              </span>
-              {/* Authentic micro barcode strip along bottom-right edge */}
-              <svg
-                viewBox="0 0 38 5"
-                width={32}
-                height={4}
-                className="mt-[2px] opacity-80"
-                fill="#0369A1"
-              >
-                <rect x="0" y="0" width="2" height="5" />
-                <rect x="4" y="0" width="1" height="5" />
-                <rect x="7" y="0" width="3" height="5" />
-                <rect x="12" y="0" width="1" height="5" />
-                <rect x="15" y="0" width="2" height="5" />
-                <rect x="19" y="0" width="3" height="5" />
-                <rect x="24" y="0" width="1.5" height="5" />
-                <rect x="27" y="0" width="2.5" height="5" />
-                <rect x="31" y="0" width="1" height="5" />
-                <rect x="34" y="0" width="3" height="5" />
-              </svg>
-            </div>
-          </div>
-        </div>
-      </div>
+      <VinylHoloSticker
+        statusId="double_effect"
+        badge={status.badge}
+        gradient="linear-gradient(125deg, #FEF3C7 0%, #FDE68A 38%, #FECDD3 72%, #FEF9C3 100%)"
+        borderColor="#D97706"
+        textColor="#78350F"
+        barcodeColor="#B45309"
+        rotate={-5}
+      />
+    );
+  }
+  if (status.id === 'innate') {
+    return (
+      <VinylHoloSticker
+        statusId="innate"
+        badge={status.badge}
+        gradient="linear-gradient(125deg, #E0E7FF 0%, #C7D2FE 45%, #BAE6FD 100%)"
+        borderColor="#4F46E5"
+        textColor="#1E1B4B"
+        barcodeColor="#4338CA"
+        rotate={-3}
+      />
+    );
+  }
+  if (status.id === 'gpl_finisher') {
+    return (
+      <VinylHoloSticker
+        statusId="gpl_finisher"
+        badge={status.badge}
+        gradient="linear-gradient(125deg, #FEE2E2 0%, #FECACA 45%, #FDE68A 100%)"
+        borderColor="#DC2626"
+        textColor="#7F1D1D"
+        barcodeColor="#B91C1C"
+        rotate={-4}
+      />
+    );
+  }
+  if (status.id === 'live_mirror') {
+    return (
+      <VinylHoloSticker
+        statusId="live_mirror"
+        badge={status.badge}
+        gradient="linear-gradient(125deg, #F3E8FF 0%, #DDD6FE 45%, #CFFAFE 100%)"
+        borderColor="#7C3AED"
+        textColor="#2E1065"
+        barcodeColor="#6D28D9"
+        rotate={-3}
+      />
+    );
+  }
+  if (status.id === 'temp_archive') {
+    return (
+      <VinylHoloSticker
+        statusId="temp_archive"
+        badge={status.badge}
+        gradient="linear-gradient(125deg, #F1F5F9 0%, #CBD5E1 50%, #E0F2FE 100%)"
+        borderColor="#475569"
+        textColor="#0F172A"
+        barcodeColor="#334155"
+        rotate={-2}
+      />
+    );
+  }
+  if (status.id === 'open') {
+    return (
+      <VinylHoloSticker
+        statusId="open"
+        badge={status.badge}
+        gradient="linear-gradient(125deg, #E0F7FF 0%, #BAE6FD 34%, #E9D5FF 68%, #CFFAFE 100%)"
+        borderColor="#0284C7"
+        textColor="#0C2A4A"
+        barcodeColor="#0369A1"
+        rotate={-5}
+      />
     );
   }
 
@@ -647,6 +752,50 @@ export function CardView({
   // Runtime card states rendered as tactile outer-edge stickers + concise hover tooltips!
   const cardStatuses: CardStatusBadgeInfo[] = [];
 
+  if (resolved.doubleEffect) {
+    cardStatuses.push({
+      id: 'double_effect',
+      badge: ui.card.stickerDouble,
+      title: ui.card.stickerDoubleTitle,
+      accent: '#D97706',
+      description: ui.card.stickerDoubleDesc,
+    });
+  }
+  if (resolved.isLiveMirror) {
+    cardStatuses.push({
+      id: 'live_mirror',
+      badge: ui.card.stickerLiveMirror,
+      title: ui.card.stickerLiveMirrorTitle,
+      accent: '#7C3AED',
+      description: ui.card.stickerLiveMirrorDesc,
+    });
+  } else if (resolved.tempExhaust) {
+    cardStatuses.push({
+      id: 'temp_archive',
+      badge: ui.card.stickerTempArchive,
+      title: ui.card.stickerTempArchiveTitle,
+      accent: '#475569',
+      description: ui.card.stickerTempArchiveDesc,
+    });
+  }
+  if (resolved.forceInnate) {
+    cardStatuses.push({
+      id: 'innate',
+      badge: ui.card.stickerInnate,
+      title: ui.card.stickerInnateTitle,
+      accent: '#4F46E5',
+      description: ui.card.stickerInnateDesc,
+    });
+  }
+  if (resolved.gplFreeFinisher) {
+    cardStatuses.push({
+      id: 'gpl_finisher',
+      badge: ui.card.stickerGplFinisher,
+      title: ui.card.stickerGplFinisherTitle,
+      accent: '#DC2626',
+      description: ui.card.stickerGplFinisherDesc,
+    });
+  }
   if (resolved.permanentOpenSourced) {
     cardStatuses.push({
       id: 'perm_open',
@@ -673,7 +822,7 @@ export function CardView({
       description: ui.card.stickerThinkReadyDesc,
     });
   }
-  if (isDiscounted) {
+  if (isDiscounted && !resolved.gplFreeFinisher) {
     cardStatuses.push({
       id: 'discounted',
       badge: ui.card.stickerDiscount(resolved.baseCost - displayCost),
@@ -825,20 +974,32 @@ export function CardView({
                 }}
                 className="h-full w-full object-cover"
               />
-              {(resolved.openSourced || thinkReady || cardStatuses.length > 0) && (
+              {(resolved.doubleEffect || resolved.openSourced || thinkReady || cardStatuses.length > 0) && (
                 <span
                   className="absolute right-0.5 top-0.5 px-1 py-[1px] font-mono-ui text-[8px] font-black text-white"
                   style={{
-                    backgroundColor: resolved.openSourced
-                      ? '#0284C7'
-                      : isDiscounted
-                        ? '#047857'
-                        : isCostIncreased
-                          ? '#B91C1C'
-                          : '#B45309',
+                    backgroundColor: resolved.doubleEffect
+                      ? '#D97706'
+                      : resolved.openSourced
+                        ? '#0284C7'
+                        : resolved.gplFreeFinisher
+                          ? '#DC2626'
+                          : resolved.isLiveMirror
+                            ? '#7C3AED'
+                            : resolved.forceInnate
+                              ? '#4F46E5'
+                              : isDiscounted
+                                ? '#047857'
+                                : isCostIncreased
+                                  ? '#B91C1C'
+                                  : '#B45309',
                   }}
                 >
-                  {resolved.openSourced ? ui.card.stickerOpen : cardStatuses[0]?.badge}
+                  {resolved.doubleEffect
+                    ? ui.card.stickerDouble
+                    : resolved.openSourced
+                      ? ui.card.stickerOpen
+                      : cardStatuses[0]?.badge}
                 </span>
               )}
             </div>

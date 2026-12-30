@@ -3092,30 +3092,48 @@ export function BattleScreen({
       )}
 
       {battle.pendingHandChoice && onResolveHandChoice && (
-        <CardSelectView
-          variant="overlay"
-          title={ui.battle.archiveChoiceTitle}
-          enTag="// SELECT HAND"
-          subtitle={`${battle.pendingHandChoice.sourceCardName} · ${
-            battle.pendingHandChoice.reward === 'block_per_archived'
-              ? ui.battle.archiveChoiceSubBlock(battle.pendingHandChoice.max, battle.pendingHandChoice.rewardValue ?? 4)
-              : battle.pendingHandChoice.reward === 'rice_and_open_per_archived'
-                ? ui.battle.archiveChoiceSubRice(Boolean(battle.pendingHandChoice.upgradedRice))
-                : ui.battle.archiveChoiceSub(player.hand.length, handLimitInfo.current)
-          }`}
-          footerNote={ui.cardSelect.battleFooterHint}
-          items={player.hand.map((c) => ({ id: c.uid, card: c }))}
-          min={battle.pendingHandChoice.min}
-          max={
-            battle.pendingHandChoice.max > 0
-              ? Math.min(battle.pendingHandChoice.max, player.hand.length)
-              : player.hand.length
-          }
-          resetToken={battle.pendingHandChoice}
-          getEffectiveCost={(card) => getCardEffectiveCost(player, resolveCard(card))}
-          onCancel={() => onResolveHandChoice([])}
-          onConfirm={(ids) => onResolveHandChoice(ids)}
-        />
+        battle.pendingHandChoice.kind === 'retrieve_exhaust_to_draw' ? (
+          <CardSelectView
+            variant="overlay"
+            title={ui.battle.exhaustChoiceTitle}
+            enTag="// RECOVER ARCHIVE"
+            subtitle={ui.battle.exhaustChoiceSub}
+            footerNote={ui.cardSelect.battleFooterHint}
+            items={player.exhaustPile
+              .filter((c) => !c.consumed && !c.isLiveMirror)
+              .map((c) => ({ id: c.uid, card: c }))}
+            min={battle.pendingHandChoice.min}
+            max={1}
+            resetToken={battle.pendingHandChoice}
+            onCancel={() => onResolveHandChoice([])}
+            onConfirm={(ids) => onResolveHandChoice(ids)}
+          />
+        ) : (
+          <CardSelectView
+            variant="overlay"
+            title={ui.battle.archiveChoiceTitle}
+            enTag="// SELECT HAND"
+            subtitle={`${battle.pendingHandChoice.sourceCardName} · ${
+              battle.pendingHandChoice.reward === 'block_per_archived'
+                ? ui.battle.archiveChoiceSubBlock(battle.pendingHandChoice.max, battle.pendingHandChoice.rewardValue ?? 4)
+                : battle.pendingHandChoice.reward === 'rice_and_open_per_archived'
+                  ? ui.battle.archiveChoiceSubRice(Boolean(battle.pendingHandChoice.upgradedRice))
+                  : ui.battle.archiveChoiceSub(player.hand.length, handLimitInfo.current)
+            }`}
+            footerNote={ui.cardSelect.battleFooterHint}
+            items={player.hand.map((c) => ({ id: c.uid, card: c }))}
+            min={battle.pendingHandChoice.min}
+            max={
+              battle.pendingHandChoice.max > 0
+                ? Math.min(battle.pendingHandChoice.max, player.hand.length)
+                : player.hand.length
+            }
+            resetToken={battle.pendingHandChoice}
+            getEffectiveCost={(card) => getCardEffectiveCost(player, resolveCard(card))}
+            onCancel={() => onResolveHandChoice([])}
+            onConfirm={(ids) => onResolveHandChoice(ids)}
+          />
+        )
       )}
 
       {showRelics && (

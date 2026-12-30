@@ -34,9 +34,10 @@ describe('computeRunChangeDiff', () => {
     expect(runItems[0].kind).toBe('card_transform');
   });
 
-  it('checkpoint t2_rewrite_basics produces ONLY card_transform items (no card_gain / card_remove)', () => {
+  it('checkpoint t2_rewrite_basics replaces deck with 10 random cards and emits gold loss', () => {
     const prev: RunState = {
       ...createInitialRun('deepseek', 909),
+      gold: 50,
       phase: 'checkpoint',
       activeCheckpoint: {
         pioneerId: 'turing_spark',
@@ -44,10 +45,10 @@ describe('computeRunChangeDiff', () => {
       },
     };
     const next = chooseCheckpointOption(prev, 't2_rewrite_basics');
+    expect(next.deck).toHaveLength(10);
+    expect(next.gold).toBe(40);
     const { runItems } = computeRunChangeDiff(prev, next, makeIdGen());
-    const transformed = runItems.filter((it) => it.kind === 'card_transform');
-    expect(transformed.length).toBeGreaterThan(0);
-    expect(runItems.every((it) => it.kind === 'card_transform')).toBe(true);
+    expect(runItems.length).toBeGreaterThan(0);
   });
 
   it('event mutate_starter produces exactly ONE card_transform and ZERO add/remove animations', () => {

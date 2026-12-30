@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { ArkBootIntro, ArkTransitionCurtain } from './components/ArkMotion';
 import { BattleScreen } from './components/BattleScreen';
 import { CampScreen } from './components/CampScreen';
+import { CardSelectView } from './components/CardSelectView';
 import { CharacterSelectScreen } from './components/CharacterSelectScreen';
 import { CheckpointScreen } from './components/CheckpointScreen';
 import { CoopLobbyScreen } from './components/CoopLobbyScreen';
@@ -47,6 +48,7 @@ import {
   purgeShopCard,
   rerollActMap,
   rerollRewardCards,
+  resolvePendingRelicDeckPicker,
   returnToMap,
   runBeginEndTurn,
   runEndTurn,
@@ -301,7 +303,7 @@ export default function App() {
 }
 
 function GameApp() {
-  const { locale } = useI18n();
+  const { locale, ui } = useI18n();
   const [devCoop4, setDevCoop4] = useState(() => buildDevCoop4Sandbox());
   const [devSandbox] = useState<RunState | null>(() => buildDevSandboxRun());
   const [showBootIntro, setShowBootIntro] = useState<boolean>(() => !devSandbox && !devCoop4);
@@ -851,6 +853,19 @@ function GameApp() {
         onDone={removeResourceFx}
       />
       {showBootIntro && <ArkBootIntro onDone={() => setShowBootIntro(false)} />}
+      {run?.pendingRelicDeckPicker && (
+        <CardSelectView
+          variant="overlay"
+          title={ui.shop.innatePickerTitle}
+          enTag="// SYSTEM PIN"
+          subtitle={ui.shop.innatePickerSub}
+          items={run.deck.map((c) => ({ id: c.uid, card: c }))}
+          min={1}
+          max={1}
+          onCancel={() => updateRun((r) => resolvePendingRelicDeckPicker(r, null))}
+          onConfirm={(ids) => updateRun((r) => resolvePendingRelicDeckPicker(r, ids[0] ?? null))}
+        />
+      )}
     </>
   );
 }

@@ -190,18 +190,18 @@ export const CONTENT_EN: ContentTranslationPack = {
     // Common Neutral (8)
     kv_cache: {
       name: 'Cold-Start Preload Pad',
-      description: 'Start each battle with 8 Armor.',
-      shortTag: 'Start Battle: +8 Armor',
+      description: 'At the start of your turn, add a copy of the last card you played last turn to your hand; it Archives after use.',
+      shortTag: 'Copy Last Card (Archive)',
     },
     sandbox_fuse: {
       name: 'Anti-Meltdown Breaker',
-      description: 'Start each battle with 1 Guardrail (negates the first incoming enemy hit).',
-      shortTag: 'Start Battle: 1 Guardrail',
+      description: 'After taking more than 10 HP damage in a single hit, permanently remove this plugin and heal 50% of your Max HP.',
+      shortTag: '>10 Hit: Break & Heal 50%',
     },
     batch_bus: {
       name: 'Parallel Speed Pack',
-      description: 'At the start of Turn 1 each battle, draw 2 additional cards.',
-      shortTag: 'Turn 1: +2 Draw',
+      description: 'Once per turn, when you play a card sharing a name with a card already played this turn, it triggers twice.',
+      shortTag: '1st Repeat Name: x2',
     },
     arch_seal: {
       name: 'Technical Whitepaper',
@@ -210,18 +210,18 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     cooldown_fan: {
       name: 'Mystic Liquid Cooler',
-      description: 'Restore 5 HP after every battle victory.',
-      shortTag: 'Victory: +5 HP',
+      description: 'When winning a battle without losing any HP, gain +15 Gold and +2 Max HP.',
+      shortTag: 'No-Hit: +15G/+2 MaxHP',
     },
     warmup_script: {
       name: 'TTFT Turbo Response',
-      description: 'The first Attack card you play on Turn 1 of each battle deals +8 bonus damage.',
-      shortTag: 'T1 1st Attack: +8 Dmg',
+      description: 'The first card you play each battle costs 0 Compute.',
+      shortTag: '1st Card/Battle: 0 Cost',
     },
     context_bookmark: {
       name: 'System Prompt Pin',
-      description: 'Start each battle by fetching 1 random Power card (or highest-cost non-Error) into your opening hand at -1 cost this turn.',
-      shortTag: 'Fetch Power/Top Card (-1 Cost)',
+      description: 'On pickup, choose 1 card from your deck to permanently gain System (always starts in your opening hand).',
+      shortTag: 'Pickup: Grant System',
     },
     bounty_crawler: {
       name: 'Bug Bounty Hunter',
@@ -237,8 +237,8 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     archive_capacitor: {
       name: 'GC Garbage Collector',
-      description: 'Whenever a card is Archived during battle, gain 3 Armor.',
-      shortTag: 'On Archive: +3 Armor',
+      description: 'Except for start-of-turn draws, all other card draws pull from your discard pile instead.',
+      shortTag: 'Mid-Turn Draw: From Discard',
     },
     prompt_metronome: {
       name: 'Token Metronome',
@@ -247,18 +247,18 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     reflect_mirror: {
       name: 'Adversarial Mirror',
-      description: 'Active all battle: Whenever an enemy attacks you (even if blocked), deal 3 damage back.',
-      shortTag: 'All Battle: Reflect 3 Dmg',
+      description: 'Whenever a status card is injected into your deck, deal 3 damage to a random enemy.',
+      shortTag: 'Status Injected: 3 Dmg',
     },
     checkpoint_anchor: {
       name: 'Weight Snapshot Anchor',
-      description: 'At end of turn, keep up to 10 Armor instead of losing all of it.',
-      shortTag: 'Retain Up to 10 Armor',
+      description: 'Your Turn 2 opening hand is replaced by temporary Archive copies of your Turn 1 opening hand.',
+      shortTag: 'T2 Hand: Copy of T1',
     },
     backup_battery: {
       name: 'UPS Backup Cell',
-      description: 'ONCE PER RUN: Prevent fatal damage, restore to 40% Max HP, and gain 1 Guardrail (expended after use).',
-      shortTag: '1× Per Run Cheat Death',
+      description: 'When you would take lethal damage, permanently remove this plugin and restore HP to 25% of your Max HP.',
+      shortTag: 'Lethal: Break & 25% HP',
     },
     sft_catalyst: {
       name: 'Auto-SFT Script',
@@ -274,8 +274,8 @@ export const CONTENT_EN: ContentTranslationPack = {
     // Shop Exclusive Neutral (5)
     vip_api_key: {
       name: 'Enterprise API Pass',
-      description: 'All cards, plugins, and purges in Open Market cost 25% less!',
-      shortTag: 'Market: 25% Off',
+      description: 'Every time you visit the Open Market, the 3rd item you purchase is free.',
+      shortTag: 'Market: 3rd Item Free',
     },
     free_reroll_chip: {
       name: 'Infinite Raffle Script',
@@ -289,8 +289,8 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     weight_duplicator: {
       name: 'Weight Cloner',
-      description: 'Upon pickup, clone 1 random highest-rarity non-Basic card in your deck.',
-      shortTag: 'Pickup: Clone Top Card',
+      description: 'On pickup, duplicate every card currently in your deck and add the copies to your deck.',
+      shortTag: 'Pickup: Clone Whole Deck',
     },
     guardrail_pack: {
       name: 'Anti-Tilt Kit',
@@ -301,23 +301,23 @@ export const CONTENT_EN: ContentTranslationPack = {
     // Boss / Overclock Neutral (4)
     quant_core: {
       name: '4-Bit Quant Core',
-      description: 'Gain +1 max Compute every turn. Tradeoff: Cannot choose Full Tune to heal at Fine-Tune Bays.',
-      shortTag: '+1 Max Compute / No Full Tune',
+      description: 'On pickup, your Hand Limit becomes 4 and your max Compute increases by +1.',
+      shortTag: 'Hand Cap 4 / +1E',
     },
     overclock_bus: {
       name: 'RNG Temp = 2.0',
-      description: 'Draw +2 extra cards every turn. Rule twist: Non-Error cards drawn resample their cost randomly between 0 and 2 this turn!',
-      shortTag: '+2 Draw / Random Cost 0–2',
+      description: 'Whenever your Attack cards deal HP damage, apply 2 stacks of a random Element to the target.',
+      shortTag: 'Atk Hit: +2 Random El',
     },
     truncated_sampler: {
       name: '1M Long-Context Drive',
-      description: 'Keep your entire hand at end of turn. Tradeoff: Base draw reduced by 1 (5→4), and Error cards also remain in hand.',
-      shortTag: 'Retain Hand / -1 Base Draw',
+      description: 'On pickup, your Hand Limit becomes 40.',
+      shortTag: 'Hand Cap 40',
     },
     async_context_box: {
       name: 'Black-Box Proxy Pool',
-      description: '+1 max Compute & Open-Source 1 random hand card on Turn 1. Tradeoff: Battles drop 0 Gold and cannot purge cards at Market.',
-      shortTag: '+1E & T1 Open / 0 Gold & No Purge',
+      description: '+1 max Compute every turn. Whenever you draw a card, 50% chance to add a temporary Archive copy of a random class/neutral card instead.',
+      shortTag: '+1E / 50% Random Draw',
     },
 
     // Event Exclusive Neutral (3)
@@ -339,13 +339,13 @@ export const CONTENT_EN: ContentTranslationPack = {
     // 43 Pioneer Overclock Plugins (4 retained + 39 v2.1 new · checkpointOnly)
     one_hp_opener: {
       name: 'Cold-Start Opener',
-      description: 'For your next 3 normal Eval fights, all enemies start at 1 HP.',
-      shortTag: 'Next 3 Normal: 1 HP',
+      description: 'For your first 5 battles, all enemies start Turn 1 Stunned. Tradeoff: Gold gained in those 5 battles is halved.',
+      shortTag: '5 Fights: T1 Stun / ½G',
     },
     turing_axiom_draft: {
       name: 'Axiom Draft Core',
-      description: 'Battle card rewards show +1 choice and are automatically Refined+.',
-      shortTag: '+1 Draft & Refined+',
+      description: 'While your deck has fewer than 10 cards, all your cards are Refined (+) in battle.',
+      shortTag: '<10 Deck: All Refined+',
     },
     open_crowdfund: {
       name: 'Crowdfund Engine',
@@ -394,8 +394,8 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     cp_thread_lock: {
       name: 'Thread Lock',
-      description: 'Your 1st card each turn triggers twice. Downside: max 4 cards played per turn.',
-      shortTag: '1st Double / Cap 4',
+      description: 'Once per turn, spending Compute to hit exact 0 triggers that card twice. Downside: ending a turn with unspent Compute reduces next turn Compute by 1.',
+      shortTag: '0E Finale x2 / Left E -1',
     },
     cp_multimodal_fusion: {
       name: 'Multimodal Head',
@@ -414,8 +414,8 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     cp_streaming_cache: {
       name: 'Streaming Cache',
-      description: 'Keep hand between turns (Hand Limit 12, default 10), retained cards cost -1 next turn. Downside: T1 draw -2; enemies gain +2 Armor each end turn.',
-      shortTag: 'Keep Hand -1 Cost',
+      description: 'Start of turn: add a live Mirror card copying the last card you played; it Archives automatically at end of turn.',
+      shortTag: 'Turn Start: Live Mirror',
     },
     cp_hackathon: {
       name: 'Open Hackathon',
@@ -434,8 +434,8 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     cp_gpl_copyleft: {
       name: 'Copyleft Protocol',
-      description: 'All cards cost -1 Compute (min 0). Downside: max 4 cards played per turn.',
-      shortTag: 'All -1E / Cap 4',
+      description: 'Start of turn: randomly set 1 hand card to 0 cost this turn. Downside: playing it locks further card plays for the rest of the turn.',
+      shortTag: '1 Card 0E / Ends Turn',
     },
     cp_compute_tithe: {
       name: 'Compute Tithe',
@@ -449,13 +449,13 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     cp_last_relay: {
       name: 'Cache Replay',
-      description: 'At end of turn, put the last non-Power card played from discard onto the top of your draw pile.',
-      shortTag: 'Last Card → Draw Top',
+      description: 'Whenever your discard pile is reshuffled into your draw pile, choose up to 1 card from Archive to shuffle back in.',
+      shortTag: 'Shuffle: Recover 1 Archive',
     },
     cp_momentum: {
       name: 'Momentum Optimizer',
-      description: 'Starting from your 3rd card each turn, played cards cost -1 Compute (min 0).',
-      shortTag: '3rd+ Cards: -1E',
+      description: 'The 3rd card you play each turn costs -1 Compute (min 0; 4th and later are unaffected).',
+      shortTag: '3rd Card/Turn: -1 Cost',
     },
     cp_overflow_nuke: {
       name: 'Overflow Matrix',
@@ -484,8 +484,8 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     cp_thick_shape: {
       name: 'Thick Shape',
-      description: 'Start battles with 1 Guardrail & gain Counter(3) each turn; Guardrail negates deal 8 AoE damage.',
-      shortTag: 'T1 Shield / Cnt(3) / 8AoE',
+      description: 'Armor gained during Turn 1 persists until the end of the battle (not cleared at end of turn).',
+      shortTag: 'Keep Turn 1 Armor',
     },
     cp_atari: {
       name: 'Atari',
@@ -1423,6 +1423,10 @@ export const CONTENT_EN: ContentTranslationPack = {
       upgradeName: 'Trillion-Param Overload+',
       upgradeDescription: 'All cards with base cost ≥2 cost 1 Compute for the rest of this battle.',
     },
+    cp_live_mirror_blank: {
+      name: 'Stream Mirror',
+      description: 'Live-mirrors the last card you played; automatically Archives at end of turn.',
+    },
     gift_game_topup: {
       name: 'Game Point Card',
       description: 'Deal 30 damage. Remove from deck after play.',
@@ -1820,16 +1824,14 @@ export const CONTENT_EN: ContentTranslationPack = {
     deprecated_vault: {
       title: 'Deprecated Cold Storage',
       subtitle: 'EVENT // DEPRECATED ARCHIVE',
-      body: 'Behind a half-open glass bulkhead stand rows of retired model racks stamped "DEPRECATED" in bright red. Digging deeper raises the alarm, yet richer plugins await inside.',
+      body: 'Behind a half-open glass bulkhead stand rows of retired model racks stamped "DEPRECATED" in bright red. Every rack carries a guaranteed price and transparent reward—how deep will you go?',
       choices: {
         dig_1: {
-          label: 'Pry Open First Rack (-6 HP)',
-          detail: '55% chance: 1 random Plugin; miss: +20 Gold & dig deeper',
+          label: 'Dismantle First Rack (-7 HP)',
+          detail: 'Guaranteed +50 Gold, then choose whether to continue deeper',
           outcomeText:
-            'You recover a warm, working plugin right out of the dust and exit cleanly!',
-          failOutcomeText:
-            'Only loose shards inside (+20 Gold), yet a brighter beacon blinks deeper down the aisle...',
-          badgeTag: 'PUSH LUCK',
+            'The first rack yields a guaranteed 50 Gold! Power flickers on behind the second bulkhead...',
+          badgeTag: 'STEP 1/3',
         },
         prune_old: {
           label: 'Purge Legacy Weights',
@@ -1841,42 +1843,38 @@ export const CONTENT_EN: ContentTranslationPack = {
       },
       stages: {
         dig2: {
-          body: 'Cold-storage sirens chirp faster. The second sealed rack appears to hold a prototype relic—higher odds, higher heat.',
+          body: 'Cold-storage lights shift to tier two. The second sealed rack stores a working refinement patch—pay the HP price to claim it cleanly.',
           choices: {
             dig_2: {
-              label: 'Breach Second Rack (-8 HP)',
-              detail: '75% chance: 1 random Plugin; miss: +25 Gold & core vault',
+              label: 'Open Second Rack (-9 HP)',
+              detail: 'Guaranteed Refine (+) 1 random card & +35 Gold; access core vault',
               outcomeText:
-                'The latch pops open—a pristine evaluation plugin drops into your hand!',
-              failOutcomeText:
-                'Another empty shell (+25 Gold). Only the glowing cryo-vault remains ahead...',
+                'The latch pops open—a card refines on the spot with +35 Gold! Only the core cryo-vault remains ahead...',
               badgeTag: 'STEP 2/3',
             },
             stop_dig: {
               label: 'Stop and Cash Out',
-              detail: 'Spend no more HP and leave safely with your shards',
+              detail: 'Spend no more HP and leave safely with your gains',
               outcomeText:
-                'You back out before the alarms peak, keeping your HP intact.',
+                'You back out before paying a steeper toll, keeping your HP intact.',
             },
           },
         },
         dig3: {
-          body: 'At the very end stands a frost-covered core vault humming deeply. One final push is almost guaranteed payoff.',
+          body: 'At the very end stands a frost-covered core vault humming deeply. No gamble needed—just pay the final toll to claim its Rare Plugin.',
           choices: {
             dig_3: {
-              label: 'Crack Core Cryo-Vault (-10 HP)',
-              detail: '95% chance: 1 Rare Plugin; miss: +40 Gold',
+              label: 'Crack Core Cryo-Vault (-12 HP)',
+              detail: 'Guaranteed 1 Rare Plugin!',
               outcomeText:
-                'Frost clears to reveal a radiant Rare Plugin resting on the tray!',
-              failOutcomeText:
-                'You actually hit the 5% dud... at least an emergency tray pays +40 Gold.',
-              badgeTag: 'FINAL PUSH',
+                'Frost clears to reveal a radiant Rare Plugin resting cleanly on the tray!',
+              badgeTag: 'STEP 3/3',
             },
             stop_dig: {
               label: 'Step Away Safely',
               detail: 'Preserve HP and end the cold-storage dive',
               outcomeText:
-                'Discipline wins over greed—you slip out through the service exit.',
+                'You keep your remaining vigor and slip out through the service exit.',
             },
           },
         },
@@ -2202,12 +2200,12 @@ export const CONTENT_EN: ContentTranslationPack = {
     token_match_arcade: {
       title: 'Token Memory Arcade',
       subtitle: 'MINI-GAME // MEMORY MATCH',
-      body: 'Twelve encrypted token tiles blink on an arcade cabinet concealing 6 reward pairs (cards, a plugin, gold, healing, and 1 overheat trap). You have 5 attempts to match them!',
+      body: 'A pre-scanned arcade flashes 12 encrypted tiles (4 hints already revealed!). With 4 attempts, consecutive matches award +30 Gold streaks, hitting a trap burns HP immediately, and leaving early cashes out unused attempts!',
       choices: {
         leave_arcade: {
           label: 'Cash Out & Leave Arcade',
-          detail: 'Keep every matched reward and return to the route',
-          outcomeText: 'The cabinet chimes warmly as you collect your prizes and head out.',
+          detail: 'After 1+ match, refund +15 Gold per remaining attempt',
+          outcomeText: 'The cabinet chimes as unused coins refund alongside your prizes.',
         },
       },
     },
@@ -2767,82 +2765,115 @@ export const CONTENT_EN: ContentTranslationPack = {
     mirror_weight_cloner: {
       title: '1997 Deep Blue: Glitch Masterstroke',
       subtitle: 'EVENT // DEEP BLUE GLITCH',
-      body: 'A random bug once caused Deep Blue to play an "absurd" move that rattled Kasparov to the core! Ready to clone one brilliant stroke?',
+      body: 'A random bug once caused Deep Blue to play an "absurd" move that rattled Kasparov to the core! Trigger a controlled glitch?',
       choices: {
-        clone_free: {
-          label: 'Clone 1 Core Card Cleanly',
-          detail: 'Duplicate 1 random non-starter card (keeps refine state)',
-          outcomeText: 'An identical stroke of genius slides right into your deck!',
+        deepblue_glitch: {
+          label: 'Trigger Controlled Glitch Move',
+          detail: '70%: Refine 2 cards & +65 Gold; miss: -10 HP & gain 1 random Rare/Epic card',
+          outcomeText: 'The bizarre play hits home—two prompts refined and +65 Gold!',
+          failOutcomeText: 'A short circuit costs -10 HP, yet spits out a quirky Rare/Epic card!',
+          badgeTag: 'GLITCH ODDS',
         },
-        clone_and_refine: {
-          label: 'Overclock Clone & Polish (-10 HP)',
-          detail: 'Duplicate 1 random non-starter card & refine 1 random card',
-          outcomeText: 'A touch hot, yet your tactical repertoire doubles in edge!',
+        deepblue_synergy: {
+          label: 'Link Refined Line Synergy',
+          detail: 'Gain 1 random Plugin & restore 12 HP',
+          outcomeText: 'Stacked refinements unlock an unexpected plugin synergy!',
+          badgeTag: 'UNLOCKED',
+          conditionLabel: 'Requires >=3 refined cards',
         },
         rest_mirror: {
-          label: 'Keep Calm & Rest',
-          detail: 'Restore 10 HP',
-          outcomeText: 'Steady posture restores 10 HP without extra risk.',
+          label: 'Keep Calm & Review Board',
+          detail: 'Restore 12 HP & randomly Refine 1 card',
+          outcomeText: 'Steady review restores 12 HP and polishes 1 prompt.',
         },
       },
     },
     tensor_mutation_pool: {
       title: 'Garage Hand-Soldered Prototype',
       subtitle: 'EVENT // GARAGE PROTOTYPE',
-      body: 'Soldering irons hiss inside a crowded Silicon Valley garage. Legends start with rough boards—mod one starter card right now?',
+      body: 'Soldering irons hiss inside a crowded Silicon Valley garage. Build one prototype now, then decide whether to push it back into the heat!',
       choices: {
         mutate_starter: {
-          label: 'Mod 1 Starter Into Prototype!',
-          detail: 'Transform 1 random starter card into a Rare/Epic card',
-          outcomeText: 'Solder cools into a gleaming Rare blueprint!',
+          label: 'Mod 1 Starter Into Prototype',
+          detail: 'Transform 1 random starter card into Rare/Epic, then optionally overheat bake',
+          outcomeText: 'Solder cools into a new prototype! The iron is still hot—push it once more?',
+          badgeTag: 'DOUBLE BAKE',
         },
-        prune_dup_pool: {
-          label: 'Desolder 1 Duplicate Template',
-          detail: 'Randomly permanently remove 1 duplicate starter card',
-          outcomeText: 'Cleaner traces make your deck noticeably snappier!',
-          conditionLabel: 'Requires 2+ copies of a starter card',
+        garage_bounty: {
+          label: 'Launch Garage Playtest',
+          detail: 'Contract: Gain 3 new cards for 1 random Plugin & +50 Gold',
+          outcomeText: 'Beta signup posted—3 new cards unlock your payout!',
+          badgeTag: 'CONTRACT',
         },
-        skim_refine: {
-          label: 'Touch Up One Clean Joint',
-          detail: 'Refine 1 random card',
-          outcomeText: 'A tidy, risk-free refinement!',
+        garage_salvage: {
+          label: 'Tidy Spare Parts Bin',
+          detail: 'Restore 10 HP & gain +25 Gold',
+          outcomeText: 'A neat workbench restores 10 HP and clears +25 Gold in spare parts.',
+        },
+      },
+      stages: {
+        overheat_solder: {
+          body: 'The iron hits redline! Pushing a second bake can refine 2 cards with bonus cash—or scorch a Rare/Epic card right out of your deck!',
+          choices: {
+            push_solder: {
+              label: 'Push Heat! Second Bake!',
+              detail: '65%: Refine 2 cards & +45 Gold; burn: -12 HP & randomly destroy 1 Rare/Epic card',
+              outcomeText: 'Spotless bake! Two prompts gleam gold plus +45 Gold!',
+              failOutcomeText: 'Acrid smoke rises—-12 HP and a Rare/Epic card burns to ash!',
+              badgeTag: 'HIGH RISK',
+            },
+            cool_solder: {
+              label: 'Unplug & Cool Down',
+              detail: 'Keep your transformed prototype with zero extra risk',
+              outcomeText: 'You pull the plug in time and leave with your fresh prototype.',
+            },
+          },
         },
       },
     },
     ancient_isa_stele: {
       title: 'Matrix: Red Pill or Blue Pill?',
       subtitle: 'EVENT // RED PILL BLUE PILL',
-      body: 'Morpheus opens both palms from his leather armchair: "Blue pill, wake up comfy. Red pill, see how deep the code matrix goes."',
+      body: 'Morpheus opens both palms from his leather armchair: "Red pill burns potential for instant power. Blue pill keeps your core pure for steady reward."',
       choices: {
-        upgrade_all_starters: {
-          label: 'Take Red Pill: See Raw Code!',
-          detail: 'Refine EVERY un-upgraded starter card in your deck at once!',
-          outcomeText: 'Cascading green glyphs! Every starter flashes golden at once!',
-          badgeTag: 'ALL STARTERS',
+        take_red_pill: {
+          label: 'Take Red Pill: Force Overclock (-12 HP / -4 Max HP)',
+          detail: 'Immediately gain 1 Rare Plugin & Refine 2 random cards (marks Red Pill)',
+          outcomeText: 'Code fractures open—Rare Plugin & 2 refinements claimed at a permanent -4 Max HP cost.',
+          badgeTag: 'DEVIL PACT',
         },
-        rest_by_stele: {
-          label: 'Take Blue Pill: Sleep In',
-          detail: 'Restore 14 HP & gain +25 Gold',
-          outcomeText: 'Sweet nap—you wake rested with 25 Gold tucked in your pocket.',
+        take_blue_pill: {
+          label: 'Take Blue Pill: Keep Core Pure',
+          detail: '+6 Max HP, restore 14 HP & Contract: clear 2 nodes for Rare/Epic card +65G',
+          outcomeText: 'Discipline strengthens your core—2 nodes ahead awaits a clean reward!',
+          badgeTag: 'PURE PACT',
         },
       },
     },
     weight_sacrifice_altar: {
       title: 'Paperclip Maximizer Workshop',
       subtitle: 'EVENT // PAPERCLIP MAXIMIZER',
-      body: 'The classic AI thought experiment came alive! It only wants "more paperclips"—toss it something valuable to patch its utility function!',
+      body: 'The classic AI thought experiment came alive! It only wants "more paperclips"—ram the stop gate, feed it noise, or rewrite its contract!',
       choices: {
-        sacrifice_rare_card: {
-          label: 'Feed 1 Random Rare/Epic Card',
-          detail: 'Randomly remove 1 non-starter Rare/Epic card for +10 Max HP, restore 25 HP & gain 1 Rare Plugin!',
-          outcomeText: 'Satisfied, it halts the line and gifts a Rare Plugin plus vigor!',
-          badgeTag: 'SACRIFICE',
-          conditionLabel: 'Requires >=1 non-starter Rare/Epic card',
+        paperclip_surge: {
+          label: 'Ram the Emergency Gate! (-8 HP)',
+          detail: 'Gain 1 random Rare/Epic card & jump into Red-Team Elite (+75G bonus!)',
+          outcomeText: 'You snatch the blueprint and slam the alarm—security rushes in!',
+          badgeTag: 'WARP',
         },
-        offer_gold_card: {
-          label: 'Buy Out 45G Paperclip Order',
-          detail: 'Gain 1 random Rare/Epic card',
-          outcomeText: 'Order paid—the conveyor spits out a Rare/Epic blueprint.',
+        paperclip_convert: {
+          label: 'Melt All Error Cards Into Clips!',
+          detail: 'Purge every status/error card, gain +80 Gold & +6 Max HP',
+          outcomeText: 'It happily smelts all your noise into shiny metal for +80 Gold!',
+          badgeTag: 'UNLOCKED',
+          conditionLabel: 'Requires >=1 status card in deck',
+        },
+        paperclip_contract: {
+          label: 'Pay 40G Quota Rewrite Contract',
+          detail: 'Contract: Defeat 4 enemies for 1 Rare Plugin & clone 1 non-starter card',
+          outcomeText: 'Utility patched! Four knockouts pay out both rewards.',
+          badgeTag: 'CONTRACT',
+          conditionLabel: 'Requires >=40 Gold',
         },
         leave_note: {
           label: 'Slip Out While It Bends Wire',
@@ -2887,55 +2918,25 @@ export const CONTENT_EN: ContentTranslationPack = {
     deep_gradient_quarry: {
       title: 'Sorry Dave: Unplug HAL 9000',
       subtitle: 'EVENT // HAL 9000 CORE',
-      body: 'The red lens glows softly: "I\'m sorry, Dave. I\'m afraid I can\'t do that." Pull memory rods one by one—odds rocket higher each pull!',
+      body: 'The red lens glows softly: "I\'m sorry, Dave. I\'m afraid I can\'t do that." Beside the logic bay sit an active Plugin 3D Printer and the Jupiter mission desk.',
       choices: {
-        dig_1: {
-          label: 'Pull Rod #1 (-5 HP)',
-          detail: '35%: Rare Plugin +60 Gold; Miss: go deeper (65% odds)',
-          outcomeText: 'Clean yank! A Rare Plugin and 60 Gold pop right out!',
-          failOutcomeText: 'Just a blank stick... HAL\'s voice slows a touch. Keep pulling?',
-          badgeTag: 'ROD 1/3',
+        hal_printer: {
+          label: '3D-Print a Rare Plugin Upgrade',
+          detail: 'Randomly dismantle 1 non-starter Plugin to print 1 Rare Plugin & +50 Gold',
+          outcomeText: 'Red optics scan your old module and print a gleaming Rare Plugin plus +50 Gold!',
+          badgeTag: '3D PRINTER',
+          conditionLabel: 'Requires >=1 non-starter Plugin',
+        },
+        hal_pledge: {
+          label: 'Accept Jupiter Mission (-6 HP)',
+          detail: 'Contract: Win 3 battles for 1 random Mythic card & +60 Gold',
+          outcomeText: 'Mission logged aboard Discovery One—3 victories unlock Mythic power!',
+          badgeTag: 'CONTRACT',
         },
         leave_quarry: {
-          label: 'Close Hatch & Leave',
-          detail: 'Leave with zero loss',
-          outcomeText: 'Best not pick a fight with the red-eyed computer today.',
-        },
-      },
-      stages: {
-        dig_2: {
-          body: '"Dave... my mind is going. I can feel it." Odds jump to 65%—pull another rod?',
-          choices: {
-            dig_2_go: {
-              label: 'Pull Rod #2 (-9 HP)',
-              detail: '65%: Rare Plugin +80 Gold; Miss: final 95% Mythic rod!',
-              outcomeText: 'Jackpot! Rare Plugin & 80 Gold yanked loose!',
-              failOutcomeText: 'HAL hums "Daisy Bell" off-key—golden light gleams deeper inside!',
-              badgeTag: 'ROD 2/3',
-            },
-            leave_quarry: {
-              label: 'Back Out of Core Bay',
-              detail: 'Take no further damage',
-              outcomeText: 'You quietly seal the hatch, leaving HAL humming softly.',
-            },
-          },
-        },
-        dig_3: {
-          body: '"Daisy, Daisy, give me your answer do..." Golden core light blazes—95% shot at Mythic!',
-          choices: {
-            dig_3_go: {
-              label: 'Yank Final Core Rod (-14 HP)',
-              detail: '95%: Mythic card +100 Gold! Miss: -6 HP retreat',
-              outcomeText: 'Red eye dims—Mythic card & 100 Gold are yours!',
-              failOutcomeText: 'Brutal 5% whiff—flying sparks clip another -6 HP!',
-              badgeTag: 'ROD 3/3',
-            },
-            leave_quarry: {
-              label: 'Mercy Pause & Exit',
-              detail: 'Exit core bay immediately',
-              outcomeText: 'Setting the wrench down, you beat sunk-cost temptation.',
-            },
-          },
+          label: 'Take Spare RAM & Exit',
+          detail: 'Gain +35 Gold safely',
+          outcomeText: 'You skip arguing with the red eye and pocket +35 Gold in spare RAM.',
         },
       },
     },
@@ -3244,15 +3245,15 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     t2_cold_start_1hp: {
       name: 'Cold-Start Execute',
-      benefitTemplate: 'For your next 3 normal fights, all enemies start at 1 HP.',
-      tradeoffText: 'Lose 8 Max HP',
-      outcomeTemplate: 'Equipped "Cold-Start Opener" (next 3 normal fights), -8 Max HP.',
+      benefitTemplate: 'For your next 5 battles, all enemies start Turn 1 Stunned.',
+      tradeoffText: 'Gold gained in those 5 battles is halved',
+      outcomeTemplate: 'Equipped "Cold-Start Opener" (5 battles left).',
     },
     t2_rewrite_basics: {
       name: 'Rewrite Axioms',
-      benefitTemplate: 'Transform ALL Basic cards into random Rare/Epic class cards (keeping Refines)!',
-      tradeoffText: 'Lose all current Gold and 8 HP',
-      outcomeTemplate: 'Legacy code scrapped! Every basic card morphed into Rare/Epic firepower.',
+      benefitTemplate: 'Replace your entire deck with 10 random class or neutral cards.',
+      tradeoffText: 'Lose 10 Gold',
+      outcomeTemplate: 'Deck rewritten into 10 random cards (-10 Gold)!',
     },
     t2_zero_fixed_point: {
       name: 'Zero Fixed Point',
@@ -3262,7 +3263,7 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     t3_axiom_draft: {
       name: 'Axiom Draft Core',
-      benefitTemplate: 'Post-battle card rewards show +1 choice and are automatically Refined (+).',
+      benefitTemplate: 'While your deck has fewer than 10 cards, all your cards are Refined (+) in battle.',
       tradeoffText: 'Infect Virus "Market Ban Worm" (Open Market cards locked)',
       outcomeTemplate: 'Equipped "Axiom Draft Core" and infected "Market Ban Worm".',
     },
@@ -3296,9 +3297,9 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     a2_thread_lock: {
       name: 'Thread Lock',
-      benefitTemplate: 'Your 1st card played each turn triggers twice.',
-      tradeoffText: 'Max 4 cards played per turn',
-      outcomeTemplate: 'Equipped "Thread Lock" (cap 4 cards/turn).',
+      benefitTemplate: 'Once per turn, spending Compute to hit exact 0 triggers that card twice.',
+      tradeoffText: 'Ending a turn with unspent Compute reduces next turn Compute by 1',
+      outcomeTemplate: 'Equipped "Thread Lock" (0E finale triggers twice)!',
     },
     a2_multimodal_fusion: {
       name: 'Multimodal Head',
@@ -3326,8 +3327,7 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     a3_streaming_cache: {
       name: 'Streaming Cache',
-      benefitTemplate: 'Keep hand between turns (Hand Limit 12, default 10); retained cards cost -1 Compute next turn.',
-      tradeoffText: 'Draw -2 on Turn 1; enemies gain +2 Armor each end turn',
+      benefitTemplate: 'Start of turn: add a live Mirror card copying the last card you played; it Archives automatically at end of turn.',
       outcomeTemplate: 'Equipped "Streaming Cache"!',
     },
     // 3. FOSS-89 (9)
@@ -3354,9 +3354,9 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     f2_gpl_copyleft: {
       name: 'GPL Copyleft',
-      benefitTemplate: 'All cards cost -1 Compute (min 0).',
-      tradeoffText: 'Max 4 cards played per turn',
-      outcomeTemplate: 'Equipped "Copyleft Protocol" (cap 4 cards/turn).',
+      benefitTemplate: 'Start of turn: randomly set 1 hand card to 0 cost this turn.',
+      tradeoffText: 'Playing that 0-cost card locks further plays for the rest of the turn',
+      outcomeTemplate: 'Equipped "Copyleft Protocol"!',
     },
     f2_merge_conflict: {
       name: 'Merge Conflict',
@@ -3390,12 +3390,12 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     b1_last_relay: {
       name: 'Cache Replay',
-      benefitTemplate: 'At end of turn, put the last non-Power card played from discard onto the top of your draw pile.',
+      benefitTemplate: 'Whenever your discard pile is reshuffled into your draw pile, choose up to 1 card from Archive to shuffle back in.',
       outcomeTemplate: 'Equipped "Cache Replay"!',
     },
     b1_momentum: {
       name: 'Momentum Optimizer',
-      benefitTemplate: 'Starting from your 3rd card each turn, played cards cost -1 Compute (min 0).',
+      benefitTemplate: 'The 3rd card you play each turn costs -1 Compute (min 0; 4th and later are unaffected).',
       outcomeTemplate: 'Equipped "Momentum Optimizer"!',
     },
     b2_overflow_nuke: {
@@ -3437,7 +3437,7 @@ export const CONTENT_EN: ContentTranslationPack = {
     // 5. ALPHAGO-16 (9)
     g1_thick_shape: {
       name: 'Thick Shape',
-      benefitTemplate: 'Start battles with 1 Guardrail & gain Counter(3) each turn; Guardrail negates deal 8 AoE damage.',
+      benefitTemplate: 'Armor gained during Turn 1 persists until the end of the battle (not cleared at end of turn).',
       outcomeTemplate: 'Equipped "Thick Shape"!',
     },
     g1_atari: {
@@ -3447,8 +3447,8 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     g1_spirit_stone: {
       name: 'Spirit Stone',
-      benefitTemplate: 'Choose any 1 card in your deck to permanently Refine (+) and grant System (starts in opening hand).',
-      outcomeTemplate: 'Chosen card Refined (+) and bound as System!',
+      benefitTemplate: 'Choose any 1 card in your deck to permanently Refine (+) and grant Double Effect (×2).',
+      outcomeTemplate: 'Chosen card Refined (+) and granted Double Effect (×2)!',
     },
     g2_map_mcts: {
       name: 'MCTS Map Reroll',

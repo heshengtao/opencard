@@ -5,8 +5,8 @@ import { getMaxHandSize } from '../battle';
 import { CARDS, getRewardPoolForCharacter, GIFT_CARD_IDS, resolveCard } from '../data/cards';
 import { CUSTOM_CARD_ART_IDS } from '../data/customCardArt';
 import {
+  buyShopCard,
   buyShopGiftCard,
-  buyShopRelic,
   CAMP_PRUNE_HP_COST,
   campDraftCard,
   campPruneCard,
@@ -103,7 +103,7 @@ describe('Gift cards (kind=gift) — catalog, shop shelf & permanent consumable 
     expect(locked.deck.length).toBe(axiom.deck.length);
     expect(locked.gold).toBe(axiom.gold);
 
-    // VIP key in relics discounts generated gift prices by 25%
+    // VIP key grants 15% cashback (capped at +35G) when entering shop, camp, or event nodes
     const baseVipRun = createInitialRun('deepseek', 202);
     const origin = baseVipRun.map.find((n) => n.floor === 0)!;
     const targetNode = baseVipRun.map.find((n) => n.floor === 1)!;
@@ -115,28 +115,30 @@ describe('Gift cards (kind=gift) — catalog, shop shelf & permanent consumable 
           : n
     );
     const vipShop = enterMapNode(
-      { ...baseVipRun, relics: ['vip_api_key'], currentNodeId: origin.id, map: mapped },
+      { ...baseVipRun, gold: 100, relics: ['vip_api_key'], currentNodeId: origin.id, map: mapped },
       targetNode.id
     );
+    expect(vipShop.gold).toBe(100);
     for (const g of vipShop.shop!.giftCards!) {
-      const expected = Math.max(10, Math.round(CARDS[g.defId].shopPrice! * 0.75));
-      expect(g.price).toBe(expected);
+      expect(g.price).toBe(Math.max(10, CARDS[g.defId].shopPrice!));
     }
 
-    // Buying VIP relic live-discounts unsold gift items
-    const shopWithVipItem: RunState = {
+    // Every 3rd item purchased per Market visit while owning VIP key is free
+    let shopWithVipOwned: RunState = {
       ...rich,
       gold: 1000,
-      shop: {
-        ...rich.shop!,
-        relics: [{ id: 'sr_vip', relicId: 'vip_api_key', price: 120, sold: false }],
-      },
+      relics: [...rich.relics, 'vip_api_key'],
+      shop: { ...rich.shop!, purchasesThisVisit: 0 },
     };
-    const afterVipBuy = buyShopRelic(shopWithVipItem, 'sr_vip');
-    for (const g of afterVipBuy.shop!.giftCards!) {
-      const orig = rich.shop!.giftCards!.find((o) => o.id === g.id)!;
-      expect(g.price).toBe(Math.max(10, Math.round(orig.price * 0.75)));
-    }
+    const gift0 = shopWithVipOwned.shop!.giftCards![0];
+    const gift1 = shopWithVipOwned.shop!.giftCards![1];
+    const card0 = shopWithVipOwned.shop!.cards[0];
+    shopWithVipOwned = buyShopGiftCard(shopWithVipOwned, gift0.id); // 1st paid
+    shopWithVipOwned = buyShopGiftCard(shopWithVipOwned, gift1.id); // 2nd paid
+    const goldBefore3rd = shopWithVipOwned.gold;
+    shopWithVipOwned = buyShopCard(shopWithVipOwned, card0.id); // 3rd FREE!
+    expect(shopWithVipOwned.gold).toBe(goldBefore3rd);
+    expect(shopWithVipOwned.shop?.purchasesThisVisit).toBe(3);
   });
 
   it('playing a gift card consumes it from run.deck immediately, bypasses open-source keep & enemy thorns', () => {

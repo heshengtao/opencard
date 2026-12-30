@@ -274,6 +274,16 @@ export interface CardInstance {
   costDelta?: number;
   /** Permanently grants innate ("系统") keyword regardless of card definition. */
   forceInnate?: boolean;
+  /** Permanent Spirit Stone enchantment (legacy save compatibility). */
+  spiritStone?: boolean;
+  /** Permanent ×2 double-effect enchantment (g1_spirit_stone). */
+  doubleEffect?: boolean;
+  /** Transient battle flag: C6 cp_gpl_copyleft 0-cost card that locks further plays this turn. */
+  gplFreeFinisher?: boolean;
+  /** Transient battle flag: C5 cp_streaming_cache live mirror that auto-archives at end of turn. */
+  isLiveMirror?: boolean;
+  /** Transient battle flag: card was drawn or generated mid-turn (for P7 archive_capacitor). */
+  drawnMidTurn?: boolean;
   tempCostOverride?: number;
   /** DeepSeek 开源标记（默认打出一次后消失） */
   openSourced?: boolean;
@@ -309,6 +319,11 @@ export interface ResolvedCard {
   openSourced: boolean;
   permanentOpenSourced: boolean;
   tempDiscounted: boolean;
+  doubleEffect?: boolean;
+  forceInnate?: boolean;
+  gplFreeFinisher?: boolean;
+  isLiveMirror?: boolean;
+  tempExhaust?: boolean;
 }
 
 export type RelicRarity = 'starter' | 'common' | 'rare' | 'shop' | 'boss' | 'event' | 'virus';
@@ -346,7 +361,7 @@ export interface RelicDef {
   /** Remaining combat/victory charges for finite-use Overclock plugins (e.g. 冷启动 = 3, 梯度校准 = 4). */
   defaultCharges?: number;
   /** When finite-use plugin charges decrement. */
-  chargeTrigger?: 'victory' | 'enter_normal';
+  chargeTrigger?: 'victory' | 'enter_normal' | 'enter_battle' | 'manual_use';
   /** Declarative battle passives merged into player.powers when active (not exhausted/muted). */
   powers?: Partial<PlayerPowers>;
   /** Optional HP lost (ignoring block, min 1) at battle start. */
@@ -711,6 +726,45 @@ export interface PlayerState {
   tenukiPendingNextTurn: boolean;
   tenukiUsed: boolean;
   koTakebackUsed: boolean;
+  /** Non-StS mechanic fields (Step 1 originality redesign). */
+  bankedSkillEnergy: number;
+  pendingBankedSkillEnergy: number;
+  breakerArmed: boolean;
+  batchAlignedPending: boolean;
+  kvWarmupReady: boolean;
+  momentumSurge: boolean;
+  blockGainedThisTurn: number;
+  thickShapeTriggeredThisTurn: boolean;
+  thickShapePendingBlock: number;
+  cardsDiscardedThisTurn: number;
+  cacheReplayBoostActive: boolean;
+  upsSurgeTriggeredBattle: boolean;
+  upsPendingEnergy: number;
+  dmgTakenThisEnemyPhase: number;
+  weightClonerUsedBattle: boolean;
+  coldStartVulnerabilityTriggered: boolean;
+  quantFirstCardPlayedThisTurn: boolean;
+  dredgeUsedThisTurn: boolean;
+  threadLockDoubledThisTurn: boolean;
+  streamingEdgeTriggersThisTurn: number;
+  warmupMidTurnTriggersThisTurn: number;
+  archiveCountBattle: number;
+  gplFirstAtkUsedThisTurn: boolean;
+  gplFirstSkillUsedThisTurn: boolean;
+  axiomLeanActive: boolean;
+  axiomFirstAtkUsedThisTurn: boolean;
+  axiomFirstSkillUsedThisTurn: boolean;
+  proxyGoldPool: number;
+  midTurnDrawPhase: boolean;
+  /** User-specified redesign fields (P1–P16, C1–C10). */
+  lastPlayedCardThisTurn?: CardInstance | null;
+  lastPlayedCardBattle?: CardInstance | null;
+  playedDefIdsThisTurn?: string[];
+  batchBusDoubledThisTurn?: boolean;
+  turn1OpeningHand?: CardInstance[];
+  persistentTurn1Block?: number;
+  turnPlayLocked?: boolean;
+  removedRelicsBattle?: string[];
   /** Last card defId that applied each turn/status counter (for card-art counter badges). */
   counterCardSources?: Record<string, string>;
   /** Extensible numeric state bag reserved for future AI characters & community mods */
@@ -746,7 +800,7 @@ export interface CardTransferEvent {
 }
 
 export interface PendingHandChoice {
-  kind: 'archive_any';
+  kind: 'archive_any' | 'retrieve_exhaust_to_draw';
   sourceCardName: string;
   min: number;
   max: number;
@@ -777,6 +831,8 @@ export interface BattleState {
   relicTriggers?: RelicTriggerEvent[];
   bonusGoldEarned: number;
   isMimicBattle?: boolean;
+  coldStartCurseActive?: boolean;
+  coldStartGoldHalfActive?: boolean;
   bountyRefineGranted?: boolean;
   bonusGiftCardDefId?: string;
   coopHpScale?: number;
@@ -849,6 +905,8 @@ export interface ShopState {
   giftCards?: ShopItemCard[];
   purgePrice: number;
   purgeUsed: boolean;
+  vipRefineUsed?: boolean;
+  purchasesThisVisit?: number;
 }
 
 export type EventMiniGameKind = 'token_match' | 'context_21';
@@ -994,6 +1052,8 @@ export interface TokenMatchState {
   kind: 'token_match';
   tiles: TokenMatchTile[];
   flipped: number[];
+  peekedIndices?: number[];
+  streak?: number;
   attemptsLeft: number;
   matchesFound: number;
   lastResult?: string;
@@ -1124,6 +1184,8 @@ export interface RunState {
   runCounters?: Record<string, number>;
   /** Saved run snapshot before entering a battle node (for b3_checkpoint_restore retry). */
   retrySnapshot?: RunState;
+  /** Pending on-pickup deck picker triggered by a relic (e.g. P6 context_bookmark). */
+  pendingRelicDeckPicker?: { relicId: string; kind: 'grant_innate' } | null;
   nextUid: number;
   stats: {
     turnsPlayed: number;

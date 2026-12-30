@@ -228,6 +228,8 @@ export interface UIMessages {
     archiveChoiceSelectedMax: (count: number, maxPick: number) => string;
     archiveChoiceTag: string;
     archiveChoiceClear: string;
+    exhaustChoiceTitle: string;
+    exhaustChoiceSub: string;
     archiveChoiceSkip: string;
     archiveChoiceConfirm: (count: number) => string;
     handLimitChipLabel: string;
@@ -269,6 +271,21 @@ export interface UIMessages {
     stickerSurcharge: (diff: number) => string;
     stickerSurchargeTitle: string;
     stickerSurchargeDesc: (from: number, to: number) => string;
+    stickerDouble: string;
+    stickerDoubleTitle: string;
+    stickerDoubleDesc: string;
+    stickerInnate: string;
+    stickerInnateTitle: string;
+    stickerInnateDesc: string;
+    stickerGplFinisher: string;
+    stickerGplFinisherTitle: string;
+    stickerGplFinisherDesc: string;
+    stickerLiveMirror: string;
+    stickerLiveMirrorTitle: string;
+    stickerLiveMirrorDesc: string;
+    stickerTempArchive: string;
+    stickerTempArchiveTitle: string;
+    stickerTempArchiveDesc: string;
   };
   knowledge: {
     title: string;
@@ -368,6 +385,11 @@ export interface UIMessages {
     purgeLockedByBox: string;
     purgeLockedByVirus: string;
     purgeDeckSub: (count: number) => string;
+    vipFreeBanner: string;
+    vipProgress: (bought: number) => string;
+    freeTag: string;
+    innatePickerTitle: string;
+    innatePickerSub: string;
     purgeUsedBadge: string;
     purgeModalTitle: string;
   };
@@ -855,6 +877,8 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       archiveChoiceSelectedMax: (count, maxPick) => `已选 ${count} / ${maxPick} 张`,
       archiveChoiceTag: '将归档',
       archiveChoiceClear: '清空选择',
+      exhaustChoiceTitle: '从归档区回收 1 张牌',
+      exhaustChoiceSub: '反向缓存回放 · 选择最多 1 张牌洗回抽牌堆，也可直接跳过',
       archiveChoiceSkip: '跳过不归档',
       archiveChoiceConfirm: (count) => (count > 0 ? `确认归档 (${count})` : '完成'),
       handLimitChipLabel: '手牌',
@@ -896,6 +920,21 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       stickerSurchargeTitle: '已加费',
       stickerSurchargeDesc: (from, to) =>
         `本牌本回合费用已由 ${from} 提高至 ${to}，回合结束后恢复原费用。`,
+      stickerDouble: '×2',
+      stickerDoubleTitle: '双倍效果',
+      stickerDoubleDesc: '本牌永久附带双倍效果：打出时将触发两次全部效果。',
+      stickerInnate: '系统',
+      stickerInnateTitle: '系统（固有）',
+      stickerInnateDesc: '本牌已永久赋予「系统」特性：每场战斗必定出现在起手手牌中。',
+      stickerGplFinisher: '0费·终结',
+      stickerGplFinisherTitle: '0 费终结牌',
+      stickerGplFinisherDesc: 'Copyleft 协议赋予：本回合算力消耗为 0，但打出后本回合无法再打出任何牌。',
+      stickerLiveMirror: '镜像',
+      stickerLiveMirrorTitle: '流式实时镜像',
+      stickerLiveMirrorDesc: '实时复制你打出的上一张牌；回合结束时自动归档。',
+      stickerTempArchive: '临时',
+      stickerTempArchiveTitle: '临时归档',
+      stickerTempArchiveDesc: '临时复制品：使用后或按规则进入归档区，不会加入本局永久牌库。',
     },
     knowledge: {
       title: '知识库',
@@ -1000,6 +1039,11 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       purgeLockedByBox: '黑箱白嫖代理池已锁定清理',
       purgeLockedByVirus: '公理残缺已禁用清理',
       purgeDeckSub: (count) => `当前牌库 ${count} 张`,
+      vipFreeBanner: '企业会员：本件商品免费！',
+      vipProgress: (bought) => `企业会员进度 ${bought}/3`,
+      freeTag: '免费',
+      innatePickerTitle: 'System Prompt 置顶夹',
+      innatePickerSub: '选择 1 张卡牌永久赋予「系统」（每场战斗必定出现在起手手牌）',
       purgeUsedBadge: '已用',
       purgeModalTitle: '选择要永久移除的提示词牌',
     },
@@ -1505,6 +1549,8 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       archiveChoiceSelectedMax: (count, maxPick) => `${count} / ${maxPick} Selected`,
       archiveChoiceTag: 'ARCHIVE',
       archiveChoiceClear: 'Clear Selection',
+      exhaustChoiceTitle: 'Recover 1 Card from Archive',
+      exhaustChoiceSub: 'Cache Replay · Pick up to 1 Archived card to shuffle into your draw pile, or skip',
       archiveChoiceSkip: 'Skip (Keep All)',
       archiveChoiceConfirm: (count) => (count > 0 ? `Archive (${count})` : 'Done'),
       handLimitChipLabel: 'HAND',
@@ -1547,6 +1593,21 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       stickerSurchargeTitle: 'Cost Increased',
       stickerSurchargeDesc: (from, to) =>
         `Cost increased from ${from} to ${to} this turn. Resets at end of turn.`,
+      stickerDouble: '×2',
+      stickerDoubleTitle: 'Double Effect',
+      stickerDoubleDesc: 'Permanently enchanted with Double Effect: triggers twice whenever played.',
+      stickerInnate: 'SYS',
+      stickerInnateTitle: 'System (Innate)',
+      stickerInnateDesc: 'Permanently marked System: guaranteed to start in your opening hand each battle.',
+      stickerGplFinisher: '0·END',
+      stickerGplFinisherTitle: '0-Cost Finisher',
+      stickerGplFinisherDesc: 'Copyleft Protocol: costs 0 this turn, but playing it locks further plays for the rest of the turn.',
+      stickerLiveMirror: 'MIRROR',
+      stickerLiveMirrorTitle: 'Live Stream Mirror',
+      stickerLiveMirrorDesc: 'Live-mirrors the last card you played; automatically Archives at end of turn.',
+      stickerTempArchive: 'TEMP',
+      stickerTempArchiveTitle: 'Temporary Archive',
+      stickerTempArchiveDesc: 'Temporary copy: Archives after use and never enters your permanent deck.',
     },
     knowledge: {
       title: 'Compendium',
@@ -1652,6 +1713,11 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       purgeLockedByBox: 'Locked by Black-Box Proxy Pool',
       purgeLockedByVirus: 'Locked by Axiom Gap Worm',
       purgeDeckSub: (count) => `${count} cards in deck`,
+      vipFreeBanner: 'API Pass: Next item is FREE!',
+      vipProgress: (bought) => `API Pass ${bought}/3`,
+      freeTag: 'FREE',
+      innatePickerTitle: 'System Prompt Pin',
+      innatePickerSub: 'Pick 1 card to permanently gain System (starts in every opening hand)',
       purgeUsedBadge: 'USED',
       purgeModalTitle: 'Choose a Prompt Card to Purge',
     },

@@ -3234,6 +3234,21 @@ export const CARDS: Record<string, CardDef> = {
       effects: [{ type: 'power_heavy_cards_cost_one', value: 1 }],
     },
   },
+  cp_live_mirror_blank: {
+    id: 'cp_live_mirror_blank',
+    name: '流式镜像',
+    cost: 0,
+    kind: 'skill',
+    rarity: 'common',
+    target: 'self',
+    owner: 'neutral',
+    artMotif: 'spark',
+    description: '实时复制你打出的上一张牌；回合结束时自动归档。',
+    effects: [],
+    exhaust: true,
+    unplayable: true,
+    isToken: true,
+  },
   ...GIFT_CARD_DEFS,
 };
 
@@ -3331,6 +3346,11 @@ export function resolveCard(inst: CardInstance): ResolvedCard {
     openSourced: Boolean(inst.openSourced || inst.permanentOpenSourced),
     permanentOpenSourced: Boolean(inst.permanentOpenSourced),
     tempDiscounted: inst.tempCostOverride !== undefined && inst.tempCostOverride < baseCost,
+    doubleEffect: Boolean(inst.doubleEffect),
+    forceInnate: Boolean(inst.forceInnate),
+    gplFreeFinisher: Boolean(inst.gplFreeFinisher),
+    isLiveMirror: Boolean(inst.isLiveMirror),
+    tempExhaust: Boolean(inst.tempExhaust),
   };
 }
 

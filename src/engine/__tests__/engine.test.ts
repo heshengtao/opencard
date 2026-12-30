@@ -46,6 +46,7 @@ import {
   TOTAL_FLOORS,
 } from '../map';
 import {
+  buyShopCard,
   buyShopRelic,
   campRest,
   checkEventChoiceCondition,
@@ -1772,10 +1773,10 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     r1B = endPlayerTurn(r1B); // Turn 2 opens 1 again!
     expect(r1B.players[0].openSourceCount).toBe(2);
 
-    // 3. Rebuilt combat plugins: rice_ladle (every 2nd), busy_cushion (4 dmg + 3 Armor), mit_scroll (uncapped 3 AoE),
-    //    warmup_script (+8 T1 first attack), reviewer_approval (ignore block +10, kill +2 maxHP),
-    //    reflect_mirror (permanent 3 reflect), checkpoint_anchor (retain up to 10 Armor),
-    //    backup_battery (1x PER RUN exhaustion + 40% HP + 1 Guardrail), salvaged_heatsink (<50% HP save!)
+    // 3. Rebuilt combat plugins (non-StS originality redesign):
+    //    kv_cache (3-stage warmup: T1 +5A, T2 +1D, T3 +6 Atk), archive_capacitor (every 3 archives: 9 AoE + 6A + 1D),
+    //    reflect_mirror (elemental reaction refract), checkpoint_anchor (bank <=2 Skill/Power E + 3A/E),
+    //    backup_battery (16+ incoming attack dmg failover), salvaged_heatsink (<50% HP save)
     let pB = startBattle({
       seed: 304,
       rngState: 304,
@@ -1806,16 +1807,16 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
       ],
       enemyDefIds: ['overfit_sentinel'],
     });
-    // peak_hour_cluster (+1E = 6E), kv_cache (+8 Armor)
+    // peak_hour_cluster (+1E = 6E), kv_cache no longer grants Turn 1 Armor
     expect(pB.players[0].maxEnergy).toBe(6);
-    expect(pB.players[0].block).toBe(8);
+    expect(pB.players[0].block).toBe(0);
 
     pB = {
       ...pB,
       enemies: [
         {
           ...pB.enemies[0],
-          hp: 20,
+          hp: 15,
           block: 10,
           traits: [],
           currentIntent: { type: 'multi_attack', value: 60, times: 2, label: '测试致死二连' },
@@ -1830,60 +1831,53 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
           negateHits: 1,
           drawPile: makeDeck(['ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap']),
           hand: [
-            { uid: 'pl_atk', defId: 'ds_whale_leap', upgraded: false }, // 6 + 10 (reviewer pierce!) + 8 (warmup!) = 24 total!
+            { uid: 'pl_atk', defId: 'ds_whale_leap', upgraded: false }, // 6 + 10 (reviewer pierce!) = 16 total!
             { uid: 'pl_r1', defId: 'ds_rice_bowl', upgraded: false },
-            { uid: 'pl_r2', defId: 'ds_rice_bowl', upgraded: false }, // 2nd rice -> rice_ladle draws 1!
+            { uid: 'pl_r2', defId: 'ds_rice_bowl', upgraded: false },
+            { uid: 'pl_r3', defId: 'ds_rice_bowl', upgraded: false },
           ],
         },
       ],
     };
     // Test reviewer_approval piercing kill grants +2 maxHpBonus!
-    expect(previewCardDamage(pB.players[0], resolveCard(pB.players[0].hand[0]))).toBe(24);
+    expect(previewCardDamage(pB.players[0], resolveCard(pB.players[0].hand[0]))).toBe(16);
     const afterKill = playCard(pB, 'pl_atk', pB.enemies[0].uid).battle;
     expect(afterKill.players[0].counters.reviewerMaxHpBonus).toBe(2);
 
-    // Test rice_ladle every 2nd rice + archive_capacitor (+3 Armor per archive) + checkpoint_anchor (retains 10)
+    // Test rice_ladle every 2nd rice + archive_capacitor (mid-turn draw pulls from discard pile)
     let r2: typeof pB = {
       ...pB,
       enemies: [{ ...pB.enemies[0], hp: 90, block: 0, currentIntent: { type: 'attack' as const, value: 25, label: '重击' } }],
-      players: [{ ...pB.players[0], hp: 42, block: 0, negateHits: 0 }],
+      players: [
+        {
+          ...pB.players[0],
+          hp: 42,
+          block: 0,
+          negateHits: 0,
+          energy: 2,
+          firstAttackUsedBattle: true,
+          midTurnDrawPhase: true,
+          discardPile: [{ uid: 'disc_only', defId: 'ds_deep_dive', upgraded: false }],
+        },
+      ],
     };
-    const handStart = r2.players[0].hand.length;
     r2 = playCard(r2, 'pl_r1', r2.enemies[0].uid).battle;
-    r2 = playCard(r2, 'pl_r2', r2.enemies[0].uid).battle; // 2nd rice draws 1 + 2*3 = 6 Armor!
-    expect(r2.players[0].hand.length).toBe(handStart - 2 + 1);
-    expect(r2.players[0].block).toBe(6);
+    r2 = playCard(r2, 'pl_r2', r2.enemies[0].uid).battle; // 2nd rice -> rice_ladle draws 1 from discardPile!
+    expect(r2.players[0].hand.some((c) => c.uid === 'disc_only')).toBe(true);
+    expect(r2.players[0].block).toBe(0);
+    r2 = playCard(r2, 'pl_r3', r2.enemies[0].uid).battle;
+    expect(r2.enemies[0].hp).toBe(90 - 4 - 4 - 4);
 
-    // End turn: enemy hits for 25 vs 6 block -> 19 HP loss -> 23 HP (<50% of 76!) triggers salvaged_heatsink (+15 Armor!)
-    // AND reflect_mirror deals 3 damage back permanently!
-    const hpBeforeReflect = r2.enemies[0].hp;
+    // End turn: enemy hits for 25 (>10 HP loss!) -> sandbox_fuse removes itself & heals 50% Max HP
     r2 = endPlayerTurn(r2);
     expect(r2.players[0].counters.heatsinkTriggeredBattle).toBe(1);
-    expect(r2.enemies[0].hp).toBe(hpBeforeReflect - 3);
-    expect(r2.players[0].block).toBe(10); // checkpoint_anchor retained max 10 of 15 Armor!
+    expect(r2.players[0].relics).not.toContain('sandbox_fuse');
+    expect(r2.players[0].removedRelicsBattle).toContain('sandbox_fuse');
+    expect(r2.players[0].hp).toBeGreaterThan(42);
 
-    // Test backup_battery ONE-TIME PER RUN exhaustion!
-    let upsB: typeof pB = {
-      ...pB,
-      enemies: [{ ...pB.enemies[0], hp: 50, block: 0, currentIntent: { type: 'attack' as const, value: 99, label: '秒杀' } }],
-      players: [{ ...pB.players[0], hp: 10, block: 0, negateHits: 0, exhaustedRelics: [] as string[] }],
-    };
-    upsB = endPlayerTurn(upsB);
-    expect(upsB.status).toBe('ongoing');
-    expect(upsB.players[0].hp).toBe(Math.round(76 * 0.4));
-    expect(upsB.players[0].negateHits).toBe(1);
-    expect(upsB.players[0].exhaustedRelics).toContain('backup_battery');
-    // Second fatal hit in same/next battle does NOT revive again!
-    upsB = {
-      ...upsB,
-      enemies: [{ ...upsB.enemies[0], currentIntent: { type: 'attack' as const, value: 99, label: '再杀' } }],
-      players: [{ ...upsB.players[0], negateHits: 0, block: 0 }],
-    };
-    upsB = endPlayerTurn(upsB);
-    expect(upsB.status).toBe('defeat');
-
-    // 4. Rebuilt Boss rule-benders: overclock_bus (Temp=2.0 +2 draw, random cost 0-2), truncated_sampler (retain hand, -1 draw)
-    const tempB = startBattle({
+    // 4. Rebuilt Boss rule-benders:
+    //    - overclock_bus (Attack HP damage applies 2 random element stacks)
+    let tempB = startBattle({
       seed: 315,
       rngState: 315,
       nodeType: 'battle',
@@ -1892,19 +1886,18 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
       maxHp: 76,
       baseEnergy: 3,
       deck: makeDeck([
-        'ds_local_deploy', 'ds_local_deploy', 'ds_local_deploy', 'ds_local_deploy',
-        'ds_local_deploy', 'ds_local_deploy', 'ds_local_deploy', 'ds_local_deploy',
+        'ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap',
       ]),
       relics: ['overclock_bus'],
       enemyDefIds: ['overfit_sentinel'],
     });
-    expect(tempB.players[0].hand.length).toBe(7); // 5 + 2!
-    expect(tempB.players[0].hand.every((c) => {
-      const cost = resolveCard(c).cost;
-      return cost >= 0 && cost <= 2;
-    })).toBe(true); // resampled 0..2 instead of 3!
+    expect(tempB.players[0].hand.length).toBe(5); // no longer +2 draw!
+    tempB = { ...tempB, enemies: [{ ...tempB.enemies[0], block: 0 }] };
+    tempB = playCard(tempB, tempB.players[0].hand[0].uid, tempB.enemies[0].uid).battle;
+    expect(Object.values(tempB.enemies[0].elements ?? {}).reduce((a, b) => a + (b ?? 0), 0)).toBe(2);
 
-    let ctxB = startBattle({
+    //    - truncated_sampler (Hand Limit fixed at 40)
+    const ctxB = startBattle({
       seed: 316,
       rngState: 316,
       nodeType: 'battle',
@@ -1912,47 +1905,50 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
       hp: 76,
       maxHp: 76,
       baseEnergy: 3,
-      deck: makeDeck([
-        'ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap',
-        'ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap',
-      ]),
+      deck: makeDeck(Array(8).fill('ds_whale_leap')),
       relics: ['truncated_sampler'],
       enemyDefIds: ['overfit_sentinel'],
     });
-    expect(ctxB.players[0].hand.length).toBe(4); // 5 - 1!
-    ctxB = { ...ctxB, enemies: [{ ...ctxB.enemies[0], currentIntent: { type: 'defend', value: 5, label: '守' } }] };
-    ctxB = endPlayerTurn(ctxB);
-    expect(ctxB.players[0].hand.length).toBe(8); // retained 4 + drew 4!
+    expect(getHandLimitInfo(ctxB.players[0]).current).toBe(40);
+    expect(previewCardDamage(ctxB.players[0], resolveCard(ctxB.players[0].hand[0]))).toBe(6);
 
     // 5. Economy / Camp / Shop / Reward:
-    //    - `quant_core` locks campRest; `sft_catalyst` upgrades 1 card when Resting!
+    //    - `quant_core` no longer locks campRest; `sft_catalyst` upgrades 1 card when Resting!
     let campRun = createInitialRun('deepseek', 305);
     campRun = { ...campRun, phase: 'camp', hp: 40, relics: ['deep_weights', 'quant_core'] };
-    expect(campRest(campRun).hp).toBe(40);
+    expect(campRest(campRun).hp).toBe(40 + Math.max(15, Math.round(76 * 0.3)));
     const sftRestRun = campRest({ ...campRun, relics: ['deep_weights', 'sft_catalyst', 'salvaged_heatsink'] });
     expect(sftRestRun.hp).toBe(40 + Math.max(15, Math.round(76 * 0.3)) + 8);
     expect(sftRestRun.deck.filter((c) => c.upgraded).length).toBe(1);
 
-    //    - `vip_api_key` live-discounts by 25% (0.75); `async_context_box` locks purge
+    //    - `vip_api_key`: 3rd purchase per shop visit is FREE; `async_context_box` no longer locks purge
     let shopRun = createInitialRun('deepseek', 306);
     shopRun = {
       ...shopRun,
       gold: 300,
       phase: 'shop',
+      relics: ['deep_weights', 'vip_api_key'],
       shop: {
-        cards: [{ id: 'sc_0', defId: 'ds_whale_leap', price: 100, sold: false }],
-        relics: [{ id: 'sr_0', relicId: 'vip_api_key', price: 120, sold: false }],
+        cards: [
+          { id: 'sc_0', defId: 'ds_whale_leap', price: 100, sold: false },
+          { id: 'sc_1', defId: 'ds_deep_dive', price: 80, sold: false },
+          { id: 'sc_2', defId: 'ds_whale_leap', price: 120, sold: false },
+        ],
+        relics: [{ id: 'sr_0', relicId: 'bounty_crawler', price: 95, sold: false }],
         purgePrice: 60,
         purgeUsed: false,
+        purchasesThisVisit: 0,
       },
     };
-    shopRun = buyShopRelic(shopRun, 'sr_0');
-    expect(shopRun.shop?.cards[0].price).toBe(75);
-    expect(shopRun.shop?.purgePrice).toBe(45);
+    shopRun = buyShopCard(shopRun, 'sc_0'); // 1st: paid 100 -> 200
+    shopRun = buyShopCard(shopRun, 'sc_1'); // 2nd: paid 80 -> 120
+    shopRun = buyShopCard(shopRun, 'sc_2'); // 3rd: FREE! -> still 120
+    expect(shopRun.gold).toBe(120);
+    expect(shopRun.shop?.purgePrice).toBe(60);
     expect(
       purgeShopCard({ ...shopRun, relics: [...shopRun.relics, 'async_context_box'] }, shopRun.deck[0].uid)
         .deck.length
-    ).toBe(shopRun.deck.length);
+    ).toBe(shopRun.deck.length - 1);
 
     //    - `free_reroll_chip` allows 2 free rerolls; `arch_seal` grows +3 MaxHP when adding Epic/Legendary!
     let rewRun = createInitialRun('deepseek', 307);
@@ -2187,7 +2183,7 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     expect(rAxiom.relics).toContain('virus_market_ban');
     let rOpener = testOption('t2_cold_start_1hp');
     expect(rOpener.relics).toContain('one_hp_opener');
-    expect(rOpener.relicCharges.one_hp_opener).toBe(3);
+    expect(rOpener.relicCharges.one_hp_opener).toBe(5);
     const f1Battle = rOpener.map.find((n) => n.floor === 1)!;
     rOpener = enterMapNode(
       {
@@ -2203,8 +2199,9 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
       },
       f1Battle.id
     );
-    expect(rOpener.relicCharges.one_hp_opener).toBe(2);
-    expect(rOpener.battle!.enemies.every((e) => e.hp === 1)).toBe(true);
+    expect(rOpener.relicCharges.one_hp_opener).toBe(4);
+    expect(rOpener.battle!.coldStartGoldHalfActive).toBe(true);
+    expect(rOpener.battle!.enemies.every((e) => e.stunned)).toBe(true);
     // Exhaust last charge -> moves to exhaustedRelics
     rOpener = { ...rOpener, relicCharges: { ...rOpener.relicCharges, one_hp_opener: 1 } };
     const f2Battle = rOpener.map.find((n) => n.floor === 2)!;
@@ -2619,7 +2616,8 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     mcts = endPlayerTurn(mcts);
     expect(mcts.players[0].hp).toBe(76); // 8 dmg absorbed by Armor
     expect(mcts.enemies[0].hp).toBe(mctsHp0 - 12); // remaining 12 Armor blasted enemy AFTER its attack!
-    expect(mcts.players[0].block).toBe(10); // checkpoint_anchor STILL retained 10 Armor cleanly!
+    expect(mcts.players[0].hand.every((c) => c.tempExhaust)).toBe(true); // checkpoint_anchor copied Turn 1 opening hand as temp Archive!
+    expect(mcts.players[0].block).toBe(0);
 
     //    - myth_mcts_foresight+: fires at END OF PLAYER TURN (before enemy attack strips armor)!
     let mctsPlus = startBattle({
@@ -3170,13 +3168,15 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     expect(checkEventChoiceCondition(sRun, sealChoice).allowed).toBe(true);
     expect(checkEventChoiceCondition(createInitialRun('deepseek', 613), sealChoice).allowed).toBe(false);
 
-    // Upgrade all basics on ancient_isa_stele
+    // Take Red Pill on ancient_isa_stele (Devil pact: Rare Plugin + 2 Refines, -12 HP / -4 Max HP)
     let stele = createInitialRun('deepseek', 614);
     stele = { ...stele, phase: 'event', activeEvent: { defId: 'ancient_isa_stele' } };
-    stele = chooseEventOption(stele, 'upgrade_all_starters');
-    expect(stele.deck.every((c) => c.upgraded || !CARDS[c.defId].starter || !CARDS[c.defId].upgrade)).toBe(true);
+    stele = chooseEventOption(stele, 'take_red_pill');
+    expect(stele.eventFlags).toContain('matrix_red_pill');
+    expect(stele.maxHp).toBe(72);
+    expect(stele.deck.filter((c) => c.upgraded).length).toBe(2);
 
-    // Duplicate non-starter card
+    // Controlled glitch move on mirror_weight_cloner
     let clone = createInitialRun('deepseek', 615);
     clone = {
       ...clone,
@@ -3184,29 +3184,31 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
       deck: [...clone.deck, { uid: 'core1', defId: 'ds_local_deploy', upgraded: true }],
       activeEvent: { defId: 'mirror_weight_cloner' },
     };
-    clone = chooseEventOption(clone, 'clone_free');
-    expect(clone.deck.filter((c) => c.defId === 'ds_local_deploy').length).toBe(2);
+    clone = chooseEventOption(clone, 'rest_mirror');
+    expect(clone.deck.filter((c) => c.upgraded).length).toBe(2);
 
-    // Transform random starter card into Rare/Epic
+    // Transform random starter card into Rare/Epic + optional overheat bake stage
     let mut = createInitialRun('deepseek', 616);
     const starterBefore = mut.deck.filter((c) => CARDS[c.defId].starter).length;
     mut = { ...mut, phase: 'event', activeEvent: { defId: 'tensor_mutation_pool' } };
     mut = chooseEventOption(mut, 'mutate_starter');
     expect(mut.deck.filter((c) => CARDS[c.defId].starter).length).toBe(starterBefore - 1);
+    expect(mut.activeEvent?.stageId).toBe('overheat_solder');
 
-    // Sacrifice Rare/Epic card check + execution
+    // Paperclip status purge check + execution
     let sac = createInitialRun('deepseek', 617);
-    const sacChoice = EVENTS.find((e) => e.id === 'weight_sacrifice_altar')!.choices.find((c) => c.id === 'sacrifice_rare_card')!;
+    const sacChoice = EVENTS.find((e) => e.id === 'weight_sacrifice_altar')!.choices.find((c) => c.id === 'paperclip_convert')!;
     expect(checkEventChoiceCondition(sac, sacChoice).allowed).toBe(false);
     sac = {
       ...sac,
       phase: 'event',
-      deck: [...sac.deck, { uid: 'r1', defId: 'ds_local_deploy', upgraded: false }],
+      deck: [...sac.deck, { uid: 'st1', defId: 'hallucination_noise', upgraded: false }],
       activeEvent: { defId: 'weight_sacrifice_altar' },
     };
     expect(checkEventChoiceCondition(sac, sacChoice).allowed).toBe(true);
-    sac = chooseEventOption(sac, 'sacrifice_rare_card');
-    expect(sac.deck.some((c) => c.defId === 'ds_local_deploy')).toBe(false);
+    sac = chooseEventOption(sac, 'paperclip_convert');
+    expect(sac.deck.some((c) => c.defId === 'hallucination_noise')).toBe(false);
+    expect(sac.maxHp).toBe(82);
 
     // Verify all chainOnly events belong to a chainSeries and every unlockEventIds target exists
     const allIds = new Set(EVENTS.map((e) => e.id));
@@ -3432,8 +3434,11 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
       maxHp: 70,
     });
     const startRelicIds = (b.relicTriggers ?? []).map((t) => t.relicId);
-    expect(startRelicIds).toContain('kv_cache');
     expect(startRelicIds).toContain('deep_weights');
+    // kv_cache triggers at start of Turn 2 (copies last card played on Turn 1)
+    b = playCard(b, b.players[0].hand[0].uid, b.enemies[0].uid).battle;
+    const t2b = endPlayerTurn(b);
+    expect((t2b.relicTriggers ?? []).map((t) => t.relicId)).toContain('kv_cache');
 
     b = {
       ...b,

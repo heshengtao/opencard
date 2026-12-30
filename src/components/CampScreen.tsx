@@ -58,7 +58,7 @@ export function CampScreen({
   const { isCompact, isCompactLandscape } = useViewportSize();
   const [activePicker, setActivePicker] = useState<'upgrade' | 'prune' | 'draft' | null>(null);
   const char = tCharacter(run.characterId);
-  const restLocked = run.relics.includes('quant_core');
+  const restLocked = false;
   const healAmt =
     Math.max(15, Math.round(run.maxHp * 0.3)) +
     (run.relics.includes('salvaged_heatsink') ? 8 : 0);

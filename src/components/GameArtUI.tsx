@@ -1831,6 +1831,10 @@ export function HandLimitBadge({
     switch (m.source) {
       case 'bounded_decode':
         return ui.battle.handLimitModBounded(m.fixed ?? 6);
+      case 'quant_core':
+        return `${ui.battle.handLimitTitle}: ${m.fixed ?? 4} (4-Bit Quant Core)`;
+      case 'truncated_sampler':
+        return `${ui.battle.handLimitTitle}: ${m.fixed ?? 40} (1M Long-Context Drive)`;
       case 'infinite_context':
         return ui.battle.handLimitModInfinite(m.baseOverride ?? limitInfo.current);
       case 'virus_oom_cap':

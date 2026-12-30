@@ -219,8 +219,14 @@ export function MapScreen({
     run.baseEnergy +
     (run.relics.includes('quant_core') ? 1 : 0) +
     (run.relics.includes('peak_hour_cluster') ? 1 : 0) +
-    (run.relics.includes('overclock_bus') ? 1 : 0) +
-    (run.relics.includes('truncated_sampler') ? 1 : 0);
+    (run.relics.includes('async_context_box') ? 1 : 0) +
+    (run.relics.includes('scaling_law_pact') ? 1 : 0) +
+    (run.relics.includes('cp_overparam') ? 2 : 0) +
+    (run.relics.includes('cp_supercluster_sprint') &&
+    !(run.exhaustedRelics ?? []).includes('cp_supercluster_sprint')
+      ? 2
+      : 0) +
+    (run.relics.includes('cp_titan_go') && (run.runCounters?.titanKills ?? 0) >= 8 ? 1 : 0);
   const hpPct = Math.max(0, Math.min(100, (run.hp / Math.max(1, run.maxHp)) * 100));
   const hpColor = hpPct < 35 ? '#E04832' : '#0D9488';
   const totalFloors = useMemo(

@@ -186,18 +186,88 @@ describe('Checkpoint Overhaul v2.1 — full spec & mechanics suite', () => {
     bBound = playCard(bBound, bBound.players[0].hand[0].uid, bBound.enemies[0].uid).battle;
     expect(getCardEffectiveCost(bBound.players[0], resolveCard(bBound.players[0].hand[0]))).toBe(0);
 
-    // Thread lock caps at 4 cards per turn
+    // Thread lock: exact-0 Finale double & leftover Compute penalty next turn
     let bLock = startBattle({
       seed: 14, rngState: 14, nodeType: 'battle', characterId: 'deepseek',
-      hp: 76, maxHp: 76, baseEnergy: 10,
-      deck: makeDeck(Array(6).fill('ds_cheap_api')),
+      hp: 76, maxHp: 76, baseEnergy: 2,
+      deck: makeDeck(Array(6).fill('ds_whale_leap')),
       relics: ['cp_thread_lock'],
       enemyDefIds: ['overfit_sentinel'],
     });
-    for (let i = 0; i < 4; i++) {
-      bLock = playCard(bLock, bLock.players[0].hand[0].uid, bLock.enemies[0].uid).battle;
-    }
-    expect(canPlayCard(bLock, bLock.players[0].hand[0].uid)).toBe(false);
+    const hp0Lock = bLock.enemies[0].hp;
+    bLock = playCard(bLock, bLock.players[0].hand[0].uid, bLock.enemies[0].uid).battle; // 2 -> 1
+    expect(bLock.enemies[0].hp).toBe(hp0Lock - 6);
+    bLock = playCard(bLock, bLock.players[0].hand[0].uid, bLock.enemies[0].uid).battle; // 1 -> 0 Finale x2!
+    expect(bLock.enemies[0].hp).toBe(hp0Lock - 18);
+    expect(bLock.players[0].threadLockDoubledThisTurn).toBe(true);
+    bLock = endPlayerTurn(bLock);
+    expect(bLock.players[0].energy).toBe(2); // no unspent penalty
+
+    // Momentum Optimizer (C8): strictly 3rd card/turn -1 cost; 4th card NOT discounted
+    let bMom = startBattle({
+      seed: 15, rngState: 15, nodeType: 'battle', characterId: 'deepseek',
+      hp: 76, maxHp: 76, baseEnergy: 5,
+      deck: makeDeck(['ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap']),
+      relics: ['cp_momentum'],
+      enemyDefIds: ['overfit_sentinel'],
+    });
+    expect(getCardEffectiveCost(bMom.players[0], resolveCard(bMom.players[0].hand[0]))).toBe(1);
+    bMom = playCard(bMom, bMom.players[0].hand[0].uid, bMom.enemies[0].uid).battle; // 1st: cost 1
+    expect(getCardEffectiveCost(bMom.players[0], resolveCard(bMom.players[0].hand[0]))).toBe(1);
+    bMom = playCard(bMom, bMom.players[0].hand[0].uid, bMom.enemies[0].uid).battle; // 2nd: cost 1
+    expect(getCardEffectiveCost(bMom.players[0], resolveCard(bMom.players[0].hand[0]))).toBe(0); // 3rd: -1 cost!
+    bMom = playCard(bMom, bMom.players[0].hand[0].uid, bMom.enemies[0].uid).battle; // 3rd played
+    expect(getCardEffectiveCost(bMom.players[0], resolveCard(bMom.players[0].hand[0]))).toBe(1); // 4th: NOT discounted!
+
+    // Streaming Cache (C5): Turn 1 spawns blank live mirror that updates to played card & auto-archives at end of turn
+    let bStr = startBattle({
+      seed: 16, rngState: 16, nodeType: 'battle', characterId: 'deepseek',
+      hp: 76, maxHp: 76, baseEnergy: 3,
+      deck: makeDeck(['ds_deep_dive', 'ds_whale_leap', 'ds_deep_dive', 'ds_whale_leap']),
+      relics: ['cp_streaming_cache'],
+      enemyDefIds: ['overfit_sentinel'],
+    });
+    bStr = { ...bStr, enemies: [{ ...bStr.enemies[0], traits: [], currentIntent: { type: 'defend', value: 0, label: 'idle' } }] };
+    const initMirror = bStr.players[0].hand.find((c) => c.isLiveMirror)!;
+    expect(initMirror.defId).toBe('cp_live_mirror_blank');
+    bStr = playCard(bStr, bStr.players[0].hand.find((c) => c.defId === 'ds_whale_leap')!.uid, bStr.enemies[0].uid).battle;
+    const syncedMirror = bStr.players[0].hand.find((c) => c.isLiveMirror)!;
+    expect(syncedMirror.defId).toBe('ds_whale_leap');
+    bStr = endPlayerTurn(bStr);
+    expect(bStr.players[0].exhaustPile.some((c) => c.isLiveMirror)).toBe(true);
+    const t2Mirror = bStr.players[0].hand.find((c) => c.isLiveMirror)!;
+    expect(t2Mirror.defId).toBe('ds_whale_leap');
+
+    // Thick Shape (C9): Turn 1 Armor persists across turns until end of battle
+    let bThick = startBattle({
+      seed: 17, rngState: 17, nodeType: 'battle', characterId: 'deepseek',
+      hp: 76, maxHp: 76, baseEnergy: 4,
+      deck: makeDeck(Array(6).fill('ds_deep_dive')),
+      relics: ['cp_thick_shape'],
+      enemyDefIds: ['overfit_sentinel'],
+    });
+    bThick = { ...bThick, enemies: [{ ...bThick.enemies[0], traits: [], currentIntent: { type: 'defend', value: 0, label: 'idle' } }] };
+    bThick = playCard(bThick, bThick.players[0].hand[0].uid).battle; // +5 Armor on Turn 1
+    bThick = playCard(bThick, bThick.players[0].hand[0].uid).battle; // +5 Armor = 10 on Turn 1
+    expect(bThick.players[0].block).toBe(10);
+    bThick = endPlayerTurn(bThick);
+    expect(bThick.players[0].block).toBe(10); // Turn 1 Armor persists!
+
+    // Spirit Stone (C10): chosen card gets upgraded: true & doubleEffect: true, triggering twice
+    const rStone = chooseCheckpointOption(makeCpRun('g1_spirit_stone'), 'g1_spirit_stone');
+    expect(rStone.deck[0].upgraded).toBe(true);
+    expect(rStone.deck[0].doubleEffect).toBe(true);
+    let bStone = startBattle({
+      seed: 18, rngState: 18, nodeType: 'battle', characterId: 'deepseek',
+      hp: 76, maxHp: 76, baseEnergy: 3,
+      deck: [{ uid: 'st_0', defId: 'ds_whale_leap', upgraded: true, doubleEffect: true }],
+      relics: [],
+      enemyDefIds: ['overfit_sentinel'],
+    });
+    const stHp0 = bStone.enemies[0].hp;
+    bStone = playCard(bStone, 'st_0', bStone.enemies[0].uid).battle;
+    // ds_whale_leap+ deals 9 dmg; doubleEffect triggers twice -> 18 dmg
+    expect(bStone.enemies[0].hp).toBe(stHp0 - resolveCard(bStone.players[0].discardPile[0]).effects[0].value * 2);
   });
 
   it('Backprop, AlphaGo & Scaling hooks: overflow nuke multi-draw mill, handicap steal-before-hit & T1 lock, tenuki, ko takeback, fp4 blood, emergence 12th, titan 8 kills, retry snapshot', () => {
@@ -333,9 +403,9 @@ describe('Checkpoint Overhaul v2.1 — full spec & mechanics suite', () => {
     const kpi = EVENTS.find((e) => e.id === 'frontier_kpi_mandate')!.choices.find((c) => c.id === 'kpi_distill_prune')!;
     expect(kpi.detail).toContain('随机');
     expect(CONTENT_EN.events.frontier_kpi_mandate.choices.kpi_distill_prune.detail).toMatch(/randomly/i);
-    const sac = EVENTS.find((e) => e.id === 'weight_sacrifice_altar')!.choices.find((c) => c.id === 'sacrifice_rare_card')!;
-    expect(sac.detail).toContain('随机移除');
-    expect(CONTENT_EN.events.weight_sacrifice_altar.choices.sacrifice_rare_card.detail).toMatch(/randomly remove/i);
+    const sac = EVENTS.find((e) => e.id === 'weight_sacrifice_altar')!.choices.find((c) => c.id === 'paperclip_surge')!;
+    expect(sac.detail).toContain('随机');
+    expect(CONTENT_EN.events.weight_sacrifice_altar.choices.paperclip_surge.detail).toMatch(/random/i);
     const pawn = EVENTS.find((e) => e.id === 'black_market_collector')!.choices.find((c) => c.id === 'pawn_relic')!;
     expect(pawn.detail).toContain('随机');
     expect(CONTENT_EN.events.black_market_collector.choices.pawn_relic.detail).toMatch(/randomly/i);

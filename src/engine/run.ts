@@ -227,7 +227,7 @@ export function removeRandomCardsPreferringNonBasic(
 
 function consumeRelicCharges(
   run: RunState,
-  trigger: 'enter_normal' | 'victory'
+  trigger: 'enter_normal' | 'enter_battle' | 'victory'
 ): { run: RunState; triggeredIds: string[] } {
   const triggeredIds: string[] = [];
   const nextCharges = { ...(run.relicCharges ?? {}) };
@@ -429,7 +429,7 @@ export function transformDeckCards(run: RunState, spec: DeckCardTransformSpec): 
 
 /**
  * Equips a plugin onto the run, handling starter replacements (`replacesRelicId`)
- * and immediate on-pickup plugin effects (`arch_seal`, `weight_duplicator`).
+ * and immediate on-pickup plugin effects (`arch_seal`, `weight_duplicator`, `context_bookmark`).
  */
 function equipRelicOntoRun(run: RunState, relicId: string): RunState {
   const def = getRelicDef(relicId);
@@ -461,34 +461,25 @@ function equipRelicOntoRun(run: RunState, relicId: string): RunState {
   const deck = [...run.deck];
   let rngState = run.rngState;
   let nextUid = run.nextUid;
+  let pendingRelicDeckPicker = run.pendingRelicDeckPicker ?? null;
 
   if (relicId === 'arch_seal') {
     maxHp += 6;
     hp = Math.min(maxHp, hp + 6);
   }
 
-  if (relicId === 'weight_duplicator' && deck.length > 0) {
-    const rank: Record<CardRarity, number> = {
-      mythic: 5,
-      legendary: 4,
-      epic: 3,
-      rare: 2,
-      common: 1,
-      basic: 0,
-      special: -1,
-      status: -1,
-    };
-    const nonBasic = deck.filter((c) => getCardDef(c.defId).rarity !== 'basic' && getCardDef(c.defId).kind !== 'status');
-    const candidates = nonBasic.length > 0 ? nonBasic : deck;
-    const topRank = Math.max(...candidates.map((c) => rank[getCardDef(c.defId).rarity] ?? 0));
-    const topTier = candidates.filter((c) => (rank[getCardDef(c.defId).rarity] ?? 0) === topRank);
-    const picked = pickOneDeterministic(topTier, rngState);
-    rngState = picked.state;
-    deck.push({
+  // P12 Weight Cloner (`weight_duplicator`): duplicate every card currently in deck on pickup
+  if (relicId === 'weight_duplicator') {
+    const clones: CardInstance[] = deck.map((c) => ({
+      ...c,
       uid: `d_${nextUid++}`,
-      defId: picked.item.defId,
-      upgraded: picked.item.upgraded,
-    });
+    }));
+    deck.push(...clones);
+  }
+
+  // P6 System Prompt Pin (`context_bookmark`): pick 1 card from deck to permanently gain System (Innate)
+  if (relicId === 'context_bookmark' && deck.length > 0) {
+    pendingRelicDeckPicker = { relicId: 'context_bookmark', kind: 'grant_innate' };
   }
 
   return {
@@ -499,8 +490,26 @@ function equipRelicOntoRun(run: RunState, relicId: string): RunState {
     relics: nextRelics,
     exhaustedRelics,
     relicCharges: prevCharges,
+    pendingRelicDeckPicker,
     rngState,
     nextUid,
+  };
+}
+
+export function resolvePendingRelicDeckPicker(
+  run: RunState,
+  cardUid: string | null
+): RunState {
+  if (!run.pendingRelicDeckPicker) return run;
+  const picker = run.pendingRelicDeckPicker;
+  let nextDeck = run.deck;
+  if (picker.kind === 'grant_innate' && cardUid && run.deck.some((c) => c.uid === cardUid)) {
+    nextDeck = run.deck.map((c) => (c.uid === cardUid ? { ...c, forceInnate: true } : c));
+  }
+  return {
+    ...run,
+    deck: nextDeck,
+    pendingRelicDeckPicker: null,
   };
 }
 
@@ -595,14 +604,13 @@ function rollCardChoices(
 
 function generateShop(run: RunState): { shop: ShopState; state: number } {
   let s = run.rngState;
-  const disc = run.relics.includes('vip_api_key') ? 0.75 : 1;
   let mult = 1;
   for (const rid of run.relics) {
     if ((run.exhaustedRelics ?? []).includes(rid)) continue;
     const rDef = getRelicDef(rid);
     if (rDef.shopPriceMult) mult *= rDef.shopPriceMult;
   }
-  const applyPrice = (base: number) => Math.max(10, Math.round(base * disc * mult));
+  const applyPrice = (base: number) => Math.max(10, Math.round(base * mult));
 
   const pool = getRewardPoolForCharacter(run.characterId);
   const shuffledCards = shuffleDeterministic(pool, s);
@@ -699,15 +707,13 @@ function generateShop(run: RunState): { shop: ShopState; state: number } {
       relics,
       purgePrice: run.freeShopPurgeAvailable ? 0 : applyPrice(60),
       purgeUsed: false,
+      purchasesThisVisit: 0,
     },
     state: s,
   };
 }
 
 function computeUpgradedChoiceIds(run: RunState, cardChoices: string[]): string[] {
-  if (run.relics.includes('turing_axiom_draft')) {
-    return [...cardChoices];
-  }
   if (run.relics.includes('github_sponsor') && cardChoices.length > 0) {
     return [cardChoices[0]];
   }
@@ -752,17 +758,15 @@ function buildReward(
   const bountyBonus = run.relics.includes('bounty_crawler') ? 15 : 0;
   const crowdfundBonus = run.relics.includes('open_crowdfund') ? 25 : 0;
   const speedrunGold = opts?.speedrunBonus ? 35 : 0;
-  const noGold = run.relics.includes('async_context_box');
   let goldMult = 1;
   if (hasActiveRunRelic(run, 'virus_half_gold')) goldMult *= 0.5;
   if (hasActiveRunRelic(run, 'cp_checkpoint_restore')) goldMult *= 0.65;
   const rawGold = goldRoll.value + bountyBonus + crowdfundBonus + speedrunGold;
-  const finalGold = noGold ? 0 : Math.max(0, Math.round(rawGold * goldMult));
+  const finalGold = Math.max(0, Math.round(rawGold * goldMult));
 
-  const hasAxiomDraft = run.relics.includes('turing_axiom_draft');
   const hasMultimodal = hasActiveRunRelic(run, 'cp_multimodal_fusion');
   const hasComputeTithe = hasActiveRunRelic(run, 'cp_compute_tithe');
-  const choiceCount = Math.max(1, 3 + (hasAxiomDraft ? 1 : 0) - (hasMultimodal ? 1 : 0));
+  const choiceCount = Math.max(1, 3 - (hasMultimodal ? 1 : 0));
   const rollTier: 'normal' | 'elite' | 'boss' =
     nodeType === 'boss' || hasComputeTithe || opts?.speedrunBonus
       ? 'boss'
@@ -829,7 +833,7 @@ function buildReward(
   return {
     reward: {
       gold: finalGold,
-      goldClaimed: noGold,
+      goldClaimed: false,
       cardChoices: cardRoll.choices,
       upgradedChoiceIds: computeUpgradedChoiceIds(run, cardRoll.choices),
       cardClaimed: false,
@@ -1044,10 +1048,14 @@ export function enterMapNode(
     }
 
     let applyOneHpOpener = false;
+    const consumedBattle = consumeRelicCharges(next, 'enter_battle');
+    next = consumedBattle.run;
+    if (consumedBattle.triggeredIds.includes('one_hp_opener')) {
+      applyOneHpOpener = true;
+    }
     if (node.type === 'battle') {
       const consumed = consumeRelicCharges(next, 'enter_normal');
       next = consumed.run;
-      applyOneHpOpener = consumed.triggeredIds.includes('one_hp_opener');
     }
 
     next.battle = startBattle({
@@ -1067,6 +1075,7 @@ export function enterMapNode(
       relicCharges: next.relicCharges ?? {},
       runCounters: next.runCounters ?? {},
       applyOneHpOpener,
+      gold: next.gold,
       enemyDefIds,
     });
     next.rngState = next.battle.rngState;
@@ -1212,9 +1221,14 @@ export function finalizeBattleIfEnded(run: RunState): RunState {
   const reviewerMaxHpBonus = p.counters.reviewerMaxHpBonus ?? 0;
   const nextMaxHp = run.maxHp + reviewerMaxHpBonus;
 
+  const removedSet = new Set(p.removedRelicsBattle ?? []);
+  const remainingRelics =
+    removedSet.size > 0 ? run.relics.filter((rid) => !removedSet.has(rid)) : run.relics;
+
   const updated: RunState = {
     ...run,
     deck: stripConsumedGiftCards(run.deck, b),
+    relics: remainingRelics,
     maxHp: nextMaxHp,
     hp: Math.min(nextMaxHp, p.hp + reviewerMaxHpBonus),
     exhaustedRelics: [...(p.exhaustedRelics ?? run.exhaustedRelics ?? [])],
@@ -1257,8 +1271,10 @@ export function finalizeBattleIfEnded(run: RunState): RunState {
       winState.hp = Math.min(winState.hp, winState.maxHp);
       winState.runCounters = { ...(winState.runCounters ?? {}), retryActive: 0 };
     }
-    if (winState.relics.includes('cooldown_fan')) {
-      winState.hp = Math.min(winState.maxHp, winState.hp + 5);
+    if (winState.relics.includes('cooldown_fan') && p.totalHpLostBattle === 0) {
+      winState.gold += 15;
+      winState.maxHp += 2;
+      winState.hp = Math.min(winState.maxHp, winState.hp + 2);
     }
     if (winState.relics.includes('github_sponsor') && p.openSourceCount >= 4) {
       winState.hp = Math.min(winState.maxHp, winState.hp + 6);
@@ -1281,7 +1297,12 @@ export function finalizeBattleIfEnded(run: RunState): RunState {
       hasActiveRunRelic(winState, 'cp_turn_limit_oath') &&
       b.turn <= (b.nodeType === 'battle' ? 4 : 6);
 
-    winState.gold = Math.max(0, winState.gold + b.bonusGoldEarned + (b.isMimicBattle ? 50 : 0));
+    const rawBonusGold = b.bonusGoldEarned + (b.isMimicBattle ? 50 : 0);
+    const adjBonusGold =
+      b.coldStartGoldHalfActive && rawBonusGold > 0
+        ? Math.floor(rawBonusGold / 2)
+        : rawBonusGold;
+    winState.gold = Math.max(0, winState.gold + adjBonusGold);
     if (b.bountyRefineGranted) {
       const upgradable = winState.deck.filter((c) => !c.upgraded && getCardDef(c.defId).upgrade);
       if (upgradable.length > 0) {
@@ -1311,6 +1332,9 @@ export function finalizeBattleIfEnded(run: RunState): RunState {
         return winState;
       }
       const r = buildReward(winState, 'boss', { speedrunBonus });
+      if (b.coldStartGoldHalfActive) {
+        r.reward.gold = Math.floor(r.reward.gold / 2);
+      }
       winState.reward = r.reward;
       winState.rngState = r.state;
       winState.battle = null;
@@ -1318,6 +1342,9 @@ export function finalizeBattleIfEnded(run: RunState): RunState {
       return winState;
     }
     const r = buildReward(winState, b.nodeType === 'elite' ? 'elite' : 'battle', { speedrunBonus });
+    if (b.coldStartGoldHalfActive) {
+      r.reward.gold = Math.floor(r.reward.gold / 2);
+    }
     if (b.isMimicBattle && !r.reward.relicId) {
       const mRelic = rollWeightedRelic(winState.characterId, winState.relics, r.state, [
         { rarity: 'rare', weight: 100 },
@@ -1529,10 +1556,9 @@ export function rerollRewardCards(run: RunState): RunState {
   if (!run.reward || run.reward.cardClaimed || remaining <= 0 || run.gold < rerollCost) {
     return run;
   }
-  const hasAxiomDraft = run.relics.includes('turing_axiom_draft');
   const hasMultimodal = hasActiveRunRelic(run, 'cp_multimodal_fusion');
   const hasComputeTithe = hasActiveRunRelic(run, 'cp_compute_tithe');
-  const choiceCount = Math.max(1, 3 + (hasAxiomDraft ? 1 : 0) - (hasMultimodal ? 1 : 0));
+  const choiceCount = Math.max(1, 3 - (hasMultimodal ? 1 : 0));
   const rollTier =
     run.reward.isBossReward || hasComputeTithe ? 'boss' : 'normal';
   const rolled = rollCardChoices(run.characterId, run.rngState, choiceCount, rollTier);
@@ -1577,7 +1603,6 @@ export function finishRewardToMap(run: RunState): RunState {
 
 export function campRest(run: RunState): RunState {
   if (run.phase !== 'camp' || run.campDone) return run;
-  if (run.relics.includes('quant_core')) return run;
   const baseHeal = Math.max(15, Math.round(run.maxHp * 0.3));
   const extraHeal = run.relics.includes('salvaged_heatsink') ? 8 : 0;
   let nextDeck = run.deck;
@@ -1644,48 +1669,49 @@ export function campDraftCard(run: RunState, defId: string): RunState {
   };
 }
 
+export function isShopNextItemFree(run: RunState): boolean {
+  if (!run.shop || !hasActiveRunRelic(run, 'vip_api_key')) return false;
+  return (run.shop.purchasesThisVisit ?? 0) === 2;
+}
+
+export function getShopItemPrice(run: RunState, basePrice: number): number {
+  return isShopNextItemFree(run) ? 0 : basePrice;
+}
+
 export function buyShopCard(run: RunState, itemId: string): RunState {
   if (!run.shop) return run;
   if (run.relics.includes('virus_market_ban')) return run;
   const item = run.shop.cards.find((c) => c.id === itemId && !c.sold);
-  if (!item || run.gold < item.price) return run;
-  const next = addCardToRunDeck(
+  if (!item) return run;
+  const price = getShopItemPrice(run, item.price);
+  if (run.gold < price) return run;
+  return addCardToRunDeck(
     {
       ...run,
-      gold: run.gold - item.price,
+      gold: run.gold - price,
       shop: {
         ...run.shop,
+        purchasesThisVisit: (run.shop.purchasesThisVisit ?? 0) + 1,
         cards: run.shop.cards.map((c) => (c.id === itemId ? { ...c, sold: true } : c)),
       },
     },
     item.defId
   );
-  return next;
 }
 
 export function buyShopRelic(run: RunState, itemId: string): RunState {
   if (!run.shop) return run;
   const item = run.shop.relics.find((r) => r.id === itemId && !r.sold);
-  if (!item || run.gold < item.price) return run;
-  const equipped = equipRelicOntoRun({ ...run, gold: run.gold - item.price }, item.relicId);
-  const justBoughtVip = item.relicId === 'vip_api_key';
-  const discountRemaining = (price: number) =>
-    justBoughtVip ? Math.max(10, Math.round(price * 0.75)) : price;
+  if (!item) return run;
+  const price = getShopItemPrice(run, item.price);
+  if (run.gold < price) return run;
+  const equipped = equipRelicOntoRun({ ...run, gold: run.gold - price }, item.relicId);
   return {
     ...equipped,
     shop: {
       ...run.shop,
-      cards: run.shop.cards.map((c) => (c.sold ? c : { ...c, price: discountRemaining(c.price) })),
-      giftCards: (run.shop.giftCards ?? []).map((g) =>
-        g.sold ? g : { ...g, price: discountRemaining(g.price) }
-      ),
-      relics: run.shop.relics.map((r) =>
-        r.id === itemId ? { ...r, sold: true } : r.sold ? r : { ...r, price: discountRemaining(r.price) }
-      ),
-      purgePrice:
-        run.shop.purgeUsed || run.freeShopPurgeAvailable
-          ? run.shop.purgePrice
-          : discountRemaining(run.shop.purgePrice),
+      purchasesThisVisit: (run.shop.purchasesThisVisit ?? 0) + 1,
+      relics: run.shop.relics.map((r) => (r.id === itemId ? { ...r, sold: true } : r)),
     },
   };
 }
@@ -1694,13 +1720,16 @@ export function buyShopGiftCard(run: RunState, itemId: string): RunState {
   if (!run.shop) return run;
   if (run.relics.includes('virus_market_ban')) return run;
   const item = (run.shop.giftCards ?? []).find((g) => g.id === itemId && !g.sold);
-  if (!item || run.gold < item.price) return run;
+  if (!item) return run;
+  const price = getShopItemPrice(run, item.price);
+  if (run.gold < price) return run;
   return addCardToRunDeck(
     {
       ...run,
-      gold: run.gold - item.price,
+      gold: run.gold - price,
       shop: {
         ...run.shop,
+        purchasesThisVisit: (run.shop.purchasesThisVisit ?? 0) + 1,
         giftCards: (run.shop.giftCards ?? []).map((g) =>
           g.id === itemId ? { ...g, sold: true } : g
         ),
@@ -1712,7 +1741,7 @@ export function buyShopGiftCard(run: RunState, itemId: string): RunState {
 
 export function purgeShopCard(run: RunState, cardUid: string): RunState {
   if (!run.shop || run.shop.purgeUsed) return run;
-  if (run.relics.includes('async_context_box') || run.relics.includes('virus_purge_ban')) return run;
+  if (run.relics.includes('virus_purge_ban')) return run;
   const price = run.freeShopPurgeAvailable ? 0 : run.shop.purgePrice;
   if (run.gold < price) return run;
   if (!run.deck.some((c) => c.uid === cardUid)) return run;
@@ -2142,6 +2171,7 @@ function transitionToWarpPhase(
     relics: next.relics,
     exhaustedRelics: next.exhaustedRelics ?? [],
     relicCharges: next.relicCharges ?? {},
+    gold: next.gold,
     enemyDefIds: encPick.item,
   });
   if (eliteBonusGold > 0) {
@@ -2198,12 +2228,24 @@ function createTokenMatchState(run: RunState): { state: TokenMatchState; rngStat
   s = sh.state;
   const tiles: TokenMatchTile[] = sh.items.map((t, index) => ({ ...t, index, matched: false }));
 
+  // Pre-scan 4 hint indices from 4 distinct non-trap pairs
+  const seenHintPairs = new Set<string>();
+  const peekedIndices: number[] = [];
+  for (const t of tiles) {
+    if (peekedIndices.length >= 4) break;
+    if (t.rewardKind === 'trap' || seenHintPairs.has(t.pairId)) continue;
+    seenHintPairs.add(t.pairId);
+    peekedIndices.push(t.index);
+  }
+
   return {
     state: {
       kind: 'token_match',
       tiles,
       flipped: [],
-      attemptsLeft: 5,
+      peekedIndices,
+      streak: 0,
+      attemptsLeft: 4,
       matchesFound: 0,
       finished: false,
     },
@@ -2229,17 +2271,25 @@ export function chooseEventOption(run: RunState, choiceId: string): RunState {
   if (run.phase !== 'event' || !run.activeEvent || run.activeEvent.resolvedText) return run;
   const ev = getEventDef(run.activeEvent.defId);
 
-  // ===== Mini-Game 1: Token Memory Match =====
+  // ===== Mini-Game 1: Token Memory Match (Pre-Scanned + Streak + Trap Burn + Early Cashout) =====
   if (run.activeEvent.miniGameState?.kind === 'token_match') {
     const mg = run.activeEvent.miniGameState;
     if (choiceId === 'mg_leave' || choiceId === 'leave_arcade') {
+      const cashout =
+        !mg.finished && mg.matchesFound >= 1 && mg.attemptsLeft > 0
+          ? mg.attemptsLeft * 15
+          : 0;
       return {
         ...run,
+        gold: run.gold + cashout,
         activeEvent: {
           ...run.activeEvent,
           miniGameState: { ...mg, finished: true },
           resolvedChoiceId: 'leave_arcade',
-          resolvedText: `配对结束，共成功解锁 ${mg.matchesFound} 对奖励！`,
+          resolvedText:
+            cashout > 0
+              ? `配对结束，共解锁 ${mg.matchesFound} 对奖励，剩余次数折现 +${cashout} 金币！`
+              : `配对结束，共成功解锁 ${mg.matchesFound} 对奖励！`,
         },
       };
     }
@@ -2257,9 +2307,16 @@ export function chooseEventOption(run: RunState, choiceId: string): RunState {
     let nextTiles = mg.tiles.map((t) => ({ ...t }));
     let attemptsLeft = mg.attemptsLeft;
     let matchesFound = mg.matchesFound;
+    let streak = mg.streak ?? 0;
     let lastResult = mg.lastResult;
     let lastResultEn = mg.lastResultEn;
     let finished = false;
+
+    if (flipped.length === 1 && tile.rewardKind === 'trap') {
+      nextRun.hp = Math.max(1, nextRun.hp - 5);
+      lastResult = '触碰到过热陷阱格！电压灼伤 -5 生命。';
+      lastResultEn = 'Touched an overheat trap! -5 HP scorch.';
+    }
 
     if (flipped.length === 2) {
       attemptsLeft -= 1;
@@ -2270,30 +2327,46 @@ export function chooseEventOption(run: RunState, choiceId: string): RunState {
         tB.matched = true;
         matchesFound += 1;
         flipped = [];
-        if (tA.rewardKind === 'card' && tA.cardDefId) {
-          nextRun = addCardToRunDeck(nextRun, tA.cardDefId);
-          lastResult = `配对成功！获得「${tA.label}」`;
-          lastResultEn = `Matched! Gained card "${tA.label}"`;
-        } else if (tA.rewardKind === 'relic' && tA.relicId) {
-          nextRun = equipRelicOntoRun(nextRun, tA.relicId);
-          lastResult = `配对成功！获得插件「${tA.label}」`;
-          lastResultEn = `Matched! Equipped plugin "${tA.label}"`;
-        } else if (tA.rewardKind === 'gold') {
-          nextRun.gold += tA.amount ?? 60;
-          lastResult = `配对成功！+${tA.amount ?? 60} 金币`;
-          lastResultEn = `Matched! +${tA.amount ?? 60} Gold`;
-        } else if (tA.rewardKind === 'heal') {
-          nextRun.hp = Math.min(nextRun.maxHp, nextRun.hp + (tA.amount ?? 16));
-          lastResult = `配对成功！恢复 ${tA.amount ?? 16} 生命`;
-          lastResultEn = `Matched! Restored ${tA.amount ?? 16} HP`;
+        if (tA.rewardKind === 'trap') {
+          streak = 0;
+          nextRun.hp = Math.max(1, nextRun.hp - 10);
+          finished = true;
+          lastResult = '双倍过热陷阱引爆！-10 生命，街机强制停机！';
+          lastResultEn = 'Trap pair detonated! -10 HP and arcade shuts down!';
         } else {
-          nextRun.hp = Math.max(1, nextRun.hp + (tA.amount ?? -8));
-          lastResult = `踩中过热陷阱！${tA.amount ?? -8} 生命`;
-          lastResultEn = `Overheat trap! ${tA.amount ?? -8} HP`;
+          streak += 1;
+          const comboGold = streak >= 2 ? 30 : 0;
+          if (comboGold > 0) nextRun.gold += comboGold;
+          const comboSuffix = comboGold > 0 ? `（连击 +${comboGold} 金币！）` : '';
+          const comboSuffixEn = comboGold > 0 ? ` (Streak +${comboGold}G!)` : '';
+          if (tA.rewardKind === 'card' && tA.cardDefId) {
+            nextRun = addCardToRunDeck(nextRun, tA.cardDefId);
+            lastResult = `配对成功！获得「${tA.label}」${comboSuffix}`;
+            lastResultEn = `Matched! Gained card "${tA.label}"${comboSuffixEn}`;
+          } else if (tA.rewardKind === 'relic' && tA.relicId) {
+            nextRun = equipRelicOntoRun(nextRun, tA.relicId);
+            lastResult = `配对成功！获得插件「${tA.label}」${comboSuffix}`;
+            lastResultEn = `Matched! Equipped plugin "${tA.label}"${comboSuffixEn}`;
+          } else if (tA.rewardKind === 'gold') {
+            nextRun.gold += tA.amount ?? 60;
+            lastResult = `配对成功！+${tA.amount ?? 60} 金币${comboSuffix}`;
+            lastResultEn = `Matched! +${tA.amount ?? 60} Gold${comboSuffixEn}`;
+          } else if (tA.rewardKind === 'heal') {
+            nextRun.hp = Math.min(nextRun.maxHp, nextRun.hp + (tA.amount ?? 16));
+            lastResult = `配对成功！恢复 ${tA.amount ?? 16} 生命${comboSuffix}`;
+            lastResultEn = `Matched! Restored ${tA.amount ?? 16} HP${comboSuffixEn}`;
+          }
         }
       } else {
-        lastResult = '未配对成功，记住这两个位置再试一次！';
-        lastResultEn = 'No match—remember those positions!';
+        streak = 0;
+        if (tile.rewardKind === 'trap') {
+          nextRun.hp = Math.max(1, nextRun.hp - 5);
+          lastResult = '未配对且踩中过热陷阱（-5 生命），记住位置再试一次！';
+          lastResultEn = 'No match & trap scorch (-5 HP)—remember those positions!';
+        } else {
+          lastResult = '未配对成功，记住这两个位置再试一次！';
+          lastResultEn = 'No match—remember those positions!';
+        }
       }
 
       if (attemptsLeft <= 0 || nextTiles.every((t) => t.matched)) {
@@ -2309,6 +2382,7 @@ export function chooseEventOption(run: RunState, choiceId: string): RunState {
           ...mg,
           tiles: nextTiles,
           flipped,
+          streak,
           attemptsLeft,
           matchesFound,
           lastResult,
@@ -2549,6 +2623,7 @@ export function openTreasureChest(run: RunState): RunState {
       relics: run.relics,
       exhaustedRelics: run.exhaustedRelics ?? [],
       relicCharges: run.relicCharges ?? {},
+      gold: run.gold,
       enemyDefIds: ['mimic_chest'],
     });
     mimicBattle.isMimicBattle = true;
@@ -2735,12 +2810,22 @@ export function chooseCheckpointOption(
     }
     case 't2_cold_start_1hp': {
       grantOptionPlugins();
-      reduceMaxHp(8);
       break;
     }
     case 't2_rewrite_basics': {
-      next.gold = 0;
-      next.hp = Math.max(1, next.hp - 8);
+      const pool = getRewardPoolForCharacter(next.characterId);
+      const newDeck: CardInstance[] = [];
+      for (let i = 0; i < 10 && pool.length > 0; i++) {
+        const picked = pickOneDeterministic(pool, next.rngState);
+        next.rngState = picked.state;
+        newDeck.push({
+          uid: `d_${next.nextUid++}`,
+          defId: picked.item,
+          upgraded: false,
+        });
+      }
+      if (newDeck.length > 0) next.deck = newDeck;
+      next.gold = Math.max(0, next.gold - 10);
       break;
     }
     case 't3_incompleteness': {
@@ -2795,6 +2880,8 @@ export function chooseCheckpointOption(
           upgraded: true,
           costDelta: (chosen.costDelta ?? 0) - 1,
           forceInnate: chosen.forceInnate,
+          doubleEffect: chosen.doubleEffect,
+          spiritStone: chosen.spiritStone,
         };
         next.deck.push(copy);
       }
@@ -2871,7 +2958,7 @@ export function chooseCheckpointOption(
         (targetUid ? next.deck.find((c) => c.uid === targetUid) : undefined) ?? next.deck[0];
       if (chosen) {
         next.deck = next.deck.map((c) =>
-          c.uid === chosen.uid ? { ...c, upgraded: true, forceInnate: true } : c
+          c.uid === chosen.uid ? { ...c, upgraded: true, doubleEffect: true } : c
         );
       }
       break;
@@ -2916,6 +3003,8 @@ export function chooseCheckpointOption(
           upgraded: c.upgraded,
           costDelta: c.costDelta,
           forceInnate: c.forceInnate,
+          doubleEffect: c.doubleEffect,
+          spiritStone: c.spiritStone,
         });
       }
       next.deck.push(...copies);
@@ -3023,6 +3112,7 @@ export function loadRun(): RunState | null {
         visitedPioneers: Array.isArray(parsed.visitedPioneers) ? parsed.visitedPioneers : [],
         totalFloorsCleared: parsed.totalFloorsCleared ?? parsed.floor ?? 0,
         activeCheckpoint: parsed.activeCheckpoint ?? null,
+        pendingRelicDeckPicker: parsed.pendingRelicDeckPicker ?? null,
       };
       // Migrate unresolved checkpoints referencing removed pre-v2.1 option IDs
       if (
