@@ -1249,6 +1249,13 @@ export type RunPhase =
   | 'victory'
   | 'defeat';
 
+export interface BattleStartSnapshot {
+  battle: BattleState;
+  deck: CardInstance[];
+  stats: RunState['stats'];
+  rngState: number;
+}
+
 export interface RunState {
   version: 4;
   seed: number;
@@ -1296,6 +1303,8 @@ export interface RunState {
   runCounters?: Record<string, number>;
   /** Saved run snapshot before entering a battle node (for b3_checkpoint_restore retry). */
   retrySnapshot?: RunState;
+  /** In-memory Turn 1 snapshot for Slay-the-Spire-style save/reload back to battle start (stripped before persistence). */
+  battleStartSnapshot?: BattleStartSnapshot;
   /** Pending on-pickup deck picker triggered by a relic (e.g. P6 context_bookmark). */
   pendingRelicDeckPicker?: { relicId: string; kind: 'grant_innate' } | null;
   nextUid: number;

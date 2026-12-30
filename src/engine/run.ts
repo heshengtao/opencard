@@ -49,6 +49,7 @@ import type {
   ActiveCheckpointState,
   ActiveEventState,
   ActNumber,
+  BattleStartSnapshot,
   BattleState,
   CardInstance,
   CardRarity,
@@ -279,10 +280,28 @@ function consumeRelicCharges(
   };
 }
 
+function cloneJsonValue<T>(value: T): T {
+  if (typeof structuredClone === 'function') return structuredClone(value);
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+function createBattleStartSnapshot(run: RunState): BattleStartSnapshot | undefined {
+  if (run.phase !== 'battle' || !run.battle) return undefined;
+  const battleClone = cloneJsonValue(run.battle);
+  battleClone.koTakebackSnapshot = undefined;
+  return {
+    battle: battleClone,
+    deck: run.deck.map((c) => ({ ...c, affixes: c.affixes ? [...c.affixes] : undefined })),
+    stats: { ...run.stats },
+    rngState: run.rngState,
+  };
+}
+
 function cloneRunForRetrySnapshot(run: RunState): RunState {
   return {
     ...run,
     retrySnapshot: undefined,
+    battleStartSnapshot: undefined,
     deck: run.deck.map((c) => ({ ...c })),
     relics: [...run.relics],
     exhaustedRelics: [...(run.exhaustedRelics ?? [])],
@@ -1225,6 +1244,7 @@ export function enterMapNode(
     });
     next.rngState = next.battle.rngState;
     next.phase = 'battle';
+    next.battleStartSnapshot = createBattleStartSnapshot(next);
     return next;
   }
 
@@ -1407,14 +1427,16 @@ export function finalizeBattleIfEnded(run: RunState): RunState {
       return retryReady;
     }
     updated.phase = 'defeat';
+    updated.battleStartSnapshot = undefined;
     updated.finishedAtMs = Date.now();
     return updated;
   }
 
   if (b.status === 'victory') {
     let winState: RunState = { ...updated };
-    // Clear retrySnapshot & apply -6 Max HP penalty if this win came from a triggered retry
+    // Clear retrySnapshot & battleStartSnapshot & apply -6 Max HP penalty if this win came from a triggered retry
     winState.retrySnapshot = undefined;
+    winState.battleStartSnapshot = undefined;
     if (winState.runCounters?.retryActive) {
       winState.maxHp = Math.max(20, winState.maxHp - 6);
       winState.hp = Math.min(winState.hp, winState.maxHp);
@@ -2402,6 +2424,7 @@ function transitionToWarpPhase(
   }
   next.rngState = next.battle.rngState;
   next.phase = 'battle';
+  next.battleStartSnapshot = createBattleStartSnapshot(next);
   return next;
 }
 
@@ -2856,13 +2879,15 @@ export function openTreasureChest(run: RunState): RunState {
       enemyDefIds: ['mimic_chest'],
     });
     mimicBattle.isMimicBattle = true;
-    return {
+    const nextMimicRun: RunState = {
       ...run,
       rngState: mimicBattle.rngState,
       treasure: null,
       battle: mimicBattle,
       phase: 'battle',
     };
+    nextMimicRun.battleStartSnapshot = createBattleStartSnapshot(nextMimicRun);
+    return nextMimicRun;
   }
   let next: RunState = {
     ...run,
@@ -3330,9 +3355,44 @@ export function returnToMap(run: RunState): RunState {
     treasure: null,
     reward: null,
     battle: null,
+    battleStartSnapshot: undefined,
     campCardChoices: undefined,
     phase: 'map',
   };
+}
+
+/**
+ * Returns a save-safe clone of the run:
+ * - While in battle, rewinds battle/deck/stats/rngState back to Turn 1 battle start (Slay-the-Spire style).
+ * - Strips the in-memory `battleStartSnapshot` so local/cloud JSON never duplicates BattleState.
+ */
+export function getRunForPersistence(run: RunState): RunState {
+  const cloned = cloneJsonValue(run);
+  if (cloned.phase === 'battle' && cloned.battle && cloned.battleStartSnapshot) {
+    const snap = cloned.battleStartSnapshot;
+    cloned.battle = cloneJsonValue(snap.battle);
+    cloned.deck = snap.deck.map((c) => ({
+      ...c,
+      affixes: c.affixes ? [...c.affixes] : undefined,
+    }));
+    cloned.stats = { ...snap.stats };
+    cloned.rngState = snap.rngState;
+  }
+  cloned.battleStartSnapshot = undefined;
+  return cloned;
+}
+
+/**
+ * Hydrates a run for active play / resume:
+ * - If currently in battle, ensures `battleStartSnapshot` is captured from the battle-start state
+ *   so repeated save-and-exit cycles always return to Turn 1 cleanly.
+ */
+export function hydrateRunForResume(run: RunState): RunState {
+  const rewound = getRunForPersistence(run);
+  if (rewound.phase === 'battle' && rewound.battle) {
+    rewound.battleStartSnapshot = createBattleStartSnapshot(rewound);
+  }
+  return rewound;
 }
 
 export function saveRun(run: RunState): void {
@@ -3341,7 +3401,7 @@ export function saveRun(run: RunState): void {
     storage.removeItem(SAVE_KEY);
     return;
   }
-  storage.setItem(SAVE_KEY, JSON.stringify(run));
+  storage.setItem(SAVE_KEY, JSON.stringify(getRunForPersistence(run)));
 }
 
 export function loadRun(): RunState | null {
@@ -3409,7 +3469,7 @@ export function loadRun(): RunState | null {
         normalized.activeCheckpoint = rebuilt.checkpoint;
         normalized.rngState = rebuilt.state;
       }
-      return normalized;
+      return hydrateRunForResume(normalized);
     }
     return null;
   } catch {

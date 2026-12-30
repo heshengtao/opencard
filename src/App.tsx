@@ -43,6 +43,8 @@ import {
   enterMapNode,
   finalizeBattleIfEnded,
   finishRewardToMap,
+  getRunForPersistence,
+  hydrateRunForResume,
   loadRun,
   openTreasureChest,
   pickBossRewardRelic,
@@ -390,9 +392,10 @@ function GameApp() {
     if (!authUser || !run || devSandbox) return false;
     if (run.phase === 'victory' || run.phase === 'defeat') return false;
     if (run.phase === 'battle' && run.battle && run.battle.status !== 'ongoing') return false;
-    saveRun(run);
-    setSavedRun(run);
-    const res = await uploadCloudSave(run);
+    const persisted = getRunForPersistence(run);
+    saveRun(persisted);
+    setSavedRun(persisted);
+    const res = await uploadCloudSave(persisted);
     if (res.ok && res.summary) {
       setCloudProfile((prev) => ({
         authenticated: true,
@@ -408,9 +411,11 @@ function GameApp() {
     if (!authUser) return false;
     const res = await downloadCloudSave();
     if (!res.ok || !res.run) return false;
-    saveRun(res.run);
-    setSavedRun(res.run);
-    setRun(res.run);
+    const hydrated = hydrateRunForResume(res.run);
+    const persisted = getRunForPersistence(hydrated);
+    saveRun(persisted);
+    setSavedRun(persisted);
+    setRun(hydrated);
     setPhase('run');
     if (res.summary) {
       setCloudProfile((prev) => ({
@@ -423,8 +428,15 @@ function GameApp() {
   };
 
   const handleSaveExitHome = async () => {
-    if (authUser && run && !devSandbox && run.phase !== 'victory' && run.phase !== 'defeat') {
-      await handleUploadCloudSave();
+    if (run && !devSandbox && run.phase !== 'victory' && run.phase !== 'defeat') {
+      const persisted = getRunForPersistence(run);
+      if (!(run.phase === 'battle' && run.battle && run.battle.status !== 'ongoing')) {
+        saveRun(persisted);
+        setSavedRun(persisted);
+      }
+      if (authUser) {
+        await handleUploadCloudSave();
+      }
     }
     setPhase('home');
   };
@@ -524,11 +536,12 @@ function GameApp() {
     if (run && !devSandbox) {
       // Avoid persisting a transient victory/defeat battle frame before death-shatter finishes
       if (run.phase === 'battle' && run.battle && run.battle.status !== 'ongoing') return;
-      saveRun(run);
+      const persisted = getRunForPersistence(run);
+      saveRun(persisted);
       if (run.phase === 'victory' || run.phase === 'defeat') {
         setSavedRun(null);
       } else {
-        setSavedRun(run);
+        setSavedRun(persisted);
       }
     }
   }, [run, devSandbox]);
@@ -580,7 +593,7 @@ function GameApp() {
             onOpenCoop={() => setPhase('coop_lobby')}
             onContinue={() => {
               if (savedRun) {
-                setRun(savedRun);
+                setRun(hydrateRunForResume(savedRun));
                 setPhase('run');
               } else if (authUser && cloudProfile?.cloudSaveSummary) {
                 void handleLoadCloudSave();

@@ -60,6 +60,7 @@ import {
   enterMapNode,
   finalizeBattleIfEnded,
   finishRewardToMap,
+  getRunForPersistence,
   loadRun,
   openTreasureChest,
   pickBossRewardRelic,
@@ -67,6 +68,7 @@ import {
   purgeShopCard,
   rerollRewardCards,
   returnToMap,
+  runEndTurn,
   runPlayCard,
   saveRun,
 } from '../run';
@@ -3640,5 +3642,115 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     expect(b.players[0].hand.some((c) => c.uid === 'disc_w')).toBe(true);
     b = playCard(b, 'rs1').battle;
     expect(b.players[0].hand.some((c) => c.uid === 'draw_w')).toBe(true);
+  });
+
+  it('rewinds mid-battle saves back to Turn 1 battle start across repeated reloads and strips duplicate snapshot JSON', () => {
+    let run = createInitialRun('deepseek', 1357);
+    // Add a consumable gift card into deck to verify deck restoration on S/L
+    const giftCard: CardInstance = { uid: 'gift_sl_1', defId: 'gift_game_topup', upgraded: false };
+    run = { ...run, deck: [giftCard, ...run.deck] };
+    const origin = run.map.find((n) => n.floor === 0)!;
+    const f1NodeId = origin.nextIds[0];
+    run = enterMapNode({ ...run, currentNodeId: origin.id }, f1NodeId);
+    expect(run.phase).toBe('battle');
+    expect(run.battleStartSnapshot).toBeDefined();
+
+    // Ensure gift card starts in opening hand for deterministic test
+    const startHand = [giftCard, ...run.battle!.players[0].hand.slice(0, 4)];
+    run = {
+      ...run,
+      battle: {
+        ...run.battle!,
+        players: [{ ...run.battle!.players[0], hand: startHand }],
+      },
+    };
+    run = {
+      ...run,
+      battleStartSnapshot: {
+        battle: structuredClone(run.battle!),
+        deck: run.deck.map((c) => ({ ...c })),
+        stats: { ...run.stats },
+        rngState: run.rngState,
+      },
+    };
+
+    const initialEnemyHp = run.battle!.enemies.map((e) => e.hp);
+    const initialEnemyIds = run.battle!.enemies.map((e) => e.defId);
+    const initialHandIds = run.battle!.players[0].hand.map((c) => c.defId);
+    const initialStats = { ...run.stats };
+
+    // Play gift card (consumes from deck + deals 30 dmg), play another card, end turn -> Turn 2
+    run = runPlayCard(run, 'gift_sl_1', run.battle!.enemies[0].uid);
+    expect(run.deck.some((c) => c.uid === 'gift_sl_1')).toBe(false);
+    run = runEndTurn(run);
+    expect(run.battle!.turn).toBe(2);
+
+    // Persistence payload must NOT contain battleStartSnapshot
+    const persisted = getRunForPersistence(run);
+    expect(persisted.battleStartSnapshot).toBeUndefined();
+    expect(persisted.battle!.turn).toBe(1);
+    expect(persisted.deck.some((c) => c.uid === 'gift_sl_1')).toBe(true);
+
+    // Save -> Load rewinds cleanly to Turn 1 battle start
+    saveRun(run);
+    const reloaded1 = loadRun()!;
+    expect(reloaded1.phase).toBe('battle');
+    expect(reloaded1.battle!.turn).toBe(1);
+    expect(reloaded1.battle!.enemies.map((e) => e.defId)).toEqual(initialEnemyIds);
+    expect(reloaded1.battle!.enemies.map((e) => e.hp)).toEqual(initialEnemyHp);
+    expect(reloaded1.battle!.players[0].hand.map((c) => c.defId)).toEqual(initialHandIds);
+    expect(reloaded1.deck.some((c) => c.uid === 'gift_sl_1')).toBe(true);
+    expect(reloaded1.stats).toEqual(initialStats);
+    expect(reloaded1.battleStartSnapshot).toBeDefined();
+
+    // Repeated S/L cycle: play again -> end turn -> save -> load -> STILL Turn 1!
+    let run2 = runPlayCard(reloaded1, 'gift_sl_1', reloaded1.battle!.enemies[0].uid);
+    run2 = runEndTurn(run2);
+    expect(run2.battle!.turn).toBe(2);
+    saveRun(run2);
+    const reloaded2 = loadRun()!;
+    expect(reloaded2.battle!.turn).toBe(1);
+    expect(reloaded2.battle!.enemies.map((e) => e.hp)).toEqual(initialEnemyHp);
+    expect(reloaded2.deck.some((c) => c.uid === 'gift_sl_1')).toBe(true);
+
+    // Winning battle clears battleStartSnapshot and resumes on reward screen
+    const wonBattle = {
+      ...reloaded2.battle!,
+      status: 'victory' as const,
+      enemies: reloaded2.battle!.enemies.map((e) => ({ ...e, hp: 0, alive: false })),
+    };
+    const afterWin = finalizeBattleIfEnded({ ...reloaded2, battle: wonBattle });
+    expect(afterWin.phase).toBe('reward');
+    expect(afterWin.battleStartSnapshot).toBeUndefined();
+    saveRun(afterWin);
+    const reloadedReward = loadRun()!;
+    expect(reloadedReward.phase).toBe('reward');
+    expect(reloadedReward.battle).toBeNull();
+  });
+
+  it('captures battleStartSnapshot on mimic chest battles and rewinds to Turn 1 on reload', () => {
+    let mrun = createInitialRun('deepseek', 2468);
+    mrun = {
+      ...mrun,
+      phase: 'treasure',
+      treasure: { opened: false, gold: 40, isMimic: true },
+    };
+    mrun = openTreasureChest(mrun);
+    expect(mrun.phase).toBe('battle');
+    expect(mrun.battle?.isMimicBattle).toBe(true);
+    expect(mrun.battleStartSnapshot).toBeDefined();
+
+    const startHp = mrun.battle!.enemies[0].hp;
+    const startHand = mrun.battle!.players[0].hand.map((c) => c.uid);
+    mrun = runEndTurn(mrun);
+    expect(mrun.battle!.turn).toBe(2);
+
+    saveRun(mrun);
+    const reloaded = loadRun()!;
+    expect(reloaded.phase).toBe('battle');
+    expect(reloaded.battle!.isMimicBattle).toBe(true);
+    expect(reloaded.battle!.turn).toBe(1);
+    expect(reloaded.battle!.enemies[0].hp).toBe(startHp);
+    expect(reloaded.battle!.players[0].hand.map((c) => c.uid)).toEqual(startHand);
   });
 });
