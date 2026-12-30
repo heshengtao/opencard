@@ -1228,6 +1228,7 @@ export interface RunState {
   exhaustedRelics: string[];
   relicCharges: Record<string, number>;
   freeShopPurgeAvailable: boolean;
+  shopPurgeCount?: number;
   act: ActNumber;
   visitedPioneers: AncientPioneerId[];
   totalFloorsCleared: number;

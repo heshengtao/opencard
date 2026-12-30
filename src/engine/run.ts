@@ -119,6 +119,7 @@ export function createInitialRun(
     relicCharges: {},
     runCounters: {},
     freeShopPurgeAvailable: false,
+    shopPurgeCount: 0,
     act: 1,
     visitedPioneers: [],
     totalFloorsCleared: 0,
@@ -574,7 +575,9 @@ function rollCardChoices(
   count = 3,
   tier: 'normal' | 'elite' | 'boss' = 'normal'
 ): { choices: string[]; state: number } {
-  const pool = getRewardPoolForCharacter(characterId);
+  const pool = getRewardPoolForCharacter(characterId).filter(
+    (id) => getCardDef(id).rarity !== 'mythic'
+  );
   const byRarity: Record<CardRarity, string[]> = {
     basic: [],
     common: [],
@@ -628,32 +631,42 @@ function generateShop(run: RunState): { shop: ShopState; state: number } {
   }
   const applyPrice = (base: number) => Math.max(10, Math.round(base * mult));
 
-  const pool = getRewardPoolForCharacter(run.characterId);
+  const pool = getRewardPoolForCharacter(run.characterId).filter(
+    (id) => getCardDef(id).rarity !== 'mythic'
+  );
   const shuffledCards = shuffleDeterministic(pool, s);
   s = shuffledCards.state;
 
   const cards = shuffledCards.items.slice(0, 5).map((defId, idx) => {
     const def = getCardDef(defId);
-    const basePrice =
+    const priceRange: [number, number] =
       def.rarity === 'legendary'
-        ? 135
+        ? [90, 100]
         : def.rarity === 'epic'
-          ? 95
+          ? [76, 86]
           : def.rarity === 'rare'
-            ? 65
-            : 45;
-    return { id: `sc_${idx}`, defId, price: applyPrice(basePrice), sold: false };
+            ? [62, 72]
+            : [50, 58];
+    const roll = randInt(s, priceRange[0], priceRange[1]);
+    s = roll.state;
+    return { id: `sc_${idx}`, defId, price: applyPrice(roll.value), sold: false };
   });
 
   // 2 dedicated Gift Card consumable slots (distinct types rolled from the 20-card voucher pool)
   const shuffledGifts = shuffleDeterministic(GIFT_CARD_IDS, s);
   s = shuffledGifts.state;
-  const giftCards = shuffledGifts.items.slice(0, 2).map((defId, idx) => ({
-    id: `sg_${idx}`,
-    defId,
-    price: applyPrice(getCardDef(defId).shopPrice ?? 60),
-    sold: false,
-  }));
+  const giftCards = shuffledGifts.items.slice(0, 2).map((defId, idx) => {
+    const baseGift = getCardDef(defId).shopPrice ?? 18;
+    const jitter = randInt(s, -2, 2);
+    s = jitter.state;
+    const floated = Math.max(10, Math.min(30, baseGift + jitter.value));
+    return {
+      id: `sg_${idx}`,
+      defId,
+      price: applyPrice(floated),
+      sold: false,
+    };
+  });
 
   // 3 structured Slay-the-Spire style plugin slots:
   // Slot 0: Shop-exclusive plugin · Slot 1: Common/Rare plugin · Slot 2: Voluntary Boss/Overclock plugin
@@ -700,18 +713,20 @@ function generateShop(run: RunState): { shop: ShopState; state: number } {
 
   const relics = chosenRelicIds.map((relicId, idx) => {
     const rDef = getRelicDef(relicId);
-    const basePrice =
+    const priceRange: [number, number] =
       rDef.rarity === 'boss'
-        ? 150
+        ? [300, 350]
         : rDef.rarity === 'rare'
-          ? 135
+          ? [235, 285]
           : rDef.rarity === 'shop'
-            ? 120
-            : 95;
+            ? [190, 230]
+            : [150, 185];
+    const roll = randInt(s, priceRange[0], priceRange[1]);
+    s = roll.state;
     return {
       id: `sr_${idx}`,
       relicId,
-      price: applyPrice(basePrice),
+      price: applyPrice(roll.value),
       sold: false,
     };
   });
@@ -725,20 +740,27 @@ function generateShop(run: RunState): { shop: ShopState; state: number } {
     { rarity: 'mythic', weight: 1.5 },
   ]);
   s = affixRoll.state;
-  const affixOffer = affixRoll.affixId
-    ? {
-        affixId: affixRoll.affixId,
-        price: applyPrice(AFFIXES[affixRoll.affixId].shopPrice),
-        used: false,
-      }
-    : undefined;
+  let affixOffer: ShopState['affixOffer'] = undefined;
+  if (affixRoll.affixId) {
+    const baseAffix = AFFIXES[affixRoll.affixId].shopPrice;
+    const jitter = randInt(s, -5, 5);
+    s = jitter.state;
+    const floatedAffix = Math.max(50, Math.min(150, baseAffix + jitter.value));
+    affixOffer = {
+      affixId: affixRoll.affixId,
+      price: applyPrice(floatedAffix),
+      used: false,
+    };
+  }
+
+  const purgeBase = 50 + (run.shopPurgeCount ?? 0) * 25;
 
   return {
     shop: {
       cards,
       giftCards,
       relics,
-      purgePrice: run.freeShopPurgeAvailable ? 0 : applyPrice(60),
+      purgePrice: run.freeShopPurgeAvailable ? 0 : applyPrice(purgeBase),
       purgeUsed: false,
       purchasesThisVisit: 0,
       affixOffer,
@@ -1859,6 +1881,7 @@ export function purgeShopCard(run: RunState, cardUid: string): RunState {
     ...run,
     gold: run.gold - price,
     freeShopPurgeAvailable: false,
+    shopPurgeCount: (run.shopPurgeCount ?? 0) + 1,
     deck: run.deck.filter((c) => c.uid !== cardUid),
     shop: { ...run.shop, purgeUsed: true },
   };
@@ -3248,6 +3271,7 @@ export function loadRun(): RunState | null {
           ? { ...parsed.retrySnapshot, retrySnapshot: undefined }
           : undefined,
         freeShopPurgeAvailable: Boolean(parsed.freeShopPurgeAvailable),
+        shopPurgeCount: Math.max(0, Math.floor(parsed.shopPurgeCount ?? 0)),
         act: parsed.act === 2 || parsed.act === 3 ? parsed.act : 1,
         visitedPioneers: Array.isArray(parsed.visitedPioneers) ? parsed.visitedPioneers : [],
         totalFloorsCleared: parsed.totalFloorsCleared ?? parsed.floor ?? 0,

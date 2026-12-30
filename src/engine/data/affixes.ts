@@ -102,7 +102,7 @@ export const AFFIXES: Record<CardAffixId, CardAffixDef> = {
     description: '此牌不再有词条承载上限（即使已满 2 个词条也能贴附；同名词条仍不重复）。',
     descriptionEn: 'Removes the 2-affix limit on this card (attachable even when full; no duplicate affixes).',
     ...PALETTE.mythic,
-    shopPrice: 200,
+    shopPrice: 145,
   },
 
   // ===== Legendary (2) =====
@@ -116,7 +116,7 @@ export const AFFIXES: Record<CardAffixId, CardAffixDef> = {
     description: '打出此牌时，其全部效果触发两次。',
     descriptionEn: 'Triggers all effects of this card twice whenever played.',
     ...PALETTE.legendary,
-    shopPrice: 165,
+    shopPrice: 125,
   },
   affix_zero_cost: {
     id: 'affix_zero_cost',
@@ -128,7 +128,7 @@ export const AFFIXES: Record<CardAffixId, CardAffixDef> = {
     description: '此牌的基础算力消耗永久变为 0。',
     descriptionEn: 'Sets this card base Compute cost permanently to 0.',
     ...PALETTE.legendary,
-    shopPrice: 165,
+    shopPrice: 125,
   },
 
   // ===== Epic (4) =====
@@ -142,7 +142,7 @@ export const AFFIXES: Record<CardAffixId, CardAffixDef> = {
     description: '每场战斗首次打出此牌时，在手牌生成 1 张它的 0 费临时归档镜像。',
     descriptionEn: 'First play each battle: add a 0-cost temporary Archive mirror copy to your hand.',
     ...PALETTE.epic,
-    shopPrice: 125,
+    shopPrice: 100,
   },
   affix_guardrail: {
     id: 'affix_guardrail',
@@ -154,7 +154,7 @@ export const AFFIXES: Record<CardAffixId, CardAffixDef> = {
     description: '每场战斗首次打出此牌时，获得 1 层护栏（抵消下一次受到的伤害）。',
     descriptionEn: 'First play each battle: gain 1 Guardrail stack (negates the next hit taken).',
     ...PALETTE.epic,
-    shopPrice: 125,
+    shopPrice: 100,
   },
   affix_top_deck: {
     id: 'affix_top_deck',
@@ -166,7 +166,7 @@ export const AFFIXES: Record<CardAffixId, CardAffixDef> = {
     description: '打出此牌后不进弃牌堆，改为放回抽牌堆顶（每回合限 1 次）。',
     descriptionEn: 'After play, return this card to the top of your draw pile instead of discarding (max 1/turn).',
     ...PALETTE.epic,
-    shopPrice: 125,
+    shopPrice: 100,
   },
   affix_stun: {
     id: 'affix_stun',
@@ -178,7 +178,7 @@ export const AFFIXES: Record<CardAffixId, CardAffixDef> = {
     description: '每场战斗首次打出此牌时，令目标（无目标则随机 1 名存活敌人）眩晕 1 回合。',
     descriptionEn: 'First play each battle: Stun the target (or 1 random living enemy) for 1 turn.',
     ...PALETTE.epic,
-    shopPrice: 125,
+    shopPrice: 100,
   },
 
   // ===== Rare (8) =====
@@ -192,7 +192,7 @@ export const AFFIXES: Record<CardAffixId, CardAffixDef> = {
     description: '此牌的基础算力消耗永久 -1（最低为 0）。',
     descriptionEn: 'Permanently reduces this card base Compute cost by 1 (min 0).',
     ...PALETTE.rare,
-    shopPrice: 85,
+    shopPrice: 75,
   },
   affix_quick_draw: {
     id: 'affix_quick_draw',
@@ -204,7 +204,7 @@ export const AFFIXES: Record<CardAffixId, CardAffixDef> = {
     description: '打出此牌时，额外抽 1 张牌。',
     descriptionEn: 'Draw 1 extra card whenever you play this card.',
     ...PALETTE.rare,
-    shopPrice: 85,
+    shopPrice: 75,
   },
   affix_recharge: {
     id: 'affix_recharge',
@@ -216,7 +216,7 @@ export const AFFIXES: Record<CardAffixId, CardAffixDef> = {
     description: '每场战斗首次打出此牌时，获得 1 点算力。',
     descriptionEn: 'First play each battle: gain +1 Compute.',
     ...PALETTE.rare,
-    shopPrice: 85,
+    shopPrice: 75,
   },
   affix_pierce: {
     id: 'affix_pierce',
@@ -228,7 +228,7 @@ export const AFFIXES: Record<CardAffixId, CardAffixDef> = {
     description: '此牌造成的伤害无视敌方护甲；若无直接伤害，打出时对随机敌人造成 6 点穿甲伤害。',
     descriptionEn: 'Direct damage ignores enemy Armor; otherwise deals 6 piercing damage to a random enemy.',
     ...PALETTE.rare,
-    shopPrice: 85,
+    shopPrice: 75,
   },
   affix_enchant: {
     id: 'affix_enchant',
@@ -240,7 +240,7 @@ export const AFFIXES: Record<CardAffixId, CardAffixDef> = {
     description: '打出此牌时，对目标（无目标则随机敌人）施加 2 层随机元素。',
     descriptionEn: 'On play: apply 2 stacks of a random Element to the target (or random enemy).',
     ...PALETTE.rare,
-    shopPrice: 85,
+    shopPrice: 75,
   },
   affix_vampire: {
     id: 'affix_vampire',
@@ -252,7 +252,7 @@ export const AFFIXES: Record<CardAffixId, CardAffixDef> = {
     description: '每场战斗首次打出此牌时，回复 3 点生命。',
     descriptionEn: 'First play each battle: restore 3 HP.',
     ...PALETTE.rare,
-    shopPrice: 85,
+    shopPrice: 75,
   },
   affix_gold_rush: {
     id: 'affix_gold_rush',
@@ -264,7 +264,7 @@ export const AFFIXES: Record<CardAffixId, CardAffixDef> = {
     description: '每场战斗首次打出此牌时，获得 +8 金币。',
     descriptionEn: 'First play each battle: earn +8 bonus Gold.',
     ...PALETTE.rare,
-    shopPrice: 85,
+    shopPrice: 75,
   },
   affix_grow: {
     id: 'affix_grow',
@@ -276,7 +276,7 @@ export const AFFIXES: Record<CardAffixId, CardAffixDef> = {
     description: '本场战斗中，每次打出此牌后，此牌本场的直接伤害与护甲永久 +2。',
     descriptionEn: 'After each play this battle, this card gains +2 direct damage and Armor for the battle.',
     ...PALETTE.rare,
-    shopPrice: 85,
+    shopPrice: 75,
   },
 
   // ===== Common (16) =====

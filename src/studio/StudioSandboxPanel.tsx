@@ -296,7 +296,7 @@ export function StudioSandboxPanel({
             { id: 'sr_2', relicId: 'r1_full_weights', price: 150, sold: false },
             { id: 'sr_3', relicId: 'deep_weights', price: 95, sold: false },
           ],
-          purgePrice: 60,
+          purgePrice: 50,
           purgeUsed: false,
         },
       },

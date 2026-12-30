@@ -2,9 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { getMaxHandSize } from '../battle';
+import { AFFIXES } from '../data/affixes';
 import { CARDS, getRewardPoolForCharacter, GIFT_CARD_IDS, resolveCard } from '../data/cards';
 import { CUSTOM_CARD_ART_IDS } from '../data/customCardArt';
+import { RELICS } from '../data/relics';
 import {
+  buildRewardForCoopPlayer,
   buyShopCard,
   buyShopGiftCard,
   CAMP_PRUNE_HP_COST,
@@ -14,8 +17,11 @@ import {
   enterMapNode,
   finalizeBattleIfEnded,
   getCampDraftChoices,
+  loadRun,
+  purgeShopCard,
   runBeginEndTurn,
   runPlayCard,
+  saveRun,
 } from '../run';
 import type { RunState } from '../types';
 
@@ -49,7 +55,8 @@ describe('Gift cards (kind=gift) — catalog, shop shelf & permanent consumable 
       expect(def.isToken).toBe(true);
       expect(def.owner).toBe('neutral');
       expect(typeof def.shopPrice).toBe('number');
-      expect(def.shopPrice!).toBeGreaterThanOrEqual(40);
+      expect(def.shopPrice!).toBeGreaterThanOrEqual(10);
+      expect(def.shopPrice!).toBeLessThanOrEqual(30);
       expect(def.upgrade).toBeUndefined();
       expect(def.effects.length).toBeGreaterThan(0);
       expect(pool.includes(id)).toBe(false);
@@ -120,7 +127,9 @@ describe('Gift cards (kind=gift) — catalog, shop shelf & permanent consumable 
     );
     expect(vipShop.gold).toBe(100);
     for (const g of vipShop.shop!.giftCards!) {
-      expect(g.price).toBe(Math.max(10, CARDS[g.defId].shopPrice!));
+      expect(g.price).toBeGreaterThanOrEqual(10);
+      expect(g.price).toBeLessThanOrEqual(30);
+      expect(Math.abs(g.price - CARDS[g.defId].shopPrice!)).toBeLessThanOrEqual(2);
     }
 
     // Every 3rd item purchased per Market visit while owning VIP key is free
@@ -139,6 +148,126 @@ describe('Gift cards (kind=gift) — catalog, shop shelf & permanent consumable 
     shopWithVipOwned = buyShopCard(shopWithVipOwned, card0.id); // 3rd FREE!
     expect(shopWithVipOwned.gold).toBe(goldBefore3rd);
     expect(shopWithVipOwned.shop?.purchasesThisVisit).toBe(3);
+  });
+
+  it('shop pricing matches new ranges with seeded variance, escalating purge cost, and zero mythics in shop/loot pools', () => {
+    const giftPricesByDef = new Map<string, Set<number>>();
+    const cardPricesByRarity = new Map<string, Set<number>>();
+    const relicPricesByRarity = new Map<string, Set<number>>();
+    const affixPrices = new Set<number>();
+
+    const pool = getRewardPoolForCharacter('deepseek');
+    expect(pool.some((id) => CARDS[id].rarity === 'mythic')).toBe(false);
+
+    for (let seed = 1; seed <= 30; seed++) {
+      const s = enterSpecificNode(seed * 97, 'shop');
+      const shop = s.shop!;
+      expect(shop.purgePrice).toBe(50);
+
+      for (const c of shop.cards) {
+        const rarity = CARDS[c.defId].rarity;
+        expect(rarity).not.toBe('mythic');
+        expect(c.price).toBeGreaterThanOrEqual(50);
+        expect(c.price).toBeLessThanOrEqual(100);
+        if (rarity === 'common') expect(c.price).toBeLessThanOrEqual(58);
+        else if (rarity === 'rare') {
+          expect(c.price).toBeGreaterThanOrEqual(62);
+          expect(c.price).toBeLessThanOrEqual(72);
+        } else if (rarity === 'epic') {
+          expect(c.price).toBeGreaterThanOrEqual(76);
+          expect(c.price).toBeLessThanOrEqual(86);
+        } else if (rarity === 'legendary') {
+          expect(c.price).toBeGreaterThanOrEqual(90);
+          expect(c.price).toBeLessThanOrEqual(100);
+        }
+        if (!cardPricesByRarity.has(rarity)) cardPricesByRarity.set(rarity, new Set());
+        cardPricesByRarity.get(rarity)!.add(c.price);
+      }
+
+      for (const g of shop.giftCards ?? []) {
+        const base = CARDS[g.defId].shopPrice!;
+        expect(g.price).toBeGreaterThanOrEqual(10);
+        expect(g.price).toBeLessThanOrEqual(30);
+        expect(Math.abs(g.price - base)).toBeLessThanOrEqual(2);
+        if (!giftPricesByDef.has(g.defId)) giftPricesByDef.set(g.defId, new Set());
+        giftPricesByDef.get(g.defId)!.add(g.price);
+      }
+
+      for (const r of shop.relics) {
+        const rarity = RELICS[r.relicId].rarity;
+        expect(r.price).toBeGreaterThanOrEqual(150);
+        expect(r.price).toBeLessThanOrEqual(350);
+        if (rarity === 'common') expect(r.price).toBeLessThanOrEqual(185);
+        else if (rarity === 'shop') {
+          expect(r.price).toBeGreaterThanOrEqual(190);
+          expect(r.price).toBeLessThanOrEqual(230);
+        } else if (rarity === 'rare') {
+          expect(r.price).toBeGreaterThanOrEqual(235);
+          expect(r.price).toBeLessThanOrEqual(285);
+        } else if (rarity === 'boss') {
+          expect(r.price).toBeGreaterThanOrEqual(300);
+          expect(r.price).toBeLessThanOrEqual(350);
+        }
+        if (!relicPricesByRarity.has(rarity)) relicPricesByRarity.set(rarity, new Set());
+        relicPricesByRarity.get(rarity)!.add(r.price);
+      }
+
+      if (shop.affixOffer) {
+        const af = AFFIXES[shop.affixOffer.affixId];
+        expect(shop.affixOffer.price).toBeGreaterThanOrEqual(50);
+        expect(shop.affixOffer.price).toBeLessThanOrEqual(150);
+        expect(Math.abs(shop.affixOffer.price - af.shopPrice)).toBeLessThanOrEqual(5);
+        affixPrices.add(shop.affixOffer.price);
+      }
+
+      // Check post-battle rewards (normal / elite / boss / co-op) never roll mythic cards
+      const base = createInitialRun('deepseek', seed * 131);
+      for (const nodeType of ['battle', 'elite', 'boss'] as const) {
+        const rw = buildRewardForCoopPlayer(base, nodeType, 2);
+        for (const cid of rw.reward.cardChoices) {
+          expect(CARDS[cid].rarity).not.toBe('mythic');
+        }
+      }
+    }
+
+    // Confirm seeded variance actually fluctuates prices across seeds
+    expect([...cardPricesByRarity.values()].some((set) => set.size > 1)).toBe(true);
+    expect([...relicPricesByRarity.values()].some((set) => set.size > 1)).toBe(true);
+    expect(affixPrices.size).toBeGreaterThan(1);
+
+    // Escalating purge price across shops: 50 -> 75 -> 100, persisted via saveRun/loadRun
+    const visitShop = (r: RunState): RunState => {
+      const origin = r.map.find((n) => n.floor === 0)!;
+      const target = r.map.find((n) => n.floor === 1)!;
+      const map = r.map.map((n) =>
+        n.id === origin.id
+          ? { ...n, nextIds: [target.id] }
+          : n.id === target.id
+            ? { ...n, type: 'shop' as const, bossId: undefined }
+            : n
+      );
+      return enterMapNode({ ...r, currentNodeId: origin.id, map }, target.id);
+    };
+
+    let run = { ...createInitialRun('deepseek', 777), gold: 500 };
+    run = visitShop(run);
+    expect(run.shop!.purgePrice).toBe(50);
+    run = purgeShopCard(run, run.deck[0].uid);
+    expect(run.shopPurgeCount).toBe(1);
+    expect(run.gold).toBe(450);
+
+    saveRun(run);
+    const reloaded = loadRun();
+    expect(reloaded?.shopPurgeCount).toBe(1);
+
+    run = visitShop(reloaded ?? run);
+    expect(run.shop!.purgePrice).toBe(75);
+    run = purgeShopCard(run, run.deck[0].uid);
+    expect(run.shopPurgeCount).toBe(2);
+    expect(run.gold).toBe(375);
+
+    run = visitShop(run);
+    expect(run.shop!.purgePrice).toBe(100);
   });
 
   it('playing a gift card consumes it from run.deck immediately, bypasses open-source keep & enemy thorns', () => {
