@@ -11,6 +11,13 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { CHARACTER_ORDER } from '../engine/data/characters';
+import {
+  clampStressLevel,
+  getStressTierDef,
+  MAX_STRESS_LEVEL,
+  STRESS_TIERS,
+  type StressLevel,
+} from '../engine/data/stress';
 import type { CharacterId, PlayableCharacterId } from '../engine/types';
 import { useI18n } from '../i18n';
 import {
@@ -53,6 +60,9 @@ function getLoopedWindow(
 export function CharacterSelectScreen({
   selectedId,
   mode = 'standard',
+  stressLevel = 0,
+  maxUnlockedStress = 0,
+  onChangeStress,
   coop,
   onSelect,
   onBack,
@@ -60,6 +70,9 @@ export function CharacterSelectScreen({
 }: {
   selectedId: CharacterId;
   mode?: 'standard' | 'endless';
+  stressLevel?: number;
+  maxUnlockedStress?: number;
+  onChangeStress?: (lv: StressLevel) => void;
   coop?: CoopSelectConfig;
   onSelect: (id: CharacterId) => void;
   onBack: () => void;
@@ -68,6 +81,11 @@ export function CharacterSelectScreen({
   const { ui, tCharacter, tRelic } = useI18n();
   const { isCompact, isCompactLandscape } = useViewportSize();
   const [showRelicInfo, setShowRelicInfo] = useState(false);
+  const [showStressList, setShowStressList] = useState(false);
+  const safeMaxUnlocked = clampStressLevel(maxUnlockedStress);
+  const activeStress = Math.min(safeMaxUnlocked, clampStressLevel(stressLevel)) as StressLevel;
+  const activeStressDef = getStressTierDef(activeStress);
+  const showStressPicker = !coop && mode === 'standard' && Boolean(onChangeStress);
 
   const char = tCharacter(selectedId);
   const relic = tRelic(char.startingRelicId);
@@ -524,6 +542,147 @@ export function CharacterSelectScreen({
     );
   };
 
+  const renderStressPicker = (compactPicker: boolean) => {
+    if (!showStressPicker) return null;
+    return (
+      <div
+        data-stress-selector="true"
+        className={`flex w-full items-center justify-between gap-2 border-[1.6px] border-[#181A1F] bg-[#FAF6EC] ${
+          compactPicker ? 'px-2.5 py-1.5' : 'px-3 py-2'
+        }`}
+      >
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5">
+            <span className="bg-[#181A1F] px-1.5 py-0.5 font-mono-ui text-[9px] font-black text-[#F0BE00]">
+              压测 Lv.{activeStress}
+            </span>
+            <span className={`truncate font-black text-[#181A1F] ${compactPicker ? 'text-[11px]' : 'text-[12.5px]'}`}>
+              {activeStressDef.nameZh}
+            </span>
+            <button
+              type="button"
+              data-stress-rules-btn="true"
+              onClick={() => setShowStressList(true)}
+              className="cursor-pointer font-mono-ui text-[9.5px] font-bold text-[#2563EB] underline"
+            >
+              规则
+            </button>
+          </div>
+          {!compactPicker && (
+            <p className="mt-0.5 truncate text-[10.5px] font-semibold text-[#475569]">
+              {activeStressDef.descZh}
+            </p>
+          )}
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            data-stress-dec="true"
+            disabled={activeStress <= 0}
+            onClick={() => onChangeStress?.(clampStressLevel(activeStress - 1))}
+            className="touch-safe-button flex h-7 w-7 cursor-pointer items-center justify-center border-[1.4px] border-[#181A1F] bg-[#FFFDF8] text-sm font-black text-[#181A1F] disabled:cursor-not-allowed disabled:opacity-35"
+          >
+            -
+          </button>
+          <span className="min-w-[34px] text-center font-mono-ui text-[10.5px] font-black text-[#181A1F]">
+            {activeStress}/{safeMaxUnlocked}
+          </span>
+          <button
+            type="button"
+            data-stress-inc="true"
+            disabled={activeStress >= safeMaxUnlocked}
+            onClick={() => onChangeStress?.(clampStressLevel(activeStress + 1))}
+            className="touch-safe-button flex h-7 w-7 cursor-pointer items-center justify-center border-[1.4px] border-[#181A1F] bg-[#181A1F] text-sm font-black text-[#F0BE00] disabled:cursor-not-allowed disabled:opacity-35"
+          >
+            +
+          </button>
+        </div>
+      </div>
+    );
+  };
+
+  const stressListModal =
+    showStressList && typeof document !== 'undefined'
+      ? createPortal(
+          <div
+            data-stress-list-modal="true"
+            onClick={() => setShowStressList(false)}
+            className="fixed inset-0 z-[110] flex items-center justify-center bg-[#181A1F]/55 p-4 backdrop-blur-[2px]"
+          >
+            <div onClick={(e) => e.stopPropagation()} className="w-full max-w-[460px]">
+              <ArkFrame
+                chamfer={{ tl: 14, tr: 6, br: 20, bl: 6 }}
+                fill="#FFFDF8"
+                stroke="#181A1F"
+                strokeWidth={2}
+              >
+                <div className="flex max-h-[82vh] w-full flex-col overflow-hidden">
+                  <div className="flex items-center justify-between border-b-[2px] border-[#181A1F] bg-[#181A1F] px-4 py-3 text-[#F0BE00]">
+                    <span className="font-mono-ui text-[12px] font-black tracking-[0.1em]">
+                      压测难度 Lv.0 ~ Lv.{MAX_STRESS_LEVEL}（已解锁 Lv.{safeMaxUnlocked}）
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowStressList(false)}
+                      className="cursor-pointer border border-[#F0BE00]/60 px-2 py-0.5 text-[11px] font-black text-[#F0BE00]"
+                    >
+                      {ui.common.close}
+                    </button>
+                  </div>
+                  <div className="flex flex-col gap-1.5 overflow-y-auto p-3.5">
+                    {STRESS_TIERS.map((tier) => {
+                      const unlocked = tier.level <= safeMaxUnlocked;
+                      const selected = tier.level === activeStress;
+                      return (
+                        <button
+                          key={tier.level}
+                          type="button"
+                          disabled={!unlocked}
+                          onClick={() => {
+                            if (!unlocked) return;
+                            onChangeStress?.(tier.level);
+                            setShowStressList(false);
+                          }}
+                          className={`border-[1.4px] p-2.5 text-left transition-colors ${
+                            selected
+                              ? 'border-[#181A1F] bg-[#FEF3C7]'
+                              : unlocked
+                                ? 'cursor-pointer border-[#CBD5E1] bg-[#FAF6EC] hover:border-[#181A1F]'
+                                : 'cursor-not-allowed border-[#E2E8F0] bg-[#F1F5F9] opacity-60'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <span
+                                className={`px-1.5 py-0.5 font-mono-ui text-[9px] font-black ${
+                                  unlocked ? 'bg-[#181A1F] text-[#F0BE00]' : 'bg-[#94A3B8] text-[#FFFFFF]'
+                                }`}
+                              >
+                                Lv.{tier.level}
+                              </span>
+                              <span className="text-[12.5px] font-black text-[#181A1F]">
+                                {tier.nameZh}
+                              </span>
+                            </div>
+                            <span className="font-mono-ui text-[9px] font-bold text-[#64748B]">
+                              {selected ? '当前选择' : unlocked ? '已解锁' : `通关 Lv.${tier.level - 1} 解锁`}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-[11px] font-semibold leading-snug text-[#475569]">
+                            {tier.descZh}
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </ArkFrame>
+            </div>
+          </div>,
+          document.body
+        )
+      : null;
+
   const relicModal =
     showRelicInfo && char.playable && typeof document !== 'undefined'
       ? createPortal(
@@ -713,12 +872,14 @@ export function CharacterSelectScreen({
                 </div>
               )}
 
+              {renderStressPicker(true)}
               {renderActionButtons(true)}
             </div>
           </ArkFrame>
         </div>
 
         {relicModal}
+        {stressListModal}
       </div>
     );
   }
@@ -867,6 +1028,8 @@ export function CharacterSelectScreen({
                           </div>
                         )}
 
+                        {renderStressPicker(false)}
+
                         <div className="mt-1 flex items-center justify-end">
                           {renderActionButtons(false)}
                         </div>
@@ -906,6 +1069,7 @@ export function CharacterSelectScreen({
         </FitStage>
       </main>
       {relicModal}
+      {stressListModal}
     </div>
   );
 }

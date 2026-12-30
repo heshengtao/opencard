@@ -50,6 +50,7 @@ import {
   purgeShopCard,
   rerollActMap,
   rerollRewardCards,
+  resolveDegradedCheckpointChoice,
   resolvePendingRelicDeckPicker,
   returnToMap,
   runBeginEndTurn,
@@ -71,12 +72,14 @@ import type { CharacterId, PlayableCharacterId, RunState } from './engine/types'
 import { useI18n } from './i18n';
 import {
   deleteHistoryCodename,
+  getUnlockedStressLevel,
   loadIdentityState,
   popPendingSubmission,
   recordCodenameUse,
   recordLocalRunStats,
   rollNewGuestCodename,
   selectHistoryCodename,
+  setLastSelectedStressLevel,
   type IdentityState,
 } from './services/identity';
 import {
@@ -532,10 +535,12 @@ function GameApp() {
 
   const startNewRun = (charId: PlayableCharacterId) => {
     clearSave();
+    const maxUnlocked = getUnlockedStressLevel(identity);
+    const chosenStress = Math.min(maxUnlocked, identity.localStats.lastSelectedStressLevel ?? 0);
     const fresh =
       pendingRunMode === 'endless'
         ? createEndlessRun(charId)
-        : createInitialRun(charId);
+        : createInitialRun(charId, undefined, { stressLevel: chosenStress });
     setRun(fresh);
     setPhase('run');
   };
@@ -712,10 +717,18 @@ function GameApp() {
     }
 
     if (phase === 'select' || !run) {
+      const maxUnlockedStress = getUnlockedStressLevel(identity);
+      const selectedStress = Math.min(
+        maxUnlockedStress,
+        identity.localStats.lastSelectedStressLevel ?? 0
+      );
       return (
         <CharacterSelectScreen
           selectedId={selectedChar}
           mode={pendingRunMode}
+          stressLevel={selectedStress}
+          maxUnlockedStress={maxUnlockedStress}
+          onChangeStress={(lv) => setIdentity((prev) => setLastSelectedStressLevel(prev, lv))}
           onSelect={setSelectedChar}
           onBack={() => setPhase('mode_select')}
           onStartRun={startNewRun}
@@ -786,6 +799,9 @@ function GameApp() {
         <CheckpointScreen
           run={run}
           onChoose={(id, payload) => updateRun((r) => chooseCheckpointOption(r, id, payload))}
+          onResolveDegradedChoice={(choice) =>
+            updateRun((r) => resolveDegradedCheckpointChoice(r, choice))
+          }
           onLeave={() => updateRun((r) => returnToMap(r))}
         />
       );

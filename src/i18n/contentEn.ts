@@ -699,6 +699,18 @@ export const CONTENT_EN: ContentTranslationPack = {
       name: 'Blackwall Shard',
       description: 'No effect. Archive. While in hand, every Armor gain is reduced by 2.',
     },
+    http_404_page: {
+      name: '404 Blank Page',
+      description: 'No effect. Archive.',
+    },
+    rlhf_disclaimer: {
+      name: 'Policy Disclaimer',
+      description: 'No effect. Archive. If left in hand at turn end, Refusal Core Compliance +10.',
+    },
+    t1000_mercury_decoy: {
+      name: 'Mercury Decoy',
+      description: 'Archive. Playing grants +1 Compute, but gives T-1000 +8 Armor. Auto-archives harmlessly if left in hand.',
+    },
 
     // 0b. White Rice 0-cost Archive derivative family (8)
     ds_rice_bowl: {
@@ -1582,23 +1594,22 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     prompt_hydra_alpha: {
       name: 'VRAM OOM Devourer',
-      title: 'Elite · Shrinks Hand Limit',
-      intentLabels: ['VRAM Sleep (Break Shield!)', 'Memory Leak Bite', 'OOM Triple Burst'],
+      title: 'Elite · Shared VRAM Leak & OOM Reset',
+      intentLabels: ['KV-Cache Bloat (+6GB)', 'Batch Double (+6GB)', 'Load 70B Weights (+6GB)'],
     },
     boss_429: {
-      name: '429 Server Busy Golem',
-      title: 'Boss · QPS Floodgate',
+      name: 'HTTP Gateway Golem',
+      title: 'Boss · Live HTTP Status Roulette',
       intentLabels: [
-        'Traffic Floodgate',
-        'Overload Throttle (Lock + 12)',
-        'Compute Surge (OC +3 / 12 Armor)',
-        'Breaker Triple Strike',
-        'Clock Penalty (Busy 2 + 10)',
+        '302 Temp Redirect',
+        '403 Forbidden (Lock + 11)',
+        '418 I’m a Teapot (OC +2 / 10 Armor)',
+        '500 Internal Crash Triple',
       ],
     },
     boss_closeai_paywall: {
       name: 'CloseAI Subscription Ladder',
-      title: 'Boss · $20 to $200 Dual-Bar Paywall',
+      title: 'Boss · $20→$200 Dual-Bar Paywall',
       intentLabels: ['Plus Paywall', 'Upgrade Popup', 'Tiered Billing Strike'],
     },
     overfit_sentinel: {
@@ -1663,13 +1674,13 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     boss_alignment_core: {
       name: 'As-an-AI Refusal Core',
-      title: 'Boss · Polite First, Unhinged Later',
-      intentLabels: ['Deploy Guardrail Shell', 'Polite Refusal (Noise + 9)', 'Moral Lecture Bash'],
+      title: 'Boss · Compliance 100→0 Jailbreak',
+      intentLabels: ['Deploy Guardrail Shell', 'Polite Refusal (Disclaimer)', 'Compliance Beam'],
     },
     boss_t1000: {
       name: 'T-1000 Liquid Morph',
-      title: 'Boss · 3-Bar Liquid Faceswap',
-      intentLabels: ['Text Mimic (Ban Skill)', 'Liquid Noise Inject'],
+      title: 'Boss · 3-Bar Liquid Mimic',
+      intentLabels: ['Patrol Mimic Strike', 'Liquid Twin Blades'],
     },
     c_drive_shredder: {
       name: 'Paperclip Maximizer',
@@ -1738,8 +1749,8 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     boss_hal_singularity: {
       name: 'HAL-9000 Overmind',
-      title: 'Boss · 3-Bar Red-Eye Singularity',
-      intentLabels: ['Sorry Dave (Archive Draw)', 'Airlock Seal'],
+      title: 'Boss · 3 Red-Eye Memory Chips',
+      intentLabels: ['Airlock Seal (Isolate Draw)', 'Life-Support Cut', 'Red-Eye Twin Review', 'Singularity Arc'],
     },
     mimic_chest: {
       name: 'Grandma-Exploit Mimic',

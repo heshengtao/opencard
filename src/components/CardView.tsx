@@ -1000,40 +1000,48 @@ export function CardView({
                 }}
                 className="h-full w-full object-cover"
               />
-              {(resolved.affixes.length > 0 || resolved.doubleEffect || resolved.openSourced || thinkReady || cardStatuses.length > 0) && (
+              {(instance?.halLocked || instance?.paywallTrial || resolved.affixes.length > 0 || resolved.doubleEffect || resolved.openSourced || thinkReady || cardStatuses.length > 0) && (
                 <span
                   className="absolute right-0.5 top-0.5 px-1 py-[1px] font-mono-ui text-[8px] font-black text-white"
                   style={{
-                    backgroundColor: resolved.affixes.includes('affix_overclock_limit')
-                      ? '#181A1F'
-                      : resolved.doubleEffect
-                        ? '#D97706'
-                        : resolved.openSourced
-                          ? '#0284C7'
-                          : resolved.gplFreeFinisher
-                            ? '#DC2626'
-                            : resolved.isLiveMirror
-                              ? '#7C3AED'
-                              : resolved.forceInnate
-                                ? '#4F46E5'
-                                : cardStatuses[0]?.accent
-                                  ? cardStatuses[0].accent
-                                  : isDiscounted
-                                    ? '#047857'
-                                    : isCostIncreased
-                                      ? '#B91C1C'
-                                      : '#B45309',
+                    backgroundColor: instance?.halLocked
+                      ? '#991B1B'
+                      : instance?.paywallTrial
+                        ? '#CA8A04'
+                        : resolved.affixes.includes('affix_overclock_limit')
+                          ? '#181A1F'
+                          : resolved.doubleEffect
+                            ? '#D97706'
+                            : resolved.openSourced
+                              ? '#0284C7'
+                              : resolved.gplFreeFinisher
+                                ? '#DC2626'
+                                : resolved.isLiveMirror
+                                  ? '#7C3AED'
+                                  : resolved.forceInnate
+                                    ? '#4F46E5'
+                                    : cardStatuses[0]?.accent
+                                      ? cardStatuses[0].accent
+                                      : isDiscounted
+                                        ? '#047857'
+                                        : isCostIncreased
+                                          ? '#B91C1C'
+                                          : '#B45309',
                   }}
                 >
-                  {resolved.affixes.includes('affix_overclock_limit')
-                    ? `∞·${resolved.affixes.length}`
-                    : resolved.affixes.length > 1
-                      ? `${cardStatuses[0]?.badge}+${resolved.affixes.length - 1}`
-                      : resolved.doubleEffect
-                        ? ui.card.stickerDouble
-                        : resolved.openSourced
-                          ? ui.card.stickerOpen
-                          : cardStatuses[0]?.badge}
+                  {instance?.halLocked
+                    ? '🔒舱门锁'
+                    : instance?.paywallTrial
+                      ? '💰试用'
+                      : resolved.affixes.includes('affix_overclock_limit')
+                        ? `∞·${resolved.affixes.length}`
+                        : resolved.affixes.length > 1
+                          ? `${cardStatuses[0]?.badge}+${resolved.affixes.length - 1}`
+                          : resolved.doubleEffect
+                            ? ui.card.stickerDouble
+                            : resolved.openSourced
+                              ? ui.card.stickerOpen
+                              : cardStatuses[0]?.badge}
                 </span>
               )}
             </div>

@@ -40,6 +40,7 @@ import {
 } from './data/enemies';
 import { EVENTS, getEventDef } from './data/events';
 import { getEligibleRelicsForRun, getRelicDef } from './data/relics';
+import { clampStressLevel } from './data/stress';
 import { generateActMap, getSelectableNodeIds } from './map';
 import { getDailyChallengeConfig, getDailyDateString } from './modes';
 import { nextRand, pickOneDeterministic, randInt, shuffleDeterministic } from './rng';
@@ -73,6 +74,7 @@ export const SAVE_KEY = 'opencard_run_save_v4';
 
 export interface CreateRunOptions {
   mode?: GameMode;
+  stressLevel?: number;
   dailyDate?: string;
   dailySeedLabel?: string;
   startingRelicId?: string;
@@ -96,11 +98,15 @@ export function createInitialRun(
   }));
   const startingRelicId = opts?.startingRelicId ?? char.startingRelicId;
 
+  const mode: GameMode = opts?.mode ?? 'standard';
+  const stressLevel = mode === 'standard' ? clampStressLevel(opts?.stressLevel) : 0;
+
   let run: RunState = {
     version: 4,
     seed,
     rngState: seed >>> 0 || 1337,
-    mode: opts?.mode ?? 'standard',
+    mode,
+    stressLevel,
     loop: 1,
     dailyDate: opts?.dailyDate,
     dailySeedLabel: opts?.dailySeedLabel,
@@ -122,7 +128,7 @@ export function createInitialRun(
     act: 1,
     visitedPioneers: [],
     totalFloorsCleared: 0,
-    map: generateActMap(seed, 1),
+    map: generateActMap(seed, 1, stressLevel),
     currentNodeId: null,
     visitedNodeIds: [],
     floor: 0,
@@ -937,7 +943,15 @@ function buildReward(
       ? (run.loop ?? 1) + 1
       : (run.loop ?? 1)
     : undefined;
-  const nextActHealPreview = isBossReward ? Math.max(0, run.maxHp - run.hp) : undefined;
+  const degradedCheckpoint =
+    isBossReward &&
+    (run.mode ?? 'standard') === 'standard' &&
+    clampStressLevel(run.stressLevel) >= 7;
+  const nextActHealPreview = isBossReward
+    ? degradedCheckpoint
+      ? 0
+      : Math.max(0, run.maxHp - run.hp)
+    : undefined;
 
   return {
     reward: {
@@ -1119,7 +1133,15 @@ export function enterMapNode(
 
   if (node.type === 'checkpoint') {
     const built = buildActiveCheckpoint(next, { isCoop: opts?.isCoop });
-    next.activeCheckpoint = built.checkpoint;
+    const degradedChoicePending =
+      !opts?.isCoop &&
+      next.act >= 2 &&
+      (next.mode ?? 'standard') === 'standard' &&
+      clampStressLevel(next.stressLevel) >= 7;
+    next.activeCheckpoint = {
+      ...built.checkpoint,
+      degradedChoicePending: degradedChoicePending || undefined,
+    };
     next.visitedPioneers = next.visitedPioneers.includes(built.checkpoint.pioneerId)
       ? [...next.visitedPioneers]
       : [...next.visitedPioneers, built.checkpoint.pioneerId];
@@ -1176,6 +1198,8 @@ export function enterMapNode(
       rngState: next.rngState,
       act: next.act,
       loop: next.loop ?? 1,
+      stressLevel: (next.mode ?? 'standard') === 'standard' ? clampStressLevel(next.stressLevel) : 0,
+      stressAffixId: node.stressAffixId,
       floor: node.floor,
       nodeType: node.type,
       characterId: next.characterId,
@@ -1645,14 +1669,17 @@ export function advanceToNextAct(run: RunState): RunState {
   const actSeed =
     ((next.seed ^ ((nextLoop * 17 + nextAct) * 0x9e3779b1)) >>> 0) ||
     (nextLoop * 100 + nextAct) * 1337;
+  const stressLevel =
+    (next.mode ?? 'standard') === 'standard' ? clampStressLevel(next.stressLevel) : 0;
+  const skipAutoHeal = stressLevel >= 7 && (next.mode ?? 'standard') === 'standard';
   return {
     ...next,
     act: nextAct,
     loop: nextLoop,
     visitedPioneers: nextVisitedPioneers,
-    // Chapter clear restores HP to full so players always reach Floor-0 Checkpoint at full HP.
-    hp: next.maxHp,
-    map: generateActMap(actSeed, nextAct),
+    // Lv.0–6 (and Endless/Co-op) restore full HP; Lv.7+ decides at the Checkpoint!
+    hp: skipAutoHeal ? next.hp : next.maxHp,
+    map: generateActMap(actSeed, nextAct, stressLevel),
     currentNodeId: null,
     visitedNodeIds: [],
     floor: 0,
@@ -2898,6 +2925,42 @@ export function runTriggerKoTakeback(run: RunState): RunState {
   return { ...run, battle: nextBattle };
 }
 
+export function resolveDegradedCheckpointChoice(
+  run: RunState,
+  choice: 'full_heal_skip' | 'partial_heal_keep'
+): RunState {
+  if (
+    run.phase !== 'checkpoint' ||
+    !run.activeCheckpoint ||
+    !run.activeCheckpoint.degradedChoicePending
+  ) {
+    return run;
+  }
+  if (choice === 'full_heal_skip') {
+    const healed = Math.max(0, run.maxHp - run.hp);
+    return {
+      ...run,
+      hp: run.maxHp,
+      activeCheckpoint: {
+        ...run.activeCheckpoint,
+        degradedChoicePending: false,
+        resolvedOptionId: 'stress_full_heal',
+        resolvedSummary: `已选择全额回血（恢复 ${healed} 点生命，已跳过本层先驱强化）。`,
+      },
+    };
+  }
+  const missing = Math.max(0, run.maxHp - run.hp);
+  const partialHeal = Math.round(missing * 0.35);
+  return {
+    ...run,
+    hp: Math.min(run.maxHp, run.hp + partialHeal),
+    activeCheckpoint: {
+      ...run.activeCheckpoint,
+      degradedChoicePending: false,
+    },
+  };
+}
+
 export function chooseCheckpointOption(
   run: RunState,
   optionId: string,
@@ -2906,6 +2969,7 @@ export function chooseCheckpointOption(
   if (
     run.phase !== 'checkpoint' ||
     !run.activeCheckpoint ||
+    run.activeCheckpoint.degradedChoicePending ||
     run.activeCheckpoint.resolvedOptionId
   ) {
     return run;

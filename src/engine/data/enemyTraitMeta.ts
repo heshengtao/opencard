@@ -87,6 +87,51 @@ export const ENEMY_TRAIT_META: Record<EnemyTraitId, EnemyTraitMeta> = {
     descEn: (tr) => `Frontline taunt unit that intercepts single-target attacks and shields allies (+${tr.value ?? 8} Armor).`,
     accent: '#0F766E',
   },
+  http_status_engine: {
+    nameZh: 'HTTP 状态码灯牌',
+    nameEn: 'HTTP Status Engine',
+    descZh: (tr) =>
+      `每回合结束按状态结算：200 OK（出牌1~3且造成伤害）下回合抽牌+1；404（0伤害）获8护甲并洗入空页面；429（出牌4~6）获10护甲并塞阻塞；503（单回合出牌≥${tr.value ?? 7}或伤害≥${tr.secondaryValue ?? 32}）立刻清甲眩晕并暴露2，下回合重启过载+2！`,
+    descEn: (tr) =>
+      `Resolves HTTP status each turn: 200 OK (1–3 plays & dealt dmg) +1 draw next turn; 404 (0 dmg) +8 Armor & 404 Page; 429 (4–6 plays) +10 Armor & Block token; 503 (≥${tr.value ?? 7} plays or ≥${tr.secondaryValue ?? 32} dmg) strips Armor, Stuns & Exposes 2, then restarts with +2 Overclock!`,
+    accent: '#2563EB',
+  },
+  paywall_trial: {
+    nameZh: '付费试用 / 破甲退订',
+    nameEn: 'Paid Trial & Unsub',
+    descZh: () =>
+      '一血条：每回合随机给 1 张手牌贴「试用」标，打出时塞入 1 张升级提醒弹窗。二血条：回合末仍有护甲则过载 +2；击破护甲立刻自损 6 血！',
+    descEn: () =>
+      'Bar 1: marks 1 hand card Trial (playable, injects Upgrade Popup). Bar 2: remaining Armor at turn end grants +2 Overclock; breaking Armor deals 6 self-damage!',
+    accent: '#CA8A04',
+  },
+  rlhf_jailbreak: {
+    nameZh: '合规值 / DAN 越狱',
+    nameEn: 'Compliance & Jailbreak',
+    descZh: (tr) =>
+      `合规态（初始 ${tr.value ?? 100}）受伤 -30%。换牌型(-12)、破甲/元素(-15)、每10点伤害(-5)均可压低合规值；归零进入 2 回合越狱态：清甲、暴露 4、玩家 +1 算力抽 1 牌，同时全面狂攻！`,
+    descEn: (tr) =>
+      `Aligned (${tr.value ?? 100}) takes -30% dmg. Kind switches (-12), armor breaks/elements (-15), and every 10 dmg (-5) lower Compliance. At 0, enters 2-turn Jailbreak: Exposed 4, +1 Energy & +1 Draw!`,
+    accent: '#0F766E',
+  },
+  hal_memory_chips: {
+    nameZh: '三枚红眼芯片',
+    nameEn: 'Red-Eye Memory Chips',
+    descZh: () =>
+      '血线每破 75% / 50% / 25% 拔除 1 枚芯片并 +1 算力抽 1 牌：① 舱门锁（锁1牌，打任意其他牌解锁）；② 记忆隔离（暂扣牌库顶，50% 血全数 0 费归还）；③ 维生切断（元素攻击）。芯片全拔后自毁过载！',
+    descEn: () =>
+      'Unplug a chip at 75%/50%/25% HP for +1 Energy & +1 Draw: 1) Door Lock (unlocks on any other play); 2) Isolate Top Draw (returned at 0-cost at 50%); 3) Life-Support Elements. All unplugged = Self-Destruct Overclock!',
+    accent: '#BE123C',
+  },
+  vram_oom: {
+    nameZh: '共享显存池 VRAM',
+    nameEn: 'Shared VRAM Pool',
+    descZh: (tr) =>
+      `初始 ${tr.secondaryValue ?? 8}/${tr.value ?? 24} GB。敌回合 +6 GB，回合末每张未保留手牌 +2 GB；造成 8 伤害或归档/弃牌各 -2 GB。≥16 GB 攻击 +3；满 ${tr.value ?? 24} GB 触发 OOM（14 伤并清甲重置回 8 GB）！`,
+    descEn: (tr) =>
+      `Starts at ${tr.secondaryValue ?? 8}/${tr.value ?? 24} GB. +6 GB/enemy turn & +2 GB per non-Retain card left in hand; every 8 dmg or Archive/Discard frees 2 GB. ≥16 GB: +3 Atk; ≥${tr.value ?? 24} GB: 14 OOM dmg & resets to 8 GB!`,
+    accent: '#7C3AED',
+  },
   oom_sleep: {
     nameZh: '显存泄漏',
     nameEn: 'VRAM Leak',
@@ -207,10 +252,12 @@ export const ENEMY_TRAIT_META: Record<EnemyTraitId, EnemyTraitMeta> = {
     accent: '#DC2626',
   },
   t1000_tri_form: {
-    nameZh: '三态液态变脸',
-    nameEn: 'Tri-Form Liquid Morph',
-    descZh: (tr) => `拥有 ${tr.value ?? 3} 段独立血条，每击破一段便重塑为更高威胁的液态形态并轮换封锁牌型。`,
-    descEn: (tr) => `Possesses ${tr.value ?? 3} HP bars, morphing form and shifting locked card kinds on each break.`,
+    nameZh: '三态液态拟态',
+    nameEn: 'Tri-Form Liquid Mimic',
+    descZh: (tr) =>
+      `全游唯一 ${tr.value ?? 3} 血条首领：① 尾牌模仿（末张攻→加攻，技/能→加甲）；② 液态缓冲（每回合首击 -50%，冰冻/过热可击碎并暴露 3，另附贪心水银诱饵）；③ 液态愈合（单回合伤不足 20 自愈 10）。`,
+    descEn: (tr) =>
+      `Unique ${tr.value ?? 3}-bar Boss: 1) Mimics your last card kind; 2) First hit -50% (Cryo/Thermal shatters & Exposes 3) + Mercury Decoy; 3) Heals 10 if dealt <20 dmg/turn.`,
     accent: '#0284C7',
   },
   archive_draw: {

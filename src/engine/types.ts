@@ -350,6 +350,10 @@ export interface CardInstance {
   permanentOpenSourced?: boolean;
   /** 临时归档标记（如「AGI 奇点时刻」「开源分叉宇宙」生成的 0 费镜像副本） */
   tempExhaust?: boolean;
+  /** Transient battle flag: CloseAI P1 paid-trial sticker (playable, injects popup ad). */
+  paywallTrial?: boolean;
+  /** Transient battle flag: HAL-9000 Chip 1 door lock (unlocked after playing any other card). */
+  halLocked?: boolean;
   /** 礼品卡已打出消耗标记：不可从归档区回收，并在结算/打出时从 run.deck 移除 */
   consumed?: boolean;
 }
@@ -483,6 +487,11 @@ export type EnemyTraitId =
   | 'moss_kpi'
   | 'invincible_survival'
   | 'hal_tri_singularity'
+  | 'http_status_engine'
+  | 'paywall_trial'
+  | 'rlhf_jailbreak'
+  | 'hal_memory_chips'
+  | 'vram_oom'
   | 'mimic_ambush'
   | 'gold_bandit_flee';
 
@@ -613,6 +622,23 @@ export interface EnemyState {
   damageReductionPct?: number;
   escaped?: boolean;
   atariTriggered?: boolean;
+  // Reworked bosses / elite / stress state
+  httpStatusCode?: 200 | 404 | 429 | 503;
+  http503TriggeredThisTurn?: boolean;
+  httpExposeCarry?: boolean;
+  paywallArmorBrokenThisTurn?: boolean;
+  compliance?: number;
+  complianceDmgBucket?: number;
+  jailbreakTurns?: number;
+  mimicAtkBonus?: number;
+  liquidBufferActive?: boolean;
+  halChipsRemaining?: number;
+  halIsolatedCards?: CardInstance[];
+  vramGb?: number;
+  vramDmgBucket?: number;
+  stressAffixId?: StressNodeAffixId;
+  stressHalfHpTriggered?: boolean;
+  stressHotStandbyTriggered?: boolean;
 }
 
 export interface PlayerPowers {
@@ -830,6 +856,8 @@ export interface PlayerState {
   affixFirstPlayUsedUids?: string[];
   affixTopDeckUsedThisTurn?: boolean;
   affixGrowthByUid?: Record<string, number>;
+  /** Extra draw granted next player turn (e.g. HTTP 200 OK Keep-Alive). */
+  pendingNextTurnDrawBonus?: number;
   /** Last card defId that applied each turn/status counter (for card-art counter badges). */
   counterCardSources?: Record<string, string>;
   /** Extensible numeric state bag reserved for future AI characters & community mods */
@@ -878,11 +906,20 @@ export type ActNumber = 1 | 2 | 3;
 
 export type GameMode = 'standard' | 'daily' | 'endless';
 
+export type StressNodeAffixId =
+  | 'high_concurrency'
+  | 'hot_standby'
+  | 'escalating_armor'
+  | 'preheat_charge';
+
 export interface BattleState {
   seed: number;
   rngState: number;
   act?: ActNumber;
   loop?: number;
+  stressLevel?: number;
+  stressSpikeTurn?: number;
+  stressAffixId?: StressNodeAffixId;
   turn: number;
   nodeType: 'battle' | 'elite' | 'boss';
   stageBg: string;
@@ -929,6 +966,7 @@ export interface MapNode {
   type: MapNodeType;
   label: string;
   bossId?: string;
+  stressAffixId?: StressNodeAffixId;
   nextIds: string[];
   cleared: boolean;
 }
@@ -1189,6 +1227,7 @@ export interface CheckpointChoicePayload {
 export interface ActiveCheckpointState {
   pioneerId: AncientPioneerId;
   options: CheckpointOptionRoll[];
+  degradedChoicePending?: boolean;
   resolvedOptionId?: string;
   resolvedSummary?: string;
 }
@@ -1213,6 +1252,7 @@ export interface RunState {
   rngState: number;
   mode?: GameMode;
   loop?: number;
+  stressLevel?: number;
   dailyDate?: string;
   dailySeedLabel?: string;
   startedAtMs?: number;

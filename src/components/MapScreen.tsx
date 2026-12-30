@@ -12,6 +12,7 @@ import {
   Swords,
 } from 'lucide-react';
 import { getActDef, getGlobalActNumber, TOTAL_ACTS } from '../engine/data/acts';
+import { STRESS_NODE_AFFIXES } from '../engine/data/stress';
 import { getSelectableNodeIds, TOTAL_FLOORS } from '../engine/map';
 import type { MapNode, MapNodeType, RunState } from '../engine/types';
 import { useI18n } from '../i18n';
@@ -717,6 +718,7 @@ export function MapScreen({
 
               const nodeDisplayLabel = tMapNodeLabel(node.type, node.bossId);
               const floorLabel = String(node.floor).padStart(2, '0');
+              const nodeAffix = node.stressAffixId ? STRESS_NODE_AFFIXES[node.stressAffixId] : null;
 
               return (
                 <button
@@ -726,8 +728,8 @@ export function MapScreen({
                   onClick={() => isSelectable && onEnterNode(node.id)}
                   disabled={!isSelectable}
                   aria-current={isCurrent ? 'step' : undefined}
-                  aria-label={`${floorLabel} ${nodeDisplayLabel}`}
-                  title={`${floorLabel} · ${nodeDisplayLabel}`}
+                  aria-label={`${floorLabel} ${nodeDisplayLabel}${nodeAffix ? ` ${nodeAffix.nameZh}` : ''}`}
+                  title={`${floorLabel} · ${nodeDisplayLabel}${nodeAffix ? ` · [${nodeAffix.nameZh}] ${nodeAffix.descZh}` : ''}`}
                   style={{
                     left: `${node.x}%`,
                     top: `${node.y}%`,
@@ -1076,6 +1078,15 @@ export function MapScreen({
                         {nodeDisplayLabel}
                       </span>
                     </div>
+                  )}
+                  {nodeAffix && !node.cleared && (
+                    <span
+                      data-node-stress-affix={nodeAffix.id}
+                      className="pointer-events-none mt-0.5 whitespace-nowrap border border-[#181A1F] px-1 py-[1px] font-mono-ui text-[8px] font-black leading-none text-[#FFFFFF]"
+                      style={{ backgroundColor: nodeAffix.accent }}
+                    >
+                      {nodeAffix.nameZh}
+                    </span>
                   )}
                 </button>
               );

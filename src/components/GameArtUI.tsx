@@ -26,6 +26,7 @@ import {
 import { CUSTOM_CARD_ART_IDS } from '../engine/data/customCardArt';
 import type { HandLimitInfo } from '../engine/battle';
 import { RELIC_RARITY_COLOR } from '../engine/data/relics';
+import { STRESS_NODE_AFFIXES } from '../engine/data/stress';
 import type { ArtMotif, EnemyState, PlayerState } from '../engine/types';
 import { useI18n } from '../i18n';
 import { assetUrl } from '../ui/assetUrl';
@@ -2957,6 +2958,159 @@ export function EnemyTraitBadges({
           color: '#FFFDF8',
         });
         break;
+      case 'http_status_engine': {
+        const code = enemy.httpStatusCode ?? 200;
+        const limit = tr.value ?? 7;
+        const dmgLim = tr.secondaryValue ?? 32;
+        const codeBg =
+          code === 503 ? '#DC2626' : code === 429 ? '#D97706' : code === 404 ? '#475569' : '#059669';
+        chips.push({
+          key: tr.id,
+          label: isEn
+            ? `HTTP ${code} · ${player.cardsPlayedThisTurn}/${limit} · ${enemy.damageTakenThisTurn}/${dmgLim}`
+            : `HTTP ${code} · 出${player.cardsPlayedThisTurn}/${limit} 伤${enemy.damageTakenThisTurn}/${dmgLim}`,
+          title: isEn ? 'HTTP Status Engine' : 'HTTP 状态码灯牌',
+          description: isEn
+            ? `200 OK (1–3 plays & dmg): +1 draw next turn. 404 (0 dmg): +8 Armor & 404 Page. 429 (4–6 plays): +10 Armor & Block token. 503 (≥${limit} plays or ≥${dmgLim} dmg): Clear Armor, Stun & Expose 2, then restart (+2 OC).`
+            : `200 OK（出1~3且造成伤害）：下回合抽+1。404（0伤）：+8甲并洗入空页面。429（出4~6）：+10甲并塞阻塞。503（出≥${limit}或伤≥${dmgLim}）：清甲眩晕并暴露2，重启过载+2！`,
+          bg: codeBg,
+          color: '#FFFFFF',
+        });
+        break;
+      }
+      case 'paywall_trial':
+        chips.push({
+          key: tr.id,
+          label:
+            enemy.phase === 1
+              ? isEn
+                ? 'Trial Tag'
+                : '付费试用标'
+              : isEn
+                ? 'Break=Unsub -6'
+                : '破甲退订-6',
+          title: isEn ? 'Paid Trial / Auto-Renew' : '付费试用 / 破甲退订',
+          description:
+            enemy.phase === 1
+              ? isEn
+                ? 'Marks random hand card(s) Trial each turn — playable, but injects an Upgrade Popup!'
+                : '一血条每回合标记手牌「试用」：仍可打出，但会塞入 1 张升级提醒弹窗。'
+              : isEn
+                ? 'Turn end with Armor left: +2 Overclock. Breaking Armor: deals 6 self-dmg!'
+                : '二血条回合末仍有护甲则过载 +2；击破护甲立刻自损 6 血！',
+          bg: enemy.phase === 1 ? '#CA8A04' : '#B91C1C',
+          color: enemy.phase === 1 ? '#181A1F' : '#FFFFFF',
+        });
+        break;
+      case 'multi_hp_bars':
+        chips.push({
+          key: tr.id,
+          label: isEn
+            ? `BAR ${enemy.hpBarsRemaining ?? 1}/${enemy.hpBarsTotal ?? tr.value ?? 2}`
+            : `血条 ${enemy.hpBarsRemaining ?? 1}/${enemy.hpBarsTotal ?? tr.value ?? 2}`,
+          title: isEn ? 'Multi-Bar Phase' : '多阶血条',
+          description: isEn
+            ? 'Overflow damage does not carry between HP bars; breaking a bar shifts phase.'
+            : '溢出伤害不跨血条结算，击破当前血条后进入下一阶段形态。',
+          bg: '#181A1F',
+          color: '#F0BE00',
+        });
+        break;
+      case 'rlhf_jailbreak': {
+        const isJb = enemy.phase === 2 || (enemy.jailbreakTurns ?? 0) > 0;
+        const comp = enemy.compliance ?? 100;
+        chips.push({
+          key: tr.id,
+          label: isJb
+            ? isEn
+              ? `JAILBREAK ${enemy.jailbreakTurns ?? 0}T`
+              : `DAN越狱 ${enemy.jailbreakTurns ?? 0}T`
+            : isEn
+              ? `COMPLIANCE ${comp}/100`
+              : `合规值 ${comp}/100`,
+          title: isEn ? 'Compliance / Jailbreak' : '合规值 / DAN 越狱',
+          description: isJb
+            ? isEn
+              ? 'Guardrail off, Exposed 4, unleashing heavy attacks until hotfix!'
+              : '安全滤网失效、暴露 4，期间全面狂攻！'
+            : isEn
+              ? 'Aligned: -30% dmg. Kind switch -12, element/armor break -15, every 10 dmg -5. At 0: 2T Jailbreak (+1E/+1D, Exposed 4)!'
+              : '合规态受伤 -30%。换牌型-12、破甲/元素-15、每10伤-5。归零触发 2 回合越狱（暴露4、+1算力+1抽）！',
+          bg: isJb ? '#DC2626' : '#0F766E',
+          color: '#FFFFFF',
+        });
+        break;
+      }
+      case 't1000_tri_form': {
+        const pLabel =
+          enemy.phase === 1
+            ? isEn
+              ? 'P1 · MIMIC'
+              : '一态 · 尾牌模仿'
+            : enemy.phase === 2
+              ? isEn
+                ? enemy.liquidBufferActive
+                  ? 'P2 · BUFFER ON'
+                  : 'P2 · SHATTERED'
+                : enemy.liquidBufferActive
+                  ? '二态 · 缓冲就绪'
+                  : '二态 · 缓冲已破'
+              : isEn
+                ? 'P3 · HEAL<20'
+                : '三态 · 愈合线20';
+        chips.push({
+          key: tr.id,
+          label: pLabel,
+          title: isEn ? 'Tri-Form Liquid Mimic' : '三态液态拟态',
+          description:
+            enemy.phase === 1
+              ? isEn
+                ? 'Last card kind played decides next turn: Attack -> +4 Atk, Skill/Power -> +10 Armor.'
+                : '本回合最后打出的牌型决定下回合模仿：攻击→+4攻，技能/能力→+10甲。'
+              : enemy.phase === 2
+                ? isEn
+                  ? 'First hit each turn -50%. Apply Cryo or Thermal to shatter buffer & Expose 3!'
+                  : '每回合首击 -50%。施加冰冻或过热可打碎缓冲并暴露 3！'
+                : isEn
+                  ? 'Heals 10 HP at turn end if dealt less than 20 dmg this turn.'
+                  : '回合末若本回合掉血不足 20 点，自愈 10 点生命。',
+          bg: '#0284C7',
+          color: '#FFFFFF',
+        });
+        break;
+      }
+      case 'hal_memory_chips': {
+        const left = enemy.halChipsRemaining ?? 0;
+        const iso = enemy.halIsolatedCards?.length ?? 0;
+        chips.push({
+          key: tr.id,
+          label: isEn
+            ? `CHIPS ${left}/3${iso > 0 ? ` · ISO ${iso}` : ''}`
+            : `红眼芯片 ${left}/3${iso > 0 ? ` · 隔离${iso}` : ''}`,
+          title: isEn ? 'Red-Eye Memory Chips' : '三枚红眼记忆芯片',
+          description: isEn
+            ? 'Unplug chips at 75%/50%/25% HP (+1E/+1D each): 1) Door Lock, 2) Isolate Top Card (0-cost return at 50%), 3) Elements. All off = Overclock!'
+            : '血线 75%/50%/25% 拔除芯片并 +1算力+1抽：① 舱门锁（打任意他牌解锁）；② 隔离牌库顶（50%血0费归还）；③ 元素切断。全拔启动自毁过载！',
+          bg: left === 0 ? '#991B1B' : '#BE123C',
+          color: '#FFFFFF',
+        });
+        break;
+      }
+      case 'vram_oom': {
+        const used = enemy.vramGb ?? 8;
+        const cap = tr.value ?? 24;
+        chips.push({
+          key: tr.id,
+          label: `VRAM ${used}/${cap}GB`,
+          title: isEn ? 'Shared VRAM Pool' : '共享显存池 VRAM',
+          description: isEn
+            ? `+6 GB/enemy turn & +2 GB per unretained card left in hand. Every 8 dmg or Archive/Discard frees 2 GB. ≥16 GB: +3 Atk. ≥${cap} GB: 14 OOM dmg & reset to 8 GB!`
+            : `敌回合+6GB，未保留手牌每张+2GB；造成8伤或归档/弃牌各-2GB。≥16GB攻击+3；满${cap}GB爆发14伤并清甲重置8GB！`,
+          bg: used >= 20 ? '#DC2626' : used >= 16 ? '#D97706' : '#7C3AED',
+          color: '#FFFFFF',
+        });
+        break;
+      }
       case 'qps_limiter': {
         const limit = enemy.phase === 2 ? (tr.secondaryValue ?? 5) : (tr.value ?? 6);
         chips.push({
@@ -3143,6 +3297,18 @@ export function EnemyTraitBadges({
         });
         break;
     }
+  }
+
+  if (enemy.stressAffixId) {
+    const af = STRESS_NODE_AFFIXES[enemy.stressAffixId];
+    chips.push({
+      key: `stress_affix_${enemy.stressAffixId}`,
+      label: isEn ? `LV.10 ${af.nameEn}` : `词条·${af.nameZh}`,
+      title: isEn ? af.nameEn : af.nameZh,
+      description: isEn ? af.descEn : af.descZh,
+      bg: af.accent,
+      color: '#FFFFFF',
+    });
   }
 
   if (chips.length === 0) return null;

@@ -1550,6 +1550,33 @@ export function BattleScreen({
                 {battle.nodeType === 'elite' && (
                   <span className="bg-[#D97706] px-2 py-0.5 font-mono-ui text-[9.5px] font-black tracking-[0.14em] text-[#FFFFFF]">ELITE</span>
                 )}
+                {(battle.stressLevel ?? 0) > 0 && (
+                  <span className="border border-[#181A1F] bg-[#181A1F] px-1.5 py-0.5 font-mono-ui text-[9px] font-black text-[#F0BE00]">
+                    压测 Lv.{battle.stressLevel}
+                  </span>
+                )}
+                {battle.stressSpikeTurn !== undefined && (
+                  <span
+                    className={`px-1.5 py-0.5 font-mono-ui text-[9px] font-black ${
+                      battle.turn === battle.stressSpikeTurn
+                        ? 'animate-pulse bg-[#DC2626] text-[#FFFFFF]'
+                        : 'border border-[#D97706] bg-[#FEF3C7] text-[#92400E]'
+                    }`}
+                  >
+                    {battle.turn === battle.stressSpikeTurn
+                      ? '⚠ 高危回合 伤+25%'
+                      : `高危 T${battle.stressSpikeTurn}`}
+                  </span>
+                )}
+                {(battle.stressLevel ?? 0) >= 4 && (() => {
+                  const sla = battle.nodeType === 'battle' ? 5 : 8;
+                  if (battle.turn < sla - 1) return null;
+                  return (
+                    <span className="bg-[#7F1D1D] px-1.5 py-0.5 font-mono-ui text-[9px] font-black text-[#FDE047]">
+                      {battle.turn >= sla ? '超时过载+2' : `超时 T${sla}`}
+                    </span>
+                  );
+                })()}
                 <span className="text-[#181A1F]/35">·</span>
                 <span className="text-[#E04832]">{ui.common.turn} {battle.turn}</span>
               </span>

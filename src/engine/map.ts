@@ -1,6 +1,7 @@
 import { getActDef } from './data/acts';
 import { ENEMIES } from './data/enemies';
-import { nextRand, randInt } from './rng';
+import { clampStressLevel, STRESS_NODE_AFFIX_IDS } from './data/stress';
+import { nextRand, pickOneDeterministic, randInt } from './rng';
 import type { ActNumber, MapNode, MapNodeType } from './types';
 
 export const TOTAL_FLOORS = 15;
@@ -32,8 +33,9 @@ function nodeId(floor: number, col: number): string {
  * 4. Balanced pacing: Floor 1 battles, Floor 14 multi-camp staging, Floor 15 Boss,
  *    no consecutive elite->elite / camp->camp / shop->shop, and varied fork choices.
  */
-export function generateActMap(seed = 1337, act: ActNumber = 1): MapNode[] {
+export function generateActMap(seed = 1337, act: ActNumber = 1, stressLevel = 0): MapNode[] {
   let s = (seed >>> 0) || 1337;
+  const lv = clampStressLevel(stressLevel);
 
   const activeByFloor: Set<number>[] = Array.from({ length: TOTAL_FLOORS + 1 }, () => new Set());
   // edgeMap[floor] stores pairs [fromCol, toCol] connecting floor -> floor + 1
@@ -399,6 +401,15 @@ export function generateActMap(seed = 1337, act: ActNumber = 1): MapNode[] {
     nextIds: [],
     cleared: false,
   });
+
+  if (lv >= 10) {
+    for (const node of nodes) {
+      if (node.type !== 'elite' && node.type !== 'boss') continue;
+      const picked = pickOneDeterministic(STRESS_NODE_AFFIX_IDS, s);
+      s = picked.state;
+      node.stressAffixId = picked.item;
+    }
+  }
 
   return nodes;
 }

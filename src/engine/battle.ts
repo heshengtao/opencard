@@ -5,6 +5,13 @@ import { getCharacterDef } from './data/characters';
 import { getEnemyDef, resolveStageBackground } from './data/enemies';
 import { getRelicDef } from './data/relics';
 import {
+  clampStressLevel,
+  getStressDmgBonus,
+  getStressHpMult,
+  getStressOpeningArmor,
+  getStressPureAttackArmor,
+} from './data/stress';
+import {
   ALL_ELEMENTS,
   ELEMENT_META,
   getPairReaction,
@@ -32,6 +39,7 @@ import type {
   PlayerState,
   RelicTriggerEvent,
   ResolvedCard,
+  StressNodeAffixId,
 } from './types';
 
 function hasActiveRelic(player: PlayerState, relicId: string): boolean {
@@ -305,11 +313,16 @@ function addEnemyBlockMut(
   battle: BattleState,
   enemy: EnemyState,
   rawAmount: number,
-  label?: string
+  label?: string,
+  fromIntent = false
 ): number {
   const amt = reduceArmorGainByVoltMut(battle, enemy, rawAmount, enemy.uid);
   enemy.block += amt;
   if (amt > 0) addEvent(battle, enemy.uid, 'block', label ?? `护甲 +${amt}`);
+  if (fromIntent && amt > 0 && enemy.stressAffixId === 'escalating_armor') {
+    enemy.overclock += 1;
+    addEvent(battle, enemy.uid, 'buff', '越叠越狠 过载+1');
+  }
   return amt;
 }
 
@@ -484,6 +497,7 @@ function applyElementSequenceToEnemyMut(
       const meta = ELEMENT_META[packet.element];
       addEvent(battle, enemy.uid, 'debuff', `${meta.icon}${meta.zh}(${turns})`);
       battle.log.push(`【${enemy.name}】附着 ${meta.zh}(${turns})。`);
+      onElementAppliedToBossMut(battle, enemy, packet.element);
       continue;
     }
 
@@ -495,12 +509,14 @@ function applyElementSequenceToEnemyMut(
       const meta = ELEMENT_META[packet.element];
       addEvent(battle, enemy.uid, 'debuff', `${meta.icon}${meta.zh}(${turns})`);
       battle.log.push(`【${enemy.name}】附着 ${meta.zh}(${total})。`);
+      onElementAppliedToBossMut(battle, enemy, packet.element);
       continue;
     }
 
     // Consume both reacting elements; incoming element is consumed in the reaction.
     delete pool[other];
     dmgDealt += executeEnemyReactionMut(battle, enemy, other, packet.element, allowSpread);
+    onElementAppliedToBossMut(battle, enemy, packet.element);
   }
   return dmgDealt;
 }
@@ -1107,8 +1123,228 @@ function cloneBattle(battle: BattleState): BattleState {
   };
 }
 
+function checkStressHalfHpMut(
+  battle: BattleState,
+  enemy: EnemyState
+): void {
+  if (!enemy.alive || (enemy.tier !== 'elite' && enemy.tier !== 'boss')) return;
+  const lv = clampStressLevel(battle.stressLevel);
+  const player = battle.players[0];
+  if (lv >= 5 && !enemy.stressHalfHpTriggered) {
+    enemy.stressHalfHpTriggered = true;
+    if (enemy.elements) {
+      const activeEls = orderedActiveElements(enemy.elements);
+      if (activeEls.length > 0 && activeEls[0] !== enemy.innateElement) {
+        consumeElementChargeMut(enemy, activeEls[0]);
+      }
+    }
+    if (player) {
+      applyElementToPlayerMut(battle, player, 'thermal', 1);
+    }
+    addEvent(battle, enemy.uid, 'debuff', '半血反扑：过热(1)');
+  }
+  if (enemy.stressAffixId === 'hot_standby' && !enemy.stressHotStandbyTriggered) {
+    enemy.stressHotStandbyTriggered = true;
+    const shield = Math.round(enemy.maxHp * 0.15);
+    addEnemyBlockMut(battle, enemy, shield, `热备护盾 +${shield}`);
+  }
+}
+
+function reduceRlhfComplianceMut(
+  battle: BattleState,
+  enemy: EnemyState,
+  delta: number,
+  reason: string
+): void {
+  if (!enemy.alive || !enemy.traits.some((t) => t.id === 'rlhf_jailbreak')) return;
+  if (enemy.phase !== 1 || (enemy.compliance ?? 0) <= 0 || delta <= 0) return;
+  enemy.compliance = Math.max(0, (enemy.compliance ?? 100) - delta);
+  if (enemy.compliance > 0) {
+    addEvent(battle, enemy.uid, 'debuff', `${reason} 合规-${delta}`);
+    return;
+  }
+  const def = getEnemyDef(enemy.defId);
+  const player = battle.players[0];
+  enemy.compliance = 0;
+  enemy.phase = 2;
+  enemy.jailbreakTurns = 2;
+  enemy.damageReductionPct = 0;
+  enemy.block = 0;
+  enemy.exposeBonus = 4;
+  enemy.intentIndex = 0;
+  if (def.phase2Intents?.length) {
+    enemy.currentIntent = scaleIntentForAct(
+      def.phase2Intents[0],
+      battle.act ?? 1,
+      battle.loop ?? 1,
+      battle.stressLevel ?? 0
+    );
+  }
+  if (player) {
+    player.energy += 1;
+    drawCardsMut(battle, player, 1);
+  }
+  addEvent(battle, enemy.uid, 'spark', 'DAN 越狱！暴露4/+1算力+1抽');
+  battle.log.push(`【${enemy.name}】合规值归零，进入 2 回合「DAN 越狱态」：清甲、暴露 4，玩家 +1 算力抽 1 牌！`);
+}
+
+function onElementAppliedToBossMut(
+  battle: BattleState,
+  enemy: EnemyState,
+  element: ElementType
+): void {
+  if (!enemy.alive) return;
+  if (enemy.defId === 'boss_t1000' && enemy.phase === 2 && (element === 'cryo' || element === 'thermal')) {
+    if (enemy.liquidBufferActive || enemy.exposeBonus < 3) {
+      enemy.liquidBufferActive = false;
+      enemy.exposeBonus = Math.max(enemy.exposeBonus, 3);
+      addEvent(battle, enemy.uid, 'spark', '冷热破液态！暴露+3');
+    }
+  }
+  if (enemy.traits.some((t) => t.id === 'rlhf_jailbreak')) {
+    reduceRlhfComplianceMut(battle, enemy, 15, '元素注入');
+  }
+}
+
+function updateHttpStatusCodeMut(battle: BattleState, enemy: EnemyState): void {
+  if (!enemy.alive || !enemy.traits.some((t) => t.id === 'http_status_engine')) return;
+  if (enemy.http503TriggeredThisTurn) return;
+  const player = battle.players[0];
+  const trait = enemy.traits.find((t) => t.id === 'http_status_engine');
+  const cardLimit = trait?.value ?? 7;
+  const dmgLimit = trait?.secondaryValue ?? 32;
+  const plays = player?.cardsPlayedThisTurn ?? 0;
+  const dmg = enemy.damageTakenThisTurn;
+
+  if (plays >= cardLimit || dmg >= dmgLimit) {
+    enemy.httpStatusCode = 503;
+    enemy.http503TriggeredThisTurn = true;
+    enemy.block = 0;
+    enemy.stunned = true;
+    enemy.exposeBonus = Math.max(enemy.exposeBonus, 2);
+    enemy.httpExposeCarry = true;
+    addEvent(battle, enemy.uid, 'spark', '503 宕机！清甲眩晕+暴露2');
+    battle.log.push(`【${enemy.name}】被并发打爆进入「503 宕机」：清甲、眩晕 1 回合并暴露 2！`);
+    return;
+  }
+  if (plays >= 4) {
+    enemy.httpStatusCode = 429;
+  } else {
+    enemy.httpStatusCode = 200;
+  }
+}
+
+function checkVramOomOverflowMut(battle: BattleState, enemy: EnemyState): void {
+  if (!enemy.alive || !enemy.traits.some((t) => t.id === 'vram_oom')) return;
+  const cap = enemy.traits.find((t) => t.id === 'vram_oom')?.value ?? 24;
+  if ((enemy.vramGb ?? 0) < cap) return;
+  const player = battle.players[0];
+  enemy.vramGb = 8;
+  enemy.block = 0;
+  addEvent(battle, enemy.uid, 'spark', 'CUDA OOM！冲击14/重置8GB');
+  battle.log.push(`【${enemy.name}】显存爆满触发 CUDA OOM：造成 14 点伤害，清甲并重置显存至 8 GB！`);
+  if (player) {
+    dealDamageToPlayerMut(battle, player, 14, enemy);
+  }
+}
+
+function freeVramByCardRecycleMut(battle: BattleState, amount = 2): void {
+  for (const e of battle.enemies) {
+    if (!e.alive || !e.traits.some((t) => t.id === 'vram_oom')) continue;
+    const prev = e.vramGb ?? 0;
+    if (prev <= 0) continue;
+    e.vramGb = Math.max(0, prev - amount);
+    addEvent(battle, e.uid, 'system', `GC -${prev - e.vramGb}GB`);
+  }
+}
+
+function applyTurnStartBossHandTagsMut(battle: BattleState, player: PlayerState): void {
+  const lv = clampStressLevel(battle.stressLevel);
+  for (const e of battle.enemies) {
+    if (!e.alive) continue;
+    if (e.defId === 'boss_closeai_paywall' && e.phase === 1) {
+      const count = lv >= 9 ? 2 : 1;
+      const pool = player.hand.filter((c) => !c.paywallTrial && getCardDef(c.defId).kind !== 'status');
+      const shuffled = shuffleDeterministic(pool, battle.rngState);
+      battle.rngState = shuffled.state;
+      for (const pick of shuffled.items.slice(0, count)) {
+        pick.paywallTrial = true;
+        addEvent(battle, 'player', 'debuff', `试用标「${getCardDef(pick.defId).name}」`);
+      }
+    }
+    if (e.traits.some((t) => t.id === 'hal_memory_chips') && (e.halChipsRemaining ?? 0) >= 3) {
+      const count = lv >= 9 ? 2 : 1;
+      const pool = player.hand.filter((c) => !c.halLocked && !resolveCard(c).unplayable);
+      const shuffled = shuffleDeterministic(pool, battle.rngState);
+      battle.rngState = shuffled.state;
+      for (const pick of shuffled.items.slice(0, count)) {
+        pick.halLocked = true;
+        addEvent(battle, 'player', 'debuff', `舱门锁「${getCardDef(pick.defId).name}」`);
+      }
+    }
+  }
+}
+
+function checkHalMemoryChipsMut(battle: BattleState, enemy: EnemyState): void {
+  if (!enemy.alive || !enemy.traits.some((t) => t.id === 'hal_memory_chips')) return;
+  const player = battle.players[0];
+  const def = getEnemyDef(enemy.defId);
+  const lv = clampStressLevel(battle.stressLevel);
+  const thresholds: Array<{ minChips: number; pct: number }> = [
+    { minChips: 3, pct: 0.75 },
+    { minChips: 2, pct: 0.5 },
+    { minChips: 1, pct: 0.25 },
+  ];
+  for (const t of thresholds) {
+    if ((enemy.halChipsRemaining ?? 0) < t.minChips) continue;
+    if (enemy.hp > Math.floor(enemy.maxHp * t.pct)) break;
+    enemy.halChipsRemaining = t.minChips - 1;
+    if (player) {
+      player.energy += 1;
+      drawCardsMut(battle, player, 1);
+    }
+    if (t.minChips === 3) {
+      if (player) {
+        for (const c of player.hand) delete c.halLocked;
+      }
+      addEvent(battle, enemy.uid, 'spark', '拔除芯片①舱门锁！+1算力+1抽');
+    } else if (t.minChips === 2) {
+      const isolated = enemy.halIsolatedCards ?? [];
+      enemy.halIsolatedCards = [];
+      if (player && isolated.length > 0) {
+        for (const ic of isolated) {
+          const restored: CardInstance = { ...ic, tempCostOverride: 0 };
+          if (player.hand.length < getMaxHandSize(player)) {
+            player.hand.push(restored);
+          } else {
+            player.drawPile.unshift(restored);
+          }
+        }
+      }
+      addEvent(battle, enemy.uid, 'spark', `拔除芯片②记忆隔离！归还${isolated.length}牌(0费)`);
+    } else {
+      enemy.phase = 2;
+      enemy.intentIndex = 0;
+      enemy.overclock += lv >= 9 ? 6 : 4;
+      if (def.phase2Intents?.length) {
+        enemy.currentIntent = scaleIntentForAct(
+          def.phase2Intents[0],
+          battle.act ?? 1,
+          battle.loop ?? 1,
+          lv
+        );
+      }
+      addEvent(battle, enemy.uid, 'spark', `芯片全拔！自毁过载+${lv >= 9 ? 6 : 4}`);
+    }
+  }
+}
+
 function triggerEnemyPhaseShiftMut(battle: BattleState, enemy: EnemyState): void {
-  if (enemy.phase !== 1 || !enemy.alive) return;
+  if (!enemy.alive) return;
+  if (enemy.hp <= Math.floor(enemy.maxHp * 0.5)) {
+    checkStressHalfHpMut(battle, enemy);
+  }
+  if (enemy.phase !== 1) return;
   if (enemy.hp > Math.floor(enemy.maxHp * 0.5)) return;
 
   if (enemy.traits.some((t) => t.id === 'qps_limiter')) {
@@ -1128,7 +1364,7 @@ function triggerEnemyPhaseShiftMut(battle: BattleState, enemy: EnemyState): void
     enemy.exposeBonus = 3;
     enemy.intentIndex = 0;
     if (def.phase2Intents && def.phase2Intents.length > 0) {
-      enemy.currentIntent = scaleIntentForAct(def.phase2Intents[0], battle.act ?? 1, battle.loop ?? 1);
+      enemy.currentIntent = scaleIntentForAct(def.phase2Intents[0], battle.act ?? 1, battle.loop ?? 1, battle.stressLevel ?? 0);
     }
     addEvent(battle, enemy.uid, 'spark', '二阶段·奖励黑客失控！');
     battle.log.push(`【${enemy.name}】切换至二阶段「奖励黑客失控态」：护栏反击清零，陷入暴露(3)，全面狂攻！`);
@@ -1190,7 +1426,14 @@ function dealDamageToEnemyMut(
     finalAmt = Math.floor(finalAmt * 0.5);
     if (finalAmt <= 0) return { hpLoss: 0, killed: false };
   }
-  // Percentage damage reduction (e.g. 感知机寒冬冰封体 75%, T-1000 Phase 2 50%)
+  // T-1000 Bar 2 liquid buffer: halves first incoming damage instance each turn
+  if (enemy.liquidBufferActive && finalAmt > 0) {
+    enemy.liquidBufferActive = false;
+    finalAmt = Math.floor(finalAmt * 0.5);
+    addEvent(battle, enemy.uid, 'block', '水银缓冲 -50%');
+    if (finalAmt <= 0) return { hpLoss: 0, killed: false };
+  }
+  // Percentage damage reduction (e.g. 感知机寒冬冰封体 75%, RLHF 合规滤网 30%)
   if (enemy.damageReductionPct && enemy.damageReductionPct > 0) {
     finalAmt = Math.floor(finalAmt * (1 - enemy.damageReductionPct / 100));
     if (finalAmt <= 0) {
@@ -1231,6 +1474,25 @@ function dealDamageToEnemyMut(
 
   if (hpLoss > 0) {
     addEvent(battle, enemy.uid, 'damage', `-${hpLoss}`);
+    if (enemy.traits.some((t) => t.id === 'rlhf_jailbreak') && enemy.phase === 1 && (enemy.compliance ?? 0) > 0) {
+      enemy.complianceDmgBucket = (enemy.complianceDmgBucket ?? 0) + hpLoss;
+      const steps = Math.floor(enemy.complianceDmgBucket / 10);
+      if (steps > 0) {
+        enemy.complianceDmgBucket -= steps * 10;
+        reduceRlhfComplianceMut(battle, enemy, steps * 5, '暴力词频');
+      }
+    }
+    if (enemy.traits.some((t) => t.id === 'vram_oom')) {
+      enemy.vramDmgBucket = (enemy.vramDmgBucket ?? 0) + hpLoss;
+      const gcSteps = Math.floor(enemy.vramDmgBucket / 8);
+      if (gcSteps > 0) {
+        enemy.vramDmgBucket -= gcSteps * 8;
+        const freed = gcSteps * 2;
+        enemy.vramGb = Math.max(0, (enemy.vramGb ?? 0) - freed);
+        addEvent(battle, enemy.uid, 'system', `剪枝 -${freed}GB`);
+      }
+    }
+    updateHttpStatusCodeMut(battle, enemy);
   } else if (absorbed > 0) {
     addEvent(battle, enemy.uid, 'block', `护甲抵消 ${absorbed}`);
   }
@@ -1269,11 +1531,20 @@ function dealDamageToEnemyMut(
       enemy.mutedRelics = [];
       addEvent(battle, 'player', 'spark', '破盾解锁：插件已恢复！');
     }
+    if (enemy.defId === 'boss_closeai_paywall' && enemy.phase === 2 && !enemy.paywallArmorBrokenThisTurn) {
+      enemy.paywallArmorBrokenThisTurn = true;
+      dealDamageToEnemyMut(battle, enemy, 6, { ignoreBlock: true, isDirectCardHit: false, source: 'none' });
+      addEvent(battle, enemy.uid, 'spark', '取消订阅！-6血');
+    }
+    if (enemy.traits.some((t) => t.id === 'rlhf_jailbreak')) {
+      reduceRlhfComplianceMut(battle, enemy, 15, '破甲注入');
+    }
   }
 
   // Atari (`cp_atari`): once per enemy per battle, dropping below 50% HP stuns & applies Exposed(2)
   if (enemy.alive && enemy.hp > 0) {
     checkAtariMut(battle, enemy);
+    checkHalMemoryChipsMut(battle, enemy);
   }
 
   // Multi-HP bar overflow protection (zero overflow, clean phase shift!)
@@ -1294,22 +1565,26 @@ function dealDamageToEnemyMut(
           ? def.phase2Intents
           : def.intents;
     enemy.intentIndex = 0;
-    enemy.currentIntent = scaleIntentForAct(phaseIntents[0], battle.act ?? 1, battle.loop ?? 1);
+    enemy.currentIntent = scaleIntentForAct(phaseIntents[0], battle.act ?? 1, battle.loop ?? 1, battle.stressLevel ?? 0);
 
     // Boss-specific phase bar transitions
     if (enemy.defId === 'boss_closeai_paywall') {
+      enemy.block = 10;
       enemy.lockedRarity = null;
-      enemy.thorns = 3;
-      addEvent(battle, enemy.uid, 'spark', '二血条·Pro 200$ 狂暴！');
+      enemy.thorns = 0;
+      enemy.paywallArmorBrokenThisTurn = false;
+      for (const c of player.hand) delete c.paywallTrial;
+      addEvent(battle, enemy.uid, 'spark', '二血条·Pro $200 续费形态！');
     } else if (enemy.defId === 'boss_t1000') {
+      enemy.lockedKind = null;
       if (nextPhase === 2) {
-        enemy.lockedKind = null;
-        enemy.damageReductionPct = 50;
-        addEvent(battle, enemy.uid, 'spark', '二形态·AI 换脸（50%减伤）！');
+        enemy.damageReductionPct = 0;
+        enemy.liquidBufferActive = true;
+        addEvent(battle, enemy.uid, 'spark', '二形态·液态缓冲！');
       } else {
         enemy.damageReductionPct = 0;
-        player.counters.siphonCostTax = (player.counters.siphonCostTax ?? 0) + 2;
-        addEvent(battle, enemy.uid, 'spark', '三形态·液态重锤！');
+        enemy.liquidBufferActive = false;
+        addEvent(battle, enemy.uid, 'spark', '三形态·液态愈合追杀！');
       }
     } else if (enemy.defId === 'boss_hal_singularity') {
       if (nextPhase === 2) {
@@ -1323,6 +1598,7 @@ function dealDamageToEnemyMut(
     } else {
       addEvent(battle, enemy.uid, 'spark', `切换血条 ${enemy.hpBarsRemaining}/${enemy.hpBarsTotal}！`);
     }
+    checkStressHalfHpMut(battle, enemy);
     return { hpLoss, killed: false };
   }
 
@@ -1443,6 +1719,7 @@ function triggerArchiveEchoMut(
     addEvent(battle, 'player', 'spark', `梯度 -${player.powers.gradientPerTrigger}`);
   }
   player.archiveCountBattle += 1;
+  freeVramByCardRecycleMut(battle, 2);
   if (
     archivedDefId &&
     getCardDef(archivedDefId).kind === 'status' &&
@@ -1864,15 +2141,18 @@ function dealDamageToPlayerMut(
   return hpLoss;
 }
 
-function evaluateBenchmarkExamMut(_battle: BattleState, player: PlayerState, boss: EnemyState): void {
+function evaluateBenchmarkExamMut(battle: BattleState, player: PlayerState, boss: EnemyState): void {
   if (!boss.alive || !boss.examMode) return;
+  const awakened = clampStressLevel(battle.stressLevel) >= 9;
   if (boss.examMode === 'speed') {
-    boss.examPassed = player.cardsPlayedThisTurn >= 4;
+    boss.examPassed = player.cardsPlayedThisTurn >= (awakened ? 5 : 4);
   } else if (boss.examMode === 'burst') {
-    boss.examPassed = boss.maxSingleHitThisTurn >= 16 || boss.damageTakenThisTurn >= 28;
+    boss.examPassed =
+      boss.maxSingleHitThisTurn >= (awakened ? 20 : 16) ||
+      boss.damageTakenThisTurn >= (awakened ? 34 : 28);
   } else if (boss.examMode === 'defense') {
     boss.examPassed =
-      player.block >= 12 ||
+      player.block >= (awakened ? 16 : 12) ||
       player.negateHits > 0 ||
       player.halveDamageTurns > 0 ||
       player.immuneToAttacksThisTurn;
@@ -1894,15 +2174,29 @@ function checkBattleStatusMut(battle: BattleState): void {
   }
 }
 
-function scaleIntentForAct(intent: EnemyIntent, act: ActNumber, loop = 1): EnemyIntent {
+function scaleIntentForAct(
+  intent: EnemyIntent,
+  act: ActNumber,
+  loop = 1,
+  stressLevel = 0
+): EnemyIntent {
   const actDef = getActDef(act);
   const scaling = getEndlessLoopScaling(loop);
   const extra = Math.max(0, loop - 1);
-  if (actDef.dmgBonus === 0 && actDef.multiHitDmgBonus === 0 && extra === 0) {
+  const lv = clampStressLevel(stressLevel);
+  const singleStress = getStressDmgBonus(lv, act, false, 1);
+  if (
+    actDef.dmgBonus === 0 &&
+    actDef.multiHitDmgBonus === 0 &&
+    extra === 0 &&
+    singleStress === 0
+  ) {
     return { ...intent };
   }
   if (intent.type === 'multi_attack') {
-    const base = intent.value + actDef.multiHitDmgBonus;
+    const times = intent.times ?? 2;
+    const multiStress = getStressDmgBonus(lv, act, true, times);
+    const base = intent.value + actDef.multiHitDmgBonus + multiStress;
     const scaled =
       extra > 0 ? Math.max(base + extra, Math.round(base * scaling.dmgMult)) : base;
     return { ...intent, value: scaled };
@@ -1915,13 +2209,13 @@ function scaleIntentForAct(intent: EnemyIntent, act: ActNumber, loop = 1): Enemy
     intent.type === 'invincible_wave'
   ) {
     if (intent.value <= 0) return { ...intent, value: 0 };
-    const base = intent.value + actDef.dmgBonus;
+    const base = intent.value + actDef.dmgBonus + singleStress;
     const scaled =
       extra > 0 ? Math.max(base + extra, Math.round(base * scaling.dmgMult)) : base;
     return { ...intent, value: scaled };
   }
   if (intent.type === 'throttle' && intent.secondaryValue && intent.secondaryValue > 0) {
-    const base = intent.secondaryValue + actDef.dmgBonus;
+    const base = intent.secondaryValue + actDef.dmgBonus + singleStress;
     const scaled =
       extra > 0 ? Math.max(base + extra, Math.round(base * scaling.dmgMult)) : base;
     return { ...intent, secondaryValue: scaled };
@@ -1933,25 +2227,35 @@ function createEnemyInstance(
   defId: string,
   uid: string,
   act: ActNumber = 1,
-  loop = 1
+  loop = 1,
+  stressLevel = 0,
+  stressAffixId?: StressNodeAffixId
 ): EnemyState {
   const def = getEnemyDef(defId);
   const actDef = getActDef(act);
   const scaling = getEndlessLoopScaling(loop);
+  const lv = clampStressLevel(stressLevel);
   const hpScale =
     (def.tier === 'boss'
       ? actDef.bossHpScale
       : def.tier === 'elite'
         ? actDef.eliteHpScale
-        : actDef.normalHpScale) * scaling.hpMult;
+        : actDef.normalHpScale) *
+    scaling.hpMult *
+    getStressHpMult(lv, def.tier);
   const scaledMaxHp = Math.max(1, Math.round(def.maxHp * hpScale));
   const scaledBlock =
     (def.startingBlock ? Math.round(def.startingBlock * hpScale) : 0) +
-    scaling.bonusBlock;
-  const firstIntent: EnemyIntent = scaleIntentForAct(def.intents[0], act, loop);
+    scaling.bonusBlock +
+    getStressOpeningArmor(lv, act, def.tier);
+  const firstIntent: EnemyIntent = scaleIntentForAct(def.intents[0], act, loop, lv);
   const traits = (def.traits ?? []).map((t) => ({ ...t }));
   const oomTrait = traits.find((t) => t.id === 'oom_sleep');
   const isRlhf = traits.some((t) => t.id === 'rlhf_dual_phase');
+  const isRlhfJailbreak = traits.some((t) => t.id === 'rlhf_jailbreak');
+  const isHttpStatus = traits.some((t) => t.id === 'http_status_engine');
+  const isHalChips = traits.some((t) => t.id === 'hal_memory_chips');
+  const vramTrait = traits.find((t) => t.id === 'vram_oom');
   const isExam = traits.some((t) => t.id === 'benchmark_exam');
   const guardrailTrait = traits.find((t) => t.id === 'guardrail_refresh');
   const escThornsTrait = traits.find((t) => t.id === 'escalating_thorns');
@@ -1965,11 +2269,11 @@ function createEnemyInstance(
     ? 1
     : guardrailTrait
       ? (guardrailTrait.value ?? 2)
-      : def.id === 'boss_closeai_paywall'
-        ? 1
-        : 0;
+      : 0;
   const loopGuardrail =
     def.tier === 'elite' || def.tier === 'boss' ? scaling.eliteBossGuardrail : 0;
+  const appliedAffix =
+    lv >= 10 && (def.tier === 'elite' || def.tier === 'boss') ? stressAffixId : undefined;
   return {
     uid,
     defId: def.id,
@@ -2010,13 +2314,23 @@ function createEnemyInstance(
     exp: traits.some((t) => t.id === 'exp_level_up') ? 0 : undefined,
     level: traits.some((t) => t.id === 'exp_level_up') ? 1 : undefined,
     fuseCountdown: moeTrait ? (moeTrait.value ?? 3) : undefined,
-    lockedKind: def.id === 'boss_t1000' ? 'skill' : null,
+    lockedKind: null,
     lockedRarity: traits.some((t) => t.id === 'lock_rarity') ? 'common' : null,
     kpiTask: traits.some((t) => t.id === 'moss_kpi') ? 'play_2_skills' : null,
-    damageReductionPct: coldTrait ? (coldTrait.value ?? 75) : 0,
+    damageReductionPct: coldTrait ? (coldTrait.value ?? 75) : isRlhfJailbreak ? 30 : 0,
     rewindSnapshot: traits.some((t) => t.id === 'time_rewind' || t.id === 'hal_tri_singularity')
       ? { hp: scaledMaxHp, block: scaledBlock }
       : null,
+    httpStatusCode: isHttpStatus ? 200 : undefined,
+    http503TriggeredThisTurn: isHttpStatus ? false : undefined,
+    compliance: isRlhfJailbreak ? 100 : undefined,
+    complianceDmgBucket: isRlhfJailbreak ? 0 : undefined,
+    jailbreakTurns: isRlhfJailbreak ? 0 : undefined,
+    halChipsRemaining: isHalChips ? (traits.find((t) => t.id === 'hal_memory_chips')?.value ?? 3) : undefined,
+    halIsolatedCards: isHalChips ? [] : undefined,
+    vramGb: vramTrait ? (vramTrait.secondaryValue ?? 8) : undefined,
+    vramDmgBucket: vramTrait ? 0 : undefined,
+    stressAffixId: appliedAffix,
   };
 }
 
@@ -2025,6 +2339,8 @@ export interface StartBattleParams {
   rngState: number;
   act?: ActNumber;
   loop?: number;
+  stressLevel?: number;
+  stressAffixId?: StressNodeAffixId;
   floor?: number;
   nodeType: 'battle' | 'elite' | 'boss';
   characterId: PlayableCharacterId;
@@ -2305,8 +2621,15 @@ export function startBattle(params: StartBattleParams): BattleState {
   }
 
   let nextUid = 1;
+  const stressLevel = clampStressLevel(params.stressLevel);
+  let stressSpikeTurn: number | undefined;
+  if (stressLevel >= 8 && (params.nodeType === 'elite' || params.nodeType === 'boss')) {
+    const spikeRoll = nextRand(rngStateCur);
+    rngStateCur = spikeRoll.state;
+    stressSpikeTurn = spikeRoll.value < 0.5 ? 3 : 4;
+  }
   const enemies = params.enemyDefIds.map((id) => {
-    const e = createEnemyInstance(id, `e_${nextUid++}`, act, loop);
+    const e = createEnemyInstance(id, `e_${nextUid++}`, act, loop, stressLevel, params.stressAffixId);
     if (params.nodeType === 'elite' && mapMctsStacks > 0) {
       const mult = 1 + 0.08 * mapMctsStacks;
       e.maxHp = Math.round(e.maxHp * mult);
@@ -2332,6 +2655,9 @@ export function startBattle(params: StartBattleParams): BattleState {
     rngState: rngStateCur,
     act,
     loop,
+    stressLevel,
+    stressSpikeTurn,
+    stressAffixId: stressLevel >= 10 && (params.nodeType === 'elite' || params.nodeType === 'boss') ? params.stressAffixId : undefined,
     turn: 1,
     nodeType: params.nodeType,
     stageBg: resolveStageBackground(
@@ -2496,6 +2822,9 @@ export function startBattle(params: StartBattleParams): BattleState {
     }
   }
 
+  // Apply Turn-1 boss hand tags (CloseAI Paid Trial & HAL-9000 Chip 1 Door Lock)
+  applyTurnStartBossHandTagsMut(battle, player);
+
   player.turnStartSnapshot = {
     hp: player.hp,
     energy: player.energy,
@@ -2525,6 +2854,19 @@ export function canPlayCard(battle: BattleState, cardUid: string): boolean {
     card.kind === 'attack'
   ) {
     return false;
+  }
+
+  if (inst.halLocked) {
+    const hasOtherPlayable = player.hand.some((c) => {
+      if (c.uid === inst.uid || c.halLocked) return false;
+      const rc = resolveCard(c);
+      if (rc.unplayable) return false;
+      if (hasActiveRelic(player, 'cp_handicap') && battle.turn === 1 && rc.kind === 'attack') return false;
+      const ec = getCardEffectiveCost(player, rc);
+      const avail = rc.kind === 'skill' || rc.kind === 'power' ? player.energy + (player.bankedSkillEnergy ?? 0) : player.energy;
+      return avail >= ec;
+    });
+    if (hasOtherPlayable) return false;
   }
 
   // Enemy card-play restrictions (card_play_cap, lockedKind, lockedRarity)
@@ -4840,6 +5182,33 @@ export function playCard(
     addEvent(next, 'player', 'debuff', 'Copyleft 锁定：本回合无法再出牌');
   }
 
+  // HAL-9000 Chip 1 door lock: playing ANY card immediately unlocks remaining locked hand cards!
+  if (player.hand.some((c) => c.halLocked)) {
+    for (const c of player.hand) delete c.halLocked;
+    addEvent(next, 'player', 'spark', '舱门锁已解除！');
+  }
+
+  // CloseAI P1 Paid Trial sticker: playing injects 1 Upgrade Popup into Discard Pile
+  if (inst.paywallTrial) {
+    player.discardPile.push({
+      uid: makeUid(next, 'trialad'),
+      defId: 'popup_ad_token',
+      upgraded: false,
+    });
+    addCardTransfer(next, 'player', 'discard', 'popup_ad_token', 'status');
+    addEvent(next, 'player', 'debuff', '付费试用：弹出升级提醒');
+    onStatusCardInjectedMut(next, player, 1);
+  }
+
+  // T-1000 Bar 2 Mercury Decoy: playing gives player +1 Energy (card effect) & T-1000 +8 Block
+  if (card.defId === 't1000_mercury_decoy') {
+    for (const e of next.enemies) {
+      if (e.alive && e.defId === 'boss_t1000') {
+        addEnemyBlockMut(next, e, 8, '贪心诱饵 +8甲');
+      }
+    }
+  }
+
   // Gradient Revenge random element (once per consumed burst)
   if (consumingErrorStacks > 0) {
     const elTarget =
@@ -5256,6 +5625,16 @@ export function playCard(
       e.exposeBonus = 5;
       addEvent(next, e.uid, 'spark', '寒冬破冰！眩晕+暴露5');
     }
+    if (
+      card.kind !== 'status' &&
+      card.kind !== 'gift' &&
+      prevKindThisTurn !== null &&
+      prevKindThisTurn !== card.kind &&
+      e.traits.some((t) => t.id === 'rlhf_jailbreak')
+    ) {
+      reduceRlhfComplianceMut(next, e, 12, '话术切换');
+    }
+    updateHttpStatusCodeMut(next, e);
     evaluateBenchmarkExamMut(next, player, e);
   }
   // Skill cards cleanse 2 stacks of Gradient DoT!
@@ -5558,36 +5937,125 @@ export function beginEndPlayerTurnPhase(battle: BattleState): BattleState {
     player.retainHandThisTurn ||
     player.powers.infiniteContextHandMax > 0 ||
     biphasicHold;
-  // Hand end-of-turn status checks (`popup_ad_token` -4 HP, `glue_pizza_token` auto-archive, C5 live mirror auto-archive)
+  // Hand end-of-turn status checks (`popup_ad_token`, `rlhf_disclaimer`, `t1000_mercury_decoy`, `glue_pizza_token`, live mirror)
+  const lvEnd = clampStressLevel(next.stressLevel);
+  const closeAiAlive = next.enemies.some((e) => e.alive && e.defId === 'boss_closeai_paywall');
+  const popupDmg = closeAiAlive && lvEnd >= 9 ? 6 : 4;
   const retained: CardInstance[] = [];
+  let unretainedCount = 0;
   for (const c of player.hand) {
     const resolved = resolveCard(c);
+    const cleanedBase: CardInstance = {
+      ...c,
+      tempCostOverride: undefined,
+      gplFreeFinisher: undefined,
+      drawnMidTurn: undefined,
+      paywallTrial: undefined,
+      halLocked: undefined,
+    };
     if (c.isLiveMirror) {
-      player.exhaustPile.push({
-        ...c,
-        tempCostOverride: undefined,
-        gplFreeFinisher: undefined,
-        drawnMidTurn: undefined,
-      });
+      player.exhaustPile.push(cleanedBase);
       continue;
     }
     if (c.defId === 'popup_ad_token') {
-      dealPiercingToPlayerMut(next, player, 4, '弹窗未关闭');
-      player.exhaustPile.push({ ...c, tempCostOverride: undefined, gplFreeFinisher: undefined, drawnMidTurn: undefined });
+      dealPiercingToPlayerMut(next, player, popupDmg, '弹窗未关闭');
+      player.exhaustPile.push(cleanedBase);
+      continue;
+    }
+    if (c.defId === 'rlhf_disclaimer') {
+      for (const e of next.enemies) {
+        if (e.alive && e.traits.some((t) => t.id === 'rlhf_jailbreak') && e.phase === 1) {
+          e.compliance = Math.min(100, (e.compliance ?? 0) + 10);
+          addEvent(next, e.uid, 'buff', '免责声明 合规+10');
+        }
+      }
+      player.exhaustPile.push(cleanedBase);
+      continue;
+    }
+    if (c.defId === 't1000_mercury_decoy') {
+      player.exhaustPile.push(cleanedBase);
       continue;
     }
     if (c.defId === 'glue_pizza_token') {
-      player.exhaustPile.push({ ...c, tempCostOverride: undefined, gplFreeFinisher: undefined, drawnMidTurn: undefined });
+      player.exhaustPile.push(cleanedBase);
       continue;
     }
     if (retainAllHand || resolved.retain) {
-      retained.push({ ...c, tempCostOverride: undefined, gplFreeFinisher: undefined, drawnMidTurn: undefined });
+      retained.push(cleanedBase);
     } else {
-      player.discardPile.push({ ...c, tempCostOverride: undefined, gplFreeFinisher: undefined, drawnMidTurn: undefined });
+      player.discardPile.push(cleanedBase);
       player.cardsDiscardedThisTurn += 1;
+      unretainedCount += 1;
     }
   }
   player.hand = retained;
+
+  // End-of-player-turn Boss & Elite evaluations
+  for (const e of next.enemies) {
+    if (!e.alive) continue;
+    // VRAM OOM: each non-retain card left unplayed leaks +2 GB
+    if (e.traits.some((t) => t.id === 'vram_oom') && unretainedCount > 0) {
+      e.vramGb = (e.vramGb ?? 0) + unretainedCount * 2;
+      addEvent(next, e.uid, 'debuff', `泄漏 +${unretainedCount * 2}GB`);
+      checkVramOomOverflowMut(next, e);
+    }
+    // CloseAI Bar 2: remaining armor triggers auto-renewal Overclock +2
+    if (e.defId === 'boss_closeai_paywall' && e.phase === 2 && e.block > 0) {
+      e.overclock += 2;
+      addEvent(next, e.uid, 'buff', '自动续费涨价：过载+2');
+    }
+    // T-1000 Bar 1: tail-card mimic (last non-status card kind)
+    if (e.defId === 'boss_t1000' && e.phase === 1 && player.lastCardKindThisTurn) {
+      if (player.lastCardKindThisTurn === 'attack') {
+        e.mimicAtkBonus = lvEnd >= 9 ? 6 : 4;
+        addEvent(next, e.uid, 'buff', `拟态攻击 +${e.mimicAtkBonus}`);
+      } else {
+        addEnemyBlockMut(next, e, lvEnd >= 9 ? 14 : 10, `拟态护甲 +${lvEnd >= 9 ? 14 : 10}`);
+      }
+    }
+    // T-1000 Bar 3: liquid heal if dealt <20 dmg (Lv.9: <28)
+    if (e.defId === 'boss_t1000' && e.phase === 3) {
+      const healThreshold = lvEnd >= 9 ? 28 : 20;
+      if (e.damageTakenThisTurn < healThreshold) {
+        const healed = Math.min(10, e.maxHp - e.hp);
+        if (healed > 0) {
+          e.hp += healed;
+          addEvent(next, e.uid, 'heal', `液态愈合 +${healed}`);
+        }
+      } else {
+        e.exposeBonus = Math.max(e.exposeBonus, 2);
+        addEvent(next, e.uid, 'spark', '压制愈合：暴露2');
+      }
+    }
+    // HTTP Gateway Golem end-of-turn status resolution
+    if (e.traits.some((t) => t.id === 'http_status_engine') && !e.http503TriggeredThisTurn) {
+      if (e.damageTakenThisTurn === 0) {
+        e.httpStatusCode = 404;
+        addEnemyBlockMut(next, e, 8, '404 未命中 +8甲');
+        const idx = next.rngState % Math.max(1, player.drawPile.length + 1);
+        player.drawPile.splice(idx, 0, {
+          uid: makeUid(next, 'h404'),
+          defId: 'http_404_page',
+          upgraded: false,
+        });
+        addCardTransfer(next, e.uid, 'draw', 'http_404_page', 'status');
+        onStatusCardInjectedMut(next, player, 1);
+      } else if (e.httpStatusCode === 429) {
+        const blk = lvEnd >= 9 ? 14 : 10;
+        addEnemyBlockMut(next, e, blk, `429 限流 +${blk}甲`);
+        player.discardPile.push({
+          uid: makeUid(next, 'h429'),
+          defId: 'rate_limit_block',
+          upgraded: false,
+        });
+        addCardTransfer(next, e.uid, 'discard', 'rate_limit_block', 'status');
+        onStatusCardInjectedMut(next, player, 1);
+      } else if (e.httpStatusCode === 200 && player.cardsPlayedThisTurn >= 1 && player.cardsPlayedThisTurn <= 3) {
+        player.pendingNextTurnDrawBonus = (player.pendingNextTurnDrawBonus ?? 0) + 1;
+        addEvent(next, 'player', 'spark', '200 OK · 下回合抽牌+1');
+      }
+    }
+  }
 
   // Thread Lock (`cp_thread_lock`) tradeoff: ending turn with unspent Compute incurs -1 next turn Compute
   if (hasActiveRelic(player, 'cp_thread_lock') && player.energy > 0) {
@@ -5706,13 +6174,20 @@ export function resolveSingleEnemyTurn(battle: BattleState, enemyUid: string): B
   if (!enemy || !enemy.alive) return next;
 
   const def = getEnemyDef(enemy.defId);
+  const lvEnemy = clampStressLevel(next.stressLevel);
   const activeIntents =
-    enemy.phase === 2 && def.phase2Intents && def.phase2Intents.length > 0
-      ? def.phase2Intents
-      : def.intents;
+    enemy.phase === 3 && def.phase3Intents && def.phase3Intents.length > 0
+      ? def.phase3Intents
+      : enemy.phase === 2 && def.phase2Intents && def.phase2Intents.length > 0
+        ? def.phase2Intents
+        : def.intents;
 
-  // Reset previous-turn overheat expose bonus on the enemy's own turn start (unless currently entering sleep)
+  // Reset previous-turn overheat expose bonus / HTTP 503 carry on the enemy's own turn start
   if (enemy.traits.some((t) => t.id === 'overheat_expose') && enemy.exposeBonus > 0) {
+    enemy.exposeBonus = 0;
+  }
+  if (!enemy.stunned && enemy.httpExposeCarry) {
+    enemy.httpExposeCarry = false;
     enemy.exposeBonus = 0;
   }
 
@@ -5808,11 +6283,17 @@ export function resolveSingleEnemyTurn(battle: BattleState, enemyUid: string): B
     }
   }
 
-  // Captcha Shield Break Stun: skip this action completely!
+  // Captcha Shield Break / HTTP 503 Stun: skip this action completely!
   if (enemy.stunned) {
     enemy.stunned = false;
     enemy.block = 0;
-    addEvent(next, enemy.uid, 'spark', '眩晕跳过行动');
+    if (enemy.traits.some((t) => t.id === 'http_status_engine')) {
+      const oc = lvEnemy >= 9 ? 3 : 2;
+      enemy.overclock += oc;
+      addEvent(next, enemy.uid, 'spark', `503 重启扩容：过载+${oc}`);
+    } else {
+      addEvent(next, enemy.uid, 'spark', '眩晕跳过行动');
+    }
     next.log.push(`${enemy.name} 处于眩晕状态，跳过了本回合行动！`);
     enemy.damageTakenThisTurn = 0;
     enemy.maxSingleHitThisTurn = 0;
@@ -5895,12 +6376,39 @@ export function resolveSingleEnemyTurn(battle: BattleState, enemyUid: string): B
     : 0;
 
   const intent = enemy.currentIntent;
+  const vramBonus =
+    enemy.traits.some((t) => t.id === 'vram_oom') && (enemy.vramGb ?? 0) >= 16 ? 3 : 0;
+  const mimicBonus = enemy.mimicAtkBonus ?? 0;
+  const isSpikeTurn =
+    lvEnemy >= 8 &&
+    next.stressSpikeTurn !== undefined &&
+    next.turn === next.stressSpikeTurn;
+  let firstHitThisTurn = true;
   const hitPlayer = (rawBase: number) => {
     if (examSkipAttack) return;
-    let dmg = Math.max(0, rawBase + enemy.overclock + clusterBonus - examFlatReduce);
+    let dmg = Math.max(0, rawBase + enemy.overclock + clusterBonus + vramBonus + mimicBonus - examFlatReduce);
+    if (firstHitThisTurn && enemy.stressAffixId === 'high_concurrency') {
+      dmg += 4;
+    }
+    firstHitThisTurn = false;
+    if (isSpikeTurn && dmg > 0) {
+      dmg = Math.round(dmg * 1.25);
+    }
     if (examHalveDmg) dmg = Math.floor(dmg * 0.5);
     dealDamageToPlayerMut(next, player, dmg, enemy);
   };
+
+  // Stress Lv.6: pure attack intents of elites/bosses grant bonus armor
+  const pureAttackTypes = new Set<EnemyIntent['type']>([
+    'attack',
+    'multi_attack',
+    'attack_element',
+    'invincible_wave',
+  ]);
+  const stressAtkArmor = getStressPureAttackArmor(lvEnemy, next.act ?? 1, enemy.tier);
+  if (stressAtkArmor > 0 && pureAttackTypes.has(intent.type)) {
+    addEnemyBlockMut(next, enemy, stressAtkArmor, `攻守兼备 +${stressAtkArmor}`, true);
+  }
 
   const intentFizzled = rollVirusFizzleMut(next, enemy, enemy.uid, enemy.name, intent.label);
   if (intentFizzled) {
@@ -5918,17 +6426,41 @@ export function resolveSingleEnemyTurn(battle: BattleState, enemyUid: string): B
         hitPlayer(intent.value);
         if (player.hp <= 0) break;
       }
+      if (intent.statusCardId) {
+        const sId = intent.statusCardId;
+        const pile = intent.targetPile ?? 'discard';
+        const tok: CardInstance = { uid: makeUid(next, 'ms'), defId: sId, upgraded: false };
+        if (pile === 'hand' && player.hand.length < getMaxHandSize(player)) {
+          player.hand.push(tok);
+          addCardTransfer(next, enemy.uid, 'hand', sId, 'status');
+        } else {
+          player.discardPile.push(tok);
+          addCardTransfer(next, enemy.uid, 'discard', sId, 'status');
+        }
+        onStatusCardInjectedMut(next, player, 1);
+      }
       next.log.push(`${enemy.name} 施展「${intent.label}」（${times} 段）。`);
       break;
     }
     case 'defend': {
-      addEnemyBlockMut(next, enemy, intent.value);
+      addEnemyBlockMut(next, enemy, intent.value, undefined, true);
       break;
     }
     case 'attack_defend': {
       hitPlayer(intent.value);
       if (intent.secondaryValue) {
-        addEnemyBlockMut(next, enemy, intent.secondaryValue);
+        addEnemyBlockMut(next, enemy, intent.secondaryValue, undefined, true);
+      }
+      // HAL-9000 Chip 2: temporarily isolate top card from draw pile (returned at 0-cost at 50% HP)
+      if (
+        enemy.traits.some((t) => t.id === 'hal_memory_chips') &&
+        (enemy.halChipsRemaining ?? 0) >= 2 &&
+        enemy.intentIndex === 0 &&
+        player.drawPile.length > 0
+      ) {
+        const top = player.drawPile.shift()!;
+        enemy.halIsolatedCards = [...(enemy.halIsolatedCards ?? []), top];
+        addEvent(next, enemy.uid, 'debuff', `隔离「${getCardDef(top.defId).name}」`);
       }
       break;
     }
@@ -5936,7 +6468,7 @@ export function resolveSingleEnemyTurn(battle: BattleState, enemyUid: string): B
       enemy.overclock += intent.value;
       addEvent(next, enemy.uid, 'buff', `过载 +${intent.value}`);
       if (intent.secondaryValue) {
-        addEnemyBlockMut(next, enemy, intent.secondaryValue);
+        addEnemyBlockMut(next, enemy, intent.secondaryValue, undefined, true);
       }
       break;
     }
@@ -6001,7 +6533,13 @@ export function resolveSingleEnemyTurn(battle: BattleState, enemyUid: string): B
     case 'attack_element': {
       hitPlayer(intent.value);
       if (intent.element) {
-        applyElementToPlayerMut(next, player, intent.element, 2);
+        if (enemy.traits.some((t) => t.id === 'hal_memory_chips')) {
+          if ((enemy.halChipsRemaining ?? 0) >= 1) {
+            applyElementToPlayerMut(next, player, intent.element, 1);
+          }
+        } else {
+          applyElementToPlayerMut(next, player, intent.element, 2);
+        }
       }
       break;
     }
@@ -6121,6 +6659,34 @@ export function resolveSingleEnemyTurn(battle: BattleState, enemyUid: string): B
     addEvent(next, enemy.uid, 'buff', '显存泄漏 过载+3/手牌上限-1');
   }
 
+  enemy.mimicAtkBonus = 0;
+
+  // VRAM OOM enemy-turn +6 GB leak
+  if (enemy.traits.some((t) => t.id === 'vram_oom') && enemy.alive) {
+    enemy.vramGb = (enemy.vramGb ?? 0) + 6;
+    addEvent(next, enemy.uid, 'debuff', '显存 +6GB');
+    checkVramOomOverflowMut(next, enemy);
+  }
+
+  // RLHF Alignment Core DAN Jailbreak countdown & hotfix reset
+  if (enemy.traits.some((t) => t.id === 'rlhf_jailbreak') && enemy.phase === 2 && enemy.alive) {
+    enemy.jailbreakTurns = Math.max(0, (enemy.jailbreakTurns ?? 1) - 1);
+    if (enemy.jailbreakTurns === 0) {
+      enemy.phase = 1;
+      enemy.compliance = lvEnemy >= 9 ? 80 : 60;
+      enemy.damageReductionPct = 30;
+      enemy.exposeBonus = 0;
+      enemy.overclock += 2;
+      enemy.intentIndex = 0;
+      enemy.currentIntent = scaleIntentForAct(def.intents[0], next.act ?? 1, next.loop ?? 1, lvEnemy);
+      addEvent(next, enemy.uid, 'spark', `RLHF 热修：合规恢复${enemy.compliance} / 过载+2`);
+      enemy.damageTakenThisTurn = 0;
+      enemy.maxSingleHitThisTurn = 0;
+      checkBattleStatusMut(next);
+      return next;
+    }
+  }
+
   // Advance intent loop
   if (enemy.traits.some((t) => t.id === 'summon_shards')) {
     const hasShard = next.enemies.some((e) => e.alive && e.defId === 'hallucination_shard');
@@ -6129,7 +6695,8 @@ export function resolveSingleEnemyTurn(battle: BattleState, enemyUid: string): B
     enemy.currentIntent = scaleIntentForAct(
       activeIntents[enemy.intentIndex],
       next.act ?? 1,
-      next.loop ?? 1
+      next.loop ?? 1,
+      lvEnemy
     );
   } else if (isOom) {
     const nextIdx = (enemy.intentIndex + 1) % activeIntents.length;
@@ -6137,14 +6704,16 @@ export function resolveSingleEnemyTurn(battle: BattleState, enemyUid: string): B
     enemy.currentIntent = scaleIntentForAct(
       activeIntents[enemy.intentIndex],
       next.act ?? 1,
-      next.loop ?? 1
+      next.loop ?? 1,
+      lvEnemy
     );
   } else {
     enemy.intentIndex = (enemy.intentIndex + 1) % activeIntents.length;
     enemy.currentIntent = scaleIntentForAct(
       activeIntents[enemy.intentIndex],
       next.act ?? 1,
-      next.loop ?? 1
+      next.loop ?? 1,
+      lvEnemy
     );
   }
 
@@ -6183,6 +6752,7 @@ export function startNextPlayerTurn(battle: BattleState): BattleState {
 
   // Enemy end-of-turn rules: Halting Time Oath (+3 Overclock past turn limit)
   const endedTurn = next.turn;
+  const lvNext = clampStressLevel(next.stressLevel);
   if (hasActiveRelic(player, 'cp_turn_limit_oath')) {
     const limit = next.nodeType === 'battle' ? 4 : 6;
     if (endedTurn > limit) {
@@ -6192,6 +6762,27 @@ export function startNextPlayerTurn(battle: BattleState): BattleState {
       }
       addRelicTrigger(next, player, 'cp_turn_limit_oath');
       addEvent(next, 'player', 'debuff', '停机超时：全体敌过载+3');
+    }
+  }
+  // Stress Lv.4: SLA Turn Timer (Normal T5+, Elite/Boss T8+)
+  if (lvNext >= 4) {
+    const slaLimit = next.nodeType === 'battle' ? 5 : 8;
+    if (endedTurn >= slaLimit) {
+      for (const e of next.enemies) {
+        if (e.alive) {
+          e.overclock += 2;
+          addEvent(next, e.uid, 'buff', '限时催促：过载+2');
+        }
+      }
+    }
+  }
+  // Stress Lv.10: Preheat Charge at end of Turn 1
+  if (endedTurn === 1) {
+    for (const e of next.enemies) {
+      if (e.alive && e.stressAffixId === 'preheat_charge') {
+        e.overclock += 1;
+        addEvent(next, e.uid, 'buff', '起手蓄力：过载+1');
+      }
     }
   }
 
@@ -6350,6 +6941,24 @@ export function startNextPlayerTurn(battle: BattleState): BattleState {
   for (const e of next.enemies) {
     if (!e.alive) continue;
     e.hitsTakenThisTurn = 0;
+    if (e.traits.some((t) => t.id === 'http_status_engine')) {
+      e.httpStatusCode = 200;
+      e.http503TriggeredThisTurn = false;
+    }
+    if (e.defId === 'boss_closeai_paywall') {
+      e.paywallArmorBrokenThisTurn = false;
+    }
+    if (e.defId === 'boss_t1000' && e.phase === 2) {
+      e.liquidBufferActive = true;
+      if (player.hand.length < getMaxHandSize(player)) {
+        player.hand.push({
+          uid: makeUid(next, 'decoy'),
+          defId: 't1000_mercury_decoy',
+          upgraded: false,
+        });
+        addCardTransfer(next, e.uid, 'hand', 't1000_mercury_decoy', 'status');
+      }
+    }
     if (e.phase === 1 && e.traits.some((t) => t.id === 'rlhf_dual_phase')) {
       e.negateHits = 1;
       e.thorns = 4;
@@ -6421,17 +7030,22 @@ export function startNextPlayerTurn(battle: BattleState): BattleState {
     addRelicTrigger(next, player, 'checkpoint_anchor');
     addEvent(next, 'player', 'spark', '权重快照：复制首回合起手！');
   } else {
+    const keepAliveDraw = player.pendingNextTurnDrawBonus ?? 0;
+    player.pendingNextTurnDrawBonus = 0;
     let nextDrawCount =
       DEFAULT_DRAW_COUNT +
       player.powers.turnStartDrawBonus +
       player.powers.baseDrawDelta +
       autoRegDelta +
+      keepAliveDraw +
       (tenukiBonus ? 2 : 0) +
       (backpropTriggered ? 1 : 0) -
       drawPenalty;
     nextDrawCount = Math.max(1, nextDrawCount);
     drawCardsMut(next, player, nextDrawCount);
   }
+  // Apply turn-start boss hand tags (CloseAI Paid Trial & HAL-9000 Chip 1 Door Lock)
+  applyTurnStartBossHandTagsMut(next, player);
   // P1 Cold-Start Preload Pad (`kv_cache`): copy last card played last turn (Archive)
   if (hasActiveRelic(player, 'kv_cache') && prevTurnLastPlayed && player.hand.length < getMaxHandSize(player)) {
     player.hand.push({
@@ -6472,6 +7086,9 @@ export function startNextPlayerTurn(battle: BattleState): BattleState {
     openSourceHandMut(next, player, 1);
     addRelicTrigger(next, player, 'r1_full_weights');
   }
+
+  // Apply Turn-1 boss hand tags (CloseAI Paid Trial & HAL-9000 Chip 1 Door Lock)
+  applyTurnStartBossHandTagsMut(battle, player);
 
   player.turnStartSnapshot = {
     hp: player.hp,

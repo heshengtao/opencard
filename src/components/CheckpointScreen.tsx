@@ -1170,10 +1170,12 @@ function CompactCheckpointResolved({
 export function CheckpointScreen({
   run,
   onChoose,
+  onResolveDegradedChoice,
   onLeave,
 }: {
   run: RunState;
   onChoose: (optionId: string, payload?: CheckpointChoicePayload) => void;
+  onResolveDegradedChoice?: (choice: 'full_heal_skip' | 'partial_heal_keep') => void;
   onLeave: () => void;
 }) {
   const { locale, ui, tPioneer, tCheckpointOption, tCardDef, tRelic } = useI18n();
@@ -1248,6 +1250,63 @@ export function CheckpointScreen({
           (id) => tRelic(id).name
         )
       : cp.resolvedSummary;
+
+  const missingHp = Math.max(0, run.maxHp - run.hp);
+  const partialHealAmt = Math.round(missingHp * 0.35);
+  const renderDegradedChoicePanel = (compactMode: boolean) => (
+    <div
+      data-degraded-checkpoint-choice="true"
+      className={`flex w-full flex-col gap-3 border-[2px] border-[#181A1F] bg-[#FFFDF8] ${
+        compactMode ? 'p-3.5' : 'p-6'
+      }`}
+    >
+      <div className="flex items-center gap-2">
+        <span className="bg-[#181A1F] px-2 py-0.5 font-mono-ui text-[10px] font-black text-[#F0BE00]">
+          压测 Lv.{run.stressLevel ?? 7} · 回血抉择
+        </span>
+        <span className="text-[12px] font-bold text-[#475569]">
+          当前 HP {run.hp}/{run.maxHp}
+        </span>
+      </div>
+      <div className="text-[13px] font-semibold leading-relaxed text-[#334155]">
+        高阶压测下，本层模型检查点不再自动满血，请二选一：
+      </div>
+      <div className={`grid gap-3 ${compactMode ? 'grid-cols-1' : 'grid-cols-2'}`}>
+        <button
+          type="button"
+          data-degraded-choice="full_heal_skip"
+          onClick={() => onResolveDegradedChoice?.('full_heal_skip')}
+          className="touch-safe-button cursor-pointer border-[2px] border-[#181A1F] bg-[#FAF6EC] p-4 text-left transition-transform hover:-translate-y-0.5"
+        >
+          <div className="text-[15px] font-black text-[#0F766E]">
+            全额回血 · 跳过强化
+          </div>
+          <div className="mt-1 font-display text-[13px] font-bold text-[#181A1F]">
+            HP {run.hp} → {run.maxHp}（+{missingHp}）
+          </div>
+          <div className="mt-1 text-[11px] font-semibold text-[#64748B]">
+            恢复至生命上限，但跳过本层 3 选 1 先驱强化。
+          </div>
+        </button>
+        <button
+          type="button"
+          data-degraded-choice="partial_heal_keep"
+          onClick={() => onResolveDegradedChoice?.('partial_heal_keep')}
+          className="touch-safe-button cursor-pointer border-[2px] border-[#181A1F] bg-[#181A1F] p-4 text-left text-[#FFFDF8] transition-transform hover:-translate-y-0.5"
+        >
+          <div className="text-[15px] font-black text-[#F0BE00]">
+            局部回血 · 照常强化
+          </div>
+          <div className="mt-1 font-display text-[13px] font-bold text-[#FFFDF8]">
+            HP {run.hp} → {Math.min(run.maxHp, run.hp + partialHealAmt)}（+{partialHealAmt}，35%已损）
+          </div>
+          <div className="mt-1 text-[11px] font-semibold text-[#CBD5E1]">
+            保留本层 3 选 1 先驱强化，继续冲刺构筑上限。
+          </div>
+        </button>
+      </div>
+    </div>
+  );
 
   if (isCompact) {
     return (
@@ -1333,19 +1392,23 @@ export function CheckpointScreen({
                 <span className="h-[1.5px] flex-1 bg-[#181A1F]/22" />
               </div>
 
-              {/* 3 Spacious 2-Row Touch Option Cards */}
-              <div className="flex w-full shrink-0 flex-col gap-3 pb-1">
-                {cp.options.map((opt, idx) => (
-                  <CheckpointChoiceCard
-                    key={opt.id}
-                    roll={opt}
-                    index={idx}
-                    onChoose={handleOptionSelect}
-                    onInspectMobile={setInspectRoll}
-                    compact
-                  />
-                ))}
-              </div>
+              {/* 3 Spacious 2-Row Touch Option Cards (or Lv.7 Heal Choice first) */}
+              {cp.degradedChoicePending ? (
+                renderDegradedChoicePanel(true)
+              ) : (
+                <div className="flex w-full shrink-0 flex-col gap-3 pb-1">
+                  {cp.options.map((opt, idx) => (
+                    <CheckpointChoiceCard
+                      key={opt.id}
+                      roll={opt}
+                      index={idx}
+                      onChoose={handleOptionSelect}
+                      onInspectMobile={setInspectRoll}
+                      compact
+                    />
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </main>
@@ -1464,7 +1527,9 @@ export function CheckpointScreen({
               </div>
             </div>
 
-            {!resolvedOutcome ? (
+            {cp.degradedChoicePending ? (
+              renderDegradedChoicePanel(false)
+            ) : !resolvedOutcome ? (
               <>
                 <div className="-mt-1.5 flex items-center gap-2 font-mono-ui text-[10.5px] font-bold tracking-[0.08em] text-[#5C6D82]">
                   <span className="inline-block h-[7px] w-[7px] bg-[#F0BE00]" />

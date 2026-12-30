@@ -1,6 +1,7 @@
+import { clampStressLevel, MAX_STRESS_LEVEL, type StressLevel } from '../engine/data/stress';
 import type { RunLeaderboardPayload } from '../engine/modes';
 import { getStorageAdapter } from '../engine/storage';
-import type { RunState } from '../engine/types';
+import type { PlayableCharacterId, RunState } from '../engine/types';
 import { generateGuestCodename, isValidGuestCodename } from '../shared/codenames';
 import {
   accumulateCareerStats,
@@ -40,6 +41,9 @@ export interface IdentityState {
   historyCodenames: CodenameHistoryEntry[];
   localStats: {
     standardClears: number;
+    stressMaxUnlocked?: number;
+    stressBestByChar?: Partial<Record<PlayableCharacterId, number>>;
+    lastSelectedStressLevel?: number;
     dailyBests: Record<string, LocalDailyBest>;
     endlessBest?: LocalEndlessBest;
     career?: PlayerCareerStats;
@@ -67,6 +71,9 @@ function createDefaultIdentity(locale: 'zh-CN' | 'en' = 'zh-CN'): IdentityState 
     historyCodenames: [{ codename, uses: 0, lastUsedAt: Date.now() }],
     localStats: {
       standardClears: 0,
+      stressMaxUnlocked: 0,
+      stressBestByChar: {},
+      lastSelectedStressLevel: 0,
       dailyBests: {},
       career: { ...EMPTY_CAREER_STATS },
     },
@@ -101,15 +108,29 @@ export function loadIdentityState(locale: 'zh-CN' | 'en' = 'zh-CN'): IdentitySta
     if (!historyCodenames.some((h) => h.codename === activeCodename)) {
       historyCodenames.unshift({ codename: activeCodename, uses: 0, lastUsedAt: Date.now() });
     }
+    const standardClears =
+      typeof parsed.localStats?.standardClears === 'number'
+        ? parsed.localStats.standardClears
+        : 0;
+    const rawStressMax = parsed.localStats?.stressMaxUnlocked;
+    const stressMaxUnlocked =
+      typeof rawStressMax === 'number'
+        ? clampStressLevel(rawStressMax)
+        : standardClears > 0
+          ? 1
+          : 0;
     const state: IdentityState = {
       guestToken,
       activeCodename,
       historyCodenames: historyCodenames.slice(0, MAX_HISTORY),
       localStats: {
-        standardClears:
-          typeof parsed.localStats?.standardClears === 'number'
-            ? parsed.localStats.standardClears
-            : 0,
+        standardClears,
+        stressMaxUnlocked,
+        stressBestByChar:
+          parsed.localStats?.stressBestByChar && typeof parsed.localStats.stressBestByChar === 'object'
+            ? parsed.localStats.stressBestByChar
+            : {},
+        lastSelectedStressLevel: clampStressLevel(parsed.localStats?.lastSelectedStressLevel),
         dailyBests:
           parsed.localStats?.dailyBests && typeof parsed.localStats.dailyBests === 'object'
             ? parsed.localStats.dailyBests
@@ -225,16 +246,51 @@ export function recordCodenameUse(prev: IdentityState, codename: string): Identi
   return updated;
 }
 
+export function getUnlockedStressLevel(identity: IdentityState): StressLevel {
+  if (typeof identity.localStats.stressMaxUnlocked === 'number') {
+    return clampStressLevel(identity.localStats.stressMaxUnlocked);
+  }
+  return identity.localStats.standardClears > 0 ? 1 : 0;
+}
+
+export function setLastSelectedStressLevel(prev: IdentityState, level: number): IdentityState {
+  const maxUnlocked = getUnlockedStressLevel(prev);
+  const clamped = Math.min(maxUnlocked, clampStressLevel(level));
+  const updated: IdentityState = {
+    ...prev,
+    localStats: {
+      ...prev.localStats,
+      stressMaxUnlocked: maxUnlocked,
+      lastSelectedStressLevel: clamped,
+    },
+  };
+  saveIdentityState(updated);
+  return updated;
+}
+
 export function recordLocalRunStats(prev: IdentityState, run: RunState, score: number): IdentityState {
   const mode = run.mode ?? 'standard';
+  const prevUnlocked = getUnlockedStressLevel(prev);
   const nextLocal = {
     standardClears: prev.localStats.standardClears,
+    stressMaxUnlocked: prevUnlocked,
+    stressBestByChar: { ...(prev.localStats.stressBestByChar ?? {}) },
+    lastSelectedStressLevel: prev.localStats.lastSelectedStressLevel ?? 0,
     dailyBests: { ...prev.localStats.dailyBests },
     endlessBest: prev.localStats.endlessBest,
     career: accumulateCareerStats(prev.localStats.career, buildRunCareerDelta(run)),
   };
   if (mode === 'standard' && run.phase === 'victory') {
     nextLocal.standardClears += 1;
+    const clearedLv = clampStressLevel(run.stressLevel);
+    nextLocal.stressMaxUnlocked = Math.min(
+      MAX_STRESS_LEVEL,
+      Math.max(prevUnlocked, clearedLv + 1)
+    ) as StressLevel;
+    const prevCharBest = nextLocal.stressBestByChar[run.characterId] ?? -1;
+    if (clearedLv > prevCharBest) {
+      nextLocal.stressBestByChar[run.characterId] = clearedLv;
+    }
   } else if (mode === 'daily' && run.dailyDate) {
     const old = nextLocal.dailyBests[run.dailyDate];
     nextLocal.dailyBests[run.dailyDate] = {

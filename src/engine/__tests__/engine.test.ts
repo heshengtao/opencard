@@ -1598,7 +1598,8 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     const bossHpArb = rareB.enemies[0].hp;
     const handBeforeArb = rareB.players[0].hand.length;
     rareB = playCard(rareB, 'r_arb', rareB.enemies[0].uid).battle;
-    expect(rareB.enemies[0].hp).toBe(bossHpArb - 24);
+    // r_conc dealt 32 dmg to HTTP Gateway Golem -> 503 Expose(+2) boosts 24 -> 26 dmg!
+    expect(rareB.enemies[0].hp).toBe(bossHpArb - 26);
     expect(rareB.players[0].hand.length).toBe(Math.min(10, handBeforeArb - 1 + 2)); // drew 2!
 
     // 摇人凑算力: fresh clean hand with 1 zero-cost + draw 3 zero-cost from drawPile = 4 zero-cost -> +2 Compute!
@@ -2327,7 +2328,7 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     capB = endPlayerTurn(capB);
     expect(capB.players[0].hp).toBe(76); // skipped attack!
 
-    //    - Boss 429 QPS limiter meltdown & Phase 2 switch (≤50% HP)
+    //    - Boss HTTP Gateway Golem 503 overload (≥7 plays or ≥32 dmg -> stun, clear armor, expose 2!)
     let b429 = startBattle({
       seed: 702,
       rngState: 702,
@@ -2336,28 +2337,28 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
       hp: 76,
       maxHp: 76,
       baseEnergy: 10,
-      deck: makeDeck(['ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap']),
+      deck: makeDeck(['ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap']),
       relics: [],
       enemyDefIds: ['boss_429'],
     });
     b429 = {
       ...b429,
-      enemies: [{ ...b429.enemies[0], hp: 60 }], // ≤50% triggers Phase 2 on next hit!
+      enemies: [{ ...b429.enemies[0], block: 12 }],
       players: [{
         ...b429.players[0],
         energy: 10,
-        hand: makeDeck(['ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap']),
+        hand: makeDeck(['ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap']),
       }],
     };
     for (const c of [...b429.players[0].hand]) {
       b429 = playCard(b429, c.uid, b429.enemies[0].uid).battle;
     }
-    expect(b429.enemies[0].phase).toBe(2);
-    // 5 cards in Phase 2 triggered QPS meltdown -> injected Open-Source Server Busy on top of draw!
-    expect(b429.players[0].drawPile[0].defId).toBe('ds_busy_token');
-    expect(b429.players[0].drawPile[0].openSourced).toBe(true);
+    expect(b429.enemies[0].httpStatusCode).toBe(503);
+    expect(b429.enemies[0].stunned).toBe(true);
+    expect(b429.enemies[0].block).toBe(0);
+    expect(b429.enemies[0].exposeBonus).toBeGreaterThanOrEqual(2);
 
-    //    - Boss RLHF-Ω Phase 1 Guardrail/Counter -> Phase 2 switch (clears guardrail, +25% vuln)
+    //    - Boss RLHF Refusal Core compliance -> DAN Jailbreak (clears DR, Expose 4, +1E/+1D)
     let rlhf = startBattle({
       seed: 703,
       rngState: 703,
@@ -2366,21 +2367,22 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
       hp: 76,
       maxHp: 76,
       baseEnergy: 5,
-      deck: makeDeck(['ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap']),
+      deck: makeDeck(['ds_whale_leap', 'ds_deep_dive', 'ds_whale_leap']),
       relics: [],
       enemyDefIds: ['boss_alignment_core'],
     });
-    expect(rlhf.enemies[0].negateHits).toBe(1);
-    expect(rlhf.enemies[0].thorns).toBe(4);
+    expect(rlhf.enemies[0].compliance).toBe(100);
+    expect(rlhf.enemies[0].damageReductionPct).toBe(30);
     rlhf = {
       ...rlhf,
-      enemies: [{ ...rlhf.enemies[0], hp: 70, negateHits: 0 }],
-      players: [{ ...rlhf.players[0], hand: [{ uid: 'rh1', defId: 'ds_whale_leap', upgraded: false }] }],
+      enemies: [{ ...rlhf.enemies[0], compliance: 10 }],
+      players: [{ ...rlhf.players[0], energy: 5, hand: [{ uid: 'rh1', defId: 'ds_whale_leap', upgraded: false }, { uid: 'rh2', defId: 'ds_deep_dive', upgraded: false }] }],
     };
     rlhf = playCard(rlhf, 'rh1', rlhf.enemies[0].uid).battle;
+    rlhf = playCard(rlhf, 'rh2', rlhf.enemies[0].uid).battle; // kind switch -12 -> 0!
     expect(rlhf.enemies[0].phase).toBe(2);
-    expect(rlhf.enemies[0].exposeBonus).toBe(3);
-    expect(rlhf.enemies[0].thorns).toBe(0);
+    expect(rlhf.enemies[0].exposeBonus).toBe(4);
+    expect(rlhf.enemies[0].damageReductionPct).toBe(0);
 
     //    - Boss SOTA-0 Dynamic Blind-Eval Exam (speed pass halves damage & clears Armor!)
     let sota = startBattle({

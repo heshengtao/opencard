@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { BookOpen, Map as MapIcon, Package, ScrollText, X } from 'lucide-react';
 import { getActDef, getGlobalActNumber, TOTAL_ACTS } from '../engine/data/acts';
+import { getActiveStressTiers, getStressTierDef } from '../engine/data/stress';
 import type { RunQuest, RunState } from '../engine/types';
 import { useI18n } from '../i18n';
 import { useViewportSize } from '../ui/useViewportSize';
@@ -165,6 +166,8 @@ export function RunTopBar({
   const [showDeck, setShowDeck] = useState(false);
   const [showMap, setShowMap] = useState(false);
   const [showRelics, setShowRelics] = useState(false);
+  const [showStressModal, setShowStressModal] = useState(false);
+  const stressLevel = run.mode === 'standard' ? (run.stressLevel ?? 0) : 0;
 
   return (
     <>
@@ -346,6 +349,18 @@ export function RunTopBar({
         </div>
 
         <div className={`flex shrink-0 items-center ${isShortDesktop ? 'gap-1.5' : 'gap-2.5'}`}>
+          {stressLevel > 0 && (
+            <button
+              type="button"
+              data-stress-badge-btn="true"
+              onClick={() => setShowStressModal(true)}
+              className={`touch-safe-button cursor-pointer border-[1.5px] border-[#181A1F] bg-[#181A1F] font-mono-ui font-black text-[#F0BE00] transition-transform hover:-translate-y-0.5 ${
+                isShortDesktop ? 'px-2 py-0.5 text-[9.5px]' : 'px-2.5 py-1 text-[10.5px]'
+              }`}
+            >
+              压测 Lv.{stressLevel}
+            </button>
+          )}
           <ActiveQuestsBadge quests={run.quests ?? []} compact={isShortDesktop} />
           <div data-hp-hud="true" className={`flex items-center gap-1.5 border-[1.5px] border-[#181A1F] bg-[#FFFDF8] font-display font-bold text-[#181A1F] ${isShortDesktop ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-[12.5px]'}`}>
             <span
@@ -437,6 +452,62 @@ export function RunTopBar({
           onClose={() => setShowRelics(false)}
         />
       )}
+      {showStressModal &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            data-stress-info-modal="true"
+            className="fixed inset-0 z-[120] flex items-center justify-center bg-[#181A1F]/60 p-4 backdrop-blur-xs"
+            onClick={() => setShowStressModal(false)}
+          >
+            <div className="relative w-full max-w-[440px]" onClick={(e) => e.stopPropagation()}>
+              <ArkFrame
+                chamfer={{ tr: 16, bl: 16 }}
+                fill="#FFFDF8"
+                stroke="#181A1F"
+                strokeWidth={2}
+                strokeOnTop
+                className="w-full"
+              >
+                <div className="flex max-h-[80vh] w-full flex-col overflow-hidden">
+                  <div className="flex items-center justify-between border-b-[2px] border-[#181A1F] bg-[#181A1F] px-4 py-3 text-[#F0BE00]">
+                    <span className="font-mono-ui text-[12px] font-black tracking-[0.1em]">
+                      压测难度 Lv.{stressLevel} · {getStressTierDef(stressLevel).nameZh}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowStressModal(false)}
+                      className="touch-safe-button flex h-7 w-7 cursor-pointer items-center justify-center border border-[#F0BE00]/60 bg-[#272A32] text-[#F0BE00] hover:bg-[#F0BE00] hover:text-[#181A1F]"
+                    >
+                      <X size={14} strokeWidth={2.6} />
+                    </button>
+                  </div>
+                  <div className="flex flex-col gap-2 overflow-y-auto p-4">
+                    {getActiveStressTiers(stressLevel).map((tier) => (
+                      <div
+                        key={tier.level}
+                        className="border-[1.5px] border-[#181A1F] bg-[#FAF6EC] px-3 py-2"
+                      >
+                        <div className="flex items-center gap-2">
+                          <span className="bg-[#181A1F] px-1.5 py-0.5 font-mono-ui text-[9.5px] font-black text-[#F0BE00]">
+                            Lv.{tier.level}
+                          </span>
+                          <span className="text-[12.5px] font-black text-[#181A1F]">
+                            {tier.nameZh}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-[11px] font-semibold leading-snug text-[#475569]">
+                          {tier.descZh}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </ArkFrame>
+            </div>
+          </div>,
+          document.body
+        )}
     </>
   );
 }
