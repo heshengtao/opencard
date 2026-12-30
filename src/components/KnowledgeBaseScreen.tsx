@@ -756,8 +756,8 @@ export function KnowledgeBaseScreen({ onBack }: { onBack: () => void }) {
                         stroke={af.borderColor}
                         strokeWidth={1.5}
                       >
-                        <div className="flex h-full items-start gap-3 p-3">
-                          <div className="shrink-0 pt-0.5">
+                        <div className="flex h-full w-full items-start gap-3 p-3 text-left">
+                          <div className="flex min-w-[68px] shrink-0 justify-start pt-0.5">
                             <VinylHoloSticker
                               statusId={af.id}
                               badge={isEn ? af.badgeEn : af.badge}
