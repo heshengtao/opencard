@@ -674,121 +674,171 @@ export function SettingsModal({
                   {languageBlock}
                   {displayAndPwaBlock}
                   {careerStats && (
-                    <div
-                      data-settings-career="true"
-                      className="border border-[#181A1F]/18 bg-[#F5EFE0]/70 p-2.5"
+                    <ArkFrame
+                      chamfer={{ tl: 12, tr: 0, br: 12, bl: 0 }}
+                      fill="#F5EFE0"
+                      stroke="rgba(24,26,31,0.34)"
+                      strokeWidth={1.3}
+                      cornerAccent="yellow-br"
+                      className="w-full"
                     >
-                      <div className="mb-1.5 flex items-center justify-between gap-2">
-                        <span className="flex items-center gap-1.5 text-[11.5px] font-black text-[#181A1F]">
-                          <Trophy size={13} strokeWidth={2.3} className="text-[#D97706]" />
-                          {ui.career.sectionTitle}
-                        </span>
-                        <span
-                          className={`px-1.5 py-0.5 font-mono-ui text-[8.5px] font-black ${
-                            authUser
-                              ? 'bg-[#D1FAE5] text-[#065F46]'
-                              : 'bg-[#E2E8F0] text-[#475569]'
-                          }`}
-                        >
-                          {authUser ? ui.career.sectionHintSynced : ui.career.sectionHintLocal}
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
-                        {[
-                          { label: ui.career.statClears, value: careerStats.victories },
-                          { label: ui.career.statRuns, value: careerStats.totalRuns },
-                          { label: ui.career.statEnemies, value: careerStats.enemiesDefeated },
-                          { label: ui.career.statGold, value: careerStats.goldEarned },
-                          { label: ui.career.statCards, value: careerStats.cardsAcquired },
-                          { label: ui.career.statDamage, value: careerStats.damageDealt },
-                        ].map((s) => (
-                          <div
-                            key={s.label}
-                            className="border border-[#181A1F]/12 bg-[#FFFDF8] px-1.5 py-1 text-center"
+                      <div data-settings-career="true" className="w-full p-2.5 text-left">
+                        <div className="mb-2 flex items-center justify-between gap-2">
+                          <span className="flex items-center gap-1.5 text-[11.5px] font-black text-[#181A1F]">
+                            <span
+                              aria-hidden="true"
+                              className="h-3.5 w-[4px] shrink-0 bg-[#F0BE00]"
+                            />
+                            <span
+                              aria-hidden="true"
+                              className="h-3.5 w-[3px] shrink-0 bg-[#1D2026]"
+                            />
+                            <Trophy size={13} strokeWidth={2.3} className="text-[#D97706]" />
+                            {ui.career.sectionTitle}
+                          </span>
+                          <span
+                            className="px-2.5 py-0.5 font-mono-ui text-[8.5px] font-black tracking-[0.06em]"
+                            style={{
+                              backgroundColor: authUser ? '#1D2026' : '#475569',
+                              color: authUser ? '#F0BE00' : '#FFFDF8',
+                              clipPath: 'polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%)',
+                            }}
                           >
-                            <div className="font-display text-[13px] font-bold leading-none text-[#181A1F]">
-                              {s.value}
-                            </div>
-                            <div className="mt-0.5 truncate text-[9px] font-bold text-[#5B606B]">
-                              {s.label}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                      {authUser ? (
-                        <div className="mt-2 flex flex-wrap items-center gap-2">
-                          {run && onUploadCloudSave && (
-                            <button
-                              type="button"
-                              data-cloud-save-upload="true"
-                              disabled={cloudAction === 'uploading' || cloudAction === 'loading'}
-                              onClick={async () => {
-                                setCloudAction('uploading');
-                                const ok = await onUploadCloudSave();
-                                setCloudAction(ok ? 'uploaded' : 'error');
-                              }}
-                              className="touch-safe-button inline-flex cursor-pointer items-center gap-1 border border-[#181A1F] bg-[#FFFDF8] px-2.5 py-1 text-[10.5px] font-black text-[#181A1F] transition-colors hover:bg-[#181A1F] hover:text-[#F0BE00] disabled:opacity-55"
-                            >
-                              <CloudUpload size={12} strokeWidth={2.3} />
-                              <span>
-                                {cloudAction === 'uploading'
-                                  ? ui.career.uploadingBtn
-                                  : ui.career.uploadSaveBtn}
-                              </span>
-                            </button>
-                          )}
-                          {cloudSaveSummary && onLoadCloudSave && (
-                            <button
-                              type="button"
-                              data-cloud-save-load="true"
-                              disabled={cloudAction === 'uploading' || cloudAction === 'loading'}
-                              onClick={async () => {
-                                setCloudAction('loading');
-                                const ok = await onLoadCloudSave();
-                                if (ok) onClose();
-                                else setCloudAction('error');
-                              }}
-                              className="touch-safe-button inline-flex cursor-pointer items-center gap-1 border border-[#2563EB] bg-[#EFF6FF] px-2.5 py-1 text-[10.5px] font-black text-[#1D4ED8] transition-colors hover:bg-[#2563EB] hover:text-[#FFFFFF] disabled:opacity-55"
-                            >
-                              <CloudDownload size={12} strokeWidth={2.3} />
-                              <span>
-                                {cloudAction === 'loading'
-                                  ? ui.career.loadingBtn
-                                  : ui.career.loadSaveBtn}
-                              </span>
-                            </button>
-                          )}
-                          {cloudSaveSummary && (
-                            <span className="font-mono-ui text-[9.5px] font-bold text-[#475569]">
-                              {ui.career.cloudSaveReady(
-                                cloudSaveSummary.act,
-                                cloudSaveSummary.floor,
-                                cloudSaveSummary.deckCount
-                              )}
-                            </span>
-                          )}
-                          {cloudAction === 'uploaded' && (
-                            <span className="text-[10px] font-bold text-[#0F766E]">
-                              {ui.career.uploadSuccess}
-                            </span>
-                          )}
-                          {cloudAction === 'error' && (
-                            <span className="text-[10px] font-bold text-[#B91C1C]">
-                              {ui.career.uploadFailed}
-                            </span>
-                          )}
+                            {authUser ? ui.career.sectionHintSynced : ui.career.sectionHintLocal}
+                          </span>
                         </div>
-                      ) : (
-                        <p className="m-0 mt-1.5 text-[10px] font-medium leading-snug text-[#5B606B]">
-                          {ui.career.syncHintGuest}
-                        </p>
-                      )}
-                    </div>
+                        <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
+                          {[
+                            { label: ui.career.statClears, value: careerStats.victories },
+                            { label: ui.career.statRuns, value: careerStats.totalRuns },
+                            { label: ui.career.statEnemies, value: careerStats.enemiesDefeated },
+                            { label: ui.career.statGold, value: careerStats.goldEarned },
+                            { label: ui.career.statCards, value: careerStats.cardsAcquired },
+                            { label: ui.career.statDamage, value: careerStats.damageDealt },
+                          ].map((s) => (
+                            <div
+                              key={s.label}
+                              className="relative overflow-hidden border border-[#181A1F]/16 bg-[#FFFDF8] px-1.5 pb-1 pt-1.5 text-center"
+                              style={{
+                                clipPath:
+                                  'polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px)',
+                              }}
+                            >
+                              <div className="absolute inset-x-0 top-0 flex h-[2px]">
+                                <span className="w-5 bg-[#F0BE00]" />
+                                <span className="flex-1 bg-[#1D2026]" />
+                              </div>
+                              <div className="font-display text-[13px] font-bold leading-none text-[#181A1F]">
+                                {s.value}
+                              </div>
+                              <div className="mt-0.5 truncate text-[9px] font-bold text-[#5B606B]">
+                                {s.label}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                        {authUser ? (
+                          <div className="mt-2 flex flex-wrap items-center gap-2">
+                            {run && onUploadCloudSave && (
+                              <button
+                                type="button"
+                                data-cloud-save-upload="true"
+                                disabled={cloudAction === 'uploading' || cloudAction === 'loading'}
+                                onClick={async () => {
+                                  setCloudAction('uploading');
+                                  const ok = await onUploadCloudSave();
+                                  setCloudAction(ok ? 'uploaded' : 'error');
+                                }}
+                                className="touch-safe-button cursor-pointer transition-transform hover:-translate-y-0.5 disabled:opacity-55"
+                              >
+                                <ArkFrame
+                                  chamfer={{ tl: 8, tr: 3, br: 8, bl: 3 }}
+                                  fill="#1D2026"
+                                  stroke="#181A1F"
+                                  strokeWidth={1.3}
+                                  cornerAccent="yellow-br"
+                                  className="h-[28px]"
+                                >
+                                  <span className="inline-flex items-center gap-1 px-2.5 text-[10.5px] font-black text-[#F0BE00]">
+                                    <CloudUpload size={12} strokeWidth={2.3} />
+                                    <span>
+                                      {cloudAction === 'uploading'
+                                        ? ui.career.uploadingBtn
+                                        : ui.career.uploadSaveBtn}
+                                    </span>
+                                  </span>
+                                </ArkFrame>
+                              </button>
+                            )}
+                            {cloudSaveSummary && onLoadCloudSave && (
+                              <button
+                                type="button"
+                                data-cloud-save-load="true"
+                                disabled={cloudAction === 'uploading' || cloudAction === 'loading'}
+                                onClick={async () => {
+                                  setCloudAction('loading');
+                                  const ok = await onLoadCloudSave();
+                                  if (ok) onClose();
+                                  else setCloudAction('error');
+                                }}
+                                className="touch-safe-button cursor-pointer transition-transform hover:-translate-y-0.5 disabled:opacity-55"
+                              >
+                                <ArkFrame
+                                  chamfer={{ tl: 8, tr: 3, br: 8, bl: 3 }}
+                                  fill="#FFFDF8"
+                                  stroke="#2563EB"
+                                  strokeWidth={1.3}
+                                  cornerAccent="blue-ticks-br"
+                                  className="h-[28px]"
+                                >
+                                  <span className="inline-flex items-center gap-1 px-2.5 text-[10.5px] font-black text-[#1D4ED8]">
+                                    <CloudDownload size={12} strokeWidth={2.3} />
+                                    <span>
+                                      {cloudAction === 'loading'
+                                        ? ui.career.loadingBtn
+                                        : ui.career.loadSaveBtn}
+                                    </span>
+                                  </span>
+                                </ArkFrame>
+                              </button>
+                            )}
+                            {cloudSaveSummary && (
+                              <span className="font-mono-ui text-[9.5px] font-bold text-[#475569]">
+                                {ui.career.cloudSaveReady(
+                                  cloudSaveSummary.act,
+                                  cloudSaveSummary.floor,
+                                  cloudSaveSummary.deckCount
+                                )}
+                              </span>
+                            )}
+                            {cloudAction === 'uploaded' && (
+                              <span className="text-[10px] font-bold text-[#0F766E]">
+                                {ui.career.uploadSuccess}
+                              </span>
+                            )}
+                            {cloudAction === 'error' && (
+                              <span className="text-[10px] font-bold text-[#B91C1C]">
+                                {ui.career.uploadFailed}
+                              </span>
+                            )}
+                          </div>
+                        ) : (
+                          <p className="m-0 mt-1.5 text-[10px] font-medium leading-snug text-[#5B606B]">
+                            {ui.career.syncHintGuest}
+                          </p>
+                        )}
+                      </div>
+                    </ArkFrame>
                   )}
                   {snapshotBlock}
                   {onOpenLegal && (
-                    <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-[#181A1F]/12 pt-1.5">
-                      <span className="font-mono-ui text-[9px] font-bold tracking-[0.08em] text-[#5B606B]">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-[#181A1F]/14 pt-2">
+                      <span className="flex items-center gap-1.5 font-mono-ui text-[9px] font-bold tracking-[0.08em] text-[#5B606B]">
+                        <span
+                          aria-hidden="true"
+                          className="h-2 w-1.5 bg-[#F0BE00]"
+                          style={{ clipPath: 'polygon(0 0, 100% 50%, 0 100%)' }}
+                        />
                         {ui.legal.sectionTitle}
                       </span>
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -806,10 +856,20 @@ export function SettingsModal({
                               type="button"
                               data-open-legal={item.id}
                               onClick={() => onOpenLegal(item.id)}
-                              className="touch-safe-button inline-flex cursor-pointer items-center gap-1 border border-[#181A1F]/22 bg-[#F5EFE0] px-2 py-0.5 text-[10px] font-bold text-[#2B2F38] transition-colors hover:border-[#181A1F] hover:text-[#181A1F]"
+                              className="touch-safe-button cursor-pointer transition-transform hover:-translate-y-0.5"
                             >
-                              <Icon size={11} strokeWidth={2.2} />
-                              <span>{item.label}</span>
+                              <ArkFrame
+                                chamfer={{ tl: 7, tr: 2, br: 7, bl: 2 }}
+                                fill="#F5EFE0"
+                                stroke="rgba(24,26,31,0.34)"
+                                strokeWidth={1.2}
+                                className="h-[24px]"
+                              >
+                                <span className="inline-flex items-center gap-1 px-2 text-[10px] font-black text-[#181A1F]">
+                                  <Icon size={10.5} strokeWidth={2.2} className="text-[#2563EB]" />
+                                  <span>{item.label}</span>
+                                </span>
+                              </ArkFrame>
                             </button>
                           );
                         })}

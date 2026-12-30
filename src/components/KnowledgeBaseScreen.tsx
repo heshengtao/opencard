@@ -728,57 +728,126 @@ export function KnowledgeBaseScreen({ onBack }: { onBack: () => void }) {
 
         {tab === 'affixes' && (
           <div className="space-y-6 pb-14">
-            <div className="rounded border border-[#7C3AED]/30 bg-[#F5F3FF] px-4 py-2.5 text-[12.5px] font-bold text-[#4C1D95]">
-              {ui.knowledge.affixRuleBanner}
-              <span className="ml-2 font-mono-ui text-[11px] opacity-80">
-                ({ALL_AFFIX_IDS.length})
-              </span>
-            </div>
+            <ArkFrame
+              chamfer={{ tl: 12, tr: 0, br: 12, bl: 0 }}
+              fill="#1D2026"
+              stroke="#181A1F"
+              strokeWidth={1.5}
+              cornerAccent="yellow-br"
+              shadow="drop-shadow(0 6px 14px rgba(24,26,31,0.14))"
+              className="w-full"
+            >
+              <div className="flex w-full flex-wrap items-center justify-between gap-2.5 px-4 py-3 text-left">
+                <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                  <span
+                    aria-hidden="true"
+                    className="h-3 w-2.5 shrink-0 bg-[#F0BE00]"
+                    style={{ clipPath: 'polygon(0 0, 100% 50%, 0 100%)' }}
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="h-4 w-2 shrink-0 bg-[#F0BE00]/90"
+                    style={{ transform: 'skewX(-24deg)' }}
+                  />
+                  <p className="m-0 text-[12px] font-bold leading-snug text-[#FFFDF8] sm:text-[12.5px]">
+                    {ui.knowledge.affixRuleBanner}
+                  </p>
+                </div>
+                <span
+                  className="shrink-0 bg-[#F0BE00] px-3 py-0.5 font-mono-ui text-[10.5px] font-black tracking-[0.12em] text-[#181A1F]"
+                  style={{ clipPath: 'polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%)' }}
+                >
+                  {ALL_AFFIX_IDS.length} AFFIXES
+                </span>
+              </div>
+            </ArkFrame>
             {AFFIX_RARITY_ORDER.map((rarity) => {
               const items = ALL_AFFIX_IDS.map((id) => AFFIXES[id]).filter((a) => a.rarity === rarity);
               if (items.length === 0) return null;
+              const tierMeta: Record<typeof rarity, { sub: string; accent: string }> = {
+                mythic: { sub: 'MYTHIC // UNLIMITED', accent: '#BE123C' },
+                legendary: { sub: 'LEGENDARY // TIER S', accent: '#EA580C' },
+                epic: { sub: 'EPIC // TIER A', accent: '#7C3AED' },
+                rare: { sub: 'RARE // TIER B', accent: '#2563EB' },
+                common: { sub: 'COMMON // TIER C', accent: '#475569' },
+              };
+              const meta = tierMeta[rarity];
               return (
                 <section key={rarity} className="space-y-3">
-                  <div className="flex items-center justify-between border-b border-[#181A1F]/14 pb-1.5">
-                    <h2 className="m-0 text-[15px] font-black tracking-[0.06em] text-[#181A1F]">
-                      {ui.knowledge.affixRarityLabels[rarity]}
-                    </h2>
-                    <span className="font-mono-ui text-[11px] font-bold text-[#5B606B]">
-                      {items.length}
+                  <div className="flex items-center justify-between gap-2 border-b-[1.5px] border-[#181A1F]/18 pb-2">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span className="h-5 w-[5px] shrink-0" style={{ backgroundColor: meta.accent }} />
+                      <span
+                        aria-hidden="true"
+                        className="h-3 w-2 shrink-0 bg-[#F0BE00]"
+                        style={{ transform: 'skewX(-24deg)' }}
+                      />
+                      <h2 className="m-0 truncate text-[15px] font-black tracking-[0.06em] text-[#181A1F]">
+                        {ui.knowledge.affixRarityLabels[rarity]}
+                      </h2>
+                      <span className="hidden font-mono-ui text-[10px] font-semibold tracking-[0.14em] text-[#5B606B] sm:inline">
+                        {meta.sub}
+                      </span>
+                    </div>
+                    <span
+                      className="shrink-0 bg-[#1D2026] px-2.5 py-0.5 font-mono-ui text-[10px] font-black text-[#F0BE00]"
+                      style={{ clipPath: 'polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%)' }}
+                    >
+                      {String(items.length).padStart(2, '0')}
                     </span>
                   </div>
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                    {items.map((af) => (
-                      <ArkFrame
-                        key={af.id}
-                        chamfer={{ tl: 8, tr: 8, br: 8, bl: 8 }}
-                        fill="#FFFDF8"
-                        stroke={af.borderColor}
-                        strokeWidth={1.5}
-                      >
-                        <div className="flex h-full w-full items-start gap-3 p-3 text-left">
-                          <div className="flex min-w-[68px] shrink-0 justify-start pt-0.5">
-                            <VinylHoloSticker
-                              statusId={af.id}
-                              badge={isEn ? af.badgeEn : af.badge}
-                              gradient={af.gradient}
-                              borderColor={af.borderColor}
-                              textColor={af.textColor}
-                              barcodeColor={af.barcodeColor}
-                              rotate={0}
+                  <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+                    {items.map((af) => {
+                      const highTier = af.rarity === 'mythic' || af.rarity === 'legendary';
+                      return (
+                        <ArkFrame
+                          key={af.id}
+                          chamfer={{ tl: 12, tr: 0, br: 12, bl: 0 }}
+                          fill="#FFFDF8"
+                          stroke={highTier ? af.borderColor : 'rgba(24,26,31,0.34)'}
+                          strokeWidth={highTier ? 1.8 : 1.4}
+                          cornerAccent={highTier ? 'yellow-br' : 'none'}
+                          shadow="drop-shadow(0 4px 12px rgba(24,26,31,0.06))"
+                        >
+                          <div className="relative flex h-full w-full items-start gap-3 py-3.5 pl-4 pr-3.5 text-left">
+                            <span
+                              className="absolute inset-y-3 left-0 w-[4px]"
+                              style={{ backgroundColor: af.borderColor }}
                             />
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <div className="text-[13.5px] font-black text-[#181A1F]">
-                              {isEn ? af.nameEn : af.name}
+                            <div className="flex min-w-[68px] shrink-0 justify-start pt-0.5">
+                              <VinylHoloSticker
+                                statusId={af.id}
+                                badge={isEn ? af.badgeEn : af.badge}
+                                gradient={af.gradient}
+                                borderColor={af.borderColor}
+                                textColor={af.textColor}
+                                barcodeColor={af.barcodeColor}
+                                rotate={0}
+                              />
                             </div>
-                            <p className="m-0 mt-1 text-[11.5px] leading-[1.45] text-[#4A4F5A]">
-                              {isEn ? af.descriptionEn : af.description}
-                            </p>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <div className="text-[13.5px] font-black tracking-[0.03em] text-[#181A1F]">
+                                  {isEn ? af.nameEn : af.name}
+                                </div>
+                                <span
+                                  className="px-1.5 py-[1px] font-mono-ui text-[8.5px] font-black uppercase tracking-[0.08em] text-[#FFFDF8]"
+                                  style={{
+                                    backgroundColor: af.borderColor,
+                                    clipPath: 'polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%)',
+                                  }}
+                                >
+                                  {af.rarity}
+                                </span>
+                              </div>
+                              <p className="m-0 mt-1 text-[11.5px] leading-[1.45] text-[#4A4F5A]">
+                                {isEn ? af.descriptionEn : af.description}
+                              </p>
+                            </div>
                           </div>
-                        </div>
-                      </ArkFrame>
-                    ))}
+                        </ArkFrame>
+                      );
+                    })}
                   </div>
                 </section>
               );
