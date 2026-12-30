@@ -60,10 +60,11 @@ import {
   skipRewardCards,
 } from '../engine/run';
 import type { CardInstance, CharacterId, RunState } from '../engine/types';
+import { StudioCardTestDrawer } from './StudioCardTestDrawer';
 import type { StudioEnemySpec, StudioEventSpec } from './StudioEnemyEventEditors';
 
 export type SandboxMode =
-  | { kind: 'battle'; run: RunState; label: string }
+  | { kind: 'battle'; run: RunState; label: string; openCardLab?: boolean }
   | { kind: 'checkpoint'; run: RunState; seed: number }
   | { kind: 'event'; run: RunState; label: string }
   | { kind: 'shop'; run: RunState }
@@ -78,8 +79,31 @@ export type SandboxMode =
 
 const HAND_PRESETS: Record<
   string,
-  { label: string; desc: string; energy: number; cards: Array<{ defId: string; upgraded?: boolean; openSourced?: boolean }> }
+  {
+    label: string;
+    desc: string;
+    energy: number;
+    cards: Array<{
+      defId: string;
+      upgraded?: boolean;
+      openSourced?: boolean;
+      tempCostOverride?: number;
+    }>;
+  }
 > = {
+  zero_barrage_test: {
+    label: '免费额度狂轰 + 减费0费专项测试',
+    desc: '起手含免费额度狂轰、天然0费牌、已减费到0费的鲸跃、本地一键部署（1费变0费）与深潜，一键验证全部 0 费触发。',
+    energy: 9,
+    cards: [
+      { defId: 'ds_zero_ping_power' },
+      { defId: 'ds_rice_bowl' },
+      { defId: 'ds_whale_leap', tempCostOverride: 0 },
+      { defId: 'ds_local_deploy' },
+      { defId: 'ds_deep_dive' },
+      { defId: 'ds_open_readme' },
+    ],
+  },
   open_source_test: {
     label: '开源单次 + 开源宣言测试',
     desc: '起手含已开源卡牌、MIT 开源协议、开源普罗米修斯与开源宣言+，一键验证单次消耗与常驻开源状态区。',
@@ -195,7 +219,12 @@ export function buildBattleSandboxRun(
     }
   }
 
-  const combinedCards: Array<{ defId: string; upgraded?: boolean; openSourced?: boolean }> = [
+  const combinedCards: Array<{
+    defId: string;
+    upgraded?: boolean;
+    openSourced?: boolean;
+    tempCostOverride?: number;
+  }> = [
     ...preset.cards,
     ...extraCardIds.map((defId) => ({ defId })),
   ];
@@ -205,6 +234,7 @@ export function buildBattleSandboxRun(
       defId: c.defId,
       upgraded: Boolean(c.upgraded),
       openSourced: Boolean(c.openSourced),
+      tempCostOverride: c.tempCostOverride,
     }));
     b.players[0].hand = hand;
     b.players[0].energy = preset.energy;
@@ -215,6 +245,70 @@ export function buildBattleSandboxRun(
     ...base,
     floor: nodeType === 'boss' ? 15 : nodeType === 'elite' ? 7 : 1,
     relics: b.players[0].relics,
+    phase: 'battle',
+    battle: b,
+  };
+}
+
+/** Builds a clean 999 HP dummy battle room optimized for testing any single card & combos. */
+export function buildCardLabSandboxRun(cardDefId?: string): RunState {
+  const base = createInitialRun('deepseek', 2026);
+  const b = startBattle({
+    seed: 2026,
+    rngState: 2026,
+    floor: 1,
+    nodeType: 'battle',
+    characterId: 'deepseek',
+    hp: 80,
+    maxHp: 80,
+    baseEnergy: 9,
+    deck: base.deck,
+    relics: [],
+    enemyDefIds: ['token_thief'],
+  });
+  b.enemies = b.enemies.map((e) => ({
+    ...e,
+    name: '测试木桩',
+    title: 'TEST DUMMY',
+    hp: 999,
+    maxHp: 999,
+    block: 0,
+    traits: [],
+    currentIntent: { type: 'defend', value: 0, label: '原地待机' },
+  }));
+
+  const hand: CardInstance[] = [];
+  if (cardDefId && CARDS[cardDefId]) {
+    hand.push({ uid: 'lab_main', defId: cardDefId, upgraded: false });
+    if (CARDS[cardDefId].upgrade) {
+      hand.push({ uid: 'lab_main_up', defId: cardDefId, upgraded: true });
+    }
+    if (cardDefId !== 'ds_rice_bowl') {
+      hand.push({ uid: 'lab_helper_zero', defId: 'ds_rice_bowl', upgraded: false });
+    }
+    if (cardDefId !== 'ds_whale_leap') {
+      hand.push({
+        uid: 'lab_helper_disc',
+        defId: 'ds_whale_leap',
+        upgraded: false,
+        tempCostOverride: 0,
+      });
+    }
+  } else {
+    hand.push(
+      { uid: 'lab_1', defId: 'ds_zero_ping_power', upgraded: false },
+      { uid: 'lab_2', defId: 'ds_rice_bowl', upgraded: false },
+      { uid: 'lab_3', defId: 'ds_whale_leap', upgraded: false, tempCostOverride: 0 },
+      { uid: 'lab_4', defId: 'ds_local_deploy', upgraded: false }
+    );
+  }
+  b.players[0].hand = hand;
+  b.players[0].energy = 9;
+  b.players[0].maxEnergy = 9;
+  return {
+    ...base,
+    floor: 1,
+    relics: [],
     phase: 'battle',
     battle: b,
   };
@@ -258,6 +352,7 @@ export function StudioSandboxPanel({
   const [selectedEventId, setSelectedEventId] = useState<string>(events[0]?.id ?? EVENTS[0].id);
   const [mapSeed, setMapSeed] = useState<number>(2026);
   const [selChar, setSelChar] = useState<CharacterId>('deepseek');
+  const [drawerOpen, setDrawerOpen] = useState<boolean>(true);
   const { toastBatch, dismissToastBatch, resourceFxList, removeResourceFx } =
     useRunChangeEffects(activeSandbox && 'run' in activeSandbox ? activeSandbox.run : null);
 
@@ -395,6 +490,19 @@ export function StudioSandboxPanel({
               换先民 / 重掷三选一
             </button>
           )}
+          {activeSandbox.kind === 'battle' && (
+            <button
+              type="button"
+              onClick={() => setDrawerOpen((v) => !v)}
+              className={`ml-1 cursor-pointer border px-2 py-0.5 text-[10px] font-black ${
+                drawerOpen
+                  ? 'border-[#F0BE00] bg-[#F0BE00] text-[#181A1F]'
+                  : 'border-[#F0BE00]/60 text-[#F0BE00] hover:bg-[#F0BE00] hover:text-[#181A1F]'
+              }`}
+            >
+              {drawerOpen ? '隐藏测试台' : '卡牌测试台'}
+            </button>
+          )}
           <button
             onClick={onClose}
             className="ml-2 flex cursor-pointer items-center gap-1 bg-[#E04832] px-2.5 py-0.5 text-[10.5px] font-black text-[#FFFFFF] hover:brightness-110"
@@ -402,6 +510,22 @@ export function StudioSandboxPanel({
             <X size={12} /> 返回工作台
           </button>
         </div>
+
+        {activeSandbox.kind === 'battle' && drawerOpen && (
+          <StudioCardTestDrawer
+            run={activeSandbox.run}
+            onUpdateRun={updateRun}
+            onResetBattle={() => {
+              onLaunch({
+                kind: 'battle',
+                run: buildCardLabSandboxRun(),
+                label: '卡牌实测实验室',
+                openCardLab: true,
+              });
+            }}
+            onClose={() => setDrawerOpen(false)}
+          />
+        )}
 
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           {activeSandbox.kind === 'battle' && activeSandbox.run.battle && (
@@ -541,20 +665,38 @@ export function StudioSandboxPanel({
               </p>
             </div>
           </div>
-          <button
-            onClick={() => {
-              const enc = secondEnemyId ? [selectedEnemyId, secondEnemyId] : [selectedEnemyId];
-              const override = enemies.find((e) => e.id === selectedEnemyId);
-              onLaunch({
-                kind: 'battle',
-                run: buildBattleSandboxRun(enc, presetKey, selectedRelics, override, extraHandCards),
-                label: `战斗测试：${override?.name ?? selectedEnemyId}`,
-              });
-            }}
-            className="flex cursor-pointer items-center gap-2 bg-[#181A1F] px-5 py-2.5 text-xs font-black text-[#F0BE00] transition-transform hover:-translate-y-0.5"
-          >
-            <Play size={14} className="fill-current" /> 启动实战测试
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              data-studio-open-card-lab="true"
+              onClick={() => {
+                setDrawerOpen(true);
+                onLaunch({
+                  kind: 'battle',
+                  run: buildCardLabSandboxRun(),
+                  label: '卡牌实测实验室',
+                  openCardLab: true,
+                });
+              }}
+              className="flex cursor-pointer items-center gap-2 border border-[#181A1F] bg-[#F0BE00] px-4 py-2.5 text-xs font-black text-[#181A1F] transition-transform hover:-translate-y-0.5"
+            >
+              <Play size={14} className="fill-current" /> 一键进入卡牌实测实验室
+            </button>
+            <button
+              onClick={() => {
+                const enc = secondEnemyId ? [selectedEnemyId, secondEnemyId] : [selectedEnemyId];
+                const override = enemies.find((e) => e.id === selectedEnemyId);
+                onLaunch({
+                  kind: 'battle',
+                  run: buildBattleSandboxRun(enc, presetKey, selectedRelics, override, extraHandCards),
+                  label: `战斗测试：${override?.name ?? selectedEnemyId}`,
+                });
+              }}
+              className="flex cursor-pointer items-center gap-2 bg-[#181A1F] px-5 py-2.5 text-xs font-black text-[#F0BE00] transition-transform hover:-translate-y-0.5"
+            >
+              <Play size={14} className="fill-current" /> 启动实战测试
+            </button>
+          </div>
         </div>
 
         <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">

@@ -98,10 +98,10 @@ import {
   type CloudProfileResponse,
 } from './services/profileApi';
 
-const StudioApp = import.meta.env.DEV ? lazy(() => import('./studio/StudioApp')) : null;
+const StudioApp = lazy(() => import('./studio/StudioApp'));
 
 function isStudioMode(): boolean {
-  if (!import.meta.env.DEV || typeof window === 'undefined') return false;
+  if (typeof window === 'undefined') return false;
   return new URLSearchParams(window.location.search).get('studio') === '1';
 }
 
@@ -318,7 +318,7 @@ function buildDevCoop4Sandbox(): { run: RunState; room: CoopRoomState; myPlayerI
 }
 
 export default function App() {
-  if (isStudioMode() && StudioApp) {
+  if (isStudioMode()) {
     return (
       <SettingsModalProvider>
         <Suspense

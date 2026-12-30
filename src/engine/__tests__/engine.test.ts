@@ -3753,4 +3753,135 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     expect(reloaded.battle!.enemies[0].hp).toBe(startHp);
     expect(reloaded.battle!.players[0].hand.map((c) => c.uid)).toEqual(startHand);
   });
+
+  it('triggers zeroCostDmg (免费额度狂轰) across ALL 0-cost sources including every discount path and heavyCardsCostOne+zeroCostOnes', () => {
+    const cases: Array<{
+      name: string;
+      setup: (p: ReturnType<typeof startBattle>['players'][0]) => void;
+    }> = [
+      {
+        name: 'natural 0-cost attack',
+        setup: (p) => {
+          p.hand = [{ uid: 't', defId: 'ds_rice_bowl', upgraded: false }];
+        },
+      },
+      {
+        name: 'natural 0-cost skill',
+        setup: (p) => {
+          p.hand = [
+            { uid: 't', defId: 'ds_open_readme', upgraded: false },
+            { uid: 'h', defId: 'ds_whale_leap', upgraded: false },
+          ];
+        },
+      },
+      {
+        name: 'natural 0-cost status',
+        setup: (p) => {
+          p.hand = [{ uid: 't', defId: 'ds_busy_token', upgraded: false }];
+        },
+      },
+      {
+        name: 'tempCostOverride=0 (open-source discount)',
+        setup: (p) => {
+          p.hand = [{ uid: 't', defId: 'ds_whale_leap', upgraded: false, tempCostOverride: 0 }];
+        },
+      },
+      {
+        name: 'permanent costDelta=-1',
+        setup: (p) => {
+          p.hand = [{ uid: 't', defId: 'ds_whale_leap', upgraded: false, costDelta: -1 }];
+        },
+      },
+      {
+        name: 'affix_zero_cost',
+        setup: (p) => {
+          p.hand = [
+            { uid: 't', defId: 'ds_whale_leap', upgraded: false, affixes: ['affix_zero_cost'] },
+          ];
+        },
+      },
+      {
+        name: 'affix_energy_save on 1-cost',
+        setup: (p) => {
+          p.hand = [
+            { uid: 't', defId: 'ds_whale_leap', upgraded: false, affixes: ['affix_energy_save'] },
+          ];
+        },
+      },
+      {
+        name: 'affix_light_t1 on Turn 1',
+        setup: (p) => {
+          p.hand = [
+            { uid: 't', defId: 'ds_whale_leap', upgraded: false, affixes: ['affix_light_t1'] },
+          ];
+        },
+      },
+      {
+        name: 'zeroCostOnesThisTurn on 1-cost',
+        setup: (p) => {
+          p.zeroCostOnesThisTurn = true;
+          p.hand = [{ uid: 't', defId: 'ds_whale_leap', upgraded: false }];
+        },
+      },
+      {
+        name: 'allCardsZeroThisTurn on 2-cost',
+        setup: (p) => {
+          p.allCardsZeroThisTurn = true;
+          p.hand = [{ uid: 't', defId: 'ds_zero_volley', upgraded: false }];
+        },
+      },
+      {
+        name: 'nextCardFree on 2-cost',
+        setup: (p) => {
+          p.nextCardFree = true;
+          p.hand = [{ uid: 't', defId: 'ds_zero_volley', upgraded: false }];
+        },
+      },
+      {
+        name: 'heavyCardsCostOne + zeroCostOnesThisTurn on 2-cost',
+        setup: (p) => {
+          p.powers.heavyCardsCostOne = true;
+          p.zeroCostOnesThisTurn = true;
+          p.hand = [{ uid: 't', defId: 'ds_zero_volley', upgraded: false }];
+        },
+      },
+      {
+        name: 'think_self_discount reaching 0 (ds_think_pulse)',
+        setup: (p) => {
+          p.cardsPlayedThisTurn = 5;
+          p.hand = [{ uid: 't', defId: 'ds_think_pulse', upgraded: false }];
+        },
+      },
+    ];
+
+    for (const c of cases) {
+      let b = startBattle({
+        seed: 777,
+        rngState: 777,
+        characterId: 'deepseek',
+        baseEnergy: 6,
+        nodeType: 'battle',
+        enemyDefIds: ['semantic_grimoire'],
+        deck: makeDeck(['ds_whale_leap']),
+        relics: [],
+        hp: 70,
+        maxHp: 70,
+      });
+      b = {
+        ...b,
+        enemies: [{ ...b.enemies[0], hp: 100, maxHp: 100, block: 0, traits: [] }],
+      };
+      b.players[0].powers.zeroCostDmg = 4;
+      c.setup(b.players[0]);
+      const inst = b.players[0].hand.find((h) => h.uid === 't')!;
+      expect(getCardEffectiveCost(b.players[0], resolveCard(inst)), c.name).toBe(0);
+      const out = playCard(b, 't', b.enemies[0].uid);
+      expect(out.played, c.name).toBe(true);
+      expect(out.battle.players[0].zeroCostPlayedThisTurn, c.name).toBe(1);
+      expect(
+        out.battle.events.some((e) => e.text === '免费狂轰 -4'),
+        `${c.name}: events=${JSON.stringify(out.battle.events.map((e) => e.text))}`
+      ).toBe(true);
+    }
+  });
 });

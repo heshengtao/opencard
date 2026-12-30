@@ -821,11 +821,11 @@ export function getCardEffectiveCost(player: PlayerState, card: ResolvedCard): n
   if (hasActiveRelic(player, 'cp_gradient_revenge') && player.cardsPlayedThisTurn === 0) {
     cost += 1;
   }
-  if (player.zeroCostOnesThisTurn && cost === 1) {
-    cost = 0;
-  }
   if (player.powers.heavyCardsCostOne && card.baseCost >= 2) {
     cost = Math.min(cost, 1);
+  }
+  if (player.zeroCostOnesThisTurn && cost === 1) {
+    cost = 0;
   }
   for (const eff of card.effects) {
     if (eff.type === 'think_self_discount') {
