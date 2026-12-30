@@ -163,8 +163,8 @@ export const CHECKPOINT_OPTIONS: Record<string, CheckpointOptionDef> = {
     name: '递归公理',
     enName: 'RECURSIVE AXIOM',
     iconKind: 'protocol',
-    benefitTemplate: '每回合打出的牌若与上一张牌的基础费用相同，返还 1 点算力（每回合最多 2 次）。',
-    outcomeTemplate: '已获得「递归公理仪」，连续打出同费牌可返还算力。',
+    benefitTemplate: '每累计打出 3 种不同算力消耗的牌，返还 1 点算力（不限回合与触发次数）。',
+    outcomeTemplate: '已获得「递归公理仪」，每累计打出 3 种不同消耗的牌可返还 1 点算力。',
     grantRelicIds: ['cp_recursive_axiom'],
   },
   t1_tape_order: {

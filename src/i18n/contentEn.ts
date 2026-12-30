@@ -364,8 +364,8 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     cp_recursive_axiom: {
       name: 'Recursive Axiom',
-      description: 'Refund 1 Compute when playing a card with the same base cost as your previous card (max 2/turn).',
-      shortTag: 'Same Cost: +1E (2/T)',
+      description: 'Every 3 cards played with distinct Compute costs, refund 1 Compute (no per-turn limit; carries across turns).',
+      shortTag: '3 Distinct Costs: +1E',
     },
     cp_tape_order: {
       name: 'Deterministic Tape',
@@ -3235,7 +3235,7 @@ export const CONTENT_EN: ContentTranslationPack = {
     // 1. TURING-0 (9)
     t1_recursive_axiom: {
       name: 'Recursive Axiom',
-      benefitTemplate: 'Refund 1 Compute when playing a card with the same base cost as your previous card (max 2/turn).',
+      benefitTemplate: 'Every 3 cards played with distinct Compute costs, refund 1 Compute (no per-turn limit; carries across turns).',
       outcomeTemplate: 'Equipped "Recursive Axiom"!',
     },
     t1_tape_order: {

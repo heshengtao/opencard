@@ -88,8 +88,9 @@ export function getDailyChallengeConfig(dateStr: string): DailyChallengeConfig {
     .filter(
       (r) =>
         (!r.owner || r.owner === characterId) &&
-        (r.rarity === 'starter' || r.rarity === 'common' || r.rarity === 'rare') &&
-        !r.checkpointOnly
+        (r.rarity === 'common' || r.rarity === 'rare') &&
+        !r.checkpointOnly &&
+        r.id !== charDef.startingRelicId
     )
     .sort((a, b) => a.id.localeCompare(b.id));
 

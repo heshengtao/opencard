@@ -355,7 +355,7 @@ export const RELICS: Record<string, RelicDef> = {
   cp_recursive_axiom: {
     id: 'cp_recursive_axiom',
     name: '递归公理仪',
-    description: '每回合打出的牌若与上一张牌的基础费用相同，返还 1 点算力（每回合最多 2 次）。',
+    description: '每累计打出 3 种不同算力消耗的牌，返还 1 点算力（不限回合与触发次数）。',
     rarity: 'boss',
     motif: 'hourglass',
     checkpointOnly: true,

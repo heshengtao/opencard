@@ -137,15 +137,82 @@ describe('Checkpoint Overhaul v2.1 — full spec & mechanics suite', () => {
   it('Turing & Attention hooks: recursive axiom, tape order, full attention cap 3, autoregressive leftover, thread lock cap 4, bounded decode', () => {
     let bRec = startBattle({
       seed: 10, rngState: 10, nodeType: 'battle', characterId: 'deepseek',
-      hp: 76, maxHp: 76, baseEnergy: 3,
-      deck: makeDeck(['ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap']),
+      hp: 76, maxHp: 76, baseEnergy: 20,
+      deck: [
+        { uid: 'r_c1a', defId: 'ds_whale_leap', upgraded: false }, // cost 1
+        { uid: 'r_c1b', defId: 'ds_whale_leap', upgraded: false }, // cost 1
+        { uid: 'r_c0a', defId: 'ds_whale_leap', upgraded: false, costDelta: -1 }, // cost 0
+        { uid: 'r_c2a', defId: 'ds_whale_leap', upgraded: false, costDelta: 1 }, // cost 2
+      ],
       relics: ['cp_recursive_axiom'],
       enemyDefIds: ['overfit_sentinel'],
     });
-    bRec = playCard(bRec, bRec.players[0].hand[0].uid, bRec.enemies[0].uid).battle;
-    bRec = playCard(bRec, bRec.players[0].hand[0].uid, bRec.enemies[0].uid).battle;
+    // Same cost twice does NOT trigger
+    bRec = playCard(bRec, 'r_c1a', bRec.enemies[0].uid).battle;
+    bRec = playCard(bRec, 'r_c1b', bRec.enemies[0].uid).battle;
+    expect(bRec.players[0].sameCostRefundsThisTurn).toBe(0);
+    expect(bRec.players[0].recursiveAxiomCosts).toEqual([1]);
+    expect(bRec.players[0].energy).toBe(18);
+    // 2nd distinct cost (0) does not trigger yet
+    bRec = playCard(bRec, 'r_c0a', bRec.enemies[0].uid).battle;
+    expect(bRec.players[0].sameCostRefundsThisTurn).toBe(0);
+    expect(bRec.players[0].recursiveAxiomCosts).toEqual([1, 0]);
+    // 3rd distinct cost (2) refunds +1 Compute and resets tracker
+    bRec = playCard(bRec, 'r_c2a', bRec.enemies[0].uid).battle;
     expect(bRec.players[0].sameCostRefundsThisTurn).toBe(1);
-    expect(bRec.players[0].energy).toBe(2); // 3 - 1 - 1 + 1 refund
+    expect(bRec.players[0].recursiveAxiomCosts).toEqual([]);
+    expect(bRec.players[0].energy).toBe(17); // 18 - 0 - 2 + 1 refund
+
+    // Unlimited triggers per turn + carries across turns
+    const recCards = ['u0a', 'u1a', 'u2a', 'u0b', 'u1b', 'u2b', 'u0c', 'u1c', 'u2c'].map((uid) => ({
+      uid,
+      defId: 'ds_whale_leap',
+      upgraded: false,
+      costDelta: uid.startsWith('u0') ? -1 : uid.startsWith('u2') ? 1 : 0,
+    }));
+    let bRec2 = startBattle({
+      seed: 10, rngState: 10, nodeType: 'battle', characterId: 'deepseek',
+      hp: 76, maxHp: 76, baseEnergy: 30,
+      deck: recCards,
+      relics: ['cp_recursive_axiom'],
+      enemyDefIds: ['overfit_sentinel'],
+    });
+    bRec2 = {
+      ...bRec2,
+      enemies: [{ ...bRec2.enemies[0], hp: 999, maxHp: 999, traits: [] }],
+      players: [{ ...bRec2.players[0], hand: recCards, drawPile: [], discardPile: [] }],
+    };
+    for (const uid of ['u0a', 'u1a', 'u2a', 'u0b', 'u1b', 'u2b', 'u0c', 'u1c', 'u2c']) {
+      bRec2 = playCard(bRec2, uid, bRec2.enemies[0].uid).battle;
+    }
+    expect(bRec2.players[0].sameCostRefundsThisTurn).toBe(3); // no 2/turn cap!
+    expect(bRec2.players[0].recursiveAxiomCosts).toEqual([]);
+
+    // Carries across turns
+    let bRecCross = startBattle({
+      seed: 10, rngState: 10, nodeType: 'battle', characterId: 'deepseek',
+      hp: 76, maxHp: 76, baseEnergy: 10,
+      deck: [
+        { uid: 'x1', defId: 'ds_whale_leap', upgraded: false },
+        { uid: 'x2', defId: 'ds_whale_leap', upgraded: false, costDelta: 1 },
+        { uid: 'x0', defId: 'ds_whale_leap', upgraded: false, costDelta: -1 },
+      ],
+      relics: ['cp_recursive_axiom'],
+      enemyDefIds: ['overfit_sentinel'],
+    });
+    bRecCross = {
+      ...bRecCross,
+      enemies: [{ ...bRecCross.enemies[0], hp: 999, maxHp: 999, traits: [], currentIntent: { type: 'defend', value: 0, label: 'idle' } }],
+    };
+    bRecCross = playCard(bRecCross, 'x1', bRecCross.enemies[0].uid).battle;
+    bRecCross = playCard(bRecCross, 'x2', bRecCross.enemies[0].uid).battle;
+    expect(bRecCross.players[0].recursiveAxiomCosts).toEqual([1, 2]);
+    bRecCross = endPlayerTurn(bRecCross);
+    expect(bRecCross.players[0].recursiveAxiomCosts).toEqual([1, 2]); // preserved into Turn 2
+    const eBefore = bRecCross.players[0].energy;
+    bRecCross = playCard(bRecCross, 'x0', bRecCross.enemies[0].uid).battle;
+    expect(bRecCross.players[0].sameCostRefundsThisTurn).toBe(1);
+    expect(bRecCross.players[0].energy).toBe(eBefore + 1);
 
     // Full attention caps at 3 per turn
     let bAttn = startBattle({

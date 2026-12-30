@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CARDS } from '../data/cards';
+import { CHARACTERS } from '../data/characters';
 import { getEndlessLoopScaling, getGlobalActNumber } from '../data/acts';
 import { startBattle } from '../battle';
 import {
@@ -117,10 +118,30 @@ describe('Daily Benchmark mode', () => {
     expect(run1.dailyDate).toBe('2026-12-28');
     expect(run1.seed).toBe(run2.seed);
     expect(run1.relics).toEqual(run2.relics);
+    const starterRelic = CHARACTERS[a1.characterId].startingRelicId;
+    expect(a1.startingRelicId).not.toBe(starterRelic);
+    expect(run1.relics).toEqual([a1.startingRelicId]);
     expect(run1.deck.map((c) => c.defId)).toEqual(run2.deck.map((c) => c.defId));
     expect(run1.map.map((n) => `${n.id}:${n.type}`)).toEqual(
       run2.map.map((n) => `${n.id}:${n.type}`)
     );
+  });
+
+  it('replaces the character starter relic with the random daily relic across 14 dates', () => {
+    const startUtc = Date.UTC(2026, 11, 20);
+    for (let day = 0; day < 14; day++) {
+      const d = new Date(startUtc + day * 24 * 60 * 60 * 1000);
+      const dateStr = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(
+        d.getUTCDate()
+      ).padStart(2, '0')}`;
+      const cfg = getDailyChallengeConfig(dateStr);
+      const starterRelic = CHARACTERS[cfg.characterId].startingRelicId;
+      expect(cfg.startingRelicId, `date ${dateStr}`).not.toBe(starterRelic);
+      const run = createDailyRun(dateStr);
+      expect(run.relics, `date ${dateStr}`).toHaveLength(1);
+      expect(run.relics).toEqual([cfg.startingRelicId]);
+      expect(run.relics).not.toContain(starterRelic);
+    }
   });
 
   it('never rolls co-op-only or mythic cards in daily starting decks across all 365 days of 2026', () => {

@@ -2219,6 +2219,7 @@ export function startBattle(params: StartBattleParams): BattleState {
     relicCharges: { ...(params.relicCharges ?? {}) },
     lastCardDefIdThisTurn: null,
     sameCostRefundsThisTurn: 0,
+    recursiveAxiomCosts: [],
     selfAttentionDoubledThisTurn: false,
     attentionOnPlayCountThisTurn: 0,
     prevTurnRemainingHandCount: null,
@@ -4284,6 +4285,7 @@ export function playCard(
   const effCost = freePlay ? 0 : getCardEffectiveCost(player, card);
   const rawBaseCost = getCardRawBaseCost(card.defId, card.upgraded);
   const wasDiscountedAtPlay = !freePlay && !player.nextCardFree && effCost < card.cost;
+  const actualPaidCost = freePlay || player.nextCardFree ? 0 : effCost;
 
   if (freePlay) {
     // Auto-played for free (e.g. 涌现临界点)
@@ -4295,17 +4297,21 @@ export function playCard(
     if (wasDiscountedAtPlay) player.discountsThisTurn += 1;
   }
 
-  // Recursive Axiom (`cp_recursive_axiom`): refund 1 Compute when matching previous card baseCost (max 2/turn)
-  if (
-    player.lastCardBaseCostThisTurn !== null &&
-    player.lastCardBaseCostThisTurn === card.baseCost &&
-    player.sameCostRefundsThisTurn < 2 &&
-    hasActiveRelic(player, 'cp_recursive_axiom')
-  ) {
-    player.sameCostRefundsThisTurn += 1;
-    player.energy += 1;
-    addRelicTrigger(next, player, 'cp_recursive_axiom');
-    addEvent(next, 'player', 'buff', '递归公理 +1算力');
+  // Recursive Axiom (`cp_recursive_axiom`): every 3 distinct paid-cost cards played, refund 1 Compute (no turn/trigger cap; carries across turns)
+  if (hasActiveRelic(player, 'cp_recursive_axiom')) {
+    const seen = player.recursiveAxiomCosts ?? [];
+    if (!seen.includes(actualPaidCost)) {
+      const nextSeen = [...seen, actualPaidCost];
+      if (nextSeen.length >= 3) {
+        player.recursiveAxiomCosts = [];
+        player.sameCostRefundsThisTurn += 1;
+        player.energy += 1;
+        addRelicTrigger(next, player, 'cp_recursive_axiom');
+        addEvent(next, 'player', 'buff', '递归公理 +1算力');
+      } else {
+        player.recursiveAxiomCosts = nextSeen;
+      }
+    }
   }
 
   // INT4 Blood Quant (`cp_fp4_blood`): playing original base cost >= 2 costs 2 HP (min 1)

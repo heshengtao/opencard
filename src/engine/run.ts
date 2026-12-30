@@ -95,9 +95,8 @@ export function createInitialRun(
     upgraded: false,
   }));
   const startingRelicId = opts?.startingRelicId ?? char.startingRelicId;
-  const maxHp = char.maxHp + (startingRelicId === 'arch_seal' ? 6 : 0);
 
-  return {
+  let run: RunState = {
     version: 4,
     seed,
     rngState: seed >>> 0 || 1337,
@@ -109,12 +108,12 @@ export function createInitialRun(
     phase: 'map',
     selectedCharacterId: characterId,
     characterId,
-    hp: maxHp,
-    maxHp,
+    hp: char.maxHp,
+    maxHp: char.maxHp,
     baseEnergy: char.baseEnergy,
     gold: 95,
     deck,
-    relics: [startingRelicId],
+    relics: [],
     exhaustedRelics: [],
     relicCharges: {},
     runCounters: {},
@@ -148,6 +147,7 @@ export function createInitialRun(
       bossesDefeated: 0,
     },
   };
+  return equipRelicOntoRun(run, startingRelicId);
 }
 
 export function createDailyRun(dateStr: string = getDailyDateString()): RunState {

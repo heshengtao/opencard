@@ -768,6 +768,7 @@ export interface PlayerState {
   /** v2.1 Checkpoint Overhaul lightweight battle tracking fields */
   lastCardDefIdThisTurn: string | null;
   sameCostRefundsThisTurn: number;
+  recursiveAxiomCosts?: number[];
   selfAttentionDoubledThisTurn: boolean;
   attentionOnPlayCountThisTurn: number;
   prevTurnRemainingHandCount: number | null;
