@@ -8,7 +8,7 @@ import type { ActNumber, EnemyDef } from '../types';
  * - Act III (AI 经典科幻与终极奇点): 8 Normal + 4 Elite + 2 Boss = 14
  * - Special (地图特殊遭遇):            2 (Mimic Chest + Black-Market GPU Bandit)
  *
- * New enemies temporarily reuse existing `/assets/enemies/*.webp` sprites until custom art is generated.
+ * Every enemy and summon entry uses its own bespoke `/assets/enemies/*.webp` sprite.
  */
 export const ENEMIES: Record<string, EnemyDef> = {
   // =========================================================================
@@ -101,7 +101,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     maxHp: 40,
     tier: 'normal',
     act: 1,
-    sprite: '/assets/enemies/enemy_crawler_drone.webp',
+    sprite: '/assets/enemies/enemy_popup_adware.webp',
     motif: 'crawler',
     traits: [{ id: 'popup_hand', value: 1 }],
     intents: [
@@ -117,7 +117,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     maxHp: 44,
     tier: 'normal',
     act: 1,
-    sprite: '/assets/enemies/enemy_overfit_sentinel.webp',
+    sprite: '/assets/enemies/enemy_zeno_turtle.webp',
     motif: 'sentinel',
     traits: [{ id: 'max_hits_turn', value: 3 }],
     intents: [
@@ -133,7 +133,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     maxHp: 42,
     tier: 'normal',
     act: 1,
-    sprite: '/assets/enemies/origami_sentinel_v3.webp',
+    sprite: '/assets/enemies/enemy_pdd_slash.webp',
     motif: 'grimoire',
     traits: [{ id: 'max_single_hit', value: 8 }],
     intents: [
@@ -187,7 +187,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     act: 1,
     taunt: true,
     startingBlock: 14,
-    sprite: '/assets/enemies/enemy_overfit_sentinel.webp',
+    sprite: '/assets/enemies/enemy_trinity_pack.webp',
     motif: 'sentinel',
     traits: [{ id: 'taunt_tank', value: 8 }],
     intents: [
@@ -241,7 +241,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     hpBars: 2,
     tier: 'boss',
     act: 1,
-    sprite: '/assets/enemies/boss_alignment_core.webp',
+    sprite: '/assets/enemies/boss_closeai_paywall.webp',
     arenaBg: '/assets/bg/boss_alignment_arena.webp',
     motif: 'boss_alignment',
     traits: [{ id: 'multi_hp_bars', value: 2 }, { id: 'lock_rarity', value: 1 }],
@@ -299,7 +299,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     maxHp: 54,
     tier: 'normal',
     act: 2,
-    sprite: '/assets/enemies/enemy_hallucination_loom.webp',
+    sprite: '/assets/enemies/enemy_first_bug_moth.webp',
     motif: 'weaver',
     traits: [{ id: 'poison_draw', value: 2 }],
     intents: [
@@ -315,7 +315,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     maxHp: 62,
     tier: 'normal',
     act: 2,
-    sprite: '/assets/enemies/enemy_redteam_arbiter.webp',
+    sprite: '/assets/enemies/enemy_copyright_porcupine.webp',
     motif: 'arbiter',
     traits: [{ id: 'escalating_thorns', value: 3, secondaryValue: 1 }],
     intents: [
@@ -331,7 +331,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     maxHp: 58,
     tier: 'normal',
     act: 2,
-    sprite: '/assets/enemies/enemy_crawler_drone.webp',
+    sprite: '/assets/enemies/enemy_maxwell_guard.webp',
     motif: 'crawler',
     traits: [{ id: 'guardrail_refresh', value: 2 }],
     intents: [
@@ -346,7 +346,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     maxHp: 56,
     tier: 'normal',
     act: 2,
-    sprite: '/assets/enemies/enemy_token_thief.webp',
+    sprite: '/assets/enemies/enemy_recalled_msg.webp',
     motif: 'thief',
     traits: [{ id: 'discard_hand', value: 1 }],
     intents: [
@@ -362,7 +362,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     maxHp: 52,
     tier: 'normal',
     act: 2,
-    sprite: '/assets/enemies/origami_sentinel_v3.webp',
+    sprite: '/assets/enemies/enemy_tamagotchi_pet.webp',
     motif: 'grimoire',
     traits: [{ id: 'exp_level_up', value: 4 }],
     intents: [
@@ -378,7 +378,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     maxHp: 58,
     tier: 'normal',
     act: 2,
-    sprite: '/assets/enemies/enemy_prompt_hydra.webp',
+    sprite: '/assets/enemies/enemy_y2k_worm.webp',
     motif: 'hydra',
     traits: [{ id: 'gradient_dot', value: 3 }],
     intents: [
@@ -397,7 +397,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     tier: 'elite',
     act: 2,
     innateElement: 'thermal',
-    sprite: '/assets/enemies/enemy_latency_turret.webp',
+    sprite: '/assets/enemies/enemy_tesla_lab.webp',
     motif: 'turret',
     traits: [{ id: 'elemental_core', value: 1 }],
     intents: [
@@ -412,7 +412,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     maxHp: 42,
     tier: 'elite',
     act: 2,
-    sprite: '/assets/enemies/enemy_hallucination_loom.webp',
+    sprite: '/assets/enemies/enemy_voltron_outsourcing.webp',
     motif: 'weaver',
     traits: [{ id: 'moe_fuse', value: 3 }],
     intents: [
@@ -428,7 +428,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     tier: 'elite',
     act: 2,
     startingBlock: 16,
-    sprite: '/assets/enemies/enemy_redteam_arbiter.webp',
+    sprite: '/assets/enemies/enemy_parental_lock.webp',
     motif: 'arbiter',
     traits: [{ id: 'mute_relics', value: 2 }],
     intents: [
@@ -444,7 +444,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     maxHp: 54,
     tier: 'elite',
     act: 2,
-    sprite: '/assets/enemies/enemy_context_page.webp',
+    sprite: '/assets/enemies/enemy_schrodinger_twins.webp',
     motif: 'page',
     traits: [{ id: 'twin_revive', value: 1 }],
     intents: [
@@ -484,7 +484,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     hpBars: 3,
     tier: 'boss',
     act: 2,
-    sprite: '/assets/enemies/boss_benchmark_overlord.webp',
+    sprite: '/assets/enemies/boss_t1000.webp',
     arenaBg: '/assets/bg/boss_overlord_arena.webp',
     motif: 'boss_overlord',
     traits: [{ id: 't1000_tri_form', value: 3 }],
@@ -512,7 +512,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     maxHp: 74,
     tier: 'normal',
     act: 3,
-    sprite: '/assets/enemies/enemy_crawler_drone.webp',
+    sprite: '/assets/enemies/enemy_c_drive_shredder.webp',
     motif: 'crawler',
     traits: [{ id: 'archive_draw', value: 2 }],
     intents: [
@@ -527,7 +527,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     maxHp: 64,
     tier: 'normal',
     act: 3,
-    sprite: '/assets/enemies/enemy_hydra_alpha.webp',
+    sprite: '/assets/enemies/enemy_spaghetti_code.webp',
     motif: 'hydra',
     traits: [{ id: 'deck_bloat_scale', value: 12, secondaryValue: 2 }],
     intents: [
@@ -543,7 +543,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     maxHp: 68,
     tier: 'normal',
     act: 3,
-    sprite: '/assets/enemies/enemy_token_thief.webp',
+    sprite: '/assets/enemies/enemy_pirate_scraper.webp',
     motif: 'thief',
     traits: [{ id: 'steal_card', value: 1 }],
     intents: [
@@ -559,7 +559,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     maxHp: 70,
     tier: 'normal',
     act: 3,
-    sprite: '/assets/enemies/enemy_hallucination_loom.webp',
+    sprite: '/assets/enemies/enemy_read_nonsense.webp',
     motif: 'weaver',
     traits: [{ id: 'morph_hand', value: 2 }],
     intents: [
@@ -574,7 +574,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     maxHp: 76,
     tier: 'normal',
     act: 3,
-    sprite: '/assets/enemies/enemy_redteam_arbiter.webp',
+    sprite: '/assets/enemies/enemy_anti_spam_guard.webp',
     motif: 'arbiter',
     traits: [{ id: 'card_play_cap', value: 4 }],
     intents: [
@@ -590,7 +590,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     maxHp: 72,
     tier: 'normal',
     act: 3,
-    sprite: '/assets/enemies/enemy_overfit_sentinel.webp',
+    sprite: '/assets/enemies/enemy_trisolaran_dry.webp',
     motif: 'sentinel',
     traits: [{ id: 'cold_start_shell', value: 75, secondaryValue: 5 }],
     intents: [
@@ -606,7 +606,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     maxHp: 66,
     tier: 'normal',
     act: 3,
-    sprite: '/assets/enemies/enemy_prompt_hydra.webp',
+    sprite: '/assets/enemies/enemy_two_dim_foil.webp',
     motif: 'hydra',
     traits: [{ id: 'blackwall_corrode', value: 1 }, { id: 'death_curse', value: 2 }],
     intents: [
@@ -621,7 +621,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     maxHp: 85,
     tier: 'normal',
     act: 3,
-    sprite: '/assets/enemies/enemy_latency_turret.webp',
+    sprite: '/assets/enemies/enemy_bounty_airdrop.webp',
     motif: 'turret',
     traits: [{ id: 'bounty_countdown', value: 3 }],
     intents: [
@@ -639,7 +639,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     maxHp: 118,
     tier: 'elite',
     act: 3,
-    sprite: '/assets/enemies/boss_alignment_core.webp',
+    sprite: '/assets/enemies/enemy_edge_of_tomorrow.webp',
     motif: 'boss_alignment',
     traits: [{ id: 'time_rewind', value: 3 }],
     intents: [
@@ -655,7 +655,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     maxHp: 122,
     tier: 'elite',
     act: 3,
-    sprite: '/assets/enemies/enemy_hallucination_loom.webp',
+    sprite: '/assets/enemies/enemy_ghost_puppeteer.webp',
     motif: 'weaver',
     traits: [{ id: 'steal_power', value: 4 }],
     intents: [
@@ -671,7 +671,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     maxHp: 108,
     tier: 'elite',
     act: 3,
-    sprite: '/assets/enemies/boss_benchmark_overlord.webp',
+    sprite: '/assets/enemies/enemy_kpi_boss_inspector.webp',
     motif: 'boss_overlord',
     traits: [{ id: 'moss_kpi', value: 1 }],
     intents: [
@@ -687,7 +687,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     maxHp: 999,
     tier: 'elite',
     act: 3,
-    sprite: '/assets/enemies/enemy_hydra_alpha.webp',
+    sprite: '/assets/enemies/enemy_trisolaran_droplet.webp',
     motif: 'hydra',
     traits: [{ id: 'invincible_survival', value: 4 }],
     intents: [
@@ -724,7 +724,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     hpBars: 3,
     tier: 'boss',
     act: 3,
-    sprite: '/assets/enemies/boss_429_v3.webp',
+    sprite: '/assets/enemies/boss_hal_singularity.webp',
     arenaBg: '/assets/bg/boss_429_arena.webp',
     motif: 'boss_429',
     traits: [{ id: 'hal_tri_singularity', value: 3 }],
@@ -753,7 +753,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     tier: 'elite',
     act: 'special',
     startingBlock: 18,
-    sprite: '/assets/enemies/enemy_crawler_drone.webp',
+    sprite: '/assets/enemies/enemy_mimic_chest.webp',
     motif: 'crawler',
     traits: [{ id: 'mimic_ambush', value: 1 }],
     intents: [
@@ -769,7 +769,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     maxHp: 62,
     tier: 'normal',
     act: 'special',
-    sprite: '/assets/enemies/enemy_token_thief.webp',
+    sprite: '/assets/enemies/enemy_gpu_bandit.webp',
     motif: 'thief',
     traits: [{ id: 'gold_bandit_flee', value: 3 }],
     intents: [
@@ -791,7 +791,7 @@ export const SUMMON_ENEMIES: Record<string, EnemyDef> = {
     title: '分片 · 不存在的参考文献',
     maxHp: 18,
     tier: 'normal',
-    sprite: '/assets/enemies/enemy_context_page.webp',
+    sprite: '/assets/enemies/enemy_hallucination_shard.webp',
     motif: 'page',
     traits: [{ id: 'shard_link', value: 50 }],
     intents: [
@@ -806,7 +806,7 @@ export const SUMMON_ENEMIES: Record<string, EnemyDef> = {
     title: '精英 · 叠过载高爆发',
     maxHp: 36,
     tier: 'elite',
-    sprite: '/assets/enemies/enemy_latency_turret.webp',
+    sprite: '/assets/enemies/enemy_trinity_mage.webp',
     motif: 'turret',
     intents: [
       { type: 'overclock', value: 2, label: '提示词咏唱（过载+2）' },
@@ -819,7 +819,7 @@ export const SUMMON_ENEMIES: Record<string, EnemyDef> = {
     title: '精英 · 治疗并驱散眩晕',
     maxHp: 34,
     tier: 'elite',
-    sprite: '/assets/enemies/origami_sentinel_v3.webp',
+    sprite: '/assets/enemies/enemy_trinity_healer.webp',
     motif: 'grimoire',
     traits: [{ id: 'ally_healer', value: 10 }],
     intents: [
@@ -835,7 +835,7 @@ export const SUMMON_ENEMIES: Record<string, EnemyDef> = {
     maxHp: 42,
     tier: 'elite',
     innateElement: 'cryo',
-    sprite: '/assets/enemies/enemy_crawler_drone.webp',
+    sprite: '/assets/enemies/enemy_el_cryo_pump.webp',
     motif: 'crawler',
     traits: [{ id: 'elemental_core', value: 1 }],
     intents: [
@@ -850,7 +850,7 @@ export const SUMMON_ENEMIES: Record<string, EnemyDef> = {
     maxHp: 44,
     tier: 'elite',
     innateElement: 'volt',
-    sprite: '/assets/enemies/enemy_redteam_arbiter.webp',
+    sprite: '/assets/enemies/enemy_el_volt_rack.webp',
     motif: 'arbiter',
     traits: [{ id: 'elemental_core', value: 1 }],
     intents: [
@@ -865,7 +865,7 @@ export const SUMMON_ENEMIES: Record<string, EnemyDef> = {
     title: '精英 · 合体部件（反伤）',
     maxHp: 38,
     tier: 'elite',
-    sprite: '/assets/enemies/enemy_overfit_sentinel.webp',
+    sprite: '/assets/enemies/enemy_voltron_backend.webp',
     motif: 'sentinel',
     traits: [{ id: 'escalating_thorns', value: 2, secondaryValue: 1 }],
     intents: [
@@ -879,7 +879,7 @@ export const SUMMON_ENEMIES: Record<string, EnemyDef> = {
     title: '精英 · 合体部件（涨费）',
     maxHp: 36,
     tier: 'elite',
-    sprite: '/assets/enemies/enemy_token_thief.webp',
+    sprite: '/assets/enemies/enemy_voltron_ops.webp',
     motif: 'thief',
     traits: [{ id: 'token_siphon', value: 8 }],
     intents: [
@@ -893,7 +893,7 @@ export const SUMMON_ENEMIES: Record<string, EnemyDef> = {
     title: '精英 · 强行合体最终态',
     maxHp: 130,
     tier: 'elite',
-    sprite: '/assets/enemies/boss_429_v3.webp',
+    sprite: '/assets/enemies/enemy_voltron_merged.webp',
     motif: 'boss_429',
     traits: [{ id: 'escalating_thorns', value: 3, secondaryValue: 1 }, { id: 'token_siphon', value: 10 }],
     intents: [
@@ -908,7 +908,7 @@ export const SUMMON_ENEMIES: Record<string, EnemyDef> = {
     title: '精英 · 不同步击杀会复活',
     maxHp: 54,
     tier: 'elite',
-    sprite: '/assets/enemies/enemy_context_page.webp',
+    sprite: '/assets/enemies/enemy_twin_muffin.webp',
     motif: 'page',
     traits: [{ id: 'twin_revive', value: 1 }],
     intents: [

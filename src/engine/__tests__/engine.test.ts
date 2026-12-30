@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   beginEndPlayerTurnPhase,
@@ -27,7 +29,7 @@ import {
   ANCIENT_PIONEERS,
   CHECKPOINT_OPTIONS,
 } from '../data/checkpoints';
-import { BOSS_IDS, ELITE_ENCOUNTERS, ENEMIES, NORMAL_ENCOUNTERS } from '../data/enemies';
+import { BOSS_IDS, ELITE_ENCOUNTERS, ENEMIES, NORMAL_ENCOUNTERS, SUMMON_ENEMIES } from '../data/enemies';
 import { EVENTS } from '../data/events';
 import { extractCardKeywords, KEYWORDS, tokenizeDescription } from '../data/keywords';
 import { getEligibleRelicsForRun, RELICS } from '../data/relics';
@@ -123,13 +125,27 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     expect(CARDS.ds_overclock_sandbox.name).toBe('大铁盆防御');
     expect(CARDS.ds_retry_burst.name).toBe('请重试');
 
-    // All 44 main compendium enemies have valid sprite paths, 8N+4E+2B per-Act structure,
-    // AND strictly zero overlapping trait IDs across the entire main compendium!
+    // All 44 main compendium enemies + 9 summons have unique existing sprite files,
+    // 8N+4E+2B per-Act structure, and strictly zero overlapping trait IDs across the main compendium!
     const allEnemies = Object.values(ENEMIES);
+    const allSummons = Object.values(SUMMON_ENEMIES);
     expect(allEnemies.length).toBe(44);
+    expect(allSummons.length).toBe(9);
     const seenTraits = new Map<string, string>();
-    for (const e of allEnemies) {
+    const seenSprites = new Map<string, string>();
+    for (const e of [...allEnemies, ...allSummons]) {
       expect(e.sprite, `Missing sprite for ${e.id}`).toBeTruthy();
+      expect(
+        fs.existsSync(path.join(process.cwd(), 'public', e.sprite!.replace(/^\/+/, ''))),
+        `Sprite file missing on disk for ${e.id}: ${e.sprite}`
+      ).toBe(true);
+      expect(
+        seenSprites.has(e.sprite!),
+        `Duplicate sprite "${e.sprite}" shared by ${seenSprites.get(e.sprite!)} and ${e.id}`
+      ).toBe(false);
+      seenSprites.set(e.sprite!, e.id);
+    }
+    for (const e of allEnemies) {
       expect((e.traits ?? []).length, `Enemy ${e.id} must have >=1 unique trait`).toBeGreaterThanOrEqual(1);
       for (const tr of e.traits ?? []) {
         expect(

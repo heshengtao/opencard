@@ -299,7 +299,22 @@ export interface UIMessages {
     tabCards: string;
     tabPlugins: string;
     tabAffixes: string;
+    tabEnemies: string;
     tabKeywords: string;
+    enemyRuleBanner: string;
+    enemyTierLabels: Record<'all' | 'boss' | 'elite' | 'normal' | 'summon', string>;
+    enemyActLabels: Record<'all' | 'act1' | 'act2' | 'act3' | 'special' | 'summon', string>;
+    enemySearchPlaceholder: string;
+    emptyEnemies: string;
+    enemyHpBars: (n: number) => string;
+    enemyStartBlock: (n: number) => string;
+    enemyTaunt: string;
+    enemyTraitsHeading: string;
+    enemyIntentsHeading: string;
+    enemyPhaseLabels: { p1: string; p2: string; p3: string };
+    enemyCloseDetail: string;
+    enemySpecialSectionTitle: string;
+    enemySummonSectionTitle: string;
     affixRuleBanner: string;
     affixRarityLabels: Record<'mythic' | 'legendary' | 'epic' | 'rare' | 'common', string>;
     neutralFilter: string;
@@ -1003,7 +1018,35 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       tabCards: '提示词图鉴',
       tabPlugins: '插件',
       tabAffixes: '词条',
+      tabEnemies: '敌方档案',
       tabKeywords: '快捷指令',
+      enemyRuleBanner: '高塔全敌方单位图鉴 · 收录 44 名主线/特殊敌人与 9 名召唤分片，点击任意档案可检视完整立绘、机制与行动循环',
+      enemyTierLabels: {
+        all: '全部层级',
+        boss: '终极首领',
+        elite: '红队精英',
+        normal: '常规评测',
+        summon: '召唤分片',
+      },
+      enemyActLabels: {
+        all: '全章节',
+        act1: '第一章',
+        act2: '第二章',
+        act3: '第三章',
+        special: '特殊遭遇',
+        summon: '召唤/合体',
+      },
+      enemySearchPlaceholder: '搜索敌人名称、副标题或机制…',
+      emptyEnemies: '当前筛选条件下没有匹配的敌方单位',
+      enemyHpBars: (n) => `${n} 血条`,
+      enemyStartBlock: (n) => `开局 +${n} 甲`,
+      enemyTaunt: '嘲讽前排',
+      enemyTraitsHeading: '核心机制 // TRAITS',
+      enemyIntentsHeading: '行动循环 // INTENT CYCLE',
+      enemyPhaseLabels: { p1: '一阶段', p2: '二阶段', p3: '三阶段' },
+      enemyCloseDetail: '关闭档案',
+      enemySpecialSectionTitle: '特殊遭遇',
+      enemySummonSectionTitle: '召唤与合体单位',
       affixRuleBanner: '通用永久增益贴纸 · 每张牌默认最多挂载 2 个不同词条（神话「极限超频」可解除上限）',
       affixRarityLabels: {
         mythic: '神话词条',
@@ -1778,7 +1821,35 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       tabCards: 'Prompt Cards',
       tabPlugins: 'Plugins',
       tabAffixes: 'Affixes',
+      tabEnemies: 'Enemies',
       tabKeywords: 'Commands',
+      enemyRuleBanner: 'Full Tower Hostile Compendium · 44 main & special foes + 9 summons. Select any dossier to inspect full art, traits & intent cycle.',
+      enemyTierLabels: {
+        all: 'All Tiers',
+        boss: 'Bosses',
+        elite: 'Elites',
+        normal: 'Normal',
+        summon: 'Summons',
+      },
+      enemyActLabels: {
+        all: 'All Acts',
+        act1: 'Act I',
+        act2: 'Act II',
+        act3: 'Act III',
+        special: 'Special',
+        summon: 'Summons',
+      },
+      enemySearchPlaceholder: 'Search enemy name, subtitle or trait…',
+      emptyEnemies: 'No hostile units match the current filters.',
+      enemyHpBars: (n) => `${n} HP Bars`,
+      enemyStartBlock: (n) => `Start +${n} Armor`,
+      enemyTaunt: 'TAUNT',
+      enemyTraitsHeading: 'CORE TRAITS',
+      enemyIntentsHeading: 'INTENT CYCLE',
+      enemyPhaseLabels: { p1: 'Phase 1', p2: 'Phase 2', p3: 'Phase 3' },
+      enemyCloseDetail: 'Close Dossier',
+      enemySpecialSectionTitle: 'Special Encounters',
+      enemySummonSectionTitle: 'Summons & Combined Units',
       affixRuleBanner: 'Universal permanent buff stickers · Default cap 2 unique affixes per card (Mythic Limitless Overclock removes the cap)',
       affixRarityLabels: {
         mythic: 'Mythic Affix',

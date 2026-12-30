@@ -10,10 +10,11 @@ import { ArkFrame, PORTRAIT_CROP } from './ArkShapes';
 import { CardZoomModal } from './CardZoomModal';
 import { CardView, VinylHoloSticker } from './CardView';
 import { CropMarks, V2GeometricBackdrop } from './EditorialDecor';
+import { EnemyCompendiumView } from './EnemyCompendiumView';
 import { RelicBadge } from './GameArtUI';
 import { SettingsButton } from './SettingsButton';
 
-type Tab = 'cards' | 'relics' | 'affixes' | 'keywords';
+type Tab = 'cards' | 'relics' | 'affixes' | 'enemies' | 'keywords';
 type OwnerFilter = 'all' | CharacterId | 'neutral';
 
 const RARITY_DOTS: { id: CardRarity; dot: string }[] = [
@@ -391,12 +392,13 @@ export function KnowledgeBaseScreen({ onBack }: { onBack: () => void }) {
           </div>
 
           {/* Asymmetric Beveled Closed-Outline Arknights Tabs */}
-          <nav className="mt-2 flex flex-nowrap items-center gap-1.5 sm:mt-3 sm:gap-3">
+          <nav className="no-scrollbar mt-2 flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 sm:mt-3 sm:gap-2.5">
             {(
               [
                 { id: 'cards', label: ui.knowledge.tabCards },
                 { id: 'relics', label: ui.knowledge.tabPlugins },
                 { id: 'affixes', label: ui.knowledge.tabAffixes },
+                { id: 'enemies', label: ui.knowledge.tabEnemies },
                 { id: 'keywords', label: ui.knowledge.tabKeywords },
               ] as const
             ).map((item) => {
@@ -405,7 +407,7 @@ export function KnowledgeBaseScreen({ onBack }: { onBack: () => void }) {
                 <button
                   key={item.id}
                   onClick={() => setTab(item.id)}
-                  className="cursor-pointer transition-transform hover:-translate-y-0.5"
+                  className="shrink-0 cursor-pointer transition-transform hover:-translate-y-0.5"
                 >
                   <ArkFrame
                     shape="bevel-tab"
@@ -414,7 +416,7 @@ export function KnowledgeBaseScreen({ onBack }: { onBack: () => void }) {
                     strokeWidth={1.3}
                     cornerAccent={active ? 'yellow-bottom' : 'none'}
                     shadow={active ? 'drop-shadow(0 4px 10px rgba(24,26,31,0.18))' : undefined}
-                    className="h-[34px] min-w-0 flex-1 md:h-[40px] md:min-w-[164px] md:flex-none"
+                    className="h-[34px] min-w-0 md:h-[40px] md:min-w-[144px]"
                   >
                     <span
                       className="whitespace-nowrap px-1.5 text-[11px] font-black tracking-[0.03em] sm:px-5 sm:text-[13px] md:px-7 md:text-[14px] md:tracking-[0.08em]"
@@ -854,6 +856,8 @@ export function KnowledgeBaseScreen({ onBack }: { onBack: () => void }) {
             })}
           </div>
         )}
+
+        {tab === 'enemies' && <EnemyCompendiumView compact={compact} />}
 
         {tab === 'keywords' && (
           <div className="space-y-8 pb-14">

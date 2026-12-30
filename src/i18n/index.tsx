@@ -10,7 +10,7 @@ import type {
   AncientPioneerDef,
   CheckpointOptionDef,
 } from '../engine/data/checkpoints';
-import { ENEMIES } from '../engine/data/enemies';
+import { ENEMIES, SUMMON_ENEMIES } from '../engine/data/enemies';
 import { getEventDef } from '../engine/data/events';
 import { KEYWORDS } from '../engine/data/keywords';
 import type { KeywordDef } from '../engine/data/keywords';
@@ -564,7 +564,10 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       tRelicShortTag: (relicId) => localizeRelicShortTag(relicId, locale),
       tKeyword: (kw) => localizeKeyword(kw, locale),
       tKeywords: () => getLocalizedKeywords(locale),
-      tEnemy: (defId) => (ENEMIES[defId] ? localizeEnemy(ENEMIES[defId], locale) : undefined),
+      tEnemy: (defId) => {
+        const raw = ENEMIES[defId] ?? SUMMON_ENEMIES[defId];
+        return raw ? localizeEnemy(raw, locale) : undefined;
+      },
       tEnemyIntentLabel: (defId, intentIndex, fallbackLabel) =>
         localizeEnemyIntentLabel(defId, intentIndex, fallbackLabel, locale),
       tEvent: (eventId) => localizeEvent(getEventDef(eventId), locale),
@@ -596,7 +599,7 @@ export function useI18n(): I18nContextValue {
       tRelicShortTag: (relicId) => localizeRelicShortTag(relicId, locale),
       tKeyword: (kw) => kw,
       tKeywords: () => KEYWORDS,
-      tEnemy: (defId) => ENEMIES[defId],
+      tEnemy: (defId) => ENEMIES[defId] ?? SUMMON_ENEMIES[defId],
       tEnemyIntentLabel: (_defId, _idx, fb) => fb,
       tEvent: (eventId) => getEventDef(eventId),
       tCharacter: (charId) => getCharacterDef(charId),

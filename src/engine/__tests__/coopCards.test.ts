@@ -153,7 +153,6 @@ describe('Co-op support card catalog and discovery', () => {
 
   it('gives every card in the catalog its own registered illustration file', () => {
     for (const def of Object.values(CARDS)) {
-      if (def.id === 'cp_live_mirror_blank') continue; // transient blank mirror placeholder uses shared spark motif
       expect(CUSTOM_CARD_ART_IDS.has(def.id), `unregistered card art: ${def.id}`).toBe(true);
       expect(
         fs.existsSync(path.join(process.cwd(), 'public/assets/cards/art', `${def.id}.webp`)),

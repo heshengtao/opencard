@@ -16,6 +16,7 @@ export const CUSTOM_CARD_ART_IDS: ReadonlySet<string> = new Set<string>([
   'coop_shared_context',
   'coop_shield_link',
   'coop_sync_pulse',
+  'cp_live_mirror_blank',
   'ds_abyss_echo_power',
   'ds_archive_echo',
   'ds_background_cluster',
