@@ -1,5 +1,5 @@
 import { pickOneDeterministic } from '../rng';
-import type { AffixRarity, CardAffixDef, CardAffixId, CardInstance } from '../types';
+import type { AffixRarity, CardAffixDef, CardAffixId, CardEffect, CardInstance } from '../types';
 import { getCardDef } from './cards';
 
 export const MAX_DEFAULT_CARD_AFFIXES = 2;
@@ -573,4 +573,130 @@ export function rollWeightedAffix(
   }
   const picked = pickOneDeterministic(chosen.ids, nextS);
   return { affixId: picked.item, state: picked.state };
+}
+
+type AffixLocale = 'zh-CN' | 'en';
+
+const STATIC_AFFIX_CLAUSES: Record<
+  Exclude<CardAffixId, 'affix_system' | 'affix_retain' | 'affix_sharp' | 'affix_pierce'>,
+  { zh: string; en: string }
+> = {
+  affix_overclock_limit: { zh: '词条上限解除', en: 'Unlimited affixes' },
+  affix_double: { zh: '效果触发两次', en: 'Triggers twice' },
+  affix_zero_cost: { zh: '基础费用恒为 0', en: 'Base cost is 0' },
+  affix_energy_save: { zh: '基础费用永久 -1', en: 'Base cost -1' },
+  affix_mirror: { zh: '首打生成 0 费临时归档镜像', en: '1st play: add 0-cost Archive mirror' },
+  affix_guardrail: { zh: '首打获得 1 层护栏', en: '1st play: gain 1 Guardrail' },
+  affix_top_deck: { zh: '打出后回抽牌堆顶(1次/回合)', en: 'Return to top of draw pile (1/turn)' },
+  affix_stun: { zh: '首打令目标眩晕 1 回合', en: '1st play: Stun target 1 turn' },
+  affix_quick_draw: { zh: '抽 1 张牌', en: 'Draw 1 card' },
+  affix_recharge: { zh: '首打获得 1 点算力', en: '1st play: gain 1 Compute' },
+  affix_enchant: { zh: '施加 2 层随机元素', en: 'Apply 2 random Elements' },
+  affix_vampire: { zh: '首打回复 3 点生命', en: '1st play: heal 3 HP' },
+  affix_gold_rush: { zh: '首打获得 8 金币', en: '1st play: gain 8 Gold' },
+  affix_grow: { zh: '每次打出本场直接伤害与护甲 +2', en: 'After play: +2 dmg & Armor this battle' },
+  affix_light_t1: { zh: '第 1 回合费用 -1', en: 'Costs -1 on Turn 1' },
+  affix_prefetch: { zh: '抽到时获得 3 点护甲', en: 'On draw: gain 3 Armor' },
+  affix_fortify: { zh: '额外获得 3 点护甲', en: 'Gain 3 Armor' },
+  affix_splash: { zh: '对所有敌人造成 2 点伤害', en: 'Deal 2 damage to all enemies' },
+  affix_thorns: { zh: '本回合获得 3 层反击', en: 'Gain 3 Counter this turn' },
+  affix_thermal: { zh: '施加 1 层过热', en: 'Apply 1 Overheat' },
+  affix_cryo: { zh: '施加 1 层冰冻', en: 'Apply 1 Freeze' },
+  affix_volt: { zh: '施加 1 层触电', en: 'Apply 1 Shock' },
+  affix_virus: { zh: '施加 1 层病毒', en: 'Apply 1 Virus' },
+  affix_expose: { zh: '施加 1 层暴露', en: 'Apply 1 Exposed' },
+  affix_focus: { zh: '施加 1 层注意力', en: 'Apply 1 Attention' },
+  affix_cleanse: { zh: '清除 1 层自身元素异常(无则+2护甲)', en: 'Cleanse 1 self Element (or +2 Armor)' },
+  affix_smooth: { zh: '首打额外抽 1 张牌', en: '1st play: draw 1 extra card' },
+};
+
+/**
+ * Formats a card's displayed description so attached affixes accurately match
+ * their runtime effects in `battle.ts`, in both `zh-CN` and `en`.
+ */
+export function formatCardDescriptionWithAffixes(
+  baseDescription: string,
+  params: {
+    affixes: CardAffixId[];
+    effects: CardEffect[];
+    locale?: AffixLocale;
+  }
+): string {
+  const { affixes, effects } = params;
+  if (!affixes || affixes.length === 0) return baseDescription;
+  const isEn = params.locale === 'en';
+  let desc = baseDescription.trim();
+  const ordered = sortAffixIds(Array.from(new Set(affixes)));
+
+  const directDmgEffects = effects.filter(
+    (e) => e.type === 'damage' || e.type === 'damage_all' || e.type === 'damage_random'
+  );
+  const hasDirectDamage = directDmgEffects.length > 0;
+  let prependSystem = false;
+  const clauses: string[] = [];
+
+  for (const id of ordered) {
+    if (id === 'affix_system') {
+      const alreadyHas = isEn ? /(?:^|[.!?]\s*)system\b/i.test(desc) : desc.includes('系统');
+      if (!alreadyHas) prependSystem = true;
+      continue;
+    }
+    if (id === 'affix_retain') {
+      const alreadyHas = isEn ? /\bpinned\b/i.test(desc) : desc.includes('常驻');
+      if (!alreadyHas) clauses.push(isEn ? 'Pinned' : '常驻');
+      continue;
+    }
+    if (id === 'affix_sharp') {
+      if (hasDirectDamage) {
+        let replaced = false;
+        if (directDmgEffects.length === 1 && directDmgEffects[0].value > 0) {
+          const baseVal = directDmgEffects[0].value;
+          const boosted = baseVal + 3;
+          if (isEn) {
+            const re = new RegExp(`\\b(deals?\\s+)${baseVal}(\\s+damage)\\b`, 'i');
+            if (re.test(desc)) {
+              desc = desc.replace(re, `$1${boosted}$2`);
+              replaced = true;
+            }
+          } else {
+            const re = new RegExp(`(造成\\s*)${baseVal}(\\s*点伤害)`);
+            if (re.test(desc)) {
+              desc = desc.replace(re, `$1${boosted}$2`);
+              replaced = true;
+            }
+          }
+        }
+        if (!replaced) {
+          clauses.push(isEn ? 'Direct damage +3' : '直接伤害 +3');
+        }
+      } else {
+        clauses.push(isEn ? 'Deal 3 damage to a random enemy' : '对随机敌人造成 3 点伤害');
+      }
+      continue;
+    }
+    if (id === 'affix_pierce') {
+      if (hasDirectDamage) {
+        clauses.push(isEn ? 'Ignores Armor' : '伤害无视护甲');
+      } else {
+        clauses.push(isEn ? 'Deal 6 piercing damage to a random enemy' : '对随机敌人造成 6 点穿甲伤害');
+      }
+      continue;
+    }
+    clauses.push(isEn ? STATIC_AFFIX_CLAUSES[id].en : STATIC_AFFIX_CLAUSES[id].zh);
+  }
+
+  if (prependSystem) {
+    desc = isEn ? `System. ${desc}` : `系统。${desc}`;
+  }
+
+  if (clauses.length === 0) return desc;
+
+  if (isEn) {
+    if (desc && !/[.!?]$/.test(desc)) desc = `${desc}.`;
+    return `${desc} ${clauses.join('; ')}.`;
+  }
+
+  if (desc && !/[。！？]$/.test(desc)) desc = `${desc}。`;
+  const sep = clauses.length >= 4 ? '·' : '；';
+  return `${desc}${clauses.join(sep)}。`;
 }

@@ -1,7 +1,9 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { CardView } from '../../components/CardView';
+import { buildCardStatusBadges, CardDetailPanels, CardView } from '../../components/CardView';
+import { extractCardKeywords } from '../data/keywords';
+import { localizeResolvedCard } from '../../i18n';
 import {
   endPlayerTurn,
   getCardEffectiveCost,
@@ -313,5 +315,184 @@ describe('Neutral keyword 词条 (Affix) — 31-sticker system', () => {
       })
     );
     expect(compactHtml).toContain('∞·3');
+  });
+
+  it('updates card descriptions accurately for all 31 affixes in both zh-CN and en without double-appending', () => {
+    const damageBaseZh = resolveCard({ uid: 'b_d', defId: 'ds_whale_leap', upgraded: false });
+    const damageBaseEn = localizeResolvedCard(damageBaseZh, 'en');
+    const skillBaseZh = resolveCard({ uid: 'b_s', defId: 'ds_deep_dive', upgraded: false });
+    const skillBaseEn = localizeResolvedCard(skillBaseZh, 'en');
+
+    // Every single one of the 31 affixes produces a meaningful description update in ZH & EN
+    for (const affixId of ALL_AFFIX_IDS) {
+      const zh = resolveCard({
+        uid: `t_${affixId}`,
+        defId: 'ds_whale_leap',
+        upgraded: false,
+        affixes: [affixId],
+      });
+      const en = localizeResolvedCard(zh, 'en');
+      expect(zh.description, `ZH description changed for ${affixId}`).not.toBe(damageBaseZh.description);
+      expect(en.description, `EN description changed for ${affixId}`).not.toBe(damageBaseEn.description);
+      // Calling localizeResolvedCard a second time must not double-append clauses
+      const enAgain = localizeResolvedCard(en, 'en');
+      expect(enAgain.description).toBe(en.description);
+    }
+
+    // affix_sharp: inline +3 on single direct-damage card, extra clause on non-damage card
+    const sharpDmgZh = resolveCard({
+      uid: 'sh_d',
+      defId: 'ds_whale_leap',
+      upgraded: false,
+      affixes: ['affix_sharp'],
+    });
+    const sharpDmgEn = localizeResolvedCard(sharpDmgZh, 'en');
+    expect(sharpDmgZh.description).toContain('造成 9 点伤害');
+    expect(sharpDmgEn.description).toMatch(/deal 9 damage/i);
+
+    const sharpSkillZh = resolveCard({
+      uid: 'sh_s',
+      defId: 'ds_deep_dive',
+      upgraded: false,
+      affixes: ['affix_sharp'],
+    });
+    const sharpSkillEn = localizeResolvedCard(sharpSkillZh, 'en');
+    expect(sharpSkillZh.description).not.toBe(skillBaseZh.description);
+    expect(sharpSkillZh.description).toContain('对随机敌人造成 3 点伤害');
+    expect(sharpSkillEn.description).not.toBe(skillBaseEn.description);
+    expect(sharpSkillEn.description).toContain('Deal 3 damage to a random enemy');
+
+    // affix_pierce: ignores armor on damage card vs 6 piercing dmg on non-damage card
+    const pierceDmgZh = resolveCard({
+      uid: 'pi_d',
+      defId: 'ds_whale_leap',
+      upgraded: false,
+      affixes: ['affix_pierce'],
+    });
+    const pierceDmgEn = localizeResolvedCard(pierceDmgZh, 'en');
+    expect(pierceDmgZh.description).toContain('伤害无视护甲');
+    expect(pierceDmgEn.description).toContain('Ignores Armor');
+
+    const pierceSkillZh = resolveCard({
+      uid: 'pi_s',
+      defId: 'ds_deep_dive',
+      upgraded: false,
+      affixes: ['affix_pierce'],
+    });
+    const pierceSkillEn = localizeResolvedCard(pierceSkillZh, 'en');
+    expect(pierceSkillZh.description).toContain('对随机敌人造成 6 点穿甲伤害');
+    expect(pierceSkillEn.description).toContain('Deal 6 piercing damage to a random enemy');
+
+    // affix_system and affix_retain deduplicate when already present
+    const sysTwice = resolveCard({
+      uid: 'sys_dup',
+      defId: 'ds_whale_leap',
+      upgraded: false,
+      affixes: ['affix_system', 'affix_retain'],
+      forceInnate: true,
+    });
+    expect(sysTwice.description.match(/系统。/g)?.length).toBe(1);
+    expect(sysTwice.description.match(/常驻/g)?.length).toBe(1);
+    const sysTwiceEn = localizeResolvedCard(sysTwice, 'en');
+    expect(sysTwiceEn.description.match(/System\./g)?.length).toBe(1);
+    expect(sysTwiceEn.description.match(/Pinned/g)?.length).toBe(1);
+  });
+
+  it('reserves outer box space for protruding stickers by default and preserves canonical box in bleed mode', () => {
+    const reserveHtml = renderToStaticMarkup(
+      createElement(CardView, {
+        instance: {
+          uid: 'res_1',
+          defId: 'ds_whale_leap',
+          upgraded: false,
+          affixes: ['affix_overclock_limit', 'affix_double', 'affix_mirror', 'affix_fortify'],
+        },
+        scale: 1,
+        playable: true,
+        showKeywords: false,
+      })
+    );
+    expect(reserveHtml).toContain('data-sticker-space="reserve"');
+    expect(reserveHtml).toContain('width:286px');
+    expect(reserveHtml).toContain('height:382px');
+
+    const bleedHtml = renderToStaticMarkup(
+      createElement(CardView, {
+        instance: {
+          uid: 'bl_1',
+          defId: 'ds_whale_leap',
+          upgraded: false,
+          affixes: ['affix_overclock_limit', 'affix_double', 'affix_mirror', 'affix_fortify'],
+        },
+        scale: 1,
+        stickerSpace: 'bleed',
+        playable: true,
+        showKeywords: false,
+      })
+    );
+    expect(bleedHtml).toContain('data-sticker-space="bleed"');
+    expect(bleedHtml).toContain('width:240px');
+    expect(bleedHtml).toContain('height:356px');
+  });
+
+  it('renders CardDetailPanels with affixed status, keyword, and derivative card sections', () => {
+    const resolved = resolveCard({
+      uid: 'dp_1',
+      defId: 'ds_r1_think',
+      upgraded: false,
+      affixes: ['affix_double', 'affix_thermal'],
+    });
+    const statuses = buildCardStatusBadges({
+      resolved,
+      displayCost: resolved.cost,
+      thinkReady: false,
+      isEn: false,
+      uiCard: {
+        stickerDouble: '×2',
+        stickerDoubleTitle: '双倍触发',
+        stickerDoubleDesc: '打出此牌时，其全部效果触发两次。',
+        stickerLiveMirror: '镜像',
+        stickerLiveMirrorTitle: '镜像',
+        stickerLiveMirrorDesc: '镜像',
+        stickerTempArchive: '临时归档',
+        stickerTempArchiveTitle: '临时归档',
+        stickerTempArchiveDesc: '临时归档',
+        stickerInnate: '系统',
+        stickerInnateTitle: '系统',
+        stickerInnateDesc: '系统',
+        stickerGplFinisher: '终结',
+        stickerGplFinisherTitle: '终结',
+        stickerGplFinisherDesc: '终结',
+        stickerPermOpen: '永久开源',
+        stickerPermOpenTitle: '永久开源',
+        stickerPermOpenDesc: '永久开源',
+        stickerOpen: '开源',
+        stickerOpenTitle: '开源',
+        stickerOpenDesc: '开源',
+        stickerThinkReady: '深思就绪',
+        stickerThinkReadyTitle: '深思就绪',
+        stickerThinkReadyDesc: '深思就绪',
+        stickerDiscount: (n) => `-${n}费`,
+        stickerDiscountTitle: '减费',
+        stickerDiscountDesc: (b, n) => `${b}->${n}`,
+        stickerSurcharge: (n) => `+${n}费`,
+        stickerSurchargeTitle: '加费',
+        stickerSurchargeDesc: (b, n) => `${b}->${n}`,
+      },
+    });
+    const kws = extractCardKeywords(resolved, KEYWORDS, false);
+    const html = renderToStaticMarkup(
+      createElement(CardDetailPanels, {
+        cardStatuses: statuses,
+        keywords: kws,
+        referencedCards: [],
+        compact: true,
+      })
+    );
+    expect(html).toContain('data-card-detail-panels="true"');
+    expect(html).toContain('双倍触发');
+    expect(html).toContain('过热附着');
+    expect(html).toContain('深思');
+    expect(html).toContain('过热');
   });
 });

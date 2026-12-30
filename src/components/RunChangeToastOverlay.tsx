@@ -625,6 +625,7 @@ export function RunChangeToastOverlay({
                               playable={false}
                               showKeywords={false}
                               nativeTitle={false}
+                              stickerSpace="bleed"
                             />
                           </div>
                         ) : (
@@ -641,6 +642,7 @@ export function RunChangeToastOverlay({
                                   playable={false}
                                   showKeywords={false}
                                   nativeTitle={false}
+                                  stickerSpace="bleed"
                                 />
                               </div>
                             )}
@@ -654,6 +656,7 @@ export function RunChangeToastOverlay({
                                 playable={false}
                                 showKeywords={false}
                                 nativeTitle={false}
+                                stickerSpace="bleed"
                               />
                             </div>
                           </>
@@ -666,6 +669,7 @@ export function RunChangeToastOverlay({
                         playable={false}
                         showKeywords={false}
                         nativeTitle={false}
+                        stickerSpace="bleed"
                       />
                     )}
                   </div>

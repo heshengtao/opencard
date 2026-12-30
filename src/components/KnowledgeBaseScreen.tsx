@@ -606,7 +606,7 @@ export function KnowledgeBaseScreen({ onBack }: { onBack: () => void }) {
                       }}
                       scale={compact ? compactCardScale : 0.82}
                       playable
-                      showKeywords={!compact}
+                      showKeywords
                     />
                   </div>
                 ))}

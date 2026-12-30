@@ -2783,6 +2783,7 @@ export function BattleScreen({
                   selected={selected || (isDraggingSource && activeCardRaw?.target === 'enemy')}
                   showKeywords={false}
                   nativeTitle={false}
+                  stickerSpace="bleed"
                   onPointerDown={(e) => handleCardPointerDown(e, inst.uid)}
                 />
               </div>
@@ -2994,7 +2995,7 @@ export function BattleScreen({
           className={`pointer-events-none fixed z-50 ${fc.exhaust ? 'animate-exhaust-vanish' : 'animate-fly-discard'}`}
           style={{ left: fc.startX, top: fc.startY, animationDelay: `${fc.delayMs}ms`, '--dx': `${fc.dx}px`, '--dy': `${fc.dy}px` } as CSSProperties}
         >
-          <CardView instance={fc.instance} scale={isCompact ? 0.44 : 0.56} playable showKeywords={false} nativeTitle={false} />
+          <CardView instance={fc.instance} scale={isCompact ? 0.44 : 0.56} playable showKeywords={false} nativeTitle={false} stickerSpace="bleed" />
         </div>
       ))}
 
@@ -3021,7 +3022,7 @@ export function BattleScreen({
             </div>
           ) : (
             <div style={{ filter: tc.style === 'busy' ? 'drop-shadow(0 0 14px rgba(217,119,6,0.85))' : tc.style === 'status' ? 'drop-shadow(0 0 14px rgba(124,58,237,0.85))' : 'drop-shadow(0 8px 16px rgba(24,26,31,0.35))' }}>
-              <CardView instance={{ uid: `tf_${tc.id}`, defId: tc.cardDefId, upgraded: Boolean(tc.upgraded) }} scale={isCompact ? 0.42 : 0.52} playable={false} showKeywords={false} nativeTitle={false} />
+              <CardView instance={{ uid: `tf_${tc.id}`, defId: tc.cardDefId, upgraded: Boolean(tc.upgraded) }} scale={isCompact ? 0.42 : 0.52} playable={false} showKeywords={false} nativeTitle={false} stickerSpace="bleed" />
             </div>
           )}
         </div>

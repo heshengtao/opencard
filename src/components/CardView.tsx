@@ -1,17 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
+import { X } from 'lucide-react';
 import { AFFIXES } from '../engine/data/affixes';
 import { extractReferencedCards, resolveCard } from '../engine/data/cards';
 import { CUSTOM_CARD_ART_IDS } from '../engine/data/customCardArt';
-import { extractCardKeywords, tokenizeDescription } from '../engine/data/keywords';
-import type { ArtMotif, CardInstance, CardKind, CardRarity, ResolvedCard } from '../engine/types';
+import { extractCardKeywords, tokenizeDescription, type KeywordDef } from '../engine/data/keywords';
+import type { ArtMotif, CardDef, CardInstance, CardKind, CardRarity, ResolvedCard } from '../engine/types';
 import { useI18n } from '../i18n';
 import { assetUrl } from '../ui/assetUrl';
 import { isFinePointer } from '../ui/pointerEnv';
 
 export const CARD_BASE_W = 240;
 export const CARD_BASE_H = 356;
+export const CARD_STICKER_TOP_BLEED = 26;
+export const CARD_STICKER_RIGHT_BLEED_TOP = 12;
+export const CARD_STICKER_RIGHT_BLEED_SIDE = 46;
 
 const SIZE_TO_SCALE: Record<'xs' | 'sm' | 'md' | 'lg', number> = {
   xs: 0.44,
@@ -839,6 +843,7 @@ export function CardView({
   showKeywords = true,
   compact = false,
   nativeTitle = true,
+  stickerSpace = 'reserve',
   onClick,
   onPointerDown,
   className = '',
@@ -856,11 +861,12 @@ export function CardView({
   showKeywords?: boolean;
   compact?: boolean;
   nativeTitle?: boolean;
+  stickerSpace?: 'reserve' | 'bleed';
   onClick?: () => void;
   onPointerDown?: (e: ReactPointerEvent<HTMLDivElement>) => void;
   className?: string;
 }) {
-  const { locale, ui, cardNameToId, tCard, tCardDef, tKeywords } = useI18n();
+  const { locale, ui, cardNameToId, tCard, tKeywords } = useI18n();
   const isEn = locale === 'en';
   const resolved: ResolvedCard = card
     ? card
@@ -896,20 +902,63 @@ export function CardView({
   const isCostIncreased = displayCost > resolved.baseCost;
   const descLen = resolved.description.length;
   const descFontSize = isEn
-    ? descLen > 86
-      ? 10.6
-      : descLen > 68
-        ? 11.4
-        : descLen > 48
-          ? 12.2
-          : 13.4
-    : descLen > 42
-      ? 12.1
-      : descLen > 30
-        ? 13.2
-        : descLen > 20
-          ? 14.2
-          : 15.4;
+    ? descLen > 210
+      ? 7.6
+      : descLen > 165
+        ? 8.4
+        : descLen > 128
+          ? 9.2
+          : descLen > 96
+            ? 10.0
+            : descLen > 74
+              ? 10.8
+              : descLen > 52
+                ? 11.8
+                : 13.2
+    : descLen > 125
+      ? 8.2
+      : descLen > 95
+        ? 9.0
+        : descLen > 72
+          ? 10.0
+          : descLen > 54
+            ? 11.0
+            : descLen > 40
+              ? 11.8
+              : descLen > 28
+                ? 13.0
+                : descLen > 18
+                  ? 14.2
+                  : 15.4;
+  const descLineHeight = isEn
+    ? descLen > 210
+      ? 1.16
+      : descLen > 165
+        ? 1.2
+        : descLen > 128
+          ? 1.25
+          : descLen > 96
+            ? 1.3
+            : descLen > 74
+              ? 1.35
+              : descLen > 52
+                ? 1.4
+                : 1.44
+    : descLen > 125
+      ? 1.18
+      : descLen > 95
+        ? 1.22
+        : descLen > 72
+          ? 1.28
+          : descLen > 54
+            ? 1.34
+            : descLen > 40
+              ? 1.38
+              : descLen > 28
+                ? 1.42
+                : 1.44;
+  const compactDescFontSize = descLen > 75 ? 9 : descLen > 45 ? 9.5 : 10.5;
+  const compactDescLineHeight = descLen > 45 ? 1.24 : 1.32;
   const localizedKeywords = tKeywords();
   const tokens = tokenizeDescription(resolved.description, localizedKeywords, isEn);
   const keywords = extractCardKeywords(resolved, localizedKeywords, isEn);
@@ -925,19 +974,38 @@ export function CardView({
   });
 
   const hasPopover = cardStatuses.length > 0 || keywords.length > 0 || referencedCards.length > 0;
+  const reserveStickers = stickerSpace === 'reserve' && cardStatuses.length > 0;
+  const padTop = reserveStickers ? Math.ceil(CARD_STICKER_TOP_BLEED * s) : 0;
+  const padRight = reserveStickers
+    ? Math.ceil(
+        (cardStatuses.length > 3 ? CARD_STICKER_RIGHT_BLEED_SIDE : CARD_STICKER_RIGHT_BLEED_TOP) * s
+      )
+    : 0;
 
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const longPressTimerRef = useRef<number | null>(null);
+  const pressOriginRef = useRef<{ x: number; y: number } | null>(null);
+  const suppressClickUntilRef = useRef(0);
+  const [touchInspectOpen, setTouchInspectOpen] = useState(false);
   const [tooltipPos, setTooltipPos] = useState<{
     left: number;
     top: number;
     side: 'right' | 'left';
   } | null>(null);
 
-  const shouldRenderTooltip = showKeywords && s >= 0.48 && hasPopover && tooltipPos !== null;
+  const shouldRenderTooltip = showKeywords && s >= 0.34 && hasPopover && tooltipPos !== null;
+
+  const clearLongPress = () => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+    pressOriginRef.current = null;
+  };
 
   const updateTooltipPosition = () => {
     const el = rootRef.current;
-    if (!el || !showKeywords || s < 0.48 || !hasPopover || !isFinePointer()) return;
+    if (!el || !showKeywords || s < 0.34 || !hasPopover || !isFinePointer()) return;
     const rect = el.getBoundingClientRect();
     const tipW = 240;
     const stH = cardStatuses.length * 86;
@@ -953,7 +1021,23 @@ export function CardView({
     setTooltipPos({ left, top, side });
   };
 
-  useEffect(() => () => setTooltipPos(null), []);
+  useEffect(() => () => {
+    clearLongPress();
+    setTooltipPos(null);
+  }, []);
+
+  useEffect(() => {
+    if (!touchInspectOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        setTouchInspectOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [touchInspectOpen]);
 
   const strokeColor = selected
     ? '#E04832'
@@ -1115,8 +1199,12 @@ export function CardView({
             <div className="flex min-h-[68px] flex-1 items-start justify-center px-2 pb-2 text-center">
               <p
                 data-compact-desc="true"
-                className="m-0 text-[10.5px] font-semibold leading-[1.32] text-[#181A1F]"
-                style={{ wordBreak: 'break-word' }}
+                className="m-0 font-semibold text-[#181A1F]"
+                style={{
+                  fontSize: `${compactDescFontSize}px`,
+                  lineHeight: compactDescLineHeight,
+                  wordBreak: 'break-word',
+                }}
               >
                 {tokens.map((seg, i) =>
                   seg.keyword ? (
@@ -1146,17 +1234,52 @@ export function CardView({
     <>
       <div
         ref={rootRef}
+        data-sticker-space={reserveStickers ? 'reserve' : stickerSpace}
         onClick={disabled ? undefined : onClick}
+        onClickCapture={(e) => {
+          if (Date.now() < suppressClickUntilRef.current) {
+            e.preventDefault();
+            e.stopPropagation();
+          }
+        }}
         onPointerDown={(e) => {
           setTooltipPos(null);
           // The callback decides whether a disabled card may still be held for inspection.
-          if (onPointerDown) onPointerDown(e);
+          if (onPointerDown) {
+            onPointerDown(e);
+            return;
+          }
+          if (showKeywords && e.pointerType === 'touch') {
+            clearLongPress();
+            pressOriginRef.current = { x: e.clientX, y: e.clientY };
+            longPressTimerRef.current = window.setTimeout(() => {
+              longPressTimerRef.current = null;
+              pressOriginRef.current = null;
+              suppressClickUntilRef.current = Date.now() + 650;
+              setTouchInspectOpen(true);
+            }, 360);
+          }
+        }}
+        onPointerMove={(e) => {
+          const origin = pressOriginRef.current;
+          if (!origin) return;
+          if (Math.hypot(e.clientX - origin.x, e.clientY - origin.y) > 10) {
+            clearLongPress();
+          }
+        }}
+        onPointerUp={clearLongPress}
+        onPointerCancel={clearLongPress}
+        onContextMenu={(e) => {
+          if (showKeywords && !isFinePointer()) e.preventDefault();
         }}
         onMouseEnter={updateTooltipPosition}
-        onMouseLeave={() => setTooltipPos(null)}
+        onMouseLeave={() => {
+          clearLongPress();
+          setTooltipPos(null);
+        }}
         style={{
-          width: `${outerW}px`,
-          height: `${outerH}px`,
+          width: `${outerW + padRight}px`,
+          height: `${outerH + padTop}px`,
           filter: filterStyle,
         }}
         className={[
@@ -1166,11 +1289,11 @@ export function CardView({
           className,
         ].join(' ')}
         title={
-          !nativeTitle || (showKeywords && s >= 0.48)
+          !nativeTitle || (showKeywords && s >= 0.34)
             ? undefined
             : resolved.unplayable
               ? ui.card.unplayableTitle(resolved.name)
-              : `${resolved.name} · ${tCardDef(resolved.defId).description}`
+              : `${resolved.name} · ${resolved.description}`
         }
       >
         {/* Fixed 240x356 canonical card coordinate space (outer unclipped wrapper hosts tactile die-cut stickers!) */}
@@ -1179,6 +1302,8 @@ export function CardView({
           style={{
             width: `${CARD_BASE_W}px`,
             height: `${CARD_BASE_H}px`,
+            top: `${padTop}px`,
+            left: '0px',
             transform: `scale(${s})`,
             transformOrigin: 'top left',
           }}
@@ -1427,6 +1552,7 @@ export function CardView({
               right: '8px',
               top: '231px',
               bottom: '26px',
+              paddingRight: cardStatuses.length > 3 ? '24px' : undefined,
               color: '#181A1F',
             }}
           >
@@ -1434,7 +1560,7 @@ export function CardView({
               className="m-0 font-semibold"
               style={{
                 fontSize: `${descFontSize}px`,
-                lineHeight: 1.44,
+                lineHeight: descLineHeight,
                 wordBreak: 'break-word',
                 textWrap: 'balance',
               }}
@@ -1563,7 +1689,7 @@ export function CardView({
         {cardStatuses.length > 0 && (
           <div
             data-card-status-zone="true"
-            className="pointer-events-none absolute -top-[24px] left-[46px] right-[-6px] z-30 flex flex-nowrap items-end justify-end gap-1"
+            className="pointer-events-none absolute -top-[20px] left-[40px] right-[-6px] z-30 flex flex-nowrap items-end justify-end gap-1"
           >
             {cardStatuses.slice(0, 3).map((st, i) => (
               <CardStatusSticker key={st.id} status={st} rotate={i % 2 === 0 ? -4 : 3} />
@@ -1573,7 +1699,9 @@ export function CardView({
         {cardStatuses.length > 3 && (
           <div
             data-card-side-status-zone="true"
-            className="pointer-events-none absolute -right-[22px] top-[26px] z-30 flex flex-col items-end gap-1"
+            className={`pointer-events-none absolute -right-[40px] top-[26px] z-30 flex flex-col items-end ${
+              cardStatuses.length > 10 ? 'gap-[2px]' : 'gap-1'
+            }`}
           >
             {cardStatuses.slice(3).map((st, i) => (
               <CardStatusSticker key={st.id} status={st} rotate={i % 2 === 0 ? 5 : -4} />
@@ -1588,109 +1716,273 @@ export function CardView({
         typeof document !== 'undefined' &&
         createPortal(
           <div
+            data-card-hover-tooltip="true"
             className="pointer-events-none fixed z-[150] flex w-[240px] flex-col gap-2.5"
             style={{
               left: tooltipPos.left,
               top: tooltipPos.top,
             }}
           >
-            {cardStatuses.length > 0 && (
-              <div
-                className="flex w-full flex-col gap-2"
-                style={{ filter: 'drop-shadow(0 12px 24px rgba(24,26,31,0.26))' }}
-              >
-                {cardStatuses.map((st, idx) => (
-                  <div key={st.id} className="relative overflow-visible">
-                    {idx === 0 && (
-                      <span
-                        className="absolute top-3.5 h-[2px] w-3 bg-[#181A1F]"
-                        style={tooltipPos.side === 'right' ? { left: '-12px' } : { right: '-12px' }}
-                      />
-                    )}
-                    <div className="overflow-hidden border-[1.6px] border-[#181A1F] bg-[#FFFDF8]">
-                      <div className="flex items-center justify-between gap-2 bg-[#181A1F] px-3.5 py-1.5">
-                        <span className="flex items-center gap-2 text-[12.5px] font-black tracking-[0.05em] text-[#FFFDF8]">
-                          <span
-                            className="inline-block h-3.5 w-[3.5px]"
-                            style={{ backgroundColor: st.accent }}
-                          />
-                          {st.title}
-                        </span>
-                        <span className="rounded-full bg-[#FAF6EC] px-2 py-0.5 font-mono-ui text-[9px] font-black tracking-[0.08em] text-[#181A1F]">
-                          {ui.card.statusTag}
-                        </span>
-                      </div>
-                      <p className="bg-[#FFFDF8] px-3.5 py-2 text-[11.5px] font-medium leading-[1.48] text-[#181A1F]">
-                        {st.description}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {keywords.length > 0 && (
-              <div
-                className="flex w-full flex-col gap-2"
-                style={{ filter: 'drop-shadow(0 12px 24px rgba(24,26,31,0.24))' }}
-              >
-                {keywords.map((kw, idx) => (
-                  <div key={kw.id} className="relative overflow-visible">
-                    {idx === 0 && cardStatuses.length === 0 && (
-                      <span
-                        className="absolute top-3.5 h-[2px] w-3 bg-[#181A1F]"
-                        style={tooltipPos.side === 'right' ? { left: '-12px' } : { right: '-12px' }}
-                      />
-                    )}
-                    <div className="overflow-hidden border-[1.6px] border-[#181A1F] bg-[#FFFDF8]">
-                      <div className="flex items-center justify-between gap-2 bg-[#181A1F] px-3.5 py-1.5">
-                        <span className="flex items-center gap-2 text-[12.5px] font-bold tracking-[0.06em] text-[#FFFDF8]">
-                          <span className="inline-block h-2 w-2 bg-[#F0BE00]" />
-                          {kw.term}
-                        </span>
-                        <span className="font-mono-ui text-[9px] font-semibold tracking-[0.14em] text-[#FFFDF8]/60">
-                          {kw.en}
-                        </span>
-                      </div>
-                      <p className="bg-[#FFFDF8] px-3.5 py-2 text-[11.5px] font-medium leading-[1.48] text-[#181A1F]">
-                        {kw.description}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {referencedCards.length > 0 && (
-              <div
-                className="flex flex-col items-center gap-2 border-[1.6px] border-[#181A1F] bg-[#FAF6EC]/96 p-2.5"
-                style={{ filter: 'drop-shadow(0 12px 24px rgba(24,26,31,0.24))' }}
-              >
-                <div className="flex w-full items-center justify-between border-b border-[#181A1F]/16 pb-1.5">
-                  <span className="flex items-center gap-1.5 text-[11px] font-black tracking-[0.08em] text-[#181A1F]">
-                    <span className="inline-block h-2 w-2 bg-[#F0BE00]" />
-                    {ui.card.derivativeTitle}
-                  </span>
-                  <span className="font-mono-ui text-[9px] font-bold tracking-[0.12em] text-[#5B606B]">
-                    DERIVATIVE
-                  </span>
-                </div>
-                <div className="flex flex-col items-center gap-2">
-                  {referencedCards.slice(0, 2).map((refDef) => (
-                    <CardView
-                      key={refDef.id}
-                      defId={refDef.id}
-                      scale={0.6}
-                      playable={false}
-                      showKeywords={false}
-                    />
-                  ))}
-                </div>
-              </div>
-            )}
+            <CardDetailPanels
+              cardStatuses={cardStatuses}
+              keywords={keywords}
+              referencedCards={referencedCards}
+              connectorSide={tooltipPos.side}
+            />
           </div>,
           document.body
         )}
+
+      {/* Universal touch long-press inspect sheet (portrait vertical / landscape 2-column) */}
+      {touchInspectOpen &&
+        typeof document !== 'undefined' &&
+        (() => {
+          const vw = window.innerWidth;
+          const vh = window.innerHeight;
+          const isLandscapeModal = vw > vh;
+          const affixCount = resolved.affixes.length;
+          const effW =
+            CARD_BASE_W +
+            (affixCount > 3
+              ? CARD_STICKER_RIGHT_BLEED_SIDE
+              : affixCount > 0
+                ? CARD_STICKER_RIGHT_BLEED_TOP
+                : 0);
+          const effH = CARD_BASE_H + (affixCount > 0 ? CARD_STICKER_TOP_BLEED : 0);
+          const inspScale = isLandscapeModal
+            ? Math.min(0.84, (vh - 56) / effH, (vw * 0.4) / effW)
+            : Math.min(0.86, (vh * 0.44) / effH, (vw - 64) / effW);
+          return createPortal(
+            <div
+              data-card-touch-inspect="true"
+              role="dialog"
+              aria-modal="true"
+              className="fixed inset-0 z-[160] flex touch-none items-center justify-center overflow-hidden bg-[#181A1F]/62 p-3 backdrop-blur-xs"
+              onClick={(e) => {
+                e.stopPropagation();
+                setTouchInspectOpen(false);
+              }}
+            >
+              <div
+                className={`flex border-2 border-[#181A1F] bg-[#FAF6EC] shadow-2xl ${
+                  isLandscapeModal
+                    ? 'max-h-[calc(100dvh-24px)] w-full max-w-[660px] flex-row items-stretch gap-3 p-3'
+                    : 'max-h-[calc(100dvh-24px)] w-full max-w-[340px] flex-col items-center gap-2.5 p-3'
+                }`}
+                onClick={(e) => e.stopPropagation()}
+              >
+                {isLandscapeModal ? (
+                  <>
+                    <div className="flex shrink-0 items-center justify-center">
+                      <CardView
+                        card={resolved}
+                        scale={inspScale}
+                        playable
+                        disabled={false}
+                        showKeywords={false}
+                        nativeTitle={false}
+                      />
+                    </div>
+                    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
+                      <div className="flex shrink-0 items-center justify-between border-b border-[#181A1F]/16 pb-1.5">
+                        <span className="flex items-center gap-1.5 font-mono-ui text-[10px] font-black tracking-[0.12em] text-[#181A1F]">
+                          <span className="inline-block h-2 w-2 bg-[#F0BE00]" />
+                          {isEn ? 'CARD DETAILS' : '卡牌详情与词条'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setTouchInspectOpen(false)}
+                          aria-label={ui.common.close}
+                          className="touch-safe-button flex h-8 w-8 cursor-pointer items-center justify-center border border-[#181A1F]/35 bg-[#FFFDF8] text-[#181A1F]"
+                        >
+                          <X size={15} strokeWidth={2.5} />
+                        </button>
+                      </div>
+                      <div className="game-scroll min-h-0 flex-1 overflow-y-auto pr-1">
+                        {hasPopover ? (
+                          <CardDetailPanels
+                            cardStatuses={cardStatuses}
+                            keywords={keywords}
+                            referencedCards={referencedCards}
+                            compact
+                          />
+                        ) : (
+                          <p className="m-0 py-6 text-center text-[11.5px] font-medium text-[#5B606B]">
+                            {isEn ? 'No extra affixes or keywords.' : '无附加词条或关键词说明。'}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="flex w-full shrink-0 items-center justify-between">
+                      <span className="flex items-center gap-1.5 font-mono-ui text-[10px] font-black tracking-[0.12em] text-[#181A1F]">
+                        <span className="inline-block h-2 w-2 bg-[#F0BE00]" />
+                        {isEn ? 'CARD DETAILS' : '卡牌详情与词条'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setTouchInspectOpen(false)}
+                        aria-label={ui.common.close}
+                        className="touch-safe-button flex h-8 w-8 cursor-pointer items-center justify-center border border-[#181A1F]/35 bg-[#FFFDF8] text-[#181A1F]"
+                      >
+                        <X size={15} strokeWidth={2.5} />
+                      </button>
+                    </div>
+                    <div className="shrink-0">
+                      <CardView
+                        card={resolved}
+                        scale={inspScale}
+                        playable
+                        disabled={false}
+                        showKeywords={false}
+                        nativeTitle={false}
+                      />
+                    </div>
+                    {hasPopover && (
+                      <div className="game-scroll min-h-0 w-full flex-1 overflow-y-auto pr-0.5">
+                        <CardDetailPanels
+                          cardStatuses={cardStatuses}
+                          keywords={keywords}
+                          referencedCards={referencedCards}
+                          compact
+                        />
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            </div>,
+            document.body
+          );
+        })()}
     </>
+  );
+}
+
+/**
+ * Shared opaque detail panel stack (Statuses/Affixes + Keywords + Derivative cards).
+ * Used identically by desktop hover tooltips, touch long-press sheets, CardZoomModal, RewardModal, and ShopScreen.
+ */
+export function CardDetailPanels({
+  cardStatuses,
+  keywords,
+  referencedCards,
+  compact = false,
+  connectorSide = null,
+}: {
+  cardStatuses: CardStatusBadgeInfo[];
+  keywords: KeywordDef[];
+  referencedCards: CardDef[];
+  compact?: boolean;
+  connectorSide?: 'left' | 'right' | null;
+}) {
+  const { ui } = useI18n();
+  if (cardStatuses.length === 0 && keywords.length === 0 && referencedCards.length === 0) {
+    return null;
+  }
+
+  return (
+    <div
+      data-card-detail-panels="true"
+      className={`flex w-full flex-col ${compact ? 'gap-1.5' : 'gap-2.5'}`}
+    >
+      {cardStatuses.length > 0 && (
+        <div
+          className={`flex w-full flex-col ${compact ? 'gap-1.5' : 'gap-2'}`}
+          style={compact ? undefined : { filter: 'drop-shadow(0 12px 24px rgba(24,26,31,0.26))' }}
+        >
+          {cardStatuses.map((st, idx) => (
+            <div key={st.id} className="relative overflow-visible">
+              {connectorSide && idx === 0 && (
+                <span
+                  className="absolute top-3.5 h-[2px] w-3 bg-[#181A1F]"
+                  style={connectorSide === 'right' ? { left: '-12px' } : { right: '-12px' }}
+                />
+              )}
+              <div className="overflow-hidden border-[1.6px] border-[#181A1F] bg-[#FFFDF8]">
+                <div className={`flex items-center justify-between gap-2 bg-[#181A1F] ${compact ? 'px-2.5 py-1' : 'px-3.5 py-1.5'}`}>
+                  <span className={`flex items-center gap-2 font-black tracking-[0.05em] text-[#FFFDF8] ${compact ? 'text-[11px]' : 'text-[12.5px]'}`}>
+                    <span
+                      className="inline-block h-3.5 w-[3.5px] shrink-0"
+                      style={{ backgroundColor: st.accent }}
+                    />
+                    {st.title}
+                  </span>
+                  <span className="shrink-0 rounded-full bg-[#FAF6EC] px-2 py-0.5 font-mono-ui text-[9px] font-black tracking-[0.08em] text-[#181A1F]">
+                    {ui.card.statusTag}
+                  </span>
+                </div>
+                <p className={`m-0 bg-[#FFFDF8] font-medium leading-[1.45] text-[#181A1F] ${compact ? 'px-2.5 py-1.5 text-[10.5px]' : 'px-3.5 py-2 text-[11.5px]'}`}>
+                  {st.description}
+                </p>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {keywords.length > 0 && (
+        <div
+          className={`flex w-full flex-col ${compact ? 'gap-1.5' : 'gap-2'}`}
+          style={compact ? undefined : { filter: 'drop-shadow(0 12px 24px rgba(24,26,31,0.24))' }}
+        >
+          {keywords.map((kw, idx) => (
+            <div key={kw.id} className="relative overflow-visible">
+              {connectorSide && idx === 0 && cardStatuses.length === 0 && (
+                <span
+                  className="absolute top-3.5 h-[2px] w-3 bg-[#181A1F]"
+                  style={connectorSide === 'right' ? { left: '-12px' } : { right: '-12px' }}
+                />
+              )}
+              <div className="overflow-hidden border-[1.6px] border-[#181A1F] bg-[#FFFDF8]">
+                <div className={`flex items-center justify-between gap-2 bg-[#181A1F] ${compact ? 'px-2.5 py-1' : 'px-3.5 py-1.5'}`}>
+                  <span className={`flex items-center gap-2 font-bold tracking-[0.06em] text-[#FFFDF8] ${compact ? 'text-[11px]' : 'text-[12.5px]'}`}>
+                    <span className="inline-block h-2 w-2 shrink-0 bg-[#F0BE00]" />
+                    {kw.term}
+                  </span>
+                  <span className="shrink-0 font-mono-ui text-[9px] font-semibold tracking-[0.14em] text-[#FFFDF8]/60">
+                    {kw.en}
+                  </span>
+                </div>
+                <p className={`m-0 bg-[#FFFDF8] font-medium leading-[1.45] text-[#181A1F] ${compact ? 'px-2.5 py-1.5 text-[10.5px]' : 'px-3.5 py-2 text-[11.5px]'}`}>
+                  {kw.description}
+                </p>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {referencedCards.length > 0 && (
+        <div
+          className={`flex flex-col items-center border-[1.6px] border-[#181A1F] bg-[#FAF6EC]/96 ${compact ? 'gap-1.5 p-2' : 'gap-2 p-2.5'}`}
+          style={compact ? undefined : { filter: 'drop-shadow(0 12px 24px rgba(24,26,31,0.24))' }}
+        >
+          <div className="flex w-full items-center justify-between border-b border-[#181A1F]/16 pb-1.5">
+            <span className="flex items-center gap-1.5 text-[11px] font-black tracking-[0.08em] text-[#181A1F]">
+              <span className="inline-block h-2 w-2 bg-[#F0BE00]" />
+              {ui.card.derivativeTitle}
+            </span>
+            <span className="font-mono-ui text-[9px] font-bold tracking-[0.12em] text-[#5B606B]">
+              DERIVATIVE
+            </span>
+          </div>
+          <div className={`flex flex-wrap items-center justify-center ${compact ? 'gap-1.5' : 'gap-2'}`}>
+            {referencedCards.slice(0, 2).map((refDef) => (
+              <CardView
+                key={refDef.id}
+                defId={refDef.id}
+                scale={compact ? 0.48 : 0.54}
+                playable={false}
+                showKeywords={false}
+                nativeTitle={false}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

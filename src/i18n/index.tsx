@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
+import { formatCardDescriptionWithAffixes } from '../engine/data/affixes';
 import { CARDS, getCardDef } from '../engine/data/cards';
 import { getCharacterDef } from '../engine/data/characters';
 import {
@@ -143,10 +144,15 @@ export function localizeResolvedCard(card: ResolvedCard, locale: Locale): Resolv
   const pack = getContentPack(locale);
   const tr = pack?.cards[card.defId];
   if (!tr) return card;
+  const rawDesc = card.upgraded ? (tr.upgradeDescription ?? tr.description) : tr.description;
   return {
     ...card,
     name: card.upgraded ? (tr.upgradeName ?? `${tr.name}+`) : tr.name,
-    description: card.upgraded ? (tr.upgradeDescription ?? tr.description) : tr.description,
+    description: formatCardDescriptionWithAffixes(rawDesc, {
+      affixes: card.affixes,
+      effects: card.effects,
+      locale,
+    }),
   };
 }
 

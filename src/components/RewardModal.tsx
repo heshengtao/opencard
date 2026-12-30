@@ -2,15 +2,25 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowRight, Check, Info, RefreshCw, Sparkles, X } from 'lucide-react';
 import { getActDef, TOTAL_ACTS } from '../engine/data/acts';
-import { resolveCard } from '../engine/data/cards';
+import { extractReferencedCards, resolveCard } from '../engine/data/cards';
 import { extractCardKeywords } from '../engine/data/keywords';
 import { RELIC_RARITY_COLOR } from '../engine/data/relics';
 import type { RewardState } from '../engine/types';
 import { useI18n } from '../i18n';
 import { computeBalancedCardLayout, splitIntoBalancedRows } from '../ui/cardSelection';
+import { isFinePointer } from '../ui/pointerEnv';
 import { useViewportSize } from '../ui/useViewportSize';
 import { ArkFrame } from './ArkShapes';
-import { CARD_BASE_H, CARD_BASE_W, CardView } from './CardView';
+import {
+  buildCardStatusBadges,
+  CARD_BASE_H,
+  CARD_BASE_W,
+  CARD_STICKER_RIGHT_BLEED_SIDE,
+  CARD_STICKER_RIGHT_BLEED_TOP,
+  CARD_STICKER_TOP_BLEED,
+  CardDetailPanels,
+  CardView,
+} from './CardView';
 import { ShardIcon } from './EditorialDecor';
 import { FitStage } from './FitStage';
 import { RelicBadge } from './GameArtUI';
@@ -114,7 +124,7 @@ export function RewardModal({
   onPickBossRelic?: (relicId: string) => void;
   onContinue: () => void;
 }) {
-  const { locale, ui, tRelic, tCard, tKeywords } = useI18n();
+  const { locale, ui, cardNameToId, tRelic, tCard, tKeywords } = useI18n();
   const { isCompact, width, height } = useViewportSize();
   const isShortDesktop = !isCompact && (width < 1024 || height < 520);
   const [hoveredCardId, setHoveredCardId] = useState<string | null>(null);
@@ -599,12 +609,19 @@ export function RewardModal({
     );
   };
 
+  const hasAnyChoiceAffix = reward.cardChoices.some(
+    (id) => (reward.cardChoiceAffixes?.[id]?.length ?? 0) > 0
+  );
+  const hasSideChoiceAffix = reward.cardChoices.some(
+    (id) => (reward.cardChoiceAffixes?.[id]?.length ?? 0) > 3
+  );
+
   const renderRewardGrid = (extraClass = '') => {
     const n = Math.max(1, reward.cardChoices.length);
     const bossReserve =
       isBoss && bossChoices.length > 0 ? (reward.relicClaimed ? 36 : 156) : 0;
     const eliteReserve = hasEliteRelic ? (reward.relicClaimed ? 46 : 78) : 0;
-    const availW = Math.min(520, width - 20) - 12;
+    const availW = Math.min(520, width - 20) - 12 - (hasSideChoiceAffix ? 18 : hasAnyChoiceAffix ? 8 : 0);
     const availH = Math.max(180, height - 224 - bossReserve - eliteReserve);
     const layout = computeBalancedCardLayout({
       count: n,
@@ -614,7 +631,7 @@ export function RewardModal({
       maxColsPortrait: 3,
       colGap: n <= 3 ? 6 : 10,
       rowGap: 10,
-      extraRowHeight: 38,
+      extraRowHeight: 38 + (hasAnyChoiceAffix ? 22 : 0),
       minScale: 0.28,
       maxScale: n === 4 ? 0.56 : 0.48,
     });
@@ -627,14 +644,14 @@ export function RewardModal({
     return (
       <div className={`flex flex-col items-center gap-1.5 ${extraClass}`}>
         <div
-          className="flex w-full flex-col items-center px-1 pb-1 pt-1.5"
+          className="flex w-full flex-col items-center px-1 pb-1 pt-2"
           style={{ gap: `${layout.rowGap}px` }}
         >
           {cardRows.map((rowIds, rowIdx) => (
             <div
               key={rowIdx}
               data-reward-card-row
-              className="flex w-full flex-nowrap items-stretch justify-center"
+              className="flex w-full flex-nowrap items-end justify-center"
               style={{ gap: `${layout.colGap}px` }}
             >
               {rowIds.map((defId) => {
@@ -645,7 +662,7 @@ export function RewardModal({
                   <div
                     key={defId}
                     data-reward-card
-                    className={`relative flex min-w-0 flex-col items-center gap-1.5 transition-transform duration-150 ${
+                    className={`relative flex min-w-0 flex-col items-start gap-1.5 transition-transform duration-150 ${
                       focused ? '-translate-y-0.5' : ''
                     }`}
                   >
@@ -656,7 +673,7 @@ export function RewardModal({
                         scale={layout.scale}
                         nativeTitle={false}
                         playable
-                        showKeywords={false}
+                        showKeywords
                         onClick={() => setInspectCardId(defId)}
                       />
                     </div>
@@ -706,85 +723,149 @@ export function RewardModal({
         affixes,
       });
       const resolved = tCard(rawCard);
-      const keywords = extractCardKeywords(resolved, tKeywords(), isEn).slice(0, 3);
-      const modalScale = Math.min(0.94, (height * 0.54) / CARD_BASE_H, (width - 48) / CARD_BASE_W);
+      const cardStatuses = buildCardStatusBadges({
+        resolved,
+        displayCost: resolved.cost,
+        thinkReady: false,
+        isEn,
+        uiCard: ui.card,
+      });
+      const keywords = extractCardKeywords(resolved, tKeywords(), isEn);
+      const referencedCards = extractReferencedCards(resolved, cardNameToId);
+      const hasDetails = cardStatuses.length > 0 || keywords.length > 0 || referencedCards.length > 0;
+      const isLandscapeModal = width > height;
+      const inspectAffixCount = affixes?.length ?? 0;
+      const effW =
+        CARD_BASE_W +
+        (inspectAffixCount > 3
+          ? CARD_STICKER_RIGHT_BLEED_SIDE
+          : inspectAffixCount > 0
+            ? CARD_STICKER_RIGHT_BLEED_TOP
+            : 0);
+      const effH = CARD_BASE_H + (inspectAffixCount > 0 ? CARD_STICKER_TOP_BLEED : 0);
+      const modalScale = isLandscapeModal
+        ? Math.min(0.84, (height - 56) / effH, (width * 0.42) / effW)
+        : Math.min(0.9, (height * 0.44) / effH, (width - 56) / effW);
+
+      const actionButtons = (
+        <div className="flex w-full shrink-0 items-center gap-2">
+          <button
+            type="button"
+            data-reward-inspect-pick={inspectCardId}
+            onClick={() => {
+              const id = inspectCardId;
+              setInspectCardId(null);
+              onPickCard(id);
+            }}
+            className="touch-safe-button flex h-10 min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 bg-[#181A1F] px-3 text-xs font-black tracking-[0.06em] text-[#F0BE00]"
+          >
+            <span>▸ {isEn ? 'SELECT CARD' : '选择此卡'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setInspectCardId(null)}
+            className="touch-safe-button h-10 shrink-0 cursor-pointer border border-[#181A1F]/40 bg-[#FFFDF8] px-3 text-xs font-bold text-[#181A1F]"
+          >
+            {ui.common.close}
+          </button>
+        </div>
+      );
+
       return createPortal(
         <div
           data-reward-inspect-modal="true"
-          className="fixed inset-0 z-[70] flex items-center justify-center overflow-hidden bg-[#181A1F]/55 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-[70] flex items-center justify-center overflow-hidden bg-[#181A1F]/58 p-3 backdrop-blur-xs"
           onClick={() => setInspectCardId(null)}
         >
-          <div
-            className="flex max-h-full w-full max-w-[340px] flex-col items-center overflow-y-auto border-2 border-[#181A1F] bg-[#FAF6EC] p-3 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="mb-1.5 flex w-full items-center justify-between">
-              <span className="flex items-center gap-1.5 font-mono-ui text-[10px] font-black tracking-[0.12em] text-[#181A1F]">
-                <span className="inline-block h-2 w-2 bg-[#F0BE00]" />
-                {isEn ? 'CARD PREVIEW' : '卡牌详情预览'}
-              </span>
-              <button
-                type="button"
-                onClick={() => setInspectCardId(null)}
-                aria-label={ui.common.close}
-                className="touch-safe-button flex h-8 w-8 cursor-pointer items-center justify-center border border-[#181A1F]/35 bg-[#FFFDF8] text-[#181A1F]"
-              >
-                <X size={16} strokeWidth={2.5} />
-              </button>
-            </div>
-            <CardView
-              instance={{ uid: `rew_insp_${inspectCardId}`, defId: inspectCardId, upgraded, affixes }}
-              scale={modalScale}
-              playable
-              disabled={false}
-              showKeywords={false}
-              nativeTitle={false}
-            />
-            {keywords.length > 0 && (
-              <div className="mt-2.5 flex w-full flex-col gap-1.5">
-                {keywords.map((kw) => (
-                  <div
-                    key={kw.id}
-                    className="overflow-hidden border border-[#181A1F] bg-[#FFFDF8]"
-                  >
-                    <div className="flex items-center justify-between bg-[#181A1F] px-2.5 py-1">
-                      <span className="flex items-center gap-1.5 text-[11px] font-black text-[#FFFDF8]">
-                        <span className="inline-block h-1.5 w-1.5 bg-[#F0BE00]" />
-                        {kw.term}
-                      </span>
-                      <span className="font-mono-ui text-[8px] font-bold text-[#FFFDF8]/65">
-                        {kw.en}
-                      </span>
-                    </div>
-                    <p className="m-0 px-2.5 py-1.5 text-[10.5px] leading-[1.4] text-[#2B2F38]">
-                      {kw.description}
-                    </p>
-                  </div>
-                ))}
+          {isLandscapeModal ? (
+            <div
+              className="flex max-h-[calc(100dvh-20px)] w-full max-w-[680px] flex-row items-stretch gap-3 border-2 border-[#181A1F] bg-[#FAF6EC] p-3 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex shrink-0 items-center justify-center">
+                <CardView
+                  instance={{ uid: `rew_insp_${inspectCardId}`, defId: inspectCardId, upgraded, affixes }}
+                  scale={modalScale}
+                  playable
+                  disabled={false}
+                  showKeywords={false}
+                  nativeTitle={false}
+                />
               </div>
-            )}
-            <div className="mt-3 flex w-full items-center gap-2">
-              <button
-                type="button"
-                data-reward-inspect-pick={inspectCardId}
-                onClick={() => {
-                  const id = inspectCardId;
-                  setInspectCardId(null);
-                  onPickCard(id);
-                }}
-                className="touch-safe-button flex h-10 min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 bg-[#181A1F] px-3 text-xs font-black tracking-[0.06em] text-[#F0BE00]"
-              >
-                <span>▸ {isEn ? 'SELECT CARD' : '选择此卡'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setInspectCardId(null)}
-                className="touch-safe-button h-10 shrink-0 cursor-pointer border border-[#181A1F]/40 bg-[#FFFDF8] px-3 text-xs font-bold text-[#181A1F]"
-              >
-                {ui.common.close}
-              </button>
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
+                <div className="flex shrink-0 items-center justify-between border-b border-[#181A1F]/16 pb-1.5">
+                  <span className="flex items-center gap-1.5 font-mono-ui text-[10px] font-black tracking-[0.12em] text-[#181A1F]">
+                    <span className="inline-block h-2 w-2 bg-[#F0BE00]" />
+                    {isEn ? 'CARD PREVIEW' : '卡牌详情预览'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setInspectCardId(null)}
+                    aria-label={ui.common.close}
+                    className="touch-safe-button flex h-8 w-8 cursor-pointer items-center justify-center border border-[#181A1F]/35 bg-[#FFFDF8] text-[#181A1F]"
+                  >
+                    <X size={16} strokeWidth={2.5} />
+                  </button>
+                </div>
+                <div className="game-scroll min-h-0 flex-1 overflow-y-auto pr-1">
+                  {hasDetails ? (
+                    <CardDetailPanels
+                      cardStatuses={cardStatuses}
+                      keywords={keywords}
+                      referencedCards={referencedCards}
+                      compact
+                    />
+                  ) : (
+                    <p className="m-0 py-6 text-center text-[11.5px] font-medium text-[#5B606B]">
+                      {isEn ? 'No extra affixes or keywords.' : '无附加词条或关键词说明。'}
+                    </p>
+                  )}
+                </div>
+                {actionButtons}
+              </div>
             </div>
-          </div>
+          ) : (
+            <div
+              className="flex max-h-[calc(100dvh-24px)] w-full max-w-[340px] flex-col items-center gap-2 overflow-hidden border-2 border-[#181A1F] bg-[#FAF6EC] p-3 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex w-full shrink-0 items-center justify-between">
+                <span className="flex items-center gap-1.5 font-mono-ui text-[10px] font-black tracking-[0.12em] text-[#181A1F]">
+                  <span className="inline-block h-2 w-2 bg-[#F0BE00]" />
+                  {isEn ? 'CARD PREVIEW' : '卡牌详情预览'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setInspectCardId(null)}
+                  aria-label={ui.common.close}
+                  className="touch-safe-button flex h-8 w-8 cursor-pointer items-center justify-center border border-[#181A1F]/35 bg-[#FFFDF8] text-[#181A1F]"
+                >
+                  <X size={16} strokeWidth={2.5} />
+                </button>
+              </div>
+              <div className="shrink-0">
+                <CardView
+                  instance={{ uid: `rew_insp_${inspectCardId}`, defId: inspectCardId, upgraded, affixes }}
+                  scale={modalScale}
+                  playable
+                  disabled={false}
+                  showKeywords={false}
+                  nativeTitle={false}
+                />
+              </div>
+              {hasDetails && (
+                <div className="game-scroll min-h-0 w-full flex-1 overflow-y-auto pr-0.5">
+                  <CardDetailPanels
+                    cardStatuses={cardStatuses}
+                    keywords={keywords}
+                    referencedCards={referencedCards}
+                    compact
+                  />
+                </div>
+              )}
+              <div className="mt-1 w-full shrink-0">{actionButtons}</div>
+            </div>
+          )}
         </div>,
         document.body
       );
@@ -854,6 +935,8 @@ export function RewardModal({
 
   // ==================== DESKTOP & LANDSCAPE ====================
   if (!isCompact) {
+    const useTapInspectAndPickBtn = isShortDesktop || !isFinePointer();
+    const pickBtnReserve = useTapInspectAndPickBtn ? (isShortDesktop ? 34 : 38) : 0;
     const headerH = isShortDesktop ? 44 : 64;
     const bossSectionReserve =
       isBoss && bossChoices.length > 0 ? (isShortDesktop ? 86 : 148) : 0;
@@ -868,7 +951,11 @@ export function RewardModal({
       : 0;
     const actionsReserve = isShortDesktop ? 44 : 64;
     const verticalChrome = isShortDesktop ? 32 : 76;
-    const desktopAvailW = Math.max(320, Math.min(width - (isShortDesktop ? 28 : 64), 1560));
+    const desktopAvailW = Math.max(
+      320,
+      Math.min(width - (isShortDesktop ? 28 : 64), 1560) -
+        (hasSideChoiceAffix ? 84 : hasAnyChoiceAffix ? 36 : 0)
+    );
     const desktopAvailH = Math.max(
       140,
       height - headerH - bossSectionReserve - eliteSectionReserve - actionsReserve - verticalChrome
@@ -884,6 +971,7 @@ export function RewardModal({
       isPortrait: false,
       isShortLandscape: isShortDesktop,
       maxColsWide: 5,
+      extraRowHeight: pickBtnReserve + (hasAnyChoiceAffix ? 28 : 0),
       minScale: 0.3,
       maxScale: isShortDesktop ? 0.84 : 0.96,
       colGap: desktopColGap,
@@ -1085,7 +1173,7 @@ export function RewardModal({
                 )}
                 <div
                   className={`flex w-full flex-col items-center ${
-                    isShortDesktop ? 'py-1' : 'pb-2 pt-2'
+                    isShortDesktop ? 'pb-1 pt-2' : 'pb-2 pt-3'
                   }`}
                   style={{ gap: `${desktopLayout.rowGap}px` }}
                   onMouseLeave={() => setHoveredCardId(null)}
@@ -1094,33 +1182,64 @@ export function RewardModal({
                   <div
                     key={rowIdx}
                     data-reward-card-row
-                    className="flex flex-nowrap items-center justify-center"
+                    className="flex flex-nowrap items-end justify-center"
                     style={{ gap: `${desktopLayout.colGap}px` }}
                   >
                     {rowIds.map((defId) => {
                       const focused = isCardFocused(defId);
+                      const pickLabel = isEn ? 'PICK' : '选择';
                       return (
                         <div
                           key={defId}
                           data-reward-card
                           onMouseEnter={() => setHoveredCardId(defId)}
                           onMouseLeave={() => setHoveredCardId(null)}
-                          className={`relative shrink-0 transition-transform duration-150 ${
-                            focused ? (isShortDesktop ? '-translate-y-1.5' : '-translate-y-3') : 'hover:-translate-y-2'
+                          className={`relative flex shrink-0 flex-col items-start gap-1 transition-transform duration-150 ${
+                            focused ? (isShortDesktop ? '-translate-y-1' : '-translate-y-3') : 'hover:-translate-y-1.5'
                           }`}
                         >
-                          <FocusCornerTriangles active={focused} size={isShortDesktop ? 10 : 15} />
-                          <CardView
-                            instance={{
-                              uid: `rew_${defId}`,
-                              defId,
-                              upgraded: Boolean(reward.upgradedChoiceIds?.includes(defId)),
-                              affixes: reward.cardChoiceAffixes?.[defId],
-                            }}
-                            scale={desktopLayout.scale}
-                            playable
-                            onClick={() => onPickCard(defId)}
-                          />
+                          <div className="relative">
+                            <FocusCornerTriangles active={focused} size={isShortDesktop ? 10 : 15} />
+                            <CardView
+                              instance={{
+                                uid: `rew_${defId}`,
+                                defId,
+                                upgraded: Boolean(reward.upgradedChoiceIds?.includes(defId)),
+                                affixes: reward.cardChoiceAffixes?.[defId],
+                              }}
+                              scale={desktopLayout.scale}
+                              playable
+                              showKeywords
+                              nativeTitle={false}
+                              onClick={() =>
+                                useTapInspectAndPickBtn
+                                  ? setInspectCardId(defId)
+                                  : onPickCard(defId)
+                              }
+                            />
+                          </div>
+                          {useTapInspectAndPickBtn && (
+                            <button
+                              type="button"
+                              data-reward-pick={defId}
+                              onClick={() => onPickCard(defId)}
+                              style={{ width: `${Math.round(CARD_BASE_W * desktopLayout.scale)}px` }}
+                              className="touch-safe-button cursor-pointer transition-transform active:scale-[0.97]"
+                            >
+                              <ArkFrame
+                                chamfer={{ tl: 6, tr: 6, br: 6, bl: 6 }}
+                                fill="#181A1F"
+                                stroke="#181A1F"
+                                strokeWidth={1.6}
+                                cornerAccent="yellow-br"
+                                className={isShortDesktop ? 'h-7 w-full' : 'h-8 w-full'}
+                              >
+                                <span className="flex h-full w-full items-center justify-center font-mono-ui text-[10.5px] font-black tracking-[0.08em] text-[#F0BE00]">
+                                  ▸ {pickLabel}
+                                </span>
+                              </ArkFrame>
+                            </button>
+                          )}
                         </div>
                       );
                     })}
@@ -1285,6 +1404,7 @@ export function RewardModal({
             </div>
           </div>
         </main>
+        {inspectModal}
       </div>
     );
   }

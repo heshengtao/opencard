@@ -1,4 +1,4 @@
-import { getEffectiveCardAffixes } from './affixes';
+import { formatCardDescriptionWithAffixes, getEffectiveCardAffixes } from './affixes';
 import type {
   AncientPioneerId,
   CardDef,
@@ -3368,6 +3368,9 @@ export function resolveCard(inst: CardInstance): ResolvedCard {
     : Math.max(0, rawBase + (inst.costDelta ?? 0) - (affixes.includes('affix_energy_save') ? 1 : 0));
   const cost = inst.tempCostOverride !== undefined ? inst.tempCostOverride : baseCost;
 
+  const rawDesc = up?.description ?? def.description;
+  const effects = up?.effects ?? def.effects;
+
   return {
     uid: inst.uid,
     defId: def.id,
@@ -3379,8 +3382,12 @@ export function resolveCard(inst: CardInstance): ResolvedCard {
     target: def.target,
     owner: def.owner,
     artMotif: def.artMotif,
-    description: up?.description ?? def.description,
-    effects: up?.effects ?? def.effects,
+    description: formatCardDescriptionWithAffixes(rawDesc, {
+      affixes,
+      effects,
+      locale: 'zh-CN',
+    }),
+    effects,
     exhaust: Boolean(inst.tempExhaust || (up?.exhaust ?? def.exhaust ?? false)),
     retain: Boolean(affixes.includes('affix_retain') || (up?.retain ?? def.retain ?? false)),
     innate: Boolean(inst.forceInnate || affixes.includes('affix_system') || up?.innate || def.innate),

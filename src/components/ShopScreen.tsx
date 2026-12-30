@@ -4,14 +4,15 @@ import { ArrowRight, Trash2, X } from 'lucide-react';
 import { AFFIXES, canAttachAffixToCard } from '../engine/data/affixes';
 import { RELIC_RARITY_COLOR } from '../engine/data/relics';
 import { getShopItemPrice, isShopNextItemFree } from '../engine/run';
-import { extractReferencedCards } from '../engine/data/cards';
-import { tokenizeDescription, type KeywordDef } from '../engine/data/keywords';
+import { extractReferencedCards, resolveCard } from '../engine/data/cards';
+import { extractCardKeywords, tokenizeDescription, type KeywordDef } from '../engine/data/keywords';
 import type { ResolvedCard, RunState } from '../engine/types';
 import { useI18n } from '../i18n';
 import { assetUrl } from '../ui/assetUrl';
+import { isFinePointer } from '../ui/pointerEnv';
 import { useViewportSize } from '../ui/useViewportSize';
 import { ArkFrame } from './ArkShapes';
-import { CardView, VinylHoloSticker } from './CardView';
+import { buildCardStatusBadges, CardDetailPanels, CardView, VinylHoloSticker } from './CardView';
 import { CardSelectView } from './CardSelectView';
 import { ShardIcon, V2FloorRings, V2GeometricBackdrop } from './EditorialDecor';
 import { FitStage } from './FitStage';
@@ -95,8 +96,9 @@ export function ShopScreen({
   onApplyAffix?: (cardUid: string) => void;
   onLeave: () => void;
 }) {
-  const { locale, ui, tRelic, tKeywords, cardNameToId, tCharacter } = useI18n();
+  const { locale, ui, tCard, tRelic, tKeywords, cardNameToId, tCharacter } = useI18n();
   const { width, height, isCompact, isCompactLandscape } = useViewportSize();
+  const useTapInspect = isCompact || height < 520 || !isFinePointer();
   const [purging, setPurging] = useState(false);
   const [affixing, setAffixing] = useState(false);
   const [inspect, setInspect] = useState<Inspect>(null);
@@ -255,7 +257,7 @@ export function ShopScreen({
           type="button"
           data-shop-relic-option={item.id}
           aria-label={r.name}
-          onClick={() => (mobile ? setInspect({ kind: 'relic', id: item.id }) : affordable && onBuyRelic(item.id))}
+          onClick={() => (useTapInspect ? setInspect({ kind: 'relic', id: item.id }) : affordable && onBuyRelic(item.id))}
           onMouseEnter={(e) => {
             if (mobile) return;
             const rect = e.currentTarget.getBoundingClientRect();
@@ -294,7 +296,7 @@ export function ShopScreen({
     return (
       <div key={item.id} className="flex flex-col items-center gap-1.5">
         <div
-          onClick={() => (mobile ? setInspect({ kind: 'gift', id: item.id }) : affordable && onBuyGift(item.id))}
+          onClick={() => (useTapInspect ? setInspect({ kind: 'gift', id: item.id }) : affordable && onBuyGift(item.id))}
           className={`cursor-pointer transition-transform duration-150 ${mobile ? '' : 'hover:-translate-y-1'}`}
           style={{ filter: cardFilter(item.sold, affordable) }}
         >
@@ -303,7 +305,7 @@ export function ShopScreen({
             scale={scale}
             playable={affordable}
             disabled={false}
-            showKeywords={!mobile}
+            showKeywords
             nativeTitle={false}
           />
         </div>
@@ -329,7 +331,7 @@ export function ShopScreen({
     return (
       <div key={item.id} className="flex flex-col items-center gap-1.5">
         <div
-          onClick={() => (mobile ? setInspect({ kind: 'card', id: item.id }) : affordable && onBuyCard(item.id))}
+          onClick={() => (useTapInspect ? setInspect({ kind: 'card', id: item.id }) : affordable && onBuyCard(item.id))}
           className={`cursor-pointer transition-transform duration-150 ${mobile ? '' : 'hover:-translate-y-1.5'}`}
           style={{ filter: cardFilter(item.sold, affordable) }}
         >
@@ -338,7 +340,7 @@ export function ShopScreen({
             scale={scale}
             playable={affordable}
             disabled={false}
-            showKeywords={!mobile}
+            showKeywords
             nativeTitle={false}
           />
         </div>
@@ -536,13 +538,21 @@ export function ShopScreen({
     <V2GeometricBackdrop topLeftColor="#5C6D82" bottomRightColor="#F0BE00" />
   );
 
-  // ---------- inspect modal (mobile) ----------
+  // ---------- inspect modal (mobile portrait & landscape / touch) ----------
   let modal: ReactNode = null;
   if (inspect) {
     const close = () => setInspect(null);
+    const isLandscapeModal = width > height;
     let body: ReactNode = null;
     let buy: { price: number; sold: boolean; affordable: boolean; fn: () => void } | null = null;
-    const modalScale = Math.min(0.78, (height * 0.55) / 356, (width - 64) / 240);
+    let inspectDetails: {
+      cardStatuses: ReturnType<typeof buildCardStatusBadges>;
+      keywords: KeywordDef[];
+      referencedCards: ReturnType<typeof extractReferencedCards>;
+    } | null = null;
+    const modalScale = isLandscapeModal
+      ? Math.min(0.8, (height - 76) / 356, (width * 0.4) / 240)
+      : Math.min(0.78, (height * 0.44) / 356, (width - 64) / 240);
     if (inspect.kind === 'relic') {
       const item = shop.relics.find((x) => x.id === inspect.id);
       if (item) {
@@ -568,9 +578,22 @@ export function ShopScreen({
       if (item) {
         const displayPrice = getShopItemPrice(run, item.price);
         const affordable = !cardsLockedByAxiom && run.gold >= displayPrice && !item.sold;
+        const resolved = tCard(resolveCard({ uid: `shop_insp_${item.id}`, defId: item.defId, upgraded: false }));
+        const cardStatuses = buildCardStatusBadges({
+          resolved,
+          displayCost: resolved.cost,
+          thinkReady: false,
+          isEn: locale === 'en',
+          uiCard: ui.card,
+        });
+        const keywords = extractCardKeywords(resolved, tKeywords(), locale === 'en');
+        const referencedCards = extractReferencedCards(resolved, cardNameToId);
+        if (cardStatuses.length > 0 || keywords.length > 0 || referencedCards.length > 0) {
+          inspectDetails = { cardStatuses, keywords, referencedCards };
+        }
         body = (
           <CardView
-            defId={item.defId}
+            card={resolved}
             scale={modalScale}
             playable={affordable}
             disabled={false}
@@ -588,56 +611,100 @@ export function ShopScreen({
     }
     if (body && buy) {
       const b = buy;
+      const buyActions = (
+        <div className="flex w-full shrink-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              if (b.affordable) {
+                b.fn();
+                close();
+              }
+            }}
+            disabled={!b.affordable}
+            className="touch-safe-button flex h-10 min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 bg-[#181A1F] px-3 text-xs font-black text-[#F0BE00] disabled:cursor-not-allowed disabled:opacity-45"
+          >
+            {b.sold ? (
+              <span>{ui.shop.soldOut}</span>
+            ) : b.price === 0 ? (
+              <span>{ui.shop.freeTag}</span>
+            ) : (
+              <>
+                <ShardIcon size={13} />
+                <span>{ui.shop.priceGold(b.price)}</span>
+              </>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={close}
+            className="touch-safe-button h-10 shrink-0 cursor-pointer border border-[#181A1F]/40 bg-[#FFFDF8] px-3 text-xs font-bold text-[#181A1F]"
+          >
+            {ui.common.close}
+          </button>
+        </div>
+      );
       modal = (
         <div
-          className="fixed inset-0 z-[65] flex items-center justify-center overflow-hidden bg-[#181A1F]/45 p-4 backdrop-blur-xs"
+          data-shop-inspect-modal="true"
+          className="fixed inset-0 z-[65] flex items-center justify-center overflow-hidden bg-[#181A1F]/55 p-3 backdrop-blur-xs"
           onClick={close}
         >
-          <div
-            className="flex max-h-full max-w-full flex-col items-center overflow-auto border-2 border-[#181A1F] bg-[#FAF6EC] p-3 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <button
-              type="button"
-              onClick={close}
-              aria-label={ui.common.close}
-              className="touch-safe-button mb-1 flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center self-end border border-[#181A1F]/30 bg-[#FFFDF8] text-[#181A1F]"
+          {isLandscapeModal && inspect.kind !== 'relic' ? (
+            <div
+              className="flex max-h-[calc(100dvh-24px)] w-full max-w-[660px] flex-row items-stretch gap-3 border-2 border-[#181A1F] bg-[#FAF6EC] p-3 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
             >
-              <X size={16} strokeWidth={2.5} />
-            </button>
-            {body}
-            <div className="mt-3 flex w-full items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  if (b.affordable) {
-                    b.fn();
-                    close();
-                  }
-                }}
-                disabled={!b.affordable}
-                className="touch-safe-button flex h-10 min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 bg-[#181A1F] px-3 text-xs font-black text-[#F0BE00] disabled:cursor-not-allowed disabled:opacity-45"
-              >
-                {b.sold ? (
-                  <span>{ui.shop.soldOut}</span>
-                ) : b.price === 0 ? (
-                  <span>{ui.shop.freeTag}</span>
-                ) : (
-                  <>
-                    <ShardIcon size={13} />
-                    <span>{ui.shop.priceGold(b.price)}</span>
-                  </>
-                )}
-              </button>
+              <div className="flex shrink-0 items-center justify-center">{body}</div>
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
+                <div className="flex shrink-0 items-center justify-between border-b border-[#181A1F]/16 pb-1.5">
+                  <span className="flex items-center gap-1.5 font-mono-ui text-[10px] font-black tracking-[0.12em] text-[#181A1F]">
+                    <span className="inline-block h-2 w-2 bg-[#F0BE00]" />
+                    {locale === 'en' ? 'CARD PREVIEW' : '卡牌详情与词条'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={close}
+                    aria-label={ui.common.close}
+                    className="touch-safe-button flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center border border-[#181A1F]/30 bg-[#FFFDF8] text-[#181A1F]"
+                  >
+                    <X size={16} strokeWidth={2.5} />
+                  </button>
+                </div>
+                <div className="game-scroll min-h-0 flex-1 overflow-y-auto pr-1">
+                  {inspectDetails ? (
+                    <CardDetailPanels {...inspectDetails} compact />
+                  ) : (
+                    <p className="m-0 py-6 text-center text-[11.5px] font-medium text-[#5B606B]">
+                      {locale === 'en' ? 'No extra affixes or keywords.' : '无附加词条或关键词说明。'}
+                    </p>
+                  )}
+                </div>
+                {buyActions}
+              </div>
+            </div>
+          ) : (
+            <div
+              className="flex max-h-[calc(100dvh-24px)] w-full max-w-[340px] flex-col items-center gap-2 overflow-hidden border-2 border-[#181A1F] bg-[#FAF6EC] p-3 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
               <button
                 type="button"
                 onClick={close}
-                className="touch-safe-button h-10 shrink-0 cursor-pointer border border-[#181A1F]/40 bg-[#FFFDF8] px-3 text-xs font-bold text-[#181A1F]"
+                aria-label={ui.common.close}
+                className="touch-safe-button flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center self-end border border-[#181A1F]/30 bg-[#FFFDF8] text-[#181A1F]"
               >
-                {ui.common.close}
+                <X size={16} strokeWidth={2.5} />
               </button>
+              <div className="shrink-0">{body}</div>
+              {inspectDetails && (
+                <div className="game-scroll min-h-0 w-full flex-1 overflow-y-auto pr-0.5">
+                  <CardDetailPanels {...inspectDetails} compact />
+                </div>
+              )}
+              <div className="mt-1 w-full shrink-0">{buyActions}</div>
             </div>
-          </div>
+          )}
         </div>
       );
     }
@@ -672,7 +739,7 @@ export function ShopScreen({
       : Math.max(28, Math.min(34, Math.floor((compactCardH - 18) / 2)));
 
     const cardsRow = (
-      <div className="flex w-full items-start justify-center gap-[3px]">
+      <div className="flex w-full items-end justify-center gap-[3px]">
         {shop.cards.map((item) => cardTile(item, cScale, true))}
       </div>
     );
@@ -796,7 +863,7 @@ export function ShopScreen({
               {panel(
                 <div className="flex w-full flex-col items-center justify-center px-5 pb-4 pt-5">
                   {axiomWarning}
-                  <div className="flex items-start justify-center" style={{ gap: desktopCardGap }}>
+                  <div className="flex items-end justify-center" style={{ gap: desktopCardGap }}>
                     {shop.cards.map((item) => cardTile(item, desktopCardScale, false))}
                   </div>
                 </div>
@@ -824,6 +891,7 @@ export function ShopScreen({
           </div>
         </FitStage>
       </main>
+      {modal}
       {tooltip}
     </div>
   );

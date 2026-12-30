@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Check } from 'lucide-react';
+import { getEffectiveCardAffixes } from '../engine/data/affixes';
 import { getCardDef } from '../engine/data/cards';
 import type { CardInstance, CardKind } from '../engine/types';
 import { useI18n } from '../i18n';
@@ -13,7 +14,12 @@ import {
 } from '../ui/cardSelection';
 import { useViewportSize } from '../ui/useViewportSize';
 import { ArkFrame } from './ArkShapes';
-import { CardView } from './CardView';
+import {
+  CARD_BASE_W,
+  CARD_STICKER_RIGHT_BLEED_SIDE,
+  CARD_STICKER_RIGHT_BLEED_TOP,
+  CardView,
+} from './CardView';
 import { SettingsButton } from './SettingsButton';
 
 export interface CardSelectItem {
@@ -191,15 +197,25 @@ export function CardSelectView({
 
   // Balanced explicit card rows: zero accidental CSS wrapping, clean 2x2 / 3+2 / 3+3 / 3+2+2 / 3+3+2
   // on portrait phones and wide single/balanced rows on desktop and mobile landscape.
+  const hasSideStickers = displayItems.some((it) => getEffectiveCardAffixes(it.card).length > 3);
+  const hasAnyStickers =
+    hasSideStickers || displayItems.some((it) => getEffectiveCardAffixes(it.card).length > 0);
+  const slotBleedW = hasSideStickers
+    ? CARD_STICKER_RIGHT_BLEED_SIDE
+    : hasAnyStickers
+      ? CARD_STICKER_RIGHT_BLEED_TOP
+      : 0;
   const isHeroOffer = isPage && items.length > 0 && items.length <= 4;
+  const rawAvailW = Math.min(regionSize.w, isPage ? 1560 : 1640);
   const layout = computeBalancedCardLayout({
     count: displayItems.length,
-    availableWidth: Math.min(regionSize.w, isPage ? 1560 : 1640),
+    availableWidth: slotBleedW > 0 ? Math.max(120, (rawAvailW * CARD_BASE_W) / (CARD_BASE_W + slotBleedW)) : rawAvailW,
     availableHeight: isPage ? Infinity : regionSize.h,
     isPortrait: isCompact,
     isShortLandscape,
     maxColsPortrait: 3,
     maxColsWide: isPage ? 5 : 6,
+    extraRowHeight: hasAnyStickers ? 24 : 0,
     minScale: 0.24,
     maxScale: isPage
       ? isHeroOffer
@@ -214,7 +230,7 @@ export function CardSelectView({
     rowGap: isCompact ? 16 : isShortLandscape ? 12 : 22,
   });
   const cardRows = splitIntoBalancedRows(displayItems, layout.rowCounts);
-  const { cardW, cardH, scale } = layout;
+  const { cardW, scale } = layout;
 
   const handleToggle = (id: string) => {
     setSelectedIds(toggleSelectionId(effectiveSelected, id, bounds));
@@ -344,14 +360,14 @@ export function CardSelectView({
         </div>
       ) : (
         <div
-          className="m-auto flex w-full flex-col items-center py-2"
+          className="m-auto flex w-full flex-col items-center px-4 pb-3 pt-4"
           style={{ gap: `${layout.rowGap}px` }}
         >
           {cardRows.map((rowItems, rowIdx) => (
             <div
               key={rowIdx}
               data-card-select-row
-              className="flex flex-nowrap items-center justify-center"
+              className="flex flex-nowrap items-end justify-center"
               style={{ gap: `${layout.colGap}px` }}
             >
               {rowItems.map((item) => {
@@ -365,14 +381,12 @@ export function CardSelectView({
                     data-selected={isSelected ? 'true' : 'false'}
                     aria-pressed={isSelected}
                     onClick={() => handleToggle(item.id)}
-                    className="touch-safe-button relative flex shrink-0 cursor-pointer justify-center touch-manipulation focus:outline-none"
-                    style={{ width: cardW, height: cardH }}
+                    className="touch-safe-button relative flex shrink-0 cursor-pointer items-end justify-center touch-manipulation focus:outline-none"
+                    style={{ minWidth: cardW }}
                   >
                     <div
                       className="relative transition-transform duration-150"
                       style={{
-                        width: cardW,
-                        height: cardH,
                         transform: isSelected ? 'translateY(-8px)' : 'translateY(0px)',
                       }}
                     >
@@ -383,7 +397,7 @@ export function CardSelectView({
                         effectiveCost={getEffectiveCost ? getEffectiveCost(item.card) : undefined}
                         playable
                         selected={isSelected}
-                        showKeywords={false}
+                        showKeywords
                         nativeTitle={false}
                       />
                       {isSelected && (

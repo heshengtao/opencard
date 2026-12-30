@@ -1,11 +1,17 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
+import { getEffectiveCardAffixes } from '../engine/data/affixes';
 import { getCardDef } from '../engine/data/cards';
 import type { CardInstance, CardKind } from '../engine/types';
 import { useI18n } from '../i18n';
 import { CardZoomModal } from './CardZoomModal';
-import { CardView } from './CardView';
+import {
+  CARD_BASE_W,
+  CARD_STICKER_RIGHT_BLEED_SIDE,
+  CARD_STICKER_RIGHT_BLEED_TOP,
+  CardView,
+} from './CardView';
 import { OrnateModalShell } from './GameArtUI';
 
 const FILTER_IDS: Array<'all' | CardKind> = ['all', 'attack', 'skill', 'power', 'status', 'gift'];
@@ -55,13 +61,23 @@ export function DeckModal({
     return () => ro.disconnect();
   }, []);
 
-  // Narrow viewports always show 3 cards per row; scale fits exact inner grid width without overflow.
+  // Narrow viewports always show 3 cards per row; scale fits exact inner grid width (including sticker bleed) without overflow.
+  const hasSideStickers = displayList.some((c) => getEffectiveCardAffixes(c).length > 3);
+  const hasAnyStickers =
+    hasSideStickers || displayList.some((c) => getEffectiveCardAffixes(c).length > 0);
+  const slotCardW =
+    CARD_BASE_W +
+    (hasSideStickers
+      ? CARD_STICKER_RIGHT_BLEED_SIDE
+      : hasAnyStickers
+        ? CARD_STICKER_RIGHT_BLEED_TOP
+        : 0);
   const compactGrid = gridWidth < 640;
   const cols = gridWidth < 820 ? 3 : 4;
   const gap = compactGrid ? 8 : 10;
   const scale = Math.min(
     compactGrid ? 0.72 : 0.78,
-    Math.floor(((gridWidth - gap * (cols - 1)) / (cols * 240)) * 100) / 100
+    Math.floor(((gridWidth - gap * (cols - 1)) / (cols * slotCardW)) * 100) / 100
   );
 
   if (typeof document === 'undefined') return null;
@@ -131,7 +147,7 @@ export function DeckModal({
               <div
                 ref={gridRef}
                 data-scroll-region="deck-modal"
-                className="game-scroll mt-2 min-h-0 flex-1 px-3 py-3"
+                className="game-scroll mt-2 min-h-0 flex-1 px-4 py-3"
               >
                 {displayList.length === 0 ? (
                   <div className="py-16 text-center text-sm font-medium text-[#5B606B]">
@@ -139,7 +155,7 @@ export function DeckModal({
                   </div>
                 ) : (
                   <div
-                    className="grid justify-items-center pb-4"
+                    className="grid items-end justify-items-center pb-4 pt-1.5"
                     style={{
                       gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
                       gap: `${gap}px`,
@@ -168,8 +184,8 @@ export function DeckModal({
                           instance={c}
                           scale={scale}
                           playable
-                          showKeywords={false}
-                          nativeTitle
+                          showKeywords
+                          nativeTitle={false}
                         />
                       </div>
                     ))}
