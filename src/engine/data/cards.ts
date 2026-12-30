@@ -1312,7 +1312,7 @@ export const CARDS: Record<string, CardDef> = {
     target: 'self',
     owner: 'deepseek',
     artMotif: 'deep_wave',
-    description: '本回合你受到的所有攻击伤害减半；将手牌中所有「服务器繁忙」转化为白饭牌。',
+    description: '本回合你受到的所有攻击伤害减半；将抽牌堆中所有「服务器繁忙」转化为白饭牌。',
     effects: [
       { type: 'gain_halve_damage_turns', value: 1 },
       { type: 'transform_busy_to_rice', value: 1 },
@@ -1320,7 +1320,7 @@ export const CARDS: Record<string, CardDef> = {
     upgrade: {
       name: '摸鱼干饭+',
       cost: 0,
-      description: '本回合你受到的所有攻击伤害减半；将手牌中所有「服务器繁忙」转化为精炼白饭牌+。',
+      description: '本回合你受到的所有攻击伤害减半；将抽牌堆中所有「服务器繁忙」转化为精炼白饭牌+。',
       effects: [
         { type: 'gain_halve_damage_turns', value: 1 },
         { type: 'transform_busy_to_rice', value: 1, secondaryValue: 1 },
@@ -1421,12 +1421,12 @@ export const CARDS: Record<string, CardDef> = {
     target: 'all_enemies',
     owner: 'deepseek',
     artMotif: 'quant_matrix',
-    description: '归档手牌中所有「服务器繁忙」，每张对所有敌人造成 10 点伤害并获得 6 点护甲。',
-    effects: [{ type: 'prune_busy_hand', value: 10, secondaryValue: 6 }],
+    description: '归档抽牌堆中所有「服务器繁忙」，每张对所有敌人造成 5 点伤害并获得 3 点护甲。',
+    effects: [{ type: 'prune_busy_draw', value: 5, secondaryValue: 3 }],
     upgrade: {
       name: '一键清缓存+',
-      description: '归档手牌中所有「服务器繁忙」，每张对所有敌人造成 14 点伤害并获得 8 点护甲。',
-      effects: [{ type: 'prune_busy_hand', value: 14, secondaryValue: 8 }],
+      description: '归档抽牌堆中所有「服务器繁忙」，每张对所有敌人造成 7 点伤害并获得 4 点护甲。',
+      effects: [{ type: 'prune_busy_draw', value: 7, secondaryValue: 4 }],
     },
   },
   ds_fp8_quant: {

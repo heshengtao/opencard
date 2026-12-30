@@ -1911,6 +1911,33 @@ function drawCardsMut(
   return { drawn, drewBusy, busyCount };
 }
 
+function createWhiteRiceTokenMut(
+  battle: BattleState,
+  player: PlayerState,
+  opts?: { upgraded?: boolean; openSourced?: boolean }
+): CardInstance {
+  const finalUpgraded = Boolean(
+    opts?.upgraded ||
+      player.powers.riceAllUpgradedOpen ||
+      player.relics.includes('peak_hour_cluster')
+  );
+  const finalOpen = Boolean(
+    opts?.openSourced || player.powers.riceAllUpgradedOpen || player.powers.allCardsOpenSourced
+  );
+  const finalPermOpen = Boolean(player.powers.allCardsOpenSourced);
+  const picked = pickOneDeterministic(RICE_TOKEN_IDS, battle.rngState);
+  battle.rngState = picked.state;
+  if (finalOpen) player.openSourceCount += 1;
+  return {
+    uid: makeUid(battle, 'rice'),
+    defId: picked.item,
+    upgraded: finalUpgraded,
+    openSourced: finalOpen || undefined,
+    permanentOpenSourced: finalPermOpen || undefined,
+    drawnMidTurn: player.midTurnDrawPhase || undefined,
+  };
+}
+
 function addWhiteRiceTokensMut(
   battle: BattleState,
   player: PlayerState,
@@ -1922,29 +1949,10 @@ function addWhiteRiceTokensMut(
     !opts?.upgraded &&
     !player.powers.riceAllUpgradedOpen &&
     player.relics.includes('peak_hour_cluster');
-  const finalUpgraded = Boolean(
-    opts?.upgraded ||
-      player.powers.riceAllUpgradedOpen ||
-      player.relics.includes('peak_hour_cluster')
-  );
-  const finalOpen = Boolean(
-    opts?.openSourced || player.powers.riceAllUpgradedOpen || player.powers.allCardsOpenSourced
-  );
-  const finalPermOpen = Boolean(player.powers.allCardsOpenSourced);
   let created = 0;
   for (let i = 0; i < count; i++) {
     if (player.hand.length >= getMaxHandSize(player)) break;
-    const picked = pickOneDeterministic(RICE_TOKEN_IDS, battle.rngState);
-    battle.rngState = picked.state;
-    player.hand.push({
-      uid: makeUid(battle, 'rice'),
-      defId: picked.item,
-      upgraded: finalUpgraded,
-      openSourced: finalOpen || undefined,
-      permanentOpenSourced: finalPermOpen || undefined,
-      drawnMidTurn: player.midTurnDrawPhase || undefined,
-    });
-    if (finalOpen) player.openSourceCount += 1;
+    player.hand.push(createWhiteRiceTokenMut(battle, player, opts));
     created++;
   }
   if (created > 0) {
@@ -3389,11 +3397,29 @@ function executeEffectsPassMut(
         break;
       }
       case 'transform_busy_to_rice': {
-        const busyCount = player.hand.filter((c) => c.defId === 'ds_busy_token').length;
-        if (busyCount > 0) {
-          player.hand = player.hand.filter((c) => c.defId !== 'ds_busy_token');
-          addWhiteRiceTokensMut(next, player, busyCount, { upgraded: eff.secondaryValue === 1 });
-          next.log.push(`【${card.name}】将 ${busyCount} 张「服务器繁忙」转化为白饭牌！`);
+        let converted = 0;
+        const convertedDrawPile: CardInstance[] = [];
+        for (const c of player.drawPile) {
+          if (c.defId === 'ds_busy_token') {
+            convertedDrawPile.push(
+              createWhiteRiceTokenMut(next, player, { upgraded: eff.secondaryValue === 1 })
+            );
+            converted++;
+          } else {
+            convertedDrawPile.push(c);
+          }
+        }
+        if (converted > 0) {
+          player.drawPile = convertedDrawPile;
+          if (
+            eff.secondaryValue !== 1 &&
+            !player.powers.riceAllUpgradedOpen &&
+            player.relics.includes('peak_hour_cluster')
+          ) {
+            addRelicTrigger(next, player, 'peak_hour_cluster');
+          }
+          addEvent(next, 'player', 'spark', `白饭 +${converted}`);
+          next.log.push(`【${card.name}】将抽牌堆中 ${converted} 张「服务器繁忙」转化为白饭牌！`);
         }
         break;
       }
@@ -3563,17 +3589,17 @@ function executeEffectsPassMut(
         }
         break;
       }
-      case 'prune_busy_hand': {
-        const busyCards = player.hand.filter((c) => c.defId === 'ds_busy_token');
+      case 'prune_busy_draw': {
+        const busyCards = player.drawPile.filter((c) => c.defId === 'ds_busy_token');
         if (busyCards.length > 0) {
-          player.hand = player.hand.filter((c) => c.defId !== 'ds_busy_token');
+          player.drawPile = player.drawPile.filter((c) => c.defId !== 'ds_busy_token');
           for (const bc of busyCards) {
             player.exhaustPile.push({ ...bc, tempCostOverride: undefined });
             player.busyConsumedThisTurn += 1;
             dmgDealt += triggerArchiveEchoMut(next, player, bc.defId);
           }
           const totalDmg = busyCards.length * eff.value;
-          const totalBlk = busyCards.length * (eff.secondaryValue ?? 6);
+          const totalBlk = busyCards.length * (eff.secondaryValue ?? 3);
           const gainBlk = gainPlayerBlockMut(next, player, totalBlk);
           addEvent(next, 'player', 'block', `剪枝护甲 +${gainBlk}`);
           for (const e of next.enemies) {
@@ -3581,7 +3607,7 @@ function executeEffectsPassMut(
             dmgDealt += dealDamageToEnemyMut(next, e, totalDmg).hpLoss;
           }
         } else {
-          addEvent(next, 'player', 'system', '手牌无繁忙牌');
+          addEvent(next, 'player', 'system', '抽牌堆无繁忙牌');
         }
         break;
       }

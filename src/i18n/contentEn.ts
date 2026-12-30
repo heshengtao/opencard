@@ -937,9 +937,9 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     ds_denoise_sandbox: {
       name: 'Slack & Snack',
-      description: 'Halve incoming attack dmg this turn. Transform all "Server Busy" in hand into White Rice.',
+      description: 'Halve incoming attack dmg this turn. Transform all "Server Busy" in the draw pile into White Rice.',
       upgradeName: 'Slack & Snack+',
-      upgradeDescription: 'Halve incoming attack dmg this turn. Transform all "Server Busy" in hand into White Rice+.',
+      upgradeDescription: 'Halve incoming attack dmg this turn. Transform all "Server Busy" in the draw pile into White Rice+.',
     },
     ds_deep_conclusion: {
       name: 'Bulleted Conclusion',
@@ -968,9 +968,9 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     ds_weight_prune: {
       name: 'One-Click Cache Wipe',
-      description: 'Archive all "Server Busy" in hand: 10 AoE dmg & 6 Armor per card.',
+      description: 'Archive all "Server Busy" in the draw pile: 5 AoE dmg & 3 Armor per card.',
       upgradeName: 'One-Click Cache Wipe+',
-      upgradeDescription: 'Archive all "Server Busy" in hand: 14 AoE dmg & 8 Armor per card.',
+      upgradeDescription: 'Archive all "Server Busy" in the draw pile: 7 AoE dmg & 4 Armor per card.',
     },
     ds_fp8_quant: {
       name: 'Potato Quant Mode',

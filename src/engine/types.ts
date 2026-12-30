@@ -104,7 +104,7 @@ export interface CardEffect {
     | 'draw_energy_per_two_zeros_hand' // 抽 value 张牌；随后手牌每有 2 张 0 费牌获得 secondaryValue 算力
     | 'damage_bonus_if_busy_played' // 造成 value 伤害；若本回合打过「服务器繁忙」则额外造成 secondaryValue 伤害并抽 times 张
     | 'damage_draw_per_busy_turn' // 造成 value 伤害；本回合每打出或归档过 1 张「服务器繁忙」，额外造成 secondaryValue 伤害并抽 times 张牌
-    | 'prune_busy_hand' // 归档手牌中所有「服务器繁忙」，每张对全体造成 value 伤害并获 secondaryValue 护甲
+    | 'prune_busy_draw' // 归档抽牌堆中所有「服务器繁忙」，每张对全体造成 value 伤害并获 secondaryValue 护甲
     | 'damage_per_busy_battle' // 造成 value + 本场累计触发繁忙次数 * (secondaryValue ?? 7) 伤害
     | 'damage_all_kill_refund' // 对全体造成 value 伤害，若击杀任意敌人则获得 secondaryValue 算力并抽 times 张牌
     | 'refund_if_self_open' // 若本牌已开源，回复 value 点算力并抽 secondaryValue 张牌
@@ -153,7 +153,7 @@ export interface CardEffect {
     | 'generate_rice' // 向手牌加入 value 张随机 0 费「白饭」衍生牌（secondaryValue=1 为精炼版+，extra=1 自动开源）
     | 'spend_all_energy_for_rice' // 消耗所有剩余算力，每消耗 1 算力获得 value 张白饭牌
     | 'open_source_rice_in_hand' // 将手牌中所有白饭牌标记为开源
-    | 'transform_busy_to_rice' // 将手牌中所有「服务器繁忙」转化为白饭牌（secondaryValue=1 为精炼版+）
+    | 'transform_busy_to_rice' // 将抽牌堆中所有「服务器繁忙」原位转化为白饭牌（secondaryValue=1 为精炼版+）
     | 'damage_all_per_zero_in_hand' // 对所有敌人造成手牌中 0 费牌数 × value 点伤害
     | 'gain_thorns_per_rice_turn' // 获得 value + 本回合打出白饭牌数 × secondaryValue 反击
     | 'archive_choice_for_reward' // 打开交互式选牌归档（value=上限0不限, extra=1换护甲, extra=2换白饭+开源, times=1白饭+）

@@ -408,7 +408,7 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     bCap = endPlayerTurn(bCap);
     expect(bCap.players[0].hp).toBe(75);
 
-    // Halve damage (20 -> 10) + transform Server Busy in hand into White Rice
+    // Halve damage (20 -> 10) + transform Server Busy in draw pile into White Rice (hand busy stays)
     const half = b.players[0].hand.find((c) => c.defId === 'ds_denoise_sandbox')!;
     let bHalf = {
       ...b,
@@ -416,12 +416,19 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
         {
           ...b.players[0],
           hand: [...b.players[0].hand, { uid: 'busy_x', defId: 'ds_busy_token', upgraded: false }],
+          drawPile: [
+            { uid: 'busy_draw_x', defId: 'ds_busy_token', upgraded: false },
+            { uid: 'keep_draw_x', defId: 'ds_whale_leap', upgraded: false },
+          ],
         },
       ],
     };
     bHalf = playCard(bHalf, half.uid).battle;
-    expect(bHalf.players[0].hand.some((c) => c.defId === 'ds_busy_token')).toBe(false);
-    expect(bHalf.players[0].hand.filter((c) => RICE_TOKEN_IDS.includes(c.defId)).length).toBe(1);
+    expect(bHalf.players[0].hand.some((c) => c.uid === 'busy_x')).toBe(true);
+    expect(bHalf.players[0].hand.some((c) => RICE_TOKEN_IDS.includes(c.defId))).toBe(false);
+    expect(bHalf.players[0].drawPile).toHaveLength(2);
+    expect(RICE_TOKEN_IDS.includes(bHalf.players[0].drawPile[0].defId)).toBe(true);
+    expect(bHalf.players[0].drawPile[1].uid).toBe('keep_draw_x');
     bHalf = endPlayerTurn(bHalf);
     expect(bHalf.players[0].hp).toBe(66);
 
@@ -1565,7 +1572,14 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
           energy: 10,
           thinkTriggersTurn: 2, // 2 Deep Thought triggers already -> 8 * 2^2 = 32!
           cardsPlayedThisTurn: 3, // Deep Thought(3) ready!
-          drawPile: makeDeck(['ds_rice_bowl', 'ds_rice_refill', 'ds_rice_crispy', 'ds_whale_leap', 'ds_whale_leap']),
+          drawPile: makeDeck([
+            'ds_rice_bowl',
+            'ds_rice_refill',
+            'ds_rice_crispy',
+            'ds_busy_token',
+            'ds_whale_leap',
+            'ds_whale_leap',
+          ]),
           hand: [
             { uid: 'r_conc', defId: 'ds_deep_conclusion', upgraded: false },
             { uid: 'r_rice1', defId: 'ds_rice_bowl', upgraded: false },
@@ -1590,11 +1604,12 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     rareB = playCard(rareB, 'r_basin').battle;
     expect(rareB.players[0].hand.filter((c) => RICE_TOKEN_IDS.includes(c.defId)).length).toBe(6);
 
-    // 卡顿反向输出: play 1 Server Busy (+1 busyConsumedThisTurn) + prune 1 Server Busy (+1 busyConsumedThisTurn = 2)!
+    // 卡顿反向输出: play 1 Server Busy (+1 busyConsumedThisTurn) + prune 1 Server Busy from draw pile (+1 = 2)!
     rareB = playCard(rareB, 'r_busy1').battle;
     expect(rareB.players[0].busyConsumedThisTurn).toBe(1);
-    rareB = playCard(rareB, 'r_prune').battle; // archives r_busy2 -> busyConsumedThisTurn = 2!
+    rareB = playCard(rareB, 'r_prune').battle; // archives the draw-pile busy -> busyConsumedThisTurn = 2!
     expect(rareB.players[0].busyConsumedThisTurn).toBe(2);
+    expect(rareB.players[0].hand.some((c) => c.uid === 'r_busy2')).toBe(true); // hand busy is untouched
 
     const arbInst = rareB.players[0].hand.find((c) => c.uid === 'r_arb')!;
     expect(previewCardDamage(rareB.players[0], resolveCard(arbInst))).toBe(8 + 2 * 8); // 24!
@@ -3883,5 +3898,147 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
         `${c.name}: events=${JSON.stringify(out.battle.events.map((e) => e.text))}`
       ).toBe(true);
     }
+  });
+
+  it('Server Busy draw-pile balance: 一键清缓存 archives only draw-pile busy with rebalanced values', () => {
+    let b = startBattle({
+      seed: 501,
+      rngState: 501,
+      nodeType: 'battle',
+      characterId: 'deepseek',
+      hp: 76,
+      maxHp: 76,
+      baseEnergy: 6,
+      deck: makeDeck(['ds_weight_prune']),
+      relics: [],
+      enemyDefIds: ['boss_429'],
+    });
+    b = {
+      ...b,
+      enemies: [
+        {
+          ...b.enemies[0],
+          hp: 200,
+          maxHp: 200,
+          block: 0,
+          traits: [],
+          currentIntent: { type: 'defend', value: 0, label: 'idle' },
+        },
+      ],
+      players: [
+        {
+          ...b.players[0],
+          energy: 6,
+          block: 0,
+          hand: [
+            { uid: 'prune_base', defId: 'ds_weight_prune', upgraded: false },
+            { uid: 'prune_plus', defId: 'ds_weight_prune', upgraded: true },
+            { uid: 'busy_hand', defId: 'ds_busy_token', upgraded: false },
+          ],
+          drawPile: [
+            { uid: 'busy_top', defId: 'ds_busy_token', upgraded: false },
+            { uid: 'keep_middle', defId: 'ds_whale_leap', upgraded: false },
+            { uid: 'busy_bottom', defId: 'ds_busy_token', upgraded: false },
+          ],
+          discardPile: [{ uid: 'busy_discard', defId: 'ds_busy_token', upgraded: false }],
+        },
+      ],
+    };
+
+    let out = playCard(b, 'prune_base');
+    expect(out.played).toBe(true);
+    let next = out.battle;
+    expect(next.players[0].drawPile.map((c) => c.uid)).toEqual(['keep_middle']);
+    expect(next.players[0].exhaustPile.filter((c) => c.defId === 'ds_busy_token')).toHaveLength(2);
+    expect(next.players[0].hand.some((c) => c.uid === 'busy_hand')).toBe(true);
+    expect(next.players[0].discardPile.some((c) => c.uid === 'busy_discard')).toBe(true);
+    expect(next.players[0].busyConsumedThisTurn).toBe(2);
+    expect(next.players[0].block).toBe(6); // 2 × 3 Armor
+    expect(next.enemies[0].hp).toBe(190); // 2 × 5 AoE dmg
+
+    // Upgraded: 7 dmg + 4 Armor per busy, still only from the draw pile.
+    next = {
+      ...next,
+      players: [
+        {
+          ...next.players[0],
+          energy: 5,
+          block: 0,
+          drawPile: [{ uid: 'busy_upgrade', defId: 'ds_busy_token', upgraded: false }],
+        },
+      ],
+    };
+    out = playCard(next, 'prune_plus');
+    expect(out.played).toBe(true);
+    next = out.battle;
+    expect(next.players[0].drawPile).toHaveLength(0);
+    expect(next.players[0].block).toBe(4);
+    expect(next.enemies[0].hp).toBe(183);
+    expect(next.players[0].busyConsumedThisTurn).toBe(3);
+    expect(next.players[0].hand.some((c) => c.uid === 'busy_hand')).toBe(true);
+  });
+
+  it('Server Busy draw-pile balance: 摸鱼干饭 transforms draw-pile busy in place and leaves hand busy alone', () => {
+    let b = startBattle({
+      seed: 502,
+      rngState: 502,
+      nodeType: 'battle',
+      characterId: 'deepseek',
+      hp: 76,
+      maxHp: 76,
+      baseEnergy: 5,
+      deck: makeDeck(['ds_denoise_sandbox']),
+      relics: [],
+      enemyDefIds: ['boss_429'],
+    });
+    b = {
+      ...b,
+      players: [
+        {
+          ...b.players[0],
+          energy: 5,
+          hand: [
+            { uid: 'denoise_base', defId: 'ds_denoise_sandbox', upgraded: false },
+            { uid: 'denoise_plus', defId: 'ds_denoise_sandbox', upgraded: true },
+            { uid: 'busy_hand', defId: 'ds_busy_token', upgraded: false },
+          ],
+          drawPile: [
+            { uid: 'busy_a', defId: 'ds_busy_token', upgraded: false },
+            { uid: 'keep_a', defId: 'ds_whale_leap', upgraded: false },
+            { uid: 'busy_b', defId: 'ds_busy_token', upgraded: false },
+          ],
+          discardPile: [{ uid: 'busy_discard', defId: 'ds_busy_token', upgraded: false }],
+        },
+      ],
+    };
+
+    let out = playCard(b, 'denoise_base');
+    expect(out.played).toBe(true);
+    let next = out.battle;
+    expect(next.players[0].drawPile[1].uid).toBe('keep_a');
+    expect(RICE_TOKEN_IDS.includes(next.players[0].drawPile[0].defId)).toBe(true);
+    expect(RICE_TOKEN_IDS.includes(next.players[0].drawPile[2].defId)).toBe(true);
+    expect(next.players[0].drawPile[0].upgraded).toBe(false);
+    expect(next.players[0].drawPile[2].upgraded).toBe(false);
+    expect(next.players[0].hand.some((c) => c.uid === 'busy_hand')).toBe(true);
+    expect(next.players[0].discardPile.some((c) => c.uid === 'busy_discard')).toBe(true);
+
+    // Upgraded version is 0-cost and turns draw-pile busy into Refined White Rice.
+    next = {
+      ...next,
+      players: [
+        {
+          ...next.players[0],
+          drawPile: [{ uid: 'busy_upgrade', defId: 'ds_busy_token', upgraded: false }],
+        },
+      ],
+    };
+    out = playCard(next, 'denoise_plus');
+    expect(out.played).toBe(true);
+    next = out.battle;
+    expect(next.players[0].drawPile).toHaveLength(1);
+    expect(RICE_TOKEN_IDS.includes(next.players[0].drawPile[0].defId)).toBe(true);
+    expect(next.players[0].drawPile[0].upgraded).toBe(true);
+    expect(next.players[0].hand.some((c) => c.uid === 'busy_hand')).toBe(true);
   });
 });
