@@ -4,7 +4,7 @@
  * - Static game/icon assets: stale-while-revalidate with bounded cache size.
  * - Never intercepts /api/* (auth, leaderboard, co-op rooms & WebSocket), non-GET, or cross-origin.
  */
-const CACHE_VERSION = 'v2';
+const CACHE_VERSION = 'v3';
 const SHELL_CACHE = `opencard-shell-${CACHE_VERSION}`;
 const ASSET_CACHE = `opencard-assets-${CACHE_VERSION}`;
 const KNOWN_CACHES = [SHELL_CACHE, ASSET_CACHE];

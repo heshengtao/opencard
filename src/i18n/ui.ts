@@ -84,7 +84,14 @@ export interface UIMessages {
     pwaSectionTitle: string;
     pwaInstallBtn: string;
     pwaInstallCompact: string;
+    pwaOpenDesktopBtn: string;
+    pwaOpenDesktopCompact: string;
+    pwaInstalledBtn: string;
+    pwaRunningInApp: string;
     pwaInstalledLabel: string;
+    pwaOpenDesktopGuide: string;
+    pwaOpenDesktopLaunchedHint: string;
+    pwaAndroidInstalledGuide: string;
     pwaIosGuide: string;
     pwaAndroidGuide: string;
     pwaDesktopGuide: string;
@@ -721,7 +728,17 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       pwaSectionTitle: '安装到桌面（PWA 免标签页）',
       pwaInstallBtn: '安装到桌面 / 主屏幕',
       pwaInstallCompact: '安装到主屏幕',
+      pwaOpenDesktopBtn: '打开桌面应用',
+      pwaOpenDesktopCompact: '打开应用',
+      pwaInstalledBtn: '已安装到主屏幕',
+      pwaRunningInApp: '已在应用中运行',
       pwaInstalledLabel: '已以独立全屏窗口运行：无浏览器地址栏与标签页。',
+      pwaOpenDesktopGuide:
+        '已检测到本机已安装应用：点击上方按钮即可直接拉起本地桌面窗口（首次需在浏览器弹窗中确认）。',
+      pwaOpenDesktopLaunchedHint:
+        '已尝试拉起本地应用。若未自动切换，请在浏览器确认弹窗中点「打开」，或点击地址栏右侧的「在应用中打开」图标。',
+      pwaAndroidInstalledGuide:
+        '已检测到本机已安装应用：请从手机桌面图标，或浏览器菜单「在应用中打开」启动全屏体验。',
       pwaIosGuide:
         '安装后默认全屏：点击 Safari 底部「分享」图标 →「添加到主屏幕」。之后点桌面图标打开，即无地址栏与标签页。',
       pwaAndroidGuide:
@@ -1398,7 +1415,17 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       pwaSectionTitle: 'Install as App (PWA)',
       pwaInstallBtn: 'Install App / Home Screen',
       pwaInstallCompact: 'Install App',
+      pwaOpenDesktopBtn: 'Open Desktop App',
+      pwaOpenDesktopCompact: 'Open App',
+      pwaInstalledBtn: 'App Installed',
+      pwaRunningInApp: 'Running in App',
       pwaInstalledLabel: 'Running as an installed app: fullscreen without browser tabs or address bar.',
+      pwaOpenDesktopGuide:
+        'Installed app detected: click the button above to launch the local desktop window (confirm the browser prompt on first launch).',
+      pwaOpenDesktopLaunchedHint:
+        'Tried launching the local app. Confirm "Open" in the browser dialog, or click "Open in app" in the address bar.',
+      pwaAndroidInstalledGuide:
+        'Installed app detected: launch fullscreen from your home screen icon or browser menu → "Open in app".',
       pwaIosGuide:
         'To install: tap Share in Safari → "Add to Home Screen". Opening from the icon launches fullscreen with no address bar or tabs.',
       pwaAndroidGuide:

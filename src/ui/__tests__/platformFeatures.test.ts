@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { getUIMessages } from '../../i18n';
 import {
@@ -9,9 +11,13 @@ import {
   toggleFullscreen,
 } from '../fullscreen';
 import {
+  checkPwaInstalled,
   getDeferredInstallPrompt,
+  getPwaInstalledState,
   initPwaInstallCapture,
+  launchInstalledPwa,
   promptPwaInstall,
+  PWA_PROTOCOL_URL,
   subscribeInstallPrompt,
 } from '../pwa';
 
@@ -210,5 +216,92 @@ describe('beforeinstallprompt capture store', () => {
     target.dispatchEvent(dismissedEvent);
     expect(await promptPwaInstall()).toBe('dismissed');
     expect(getDeferredInstallPrompt()).toBeNull();
+  });
+});
+
+describe('installed PWA detection & desktop protocol launch', () => {
+  it('detects installed PWA via getInstalledRelatedApps, tracks appinstalled, and resets on beforeinstallprompt', async () => {
+    const target = new EventTarget() as unknown as Window & EventTarget;
+    initPwaInstallCapture(target);
+
+    target.dispatchEvent(new Event('appinstalled'));
+    expect(getPwaInstalledState()).toBe(true);
+
+    const promptEvent = Object.assign(new Event('beforeinstallprompt'), {
+      preventDefault: () => {},
+      prompt: async () => {},
+      userChoice: Promise.resolve({ outcome: 'dismissed' as const, platform: 'web' }),
+    });
+    target.dispatchEvent(promptEvent);
+    expect(getPwaInstalledState()).toBe(false);
+    expect(await promptPwaInstall()).toBe('dismissed');
+
+    expect(await checkPwaInstalled({})).toBe(false);
+    expect(
+      await checkPwaInstalled({
+        getInstalledRelatedApps: async () => {
+          throw new Error('blocked');
+        },
+      })
+    ).toBe(false);
+    expect(
+      await checkPwaInstalled({
+        getInstalledRelatedApps: async () => [],
+      })
+    ).toBe(false);
+    expect(
+      await checkPwaInstalled({
+        getInstalledRelatedApps: async () => [{ platform: 'webapp', url: 'https://eval.superagentparty.com/manifest.webmanifest' }],
+      })
+    ).toBe(true);
+    expect(getPwaInstalledState()).toBe(true);
+  });
+
+  it('launches local desktop PWA via protocol URL and handles unavailable/throwing location safely', () => {
+    const seen: string[] = [];
+    expect(
+      launchInstalledPwa({
+        location: { assign: (url: string) => seen.push(url) } as unknown as Location,
+      })
+    ).toBe(true);
+    expect(seen).toEqual([PWA_PROTOCOL_URL]);
+    expect(PWA_PROTOCOL_URL).toBe('web+opencard://open');
+
+    expect(launchInstalledPwa(null)).toBe(false);
+    expect(
+      launchInstalledPwa({
+        location: {
+          assign: () => {
+            throw new Error('denied');
+          },
+        } as unknown as Location,
+      })
+    ).toBe(false);
+  });
+
+  it('declares self-referencing related_applications, launch_handler, and protocol_handlers in manifest.webmanifest', () => {
+    const manifestPath = path.resolve(process.cwd(), 'public', 'manifest.webmanifest');
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf-8')) as {
+      prefer_related_applications?: boolean;
+      related_applications?: Array<{ platform: string; url: string }>;
+      launch_handler?: { client_mode?: string[] };
+      protocol_handlers?: Array<{ protocol: string; url: string }>;
+    };
+    expect(manifest.prefer_related_applications).toBe(false);
+    expect(manifest.related_applications?.some((r) => r.platform === 'webapp' && r.url.includes('eval.superagentparty.com'))).toBe(true);
+    expect(manifest.related_applications?.some((r) => r.platform === 'webapp' && r.url.includes('opencard.hst97.workers.dev'))).toBe(true);
+    expect(manifest.launch_handler?.client_mode).toContain('focus-existing');
+    expect(manifest.protocol_handlers?.some((p) => p.protocol === 'web+opencard')).toBe(true);
+
+    for (const loc of ['zh-CN', 'en'] as const) {
+      const s = getUIMessages(loc).settings;
+      expect(s.pwaOpenDesktopBtn.length).toBeGreaterThan(0);
+      expect(s.pwaOpenDesktopCompact.length).toBeGreaterThan(0);
+      expect(s.pwaInstalledBtn.length).toBeGreaterThan(0);
+      expect(s.pwaRunningInApp.length).toBeGreaterThan(0);
+      expect(s.pwaOpenDesktopGuide.length).toBeGreaterThan(0);
+      expect(s.pwaOpenDesktopLaunchedHint.length).toBeGreaterThan(0);
+      expect(s.pwaAndroidInstalledGuide.length).toBeGreaterThan(0);
+    }
   });
 });

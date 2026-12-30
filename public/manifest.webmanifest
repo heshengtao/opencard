@@ -13,6 +13,25 @@
   "background_color": "#F5EFE0",
   "theme_color": "#F5EFE0",
   "prefer_related_applications": false,
+  "related_applications": [
+    {
+      "platform": "webapp",
+      "url": "https://eval.superagentparty.com/manifest.webmanifest"
+    },
+    {
+      "platform": "webapp",
+      "url": "https://opencard.hst97.workers.dev/manifest.webmanifest"
+    }
+  ],
+  "launch_handler": {
+    "client_mode": ["focus-existing", "auto"]
+  },
+  "protocol_handlers": [
+    {
+      "protocol": "web+opencard",
+      "url": "/?launch=%s"
+    }
+  ],
   "icons": [
     {
       "src": "/icons/icon-192.png",

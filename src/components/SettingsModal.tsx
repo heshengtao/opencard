@@ -4,6 +4,7 @@ import {
   Check,
   ChevronsRight,
   Download,
+  ExternalLink,
   Globe,
   Home,
   LogOut,
@@ -27,7 +28,9 @@ import {
 import { assetUrl } from '../ui/assetUrl';
 import {
   detectClientPlatform,
+  launchInstalledPwa,
   promptPwaInstall,
+  usePwaInstalled,
   usePwaInstallPrompt,
 } from '../ui/pwa';
 import { useViewportSize } from '../ui/useViewportSize';
@@ -51,6 +54,7 @@ export function SettingsModal({
   const char = run ? tCharacter(run.characterId) : null;
   const crop = char ? PORTRAIT_CROP[char.id] : null;
   const installPrompt = usePwaInstallPrompt();
+  const pwaInstalled = usePwaInstalled();
 
   const [isFullscreen, setIsFullscreen] = useState(() =>
     typeof document !== 'undefined' ? Boolean(getFullscreenElement(document)) : false
@@ -62,6 +66,7 @@ export function SettingsModal({
   );
   const [fullscreenError, setFullscreenError] = useState(false);
   const [installDismissed, setInstallDismissed] = useState(false);
+  const [launchHintVisible, setLaunchHintVisible] = useState(false);
   const [quitHint, setQuitHint] = useState<'blocked' | 'exited_fs_blocked' | null>(null);
   const quitTimerRef = useRef<number | null>(null);
 
@@ -90,6 +95,8 @@ export function SettingsModal({
   const isIos = detectClientPlatform(navigator.userAgent, navigator.maxTouchPoints || 0) === 'ios';
   const platform = detectClientPlatform(navigator.userAgent, navigator.maxTouchPoints || 0);
   const fullscreenSupported = supportsFullscreenApi(document);
+  const installedInBrowser = !standalone && pwaInstalled && !installPrompt;
+  const canLaunchDesktopApp = installedInBrowser && platform === 'desktop';
 
   // Auto-sized modal: hugs content, caps to viewport with a small outer margin, and only
   // scrolls the middle section when an extreme short screen cannot fit everything.
@@ -401,32 +408,51 @@ export function SettingsModal({
         <button
           type="button"
           data-pwa-install-btn="true"
+          disabled={standalone}
           onClick={() => {
-            if (installPrompt && !standalone) {
+            if (standalone) return;
+            if (canLaunchDesktopApp) {
+              setInstallDismissed(false);
+              setLaunchHintVisible(true);
+              launchInstalledPwa();
+            } else if (installPrompt) {
+              setLaunchHintVisible(false);
               void handleInstall();
             } else {
               setInstallDismissed(false);
             }
           }}
-          className="touch-safe-button group cursor-pointer text-left"
+          className="touch-safe-button group cursor-pointer text-left disabled:cursor-default"
         >
           <ArkFrame
             chamfer={{ tl: 9, tr: 4, br: 9, bl: 4 }}
-            fill={installPrompt && !standalone ? '#F0BE00' : '#F5EFE0'}
+            fill={(installPrompt && !standalone) || canLaunchDesktopApp ? '#F0BE00' : '#F5EFE0'}
             stroke="#181A1F"
             strokeWidth={1.4}
             className={`${btnH} w-full`}
           >
             <div className="flex h-full w-full items-center justify-center gap-1.5 px-2">
-              {standalone ? (
+              {standalone || (installedInBrowser && !canLaunchDesktopApp) ? (
                 <Check size={13} strokeWidth={2.8} className="shrink-0 text-[#0D9488]" />
+              ) : canLaunchDesktopApp ? (
+                <ExternalLink size={13} strokeWidth={2.4} className="shrink-0 text-[#181A1F]" />
               ) : isIos ? (
                 <Share size={13} strokeWidth={2.4} className="shrink-0 text-[#2563EB]" />
               ) : (
                 <Download size={13} strokeWidth={2.4} className="shrink-0 text-[#181A1F]" />
               )}
               <span className="truncate text-[11.5px] font-black text-[#181A1F]">
-                {wideLayout ? ui.settings.pwaInstallBtn : ui.settings.pwaInstallCompact}
+                {standalone
+                  ? ui.settings.pwaRunningInApp
+                  : canLaunchDesktopApp
+                    ? wideLayout
+                      ? ui.settings.pwaOpenDesktopBtn
+                      : ui.settings.pwaOpenDesktopCompact
+                    : installedInBrowser
+                      ? ui.settings.pwaInstalledBtn
+                      : wideLayout
+                        ? ui.settings.pwaInstallBtn
+                        : ui.settings.pwaInstallCompact}
               </span>
             </div>
           </ArkFrame>
@@ -440,6 +466,14 @@ export function SettingsModal({
       >
         {standalone ? (
           <p className="m-0 font-bold text-[#0F766E]">{ui.settings.pwaInstalledLabel}</p>
+        ) : canLaunchDesktopApp ? (
+          <p className="m-0 font-bold text-[#181A1F]">
+            {launchHintVisible
+              ? ui.settings.pwaOpenDesktopLaunchedHint
+              : ui.settings.pwaOpenDesktopGuide}
+          </p>
+        ) : installedInBrowser && platform === 'android' ? (
+          <p className="m-0 font-bold text-[#0F766E]">{ui.settings.pwaAndroidInstalledGuide}</p>
         ) : (
           <p className="m-0">
             {isIos

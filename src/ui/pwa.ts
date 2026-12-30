@@ -17,12 +17,20 @@ export function detectClientPlatform(userAgent: string, maxTouchPoints = 0): Cli
   return 'desktop';
 }
 
+export const PWA_PROTOCOL_URL = 'web+opencard://open';
+
 let deferredPrompt: BeforeInstallPromptLike | null = null;
+let appInstalled = false;
 const listeners = new Set<(p: BeforeInstallPromptLike | null) => void>();
+const installedListeners = new Set<(installed: boolean) => void>();
 const attachedTargets = new WeakSet<object>();
 
 function notifyListeners(): void {
   for (const cb of listeners) cb(deferredPrompt);
+}
+
+function notifyInstalledListeners(): void {
+  for (const cb of installedListeners) cb(appInstalled);
 }
 
 export function initPwaInstallCapture(target?: Window): void {
@@ -34,17 +42,27 @@ export function initPwaInstallCapture(target?: Window): void {
   t.addEventListener('beforeinstallprompt', ((e: Event) => {
     e.preventDefault();
     deferredPrompt = e as unknown as BeforeInstallPromptLike;
+    if (appInstalled) {
+      appInstalled = false;
+      notifyInstalledListeners();
+    }
     notifyListeners();
   }) as EventListener);
 
   t.addEventListener('appinstalled', (() => {
     deferredPrompt = null;
+    appInstalled = true;
     notifyListeners();
+    notifyInstalledListeners();
   }) as EventListener);
 }
 
 export function getDeferredInstallPrompt(): BeforeInstallPromptLike | null {
   return deferredPrompt;
+}
+
+export function getPwaInstalledState(): boolean {
+  return appInstalled;
 }
 
 export function subscribeInstallPrompt(
@@ -54,6 +72,45 @@ export function subscribeInstallPrompt(
   return () => {
     listeners.delete(cb);
   };
+}
+
+export function subscribePwaInstalled(cb: (installed: boolean) => void): () => void {
+  installedListeners.add(cb);
+  return () => {
+    installedListeners.delete(cb);
+  };
+}
+
+export async function checkPwaInstalled(nav?: unknown): Promise<boolean> {
+  const n = (nav ?? (typeof navigator !== 'undefined' ? navigator : undefined)) as
+    | { getInstalledRelatedApps?: () => Promise<Array<unknown>> }
+    | null
+    | undefined;
+  if (!n || typeof n.getInstalledRelatedApps !== 'function') {
+    return appInstalled;
+  }
+  try {
+    const apps = await n.getInstalledRelatedApps();
+    const detected = Array.isArray(apps) && apps.length > 0;
+    if (detected && !appInstalled) {
+      appInstalled = true;
+      notifyInstalledListeners();
+    }
+    return detected || appInstalled;
+  } catch {
+    return appInstalled;
+  }
+}
+
+export function launchInstalledPwa(win?: Pick<Window, 'location'> | null): boolean {
+  const w = win ?? (typeof window !== 'undefined' ? window : null);
+  if (!w || !w.location || typeof w.location.assign !== 'function') return false;
+  try {
+    w.location.assign(PWA_PROTOCOL_URL);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export async function promptPwaInstall(): Promise<'accepted' | 'dismissed' | 'unavailable'> {
@@ -66,7 +123,12 @@ export async function promptPwaInstall(): Promise<'accepted' | 'dismissed' | 'un
       deferredPrompt = null;
       notifyListeners();
     }
-    return choice.outcome === 'accepted' ? 'accepted' : 'dismissed';
+    if (choice.outcome === 'accepted') {
+      appInstalled = true;
+      notifyInstalledListeners();
+      return 'accepted';
+    }
+    return 'dismissed';
   } catch {
     if (deferredPrompt === p) {
       deferredPrompt = null;
@@ -85,6 +147,25 @@ export function usePwaInstallPrompt(): BeforeInstallPromptLike | null {
     return subscribeInstallPrompt(setPrompt);
   }, []);
   return prompt;
+}
+
+export function usePwaInstalled(): boolean {
+  const [installed, setInstalled] = useState<boolean>(() => getPwaInstalledState());
+  useEffect(() => {
+    let active = true;
+    setInstalled(getPwaInstalledState());
+    const unsub = subscribePwaInstalled((next) => {
+      if (active) setInstalled(next);
+    });
+    void checkPwaInstalled().then((detected) => {
+      if (active && detected) setInstalled(true);
+    });
+    return () => {
+      active = false;
+      unsub();
+    };
+  }, []);
+  return installed;
 }
 
 export function registerServiceWorker(): void {
