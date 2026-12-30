@@ -41,6 +41,7 @@ import {
   localizeResolvedCard,
   SUPPORTED_LOCALES,
 } from '../../i18n';
+import { getActivePlayerPowers } from '../../components/GameArtUI';
 import {
   generateActMap,
   getSelectableNodeIds,
@@ -3478,5 +3479,166 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     b = playCard(b, 'rt_cap').battle;
     expect(b.players[0].damageCapThisTurn).not.toBeNull();
     expect(b.players[0].counterCardSources?.cap).toBe('ds_sandbox_cap');
+  });
+
+  it('emits labeled popups for zeroCostDmg (both HP hit and armor block) and exposes ActivePowerBadge', () => {
+    let b = startBattle({
+      seed: 910,
+      rngState: 910,
+      characterId: 'deepseek',
+      baseEnergy: 5,
+      nodeType: 'battle',
+      enemyDefIds: ['semantic_grimoire'],
+      deck: makeDeck(['ds_zero_ping_power', 'ds_rice_bowl']),
+      relics: [],
+      hp: 70,
+      maxHp: 70,
+    });
+    b = {
+      ...b,
+      enemies: [{ ...b.enemies[0], hp: 60, maxHp: 60, block: 0, traits: [] }],
+      players: [
+        {
+          ...b.players[0],
+          energy: 5,
+          hand: [
+            { uid: 'zp_pwr', defId: 'ds_zero_ping_power', upgraded: false },
+            { uid: 'zp_rice1', defId: 'ds_rice_bowl', upgraded: false },
+            { uid: 'zp_rice2', defId: 'ds_rice_bowl', upgraded: false },
+          ],
+        },
+      ],
+    };
+
+    // Play power card -> ActivePowerBadge appears in getActivePlayerPowers
+    b = playCard(b, 'zp_pwr').battle;
+    expect(b.players[0].powers.zeroCostDmg).toBe(4);
+    const active = getActivePlayerPowers(b.players[0]);
+    expect(active.some((p) => p.id === 'ds_zero_ping_power' && p.badgeValue === '4')).toBe(true);
+
+    // Unblocked 0-cost attack -> triggers labeled 免费狂轰 -4
+    b = playCard(b, 'zp_rice1', b.enemies[0].uid).battle;
+    expect(b.events.some((e) => e.target === b.enemies[0].uid && e.text === '免费狂轰 -4')).toBe(true);
+    expect(b.enemies[0].hp).toBe(52); // 60 - 4 (rice) - 4 (barrage)
+
+    // Enemy with block -> triggers labeled 免费狂轰 护甲抵消 4
+    b = {
+      ...b,
+      enemies: [{ ...b.enemies[0], block: 10 }],
+    };
+    b = playCard(b, 'zp_rice2', b.enemies[0].uid).battle;
+    expect(
+      b.events.some((e) => e.target === b.enemies[0].uid && e.text === '免费狂轰 护甲抵消 4')
+    ).toBe(true);
+    expect(b.enemies[0].block).toBe(2); // 10 - 4 (rice) - 4 (barrage)
+
+    expect(localizeCombatPopup('免费狂轰 -4', 'en')).toBe('Free Barrage -4');
+    expect(localizeCombatPopup('免费狂轰 护甲抵消 4', 'en')).toBe('Free Barrage Blocked 4');
+    expect(localizeCombatPopup('高频做市 -3', 'en')).toBe('HF Ping -3');
+    expect(localizeCombatPopup('归档回响 护甲抵消 5', 'en')).toBe('Archive Echo Blocked 5');
+  });
+
+  it('prevents myth_agi_singularity and myth_fork_universe from self-mirroring on cast', () => {
+    let agi = startBattle({
+      seed: 911,
+      rngState: 911,
+      characterId: 'deepseek',
+      baseEnergy: 6,
+      nodeType: 'battle',
+      enemyDefIds: ['semantic_grimoire'],
+      deck: makeDeck(['myth_agi_singularity', 'ds_whale_leap']),
+      relics: [],
+      hp: 70,
+      maxHp: 70,
+    });
+    agi = {
+      ...agi,
+      players: [
+        {
+          ...agi.players[0],
+          energy: 6,
+          hand: [
+            { uid: 'agi_cast', defId: 'myth_agi_singularity', upgraded: false },
+            { uid: 'agi_next', defId: 'ds_whale_leap', upgraded: false },
+          ],
+        },
+      ],
+    };
+    agi = playCard(agi, 'agi_cast').battle;
+    expect(agi.players[0].hand.filter((c) => c.defId === 'myth_agi_singularity')).toHaveLength(0);
+    expect(agi.players[0].agiMirroredThisTurn).toBe(false);
+    // Next non-status card played triggers the mirror!
+    agi = playCard(agi, 'agi_next', agi.enemies[0].uid).battle;
+    expect(agi.players[0].agiMirroredThisTurn).toBe(true);
+    expect(agi.players[0].hand.filter((c) => c.defId === 'ds_whale_leap' && c.tempExhaust)).toHaveLength(2);
+
+    let fk = startBattle({
+      seed: 912,
+      rngState: 912,
+      characterId: 'deepseek',
+      baseEnergy: 6,
+      nodeType: 'battle',
+      enemyDefIds: ['semantic_grimoire'],
+      deck: makeDeck(['myth_fork_universe', 'ds_whale_leap']),
+      relics: [],
+      hp: 70,
+      maxHp: 70,
+    });
+    fk = {
+      ...fk,
+      players: [
+        {
+          ...fk.players[0],
+          energy: 6,
+          drawPile: [],
+          hand: [
+            { uid: 'fk_cast', defId: 'myth_fork_universe', upgraded: false },
+            { uid: 'fk_next', defId: 'ds_whale_leap', upgraded: false },
+          ],
+        },
+      ],
+    };
+    fk = playCard(fk, 'fk_cast').battle;
+    expect(fk.players[0].drawPile.filter((c) => c.defId === 'myth_fork_universe')).toHaveLength(0);
+    expect(fk.players[0].forkOpenDoubledThisTurn).toBe(false);
+    // Next non-status card played shuffles a mirror into draw pile!
+    fk = playCard(fk, 'fk_next', fk.enemies[0].uid).battle;
+    expect(fk.players[0].forkOpenDoubledThisTurn).toBe(true);
+    expect(fk.players[0].drawPile.filter((c) => c.defId === 'ds_whale_leap' && c.tempExhaust)).toHaveLength(1);
+  });
+
+  it('retrieves cards effectively discounted to 0-cost with retrieve_zero_from_discard and draw_zero_from_pile', () => {
+    let b = startBattle({
+      seed: 913,
+      rngState: 913,
+      characterId: 'deepseek',
+      baseEnergy: 6,
+      nodeType: 'battle',
+      enemyDefIds: ['semantic_grimoire'],
+      deck: makeDeck(['ds_zero_recall', 'ds_zero_search', 'ds_whale_leap']),
+      relics: [],
+      hp: 70,
+      maxHp: 70,
+    });
+    b = {
+      ...b,
+      players: [
+        {
+          ...b.players[0],
+          energy: 6,
+          allCardsZeroThisTurn: true,
+          hand: [
+            { uid: 'rc1', defId: 'ds_zero_recall', upgraded: false },
+            { uid: 'rs1', defId: 'ds_zero_search', upgraded: false },
+          ],
+          discardPile: [{ uid: 'disc_w', defId: 'ds_whale_leap', upgraded: false }],
+          drawPile: [{ uid: 'draw_w', defId: 'ds_whale_leap', upgraded: false }],
+        },
+      ],
+    };
+    b = playCard(b, 'rc1').battle;
+    expect(b.players[0].hand.some((c) => c.uid === 'disc_w')).toBe(true);
+    b = playCard(b, 'rs1').battle;
+    expect(b.players[0].hand.some((c) => c.uid === 'draw_w')).toBe(true);
   });
 });

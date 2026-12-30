@@ -430,6 +430,22 @@ export function localizeCombatPopup(text: string, locale: Locale): string {
 
   let m: RegExpMatchArray | null;
   if ((m = text.match(/^护甲抵消 (\d+)$/))) return `Blocked ${m[1]}`;
+  if ((m = text.match(/^免费狂轰 -(\d+)$/))) return `Free Barrage -${m[1]}`;
+  if ((m = text.match(/^免费狂轰 护甲抵消 (\d+)$/))) return `Free Barrage Blocked ${m[1]}`;
+  if ((m = text.match(/^涌现轰击 -(\d+)$/))) return `Emergent Ping -${m[1]}`;
+  if ((m = text.match(/^涌现轰击 护甲抵消 (\d+)$/))) return `Emergent Ping Blocked ${m[1]}`;
+  if ((m = text.match(/^宕机轰击 -(\d+)$/))) return `Outage Blast -${m[1]}`;
+  if ((m = text.match(/^宕机轰击 护甲抵消 (\d+)$/))) return `Outage Blast Blocked ${m[1]}`;
+  if ((m = text.match(/^满星轰击 -(\d+)$/))) return `Star Barrage -${m[1]}`;
+  if ((m = text.match(/^满星轰击 护甲抵消 (\d+)$/))) return `Star Barrage Blocked ${m[1]}`;
+  if ((m = text.match(/^开源轰击 -(\d+)$/))) return `Open Barrage -${m[1]}`;
+  if ((m = text.match(/^开源轰击 护甲抵消 (\d+)$/))) return `Open Barrage Blocked ${m[1]}`;
+  if ((m = text.match(/^高频做市 -(\d+)$/))) return `HF Ping -${m[1]}`;
+  if ((m = text.match(/^高频做市 护甲抵消 (\d+)$/))) return `HF Ping Blocked ${m[1]}`;
+  if ((m = text.match(/^归档回响 -(\d+)$/))) return `Archive Echo -${m[1]}`;
+  if ((m = text.match(/^归档回响 护甲抵消 (\d+)$/))) return `Archive Echo Blocked ${m[1]}`;
+  if ((m = text.match(/^梯度轰击 -(\d+)$/))) return `Gradient -${m[1]}`;
+  if ((m = text.match(/^梯度轰击 护甲抵消 (\d+)$/))) return `Gradient Blocked ${m[1]}`;
   if ((m = text.match(/^护甲 \+(\d+)$/))) return `Armor +${m[1]}`;
   if ((m = text.match(/^对齐护甲 \+(\d+)$/))) return `Riposte +${m[1]} Armor`;
   if ((m = text.match(/^剪枝护甲 \+(\d+)$/))) return `Prune +${m[1]} Armor`;

@@ -1375,7 +1375,12 @@ function dealDamageToEnemyMut(
   battle: BattleState,
   enemy: EnemyState,
   amount: number,
-  opts?: { ignoreBlock?: boolean; isDirectCardHit?: boolean; source?: 'player' | 'none' | EnemyState }
+  opts?: {
+    ignoreBlock?: boolean;
+    isDirectCardHit?: boolean;
+    source?: 'player' | 'none' | EnemyState;
+    label?: string;
+  }
 ): { hpLoss: number; killed: boolean } {
   if (!enemy.alive || amount <= 0) return { hpLoss: 0, killed: false };
 
@@ -1473,7 +1478,12 @@ function dealDamageToEnemyMut(
   enemy.maxSingleHitThisTurn = Math.max(enemy.maxSingleHitThisTurn, hpLoss);
 
   if (hpLoss > 0) {
-    addEvent(battle, enemy.uid, 'damage', `-${hpLoss}`);
+    addEvent(
+      battle,
+      enemy.uid,
+      'damage',
+      opts?.label ? `${opts.label} -${hpLoss}` : `-${hpLoss}`
+    );
     if (enemy.traits.some((t) => t.id === 'rlhf_jailbreak') && enemy.phase === 1 && (enemy.compliance ?? 0) > 0) {
       enemy.complianceDmgBucket = (enemy.complianceDmgBucket ?? 0) + hpLoss;
       const steps = Math.floor(enemy.complianceDmgBucket / 10);
@@ -1494,7 +1504,12 @@ function dealDamageToEnemyMut(
     }
     updateHttpStatusCodeMut(battle, enemy);
   } else if (absorbed > 0) {
-    addEvent(battle, enemy.uid, 'block', `护甲抵消 ${absorbed}`);
+    addEvent(
+      battle,
+      enemy.uid,
+      'block',
+      opts?.label ? `${opts.label} 护甲抵消 ${absorbed}` : `护甲抵消 ${absorbed}`
+    );
   }
 
   // Escalating thorns retaliation (e.g. 版权训练刺猬)
@@ -1693,12 +1708,16 @@ function dealDamageToEnemyMut(
   return { hpLoss, killed };
 }
 
-function dealDamageToRandomEnemyMut(battle: BattleState, amount: number): number {
+function dealDamageToRandomEnemyMut(
+  battle: BattleState,
+  amount: number,
+  opts?: { label?: string }
+): number {
   const alive = battle.enemies.filter((e) => e.alive);
   if (alive.length === 0 || amount <= 0) return 0;
   const pick = pickOneDeterministic(alive, battle.rngState);
   battle.rngState = pick.state;
-  return dealDamageToEnemyMut(battle, pick.item, amount).hpLoss;
+  return dealDamageToEnemyMut(battle, pick.item, amount, opts).hpLoss;
 }
 
 function triggerArchiveEchoMut(
@@ -1712,10 +1731,14 @@ function triggerArchiveEchoMut(
     if (gain > 0) addEvent(battle, 'player', 'block', `归档回响 +${gain}`);
   }
   if (player.powers.archiveEchoDmg > 0) {
-    dmg += dealDamageToRandomEnemyMut(battle, player.powers.archiveEchoDmg);
+    dmg += dealDamageToRandomEnemyMut(battle, player.powers.archiveEchoDmg, {
+      label: '归档回响',
+    });
   }
   if (player.powers.gradientPerTrigger > 0) {
-    dmg += dealDamageToRandomEnemyMut(battle, player.powers.gradientPerTrigger);
+    dmg += dealDamageToRandomEnemyMut(battle, player.powers.gradientPerTrigger, {
+      label: '梯度轰击',
+    });
     addEvent(battle, 'player', 'spark', `梯度 -${player.powers.gradientPerTrigger}`);
   }
   player.archiveCountBattle += 1;
@@ -3258,7 +3281,7 @@ function executeEffectsPassMut(
             pulled < eff.value &&
             player.hand.length < getMaxHandSize(player) &&
             !r.unplayable &&
-            r.cost === 0
+            getCardEffectiveCost(player, r) === 0
           ) {
             if (eff.secondaryValue === 1 && !c.openSourced) {
               c.openSourced = true;
@@ -3283,7 +3306,7 @@ function executeEffectsPassMut(
             pulled < eff.value &&
             player.hand.length < getMaxHandSize(player) &&
             !r.unplayable &&
-            r.cost === 0
+            getCardEffectiveCost(player, r) === 0
           ) {
             player.hand.push(c);
             pulled++;
@@ -4720,6 +4743,8 @@ export function playCard(
     player.counters.ricePlayedBattle = (player.counters.ricePlayedBattle ?? 0) + 1;
   }
   const hotReloadAlreadyActive = player.hotReloadDrawThisTurn;
+  const agiMirrorsBefore = player.powers.agiFirstCardMirrors;
+  const forkMirrorBefore = player.powers.forkFirstOpenMirror;
 
   const usedNextDouble = player.nextCardDouble > 0 && card.kind !== 'status';
   if (usedNextDouble) {
@@ -5375,7 +5400,9 @@ export function playCard(
       addEvent(next, 'player', 'block', `涌现护甲 +${gain}`);
     }
     if (player.powers.thinkTriggerBonusDmg > 0) {
-      totalDamageDealt += dealDamageToRandomEnemyMut(next, player.powers.thinkTriggerBonusDmg);
+      totalDamageDealt += dealDamageToRandomEnemyMut(next, player.powers.thinkTriggerBonusDmg, {
+        label: '涌现轰击',
+      });
     }
     if (player.relics.includes('think_crystal') && !player.firstThinkTriggerThisTurn) {
       player.firstThinkTriggerThisTurn = true;
@@ -5392,7 +5419,10 @@ export function playCard(
       addEvent(next, 'player', 'block', `免费壁垒 +${gain}`);
     }
     if (player.powers.zeroCostDmg > 0) {
-      totalDamageDealt += dealDamageToRandomEnemyMut(next, player.powers.zeroCostDmg);
+      totalDamageDealt += dealDamageToRandomEnemyMut(next, player.powers.zeroCostDmg, {
+        label: '免费狂轰',
+      });
+      next.log.push(`【免费额度狂轰】触发：对随机敌人造成 ${player.powers.zeroCostDmg} 点伤害。`);
     }
     if (player.powers.zeroCostDrawEvery2 > 0 && player.zeroCostPlayedThisTurn % 2 === 0) {
       drawCardsMut(next, player, player.powers.zeroCostDrawEvery2);
@@ -5425,7 +5455,9 @@ export function playCard(
       addEvent(next, 'player', 'block', `高并发 +${gain}`);
     }
     if (player.powers.busyStormDmg > 0) {
-      totalDamageDealt += dealDamageToRandomEnemyMut(next, player.powers.busyStormDmg);
+      totalDamageDealt += dealDamageToRandomEnemyMut(next, player.powers.busyStormDmg, {
+        label: '宕机轰击',
+      });
     }
     if (player.powers.busyPingTargets > 0 && player.powers.busyPingDmg > 0) {
       const alive = next.enemies.filter((e) => e.alive);
@@ -5480,17 +5512,23 @@ export function playCard(
     if (player.powers.openSourceAllDmg > 0) {
       for (const e of next.enemies) {
         if (!e.alive) continue;
-        totalDamageDealt += dealDamageToEnemyMut(next, e, player.powers.openSourceAllDmg).hpLoss;
+        totalDamageDealt += dealDamageToEnemyMut(next, e, player.powers.openSourceAllDmg, {
+          label: '满星轰击',
+        }).hpLoss;
       }
     }
     if (player.openSourceTurnDmg > 0) {
-      totalDamageDealt += dealDamageToRandomEnemyMut(next, player.openSourceTurnDmg);
+      totalDamageDealt += dealDamageToRandomEnemyMut(next, player.openSourceTurnDmg, {
+        label: '开源轰击',
+      });
     }
   }
 
   // ===== 高频输出 & 热重载 & 分词羽笔 =====
   if (player.powers.cardPlayPingDmg > 0) {
-    totalDamageDealt += dealDamageToRandomEnemyMut(next, player.powers.cardPlayPingDmg);
+    totalDamageDealt += dealDamageToRandomEnemyMut(next, player.powers.cardPlayPingDmg, {
+      label: '高频做市',
+    });
   }
   if (player.powers.cardPlayBlock > 0) {
     const gain = gainPlayerBlockMut(next, player, player.powers.cardPlayBlock);
@@ -5648,13 +5686,13 @@ export function playCard(
 
   // Mythic: AGI 奇点时刻 (1st non-status card played each turn spawns Mirrors in hand!)
   if (
-    player.powers.agiFirstCardMirrors > 0 &&
+    agiMirrorsBefore > 0 &&
     !player.agiMirroredThisTurn &&
     card.kind !== 'status'
   ) {
     player.agiMirroredThisTurn = true;
     let spawned = 0;
-    for (let i = 0; i < player.powers.agiFirstCardMirrors; i++) {
+    for (let i = 0; i < agiMirrorsBefore; i++) {
       if (player.hand.length >= getMaxHandSize(player)) break;
       player.hand.push({
         uid: makeUid(next, 'agim'),
@@ -5672,7 +5710,7 @@ export function playCard(
 
   // Mythic: 开源分叉宇宙 (1st non-status card played each turn triggers Open-Source & shuffles 1 Mirror into draw!)
   if (
-    player.powers.forkFirstOpenMirror > 0 &&
+    forkMirrorBefore > 0 &&
     !player.forkOpenDoubledThisTurn &&
     card.kind !== 'status'
   ) {

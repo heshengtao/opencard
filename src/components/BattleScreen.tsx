@@ -585,8 +585,12 @@ export function BattleScreen({
 
     for (const e of battle.enemies) {
       const prev = prevEnemiesRef.current.get(e.uid);
-      if (prev && e.hp < prev.hp) {
+      const hpDropped = Boolean(prev && e.hp < prev.hp);
+      const blockDropped = Boolean(prev && e.block < prev.block);
+      if (hpDropped || blockDropped) {
         hitUids.push(e.uid);
+      }
+      if (prev && hpDropped) {
         nextChip[e.uid] = prev.hp;
       } else if (nextChip[e.uid] === undefined) {
         nextChip[e.uid] = e.hp;
@@ -2161,11 +2165,13 @@ export function BattleScreen({
 
                 {battle.events
                   .filter((ev) => ev.target === enemy.uid)
-                  .map((ev) => (
+                  .map((ev, idx) => (
                     <div
                       key={ev.id}
-                      className="animate-pop-float pointer-events-none absolute left-1/2 top-1/3 z-30 whitespace-nowrap font-display text-xl font-bold lg:text-2xl"
+                      data-enemy-popup={ev.target}
+                      className="animate-pop-float pointer-events-none absolute left-1/2 z-30 whitespace-nowrap font-display text-xl font-bold lg:text-2xl"
                       style={{
+                        top: `calc(16% + ${idx * 40}px)`,
                         color: ev.kind === 'damage' ? '#E04832' : ev.kind === 'spark' ? '#7C3AED' : ev.kind === 'block' ? '#2563EB' : '#B45309',
                         textShadow: '0 2px 0 #FFFDF8, 0 -2px 0 #FFFDF8, 2px 0 0 #FFFDF8, -2px 0 0 #FFFDF8, 0 5px 12px rgba(24,26,31,0.3)',
                       }}
@@ -2886,9 +2892,9 @@ export function BattleScreen({
                   .map((ev, evIdx) => (
                     <span
                       key={ev.id}
-                      className="animate-pop-float pointer-events-none absolute left-1/2 z-50 -translate-x-1/2 whitespace-nowrap font-display text-[12px] font-bold leading-none"
+                      className="animate-pop-float pointer-events-none absolute left-1/2 z-50 whitespace-nowrap font-display text-[12px] font-bold leading-none"
                       style={{
-                        bottom: `calc(100% + ${5 + evIdx * 10}px)`,
+                        bottom: `calc(100% + ${5 + evIdx * 16}px)`,
                         color:
                           ev.kind === 'damage'
                             ? '#E04832'

@@ -2358,7 +2358,8 @@ export function getActivePlayerPowers(
   }
   if (p.agiSingularityThreshold > 0) {
     list.push({
-      id: 'myth_agi_singularity',
+      id: 'myth_agi_singularity_v1',
+      artCardId: 'myth_agi_singularity',
       name: isEn ? 'AGI Singularity' : 'AGI 奇点时刻',
       en: 'MYTHIC POWER',
       icon: 'sparkles',
@@ -2466,7 +2467,8 @@ export function getActivePlayerPowers(
   }
   if (p.godelAlternatingLimit > 0) {
     list.push({
-      id: 'myth_param_awakening',
+      id: 'myth_param_awakening_v1',
+      artCardId: 'myth_param_awakening',
       name: isEn ? "Gödel's Incompleteness" : '哥德尔不完备定理',
       en: 'MYTHIC POWER',
       icon: 'cpu',
@@ -2479,7 +2481,8 @@ export function getActivePlayerPowers(
   }
   if (p.mctsTurnGuardrail > 0 || p.mctsCounter > 0) {
     list.push({
-      id: 'myth_mcts_foresight',
+      id: 'myth_mcts_foresight_v1',
+      artCardId: 'myth_mcts_foresight',
       name: isEn ? 'Monte Carlo Foresight' : '蒙特卡洛推演',
       en: 'MYTHIC POWER',
       icon: 'shield',
@@ -2492,7 +2495,8 @@ export function getActivePlayerPowers(
   }
   if (p.firstHeavyDouble > 0) {
     list.push({
-      id: 'myth_chinchilla_law',
+      id: 'myth_chinchilla_law_v1',
+      artCardId: 'myth_chinchilla_law',
       name: isEn ? 'Trillion-Param Overload' : '万亿参数过载',
       en: 'MYTHIC POWER',
       icon: 'zap',
@@ -2506,7 +2510,8 @@ export function getActivePlayerPowers(
   }
   if (p.forkOpenSourceDouble > 0) {
     list.push({
-      id: 'myth_fork_universe',
+      id: 'myth_fork_universe_v1',
+      artCardId: 'myth_fork_universe',
       name: isEn ? 'Open-Source Multiverse' : '开源分叉宇宙',
       en: 'MYTHIC POWER',
       icon: 'globe',
