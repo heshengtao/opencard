@@ -54,6 +54,63 @@ interface LeaderboardRow {
   updated_at: number;
 }
 
+interface PlayerProfileRow {
+  identity_key: string;
+  auth_type: AuthProvider;
+  display_name: string;
+  avatar_url: string | null;
+  total_runs: number;
+  victories: number;
+  standard_clears: number;
+  daily_clears: number;
+  endless_clears: number;
+  endless_best_loop: number;
+  enemies_defeated: number;
+  elites_defeated: number;
+  bosses_defeated: number;
+  gold_earned: number;
+  cards_acquired: number;
+  cards_played: number;
+  turns_played: number;
+  damage_dealt: number;
+  last_run_id: string | null;
+  cloud_save_json: string | null;
+  cloud_save_summary_json: string | null;
+  cloud_save_updated_at: number | null;
+  created_at: number;
+  updated_at: number;
+}
+
+function formatProfileStats(row?: PlayerProfileRow | null) {
+  return {
+    totalRuns: row?.total_runs ?? 0,
+    victories: row?.victories ?? 0,
+    standardClears: row?.standard_clears ?? 0,
+    dailyClears: row?.daily_clears ?? 0,
+    endlessClears: row?.endless_clears ?? 0,
+    endlessBestLoop: row?.endless_best_loop ?? 0,
+    enemiesDefeated: row?.enemies_defeated ?? 0,
+    elitesDefeated: row?.elites_defeated ?? 0,
+    bossesDefeated: row?.bosses_defeated ?? 0,
+    goldEarned: row?.gold_earned ?? 0,
+    cardsAcquired: row?.cards_acquired ?? 0,
+    cardsPlayed: row?.cards_played ?? 0,
+    turnsPlayed: row?.turns_played ?? 0,
+    damageDealt: row?.damage_dealt ?? 0,
+  };
+}
+
+function parseCloudSaveSummary(raw?: string | null) {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object') return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const GUEST_TOKEN_RE = /^[a-zA-Z0-9_-]{8,64}$/;
 const CHAR_ID_RE = /^[a-z0-9_]{2,24}$/;
@@ -602,6 +659,282 @@ async function handleApi(request: Request, env: Env, url: URL): Promise<Response
     const id = env.COOP_ROOM.idFromName(code);
     const stub = env.COOP_ROOM.get(id);
     return stub.fetch('https://coop.internal/info', { method: 'GET' });
+  }
+
+  // --- PLAYER PROFILE: CAREER STATS & CLOUD SAVE (OAuth users only) ---
+  if (url.pathname === '/api/profile' && request.method === 'GET') {
+    if (!sessionUser) {
+      return jsonResponse({ authenticated: false, error: 'auth_required' }, 401);
+    }
+    const identityKey = getSessionIdentityKey(sessionUser);
+    const row = await env.DB.prepare(`SELECT * FROM player_profiles WHERE identity_key = ?`)
+      .bind(identityKey)
+      .first<PlayerProfileRow>();
+    return jsonResponse({
+      authenticated: true,
+      stats: formatProfileStats(row),
+      cloudSaveSummary: parseCloudSaveSummary(row?.cloud_save_summary_json),
+    });
+  }
+
+  if (url.pathname === '/api/profile/record-run' && request.method === 'POST') {
+    if (!sessionUser) {
+      return jsonResponse({ ok: false, error: 'auth_required' }, 401);
+    }
+    let body: Record<string, unknown>;
+    try {
+      body = (await request.json()) as Record<string, unknown>;
+    } catch {
+      return jsonResponse({ ok: false, error: 'invalid_json' }, 400);
+    }
+    const identityKey = getSessionIdentityKey(sessionUser);
+    const runId = typeof body.runId === 'string' ? body.runId.slice(0, 128) : '';
+    if (!runId) {
+      return jsonResponse({ ok: false, error: 'invalid_run_id' }, 400);
+    }
+    const mode = body.mode === 'daily' ? 'daily' : body.mode === 'endless' ? 'endless' : 'standard';
+    const victory = body.victory === true ? 1 : 0;
+    const loopNum = clampInt(body.loopNum, 1, 999, 1);
+    const enemiesDefeated = clampInt(body.enemiesDefeated, 0, 50000, 0);
+    const elitesDefeated = clampInt(body.elitesDefeated, 0, 5000, 0);
+    const bossesDefeated = clampInt(body.bossesDefeated, 0, 1000, 0);
+    const goldEarned = clampInt(body.goldEarned, 0, 500000, 0);
+    const cardsAcquired = clampInt(body.cardsAcquired, 0, 5000, 0);
+    const cardsPlayed = clampInt(body.cardsPlayed, 0, 100000, 0);
+    const turnsPlayed = clampInt(body.turnsPlayed, 0, 20000, 0);
+    const damageDealt = clampInt(body.damageDealt, 0, 50000000, 0);
+    const clearCloudSave = body.clearCloudSave === true;
+    const now = Date.now();
+
+    const existing = await env.DB.prepare(`SELECT * FROM player_profiles WHERE identity_key = ?`)
+      .bind(identityKey)
+      .first<PlayerProfileRow>();
+    if (existing && existing.last_run_id === runId) {
+      return jsonResponse({
+        ok: true,
+        deduplicated: true,
+        stats: formatProfileStats(existing),
+      });
+    }
+
+    const stdClear = mode === 'standard' && victory ? 1 : 0;
+    const dailyClear = mode === 'daily' && victory ? 1 : 0;
+    const endlessClear = mode === 'endless' && victory ? 1 : 0;
+    const endlessBestLoopDelta = mode === 'endless' ? loopNum : 0;
+
+    if (!existing) {
+      await env.DB.prepare(
+        `INSERT INTO player_profiles (
+          identity_key, auth_type, display_name, avatar_url,
+          total_runs, victories, standard_clears, daily_clears, endless_clears, endless_best_loop,
+          enemies_defeated, elites_defeated, bosses_defeated, gold_earned, cards_acquired,
+          cards_played, turns_played, damage_dealt, last_run_id, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+        .bind(
+          identityKey,
+          sessionUser.provider,
+          sessionUser.displayName,
+          sessionUser.avatarUrl || null,
+          1,
+          victory,
+          stdClear,
+          dailyClear,
+          endlessClear,
+          endlessBestLoopDelta,
+          enemiesDefeated,
+          elitesDefeated,
+          bossesDefeated,
+          goldEarned,
+          cardsAcquired,
+          cardsPlayed,
+          turnsPlayed,
+          damageDealt,
+          runId,
+          now,
+          now
+        )
+        .run();
+    } else {
+      await env.DB.prepare(
+        `UPDATE player_profiles SET
+          display_name = ?,
+          avatar_url = ?,
+          total_runs = total_runs + 1,
+          victories = victories + ?,
+          standard_clears = standard_clears + ?,
+          daily_clears = daily_clears + ?,
+          endless_clears = endless_clears + ?,
+          endless_best_loop = MAX(endless_best_loop, ?),
+          enemies_defeated = enemies_defeated + ?,
+          elites_defeated = elites_defeated + ?,
+          bosses_defeated = bosses_defeated + ?,
+          gold_earned = gold_earned + ?,
+          cards_acquired = cards_acquired + ?,
+          cards_played = cards_played + ?,
+          turns_played = turns_played + ?,
+          damage_dealt = damage_dealt + ?,
+          last_run_id = ?,
+          cloud_save_json = CASE WHEN ? THEN NULL ELSE cloud_save_json END,
+          cloud_save_summary_json = CASE WHEN ? THEN NULL ELSE cloud_save_summary_json END,
+          cloud_save_updated_at = CASE WHEN ? THEN NULL ELSE cloud_save_updated_at END,
+          updated_at = ?
+        WHERE identity_key = ?`
+      )
+        .bind(
+          sessionUser.displayName,
+          sessionUser.avatarUrl || null,
+          victory,
+          stdClear,
+          dailyClear,
+          endlessClear,
+          endlessBestLoopDelta,
+          enemiesDefeated,
+          elitesDefeated,
+          bossesDefeated,
+          goldEarned,
+          cardsAcquired,
+          cardsPlayed,
+          turnsPlayed,
+          damageDealt,
+          runId,
+          clearCloudSave ? 1 : 0,
+          clearCloudSave ? 1 : 0,
+          clearCloudSave ? 1 : 0,
+          now,
+          identityKey
+        )
+        .run();
+    }
+
+    const updated = await env.DB.prepare(`SELECT * FROM player_profiles WHERE identity_key = ?`)
+      .bind(identityKey)
+      .first<PlayerProfileRow>();
+    return jsonResponse({
+      ok: true,
+      deduplicated: false,
+      stats: formatProfileStats(updated),
+    });
+  }
+
+  if (url.pathname === '/api/profile/cloud-save' && request.method === 'GET') {
+    if (!sessionUser) {
+      return jsonResponse({ ok: false, error: 'auth_required' }, 401);
+    }
+    const identityKey = getSessionIdentityKey(sessionUser);
+    const row = await env.DB.prepare(
+      `SELECT cloud_save_json, cloud_save_summary_json, cloud_save_updated_at
+       FROM player_profiles WHERE identity_key = ?`
+    )
+      .bind(identityKey)
+      .first<{
+        cloud_save_json: string | null;
+        cloud_save_summary_json: string | null;
+        cloud_save_updated_at: number | null;
+      }>();
+    let runData: unknown = null;
+    if (row?.cloud_save_json) {
+      try {
+        runData = JSON.parse(row.cloud_save_json);
+      } catch {
+        runData = null;
+      }
+    }
+    return jsonResponse({
+      ok: true,
+      run: runData,
+      summary: parseCloudSaveSummary(row?.cloud_save_summary_json),
+      updatedAt: row?.cloud_save_updated_at ?? null,
+    });
+  }
+
+  if (url.pathname === '/api/profile/cloud-save' && request.method === 'PUT') {
+    if (!sessionUser) {
+      return jsonResponse({ ok: false, error: 'auth_required' }, 401);
+    }
+    let body: Record<string, unknown>;
+    try {
+      body = (await request.json()) as Record<string, unknown>;
+    } catch {
+      return jsonResponse({ ok: false, error: 'invalid_json' }, 400);
+    }
+    const runObj = body.run as Record<string, unknown> | undefined;
+    if (
+      !runObj ||
+      typeof runObj !== 'object' ||
+      runObj.version !== 4 ||
+      !Array.isArray(runObj.deck) ||
+      !Array.isArray(runObj.map)
+    ) {
+      return jsonResponse({ ok: false, error: 'invalid_run_save' }, 400);
+    }
+    const serialized = JSON.stringify(runObj);
+    if (serialized.length > 262144) {
+      return jsonResponse({ ok: false, error: 'cloud_save_too_large' }, 413);
+    }
+    const now = Date.now();
+    const summary = {
+      characterId:
+        typeof runObj.characterId === 'string' && CHAR_ID_RE.test(runObj.characterId)
+          ? runObj.characterId
+          : 'deepseek',
+      mode: runObj.mode === 'daily' ? 'daily' : runObj.mode === 'endless' ? 'endless' : 'standard',
+      act: clampInt(runObj.act, 1, 3, 1),
+      floor: clampInt(runObj.floor, 0, 15, 0),
+      loop: clampInt(runObj.loop, 1, 999, 1),
+      hp: clampInt(runObj.hp, 0, 5000, 0),
+      maxHp: clampInt(runObj.maxHp, 1, 5000, 1),
+      gold: clampInt(runObj.gold, 0, 999999, 0),
+      deckCount: runObj.deck.length,
+      relicCount: Array.isArray(runObj.relics) ? runObj.relics.length : 0,
+      updatedAt: now,
+    };
+    const summaryJson = JSON.stringify(summary);
+    const identityKey = getSessionIdentityKey(sessionUser);
+
+    await env.DB.prepare(
+      `INSERT INTO player_profiles (
+        identity_key, auth_type, display_name, avatar_url,
+        cloud_save_json, cloud_save_summary_json, cloud_save_updated_at,
+        created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(identity_key) DO UPDATE SET
+        display_name = excluded.display_name,
+        avatar_url = excluded.avatar_url,
+        cloud_save_json = excluded.cloud_save_json,
+        cloud_save_summary_json = excluded.cloud_save_summary_json,
+        cloud_save_updated_at = excluded.cloud_save_updated_at,
+        updated_at = excluded.updated_at`
+    )
+      .bind(
+        identityKey,
+        sessionUser.provider,
+        sessionUser.displayName,
+        sessionUser.avatarUrl || null,
+        serialized,
+        summaryJson,
+        now,
+        now,
+        now
+      )
+      .run();
+
+    return jsonResponse({ ok: true, summary, updatedAt: now });
+  }
+
+  if (url.pathname === '/api/profile/cloud-save' && request.method === 'DELETE') {
+    if (!sessionUser) {
+      return jsonResponse({ ok: false, error: 'auth_required' }, 401);
+    }
+    const identityKey = getSessionIdentityKey(sessionUser);
+    await env.DB.prepare(
+      `UPDATE player_profiles
+       SET cloud_save_json = NULL, cloud_save_summary_json = NULL, cloud_save_updated_at = NULL, updated_at = ?
+       WHERE identity_key = ?`
+    )
+      .bind(Date.now(), identityKey)
+      .run();
+    return jsonResponse({ ok: true });
   }
 
   return jsonResponse({ ok: false, error: 'not_found' }, 404);

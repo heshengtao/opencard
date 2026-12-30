@@ -1263,6 +1263,8 @@ export interface RunState {
     damageDealt: number;
     elitesDefeated?: number;
     bossesDefeated?: number;
+    goldEarned?: number;
+    cardsAcquired?: number;
   };
 }
 

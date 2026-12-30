@@ -145,6 +145,8 @@ export function createInitialRun(
       damageDealt: 0,
       elitesDefeated: 0,
       bossesDefeated: 0,
+      goldEarned: 0,
+      cardsAcquired: 0,
     },
   };
   return equipRelicOntoRun(run, startingRelicId);
@@ -323,6 +325,11 @@ function addCardToRunDeck(
     maxHp,
     hp,
     gold,
+    stats: {
+      ...run.stats,
+      cardsAcquired: (run.stats.cardsAcquired ?? 0) + 1,
+      goldEarned: (run.stats.goldEarned ?? 0) + (reviewBonus ? 20 : 0),
+    },
   };
   if (!opts?.fromQuest && def.kind !== 'status' && !def.giftCard) {
     return advanceQuests(updated, 'cards_gained', 1);
@@ -1123,6 +1130,7 @@ export function enterMapNode(
 
   if (node.type === 'event' && hasActiveRunRelic(next, 'cp_hackathon')) {
     next.gold += 30;
+    next.stats = { ...next.stats, goldEarned: (next.stats.goldEarned ?? 0) + 30 };
   }
 
   if (node.type === 'battle' || node.type === 'elite' || node.type === 'boss') {
@@ -1378,6 +1386,7 @@ export function finalizeBattleIfEnded(run: RunState): RunState {
     }
     if (winState.relics.includes('cooldown_fan') && p.totalHpLostBattle === 0) {
       winState.gold += 15;
+      winState.stats = { ...winState.stats, goldEarned: (winState.stats.goldEarned ?? 0) + 15 };
       winState.maxHp += 2;
       winState.hp = Math.min(winState.maxHp, winState.hp + 2);
     }
@@ -1408,6 +1417,9 @@ export function finalizeBattleIfEnded(run: RunState): RunState {
         ? Math.floor(rawBonusGold / 2)
         : rawBonusGold;
     winState.gold = Math.max(0, winState.gold + adjBonusGold);
+    if (adjBonusGold > 0) {
+      winState.stats = { ...winState.stats, goldEarned: (winState.stats.goldEarned ?? 0) + adjBonusGold };
+    }
     if (b.bountyRefineGranted) {
       const upgradable = winState.deck.filter((c) => !c.upgraded && getCardDef(c.defId).upgrade);
       if (upgradable.length > 0) {
@@ -1558,6 +1570,7 @@ export function claimRewardGold(run: RunState): RunState {
   return {
     ...run,
     gold: run.gold + run.reward.gold,
+    stats: { ...run.stats, goldEarned: (run.stats.goldEarned ?? 0) + Math.max(0, run.reward.gold) },
     reward: { ...run.reward, goldClaimed: true },
   };
 }
@@ -1579,7 +1592,9 @@ export function pickRewardCard(run: RunState, defId: string): RunState {
   let next = addCardToRunDeck(run, defId, isUpgraded, { affixes });
   next.reward = { ...run.reward, cardClaimed: true };
   if (!next.reward.goldClaimed) {
+    const g = Math.max(0, next.reward.gold);
     next.gold += next.reward.gold;
+    if (g > 0) next.stats = { ...next.stats, goldEarned: (next.stats.goldEarned ?? 0) + g };
     next.reward.goldClaimed = true;
   }
   return next;
@@ -1589,9 +1604,11 @@ export function skipRewardCards(run: RunState): RunState {
   if (!run.reward || run.reward.cardClaimed) return run;
   if (hasActiveRunRelic(run, 'cp_compute_tithe')) return run;
   const bonus = run.relics.includes('virus_skip_tax') ? 0 : 25;
+  const addedGold = bonus + (run.reward.goldClaimed ? 0 : run.reward.gold);
   return {
     ...run,
-    gold: run.gold + bonus + (run.reward.goldClaimed ? 0 : run.reward.gold),
+    gold: run.gold + addedGold,
+    stats: { ...run.stats, goldEarned: (run.stats.goldEarned ?? 0) + Math.max(0, addedGold) },
     reward: { ...run.reward, cardClaimed: true, goldClaimed: true },
   };
 }
@@ -2079,6 +2096,9 @@ export function applyEventOutcomePayload(
   }
   if (payload.goldDelta) {
     next.gold = Math.max(0, next.gold + payload.goldDelta);
+    if (payload.goldDelta > 0) {
+      next.stats = { ...next.stats, goldEarned: (next.stats.goldEarned ?? 0) + payload.goldDelta };
+    }
   }
   if (payload.loseHalfGold) {
     next.gold = Math.floor(next.gold / 2);
@@ -2196,6 +2216,7 @@ export function applyEventOutcomePayload(
       next = equipRelicOntoRun(next, payload.addRelicId);
     } else {
       next.gold += 45;
+      next.stats = { ...next.stats, goldEarned: (next.stats.goldEarned ?? 0) + 45 };
     }
   }
   if (payload.addRandomRelic) {
@@ -2217,6 +2238,7 @@ export function applyEventOutcomePayload(
       next = equipRelicOntoRun(next, rp.relicId);
     } else {
       next.gold += 65;
+      next.stats = { ...next.stats, goldEarned: (next.stats.goldEarned ?? 0) + 65 };
     }
   }
   if (payload.removeRandomVirusRelic) {
@@ -2436,6 +2458,7 @@ export function chooseEventOption(run: RunState, choiceId: string): RunState {
       return {
         ...run,
         gold: run.gold + cashout,
+        stats: { ...run.stats, goldEarned: (run.stats.goldEarned ?? 0) + Math.max(0, cashout) },
         activeEvent: {
           ...run.activeEvent,
           miniGameState: { ...mg, finished: true },
@@ -2490,7 +2513,10 @@ export function chooseEventOption(run: RunState, choiceId: string): RunState {
         } else {
           streak += 1;
           const comboGold = streak >= 2 ? 30 : 0;
-          if (comboGold > 0) nextRun.gold += comboGold;
+          if (comboGold > 0) {
+            nextRun.gold += comboGold;
+            nextRun.stats = { ...nextRun.stats, goldEarned: (nextRun.stats.goldEarned ?? 0) + comboGold };
+          }
           const comboSuffix = comboGold > 0 ? `（连击 +${comboGold} 金币！）` : '';
           const comboSuffixEn = comboGold > 0 ? ` (Streak +${comboGold}G!)` : '';
           if (tA.rewardKind === 'card' && tA.cardDefId) {
@@ -2502,7 +2528,9 @@ export function chooseEventOption(run: RunState, choiceId: string): RunState {
             lastResult = `配对成功！获得插件「${tA.label}」${comboSuffix}`;
             lastResultEn = `Matched! Equipped plugin "${tA.label}"${comboSuffixEn}`;
           } else if (tA.rewardKind === 'gold') {
-            nextRun.gold += tA.amount ?? 60;
+            const matchGold = tA.amount ?? 60;
+            nextRun.gold += matchGold;
+            nextRun.stats = { ...nextRun.stats, goldEarned: (nextRun.stats.goldEarned ?? 0) + Math.max(0, matchGold) };
             lastResult = `配对成功！+${tA.amount ?? 60} 金币${comboSuffix}`;
             lastResultEn = `Matched! +${tA.amount ?? 60} Gold${comboSuffixEn}`;
           } else if (tA.rewardKind === 'heal') {
@@ -2792,6 +2820,7 @@ export function openTreasureChest(run: RunState): RunState {
   let next: RunState = {
     ...run,
     gold: run.gold + run.treasure.gold,
+    stats: { ...run.stats, goldEarned: (run.stats.goldEarned ?? 0) + Math.max(0, run.treasure.gold) },
     treasure: { ...run.treasure, opened: true },
   };
 
@@ -3072,6 +3101,7 @@ export function chooseCheckpointOption(
         next = addCardToRunDeck(next, mid, true);
       }
       next.gold += 60;
+      next.stats = { ...next.stats, goldEarned: (next.stats.goldEarned ?? 0) + 60 };
       grantOptionPlugins();
       break;
     }
@@ -3277,6 +3307,11 @@ export function loadRun(): RunState | null {
         totalFloorsCleared: parsed.totalFloorsCleared ?? parsed.floor ?? 0,
         activeCheckpoint: parsed.activeCheckpoint ?? null,
         pendingRelicDeckPicker: parsed.pendingRelicDeckPicker ?? null,
+        stats: {
+          ...parsed.stats,
+          goldEarned: Math.max(0, Math.floor(parsed.stats?.goldEarned ?? 0)),
+          cardsAcquired: Math.max(0, Math.floor(parsed.stats?.cardsAcquired ?? 0)),
+        },
       };
       // Migrate unresolved checkpoints referencing removed pre-v2.1 option IDs
       if (

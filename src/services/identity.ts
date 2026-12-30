@@ -2,6 +2,13 @@ import type { RunLeaderboardPayload } from '../engine/modes';
 import { getStorageAdapter } from '../engine/storage';
 import type { RunState } from '../engine/types';
 import { generateGuestCodename, isValidGuestCodename } from '../shared/codenames';
+import {
+  accumulateCareerStats,
+  buildRunCareerDelta,
+  EMPTY_CAREER_STATS,
+  normalizeCareerStats,
+  type PlayerCareerStats,
+} from './profileApi';
 
 export const IDENTITY_STORAGE_KEY = 'opencard_identity_v1';
 const PENDING_SUBMIT_KEY = 'opencard_pending_submit_v1';
@@ -35,6 +42,7 @@ export interface IdentityState {
     standardClears: number;
     dailyBests: Record<string, LocalDailyBest>;
     endlessBest?: LocalEndlessBest;
+    career?: PlayerCareerStats;
   };
 }
 
@@ -60,6 +68,7 @@ function createDefaultIdentity(locale: 'zh-CN' | 'en' = 'zh-CN'): IdentityState 
     localStats: {
       standardClears: 0,
       dailyBests: {},
+      career: { ...EMPTY_CAREER_STATS },
     },
   };
 }
@@ -106,6 +115,7 @@ export function loadIdentityState(locale: 'zh-CN' | 'en' = 'zh-CN'): IdentitySta
             ? parsed.localStats.dailyBests
             : {},
         endlessBest: parsed.localStats?.endlessBest,
+        career: normalizeCareerStats(parsed.localStats?.career),
       },
     };
     return state;
@@ -221,6 +231,7 @@ export function recordLocalRunStats(prev: IdentityState, run: RunState, score: n
     standardClears: prev.localStats.standardClears,
     dailyBests: { ...prev.localStats.dailyBests },
     endlessBest: prev.localStats.endlessBest,
+    career: accumulateCareerStats(prev.localStats.career, buildRunCareerDelta(run)),
   };
   if (mode === 'standard' && run.phase === 'victory') {
     nextLocal.standardClears += 1;

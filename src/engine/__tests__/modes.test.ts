@@ -14,16 +14,21 @@ import {
 } from '../modes';
 import {
   advanceToNextAct,
+  claimRewardGold,
   continueRunIntoEndless,
   createDailyRun,
   createEndlessRun,
   createInitialRun,
+  pickRewardCard,
 } from '../run';
 import {
   deleteHistoryCodename,
+  recordLocalRunStats,
   rollNewGuestCodename,
   type IdentityState,
 } from '../../services/identity';
+import { mergeCareerStats } from '../../services/profileApi';
+import type { RunState } from '../types';
 import {
   generateGuestCodename,
   isValidGuestCodename,
@@ -279,5 +284,63 @@ describe('Endless Stress mode & scaling', () => {
     expect(payload.score).toBe(scoreDefeat.total);
     expect(payload.deckSummary.total).toBe(run.deck.length);
     expect(payload.deckSummary.topCards.length).toBeLessThanOrEqual(8);
+  });
+
+  it('tracks goldEarned & cardsAcquired in run stats and accumulates/merges career stats', () => {
+    let run: RunState = {
+      ...createInitialRun('deepseek', 555),
+      phase: 'reward',
+      reward: {
+        gold: 42,
+        goldClaimed: false,
+        cardChoices: ['ds_deep_dive'],
+        cardClaimed: false,
+        relicClaimed: true,
+        rerollUsed: false,
+      },
+    };
+    run = claimRewardGold(run);
+    expect(run.stats.goldEarned).toBe(42);
+    run = pickRewardCard(run, 'ds_deep_dive');
+    expect(run.stats.cardsAcquired).toBe(1);
+
+    const finished = {
+      ...run,
+      phase: 'victory' as const,
+      stats: {
+        ...run.stats,
+        enemiesDefeated: 12,
+        elitesDefeated: 2,
+        bossesDefeated: 1,
+        cardsPlayed: 80,
+        turnsPlayed: 22,
+        damageDealt: 950,
+      },
+    };
+    const baseId: IdentityState = {
+      guestToken: 'g_testtoken123',
+      activeCodename: generateGuestCodename('en'),
+      historyCodenames: [],
+      localStats: { standardClears: 0, dailyBests: {} },
+    };
+    const after1 = recordLocalRunStats(baseId, finished, 1500);
+    expect(after1.localStats.standardClears).toBe(1);
+    expect(after1.localStats.career?.totalRuns).toBe(1);
+    expect(after1.localStats.career?.victories).toBe(1);
+    expect(after1.localStats.career?.enemiesDefeated).toBe(12);
+    expect(after1.localStats.career?.goldEarned).toBe(42);
+    expect(after1.localStats.career?.cardsAcquired).toBe(1);
+
+    const merged = mergeCareerStats(after1.localStats.career, {
+      totalRuns: 5,
+      victories: 2,
+      enemiesDefeated: 40,
+      goldEarned: 30,
+      cardsAcquired: 10,
+    });
+    expect(merged.totalRuns).toBe(5);
+    expect(merged.victories).toBe(2);
+    expect(merged.goldEarned).toBe(42);
+    expect(merged.cardsAcquired).toBe(10);
   });
 });

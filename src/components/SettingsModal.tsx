@@ -3,8 +3,12 @@ import { createPortal } from 'react-dom';
 import {
   Check,
   ChevronsRight,
+  CloudDownload,
+  CloudUpload,
+  Copyright,
   Download,
   ExternalLink,
+  FileText,
   Globe,
   Home,
   LogOut,
@@ -13,6 +17,8 @@ import {
   Play,
   Settings,
   Share,
+  ShieldCheck,
+  Trophy,
   X,
 } from 'lucide-react';
 import { TOTAL_FLOORS } from '../engine/map';
@@ -35,18 +41,33 @@ import {
 } from '../ui/pwa';
 import { useViewportSize } from '../ui/useViewportSize';
 import { ArkFrame, PORTRAIT_CROP } from './ArkShapes';
+import type { AuthUser } from '../services/leaderboardApi';
+import type { CloudSaveSummary, PlayerCareerStats } from '../services/profileApi';
+import type { LegalTab } from './LegalModal';
 
 export function SettingsModal({
   run,
   hasSave = false,
+  authUser,
+  careerStats,
+  cloudSaveSummary,
+  onUploadCloudSave,
+  onLoadCloudSave,
+  onOpenLegal,
   onClose,
   onReturnHome,
   onRestartRun,
 }: {
   run?: RunState;
   hasSave?: boolean;
+  authUser?: AuthUser | null;
+  careerStats?: PlayerCareerStats;
+  cloudSaveSummary?: CloudSaveSummary | null;
+  onUploadCloudSave?: () => Promise<boolean>;
+  onLoadCloudSave?: () => Promise<boolean>;
+  onOpenLegal?: (tab?: LegalTab) => void;
   onClose: () => void;
-  onReturnHome?: () => void;
+  onReturnHome?: () => void | Promise<void>;
   onRestartRun?: () => void;
 }) {
   const { locale, setLocale, locales, ui, tCharacter } = useI18n();
@@ -67,6 +88,8 @@ export function SettingsModal({
   const [fullscreenError, setFullscreenError] = useState(false);
   const [installDismissed, setInstallDismissed] = useState(false);
   const [launchHintVisible, setLaunchHintVisible] = useState(false);
+  const [exitingHome, setExitingHome] = useState(false);
+  const [cloudAction, setCloudAction] = useState<'idle' | 'uploading' | 'uploaded' | 'loading' | 'error'>('idle');
   const [quitHint, setQuitHint] = useState<'blocked' | 'exited_fs_blocked' | null>(null);
   const quitTimerRef = useRef<number | null>(null);
 
@@ -176,9 +199,17 @@ export function SettingsModal({
     run && onReturnHome ? (
       <button
         type="button"
-        onClick={onReturnHome}
+        disabled={exitingHome}
+        onClick={async () => {
+          setExitingHome(true);
+          try {
+            await onReturnHome();
+          } finally {
+            setExitingHome(false);
+          }
+        }}
         title={ui.settings.saveExitTitle}
-        className="touch-safe-button group w-full cursor-pointer text-left transition-transform hover:translate-x-0.5"
+        className="touch-safe-button group w-full cursor-pointer text-left transition-transform hover:translate-x-0.5 disabled:cursor-wait disabled:opacity-70"
       >
         <ArkFrame
           chamfer={{ tl: 9, tr: 4, br: 9, bl: 4 }}
@@ -190,7 +221,7 @@ export function SettingsModal({
           <div className="flex h-full w-full items-center justify-center gap-1.5 px-1.5">
             <Home size={12} className="shrink-0 text-[#2563EB]" />
             <span className="truncate text-[12px] font-black text-[#181A1F]">
-              {ui.settings.saveExitShort}
+              {exitingHome ? ui.career.savingExit : ui.settings.saveExitShort}
             </span>
           </div>
         </ArkFrame>
@@ -642,7 +673,149 @@ export function SettingsModal({
                 >
                   {languageBlock}
                   {displayAndPwaBlock}
+                  {careerStats && (
+                    <div
+                      data-settings-career="true"
+                      className="border border-[#181A1F]/18 bg-[#F5EFE0]/70 p-2.5"
+                    >
+                      <div className="mb-1.5 flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-1.5 text-[11.5px] font-black text-[#181A1F]">
+                          <Trophy size={13} strokeWidth={2.3} className="text-[#D97706]" />
+                          {ui.career.sectionTitle}
+                        </span>
+                        <span
+                          className={`px-1.5 py-0.5 font-mono-ui text-[8.5px] font-black ${
+                            authUser
+                              ? 'bg-[#D1FAE5] text-[#065F46]'
+                              : 'bg-[#E2E8F0] text-[#475569]'
+                          }`}
+                        >
+                          {authUser ? ui.career.sectionHintSynced : ui.career.sectionHintLocal}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
+                        {[
+                          { label: ui.career.statClears, value: careerStats.victories },
+                          { label: ui.career.statRuns, value: careerStats.totalRuns },
+                          { label: ui.career.statEnemies, value: careerStats.enemiesDefeated },
+                          { label: ui.career.statGold, value: careerStats.goldEarned },
+                          { label: ui.career.statCards, value: careerStats.cardsAcquired },
+                          { label: ui.career.statDamage, value: careerStats.damageDealt },
+                        ].map((s) => (
+                          <div
+                            key={s.label}
+                            className="border border-[#181A1F]/12 bg-[#FFFDF8] px-1.5 py-1 text-center"
+                          >
+                            <div className="font-display text-[13px] font-bold leading-none text-[#181A1F]">
+                              {s.value}
+                            </div>
+                            <div className="mt-0.5 truncate text-[9px] font-bold text-[#5B606B]">
+                              {s.label}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                      {authUser ? (
+                        <div className="mt-2 flex flex-wrap items-center gap-2">
+                          {run && onUploadCloudSave && (
+                            <button
+                              type="button"
+                              data-cloud-save-upload="true"
+                              disabled={cloudAction === 'uploading' || cloudAction === 'loading'}
+                              onClick={async () => {
+                                setCloudAction('uploading');
+                                const ok = await onUploadCloudSave();
+                                setCloudAction(ok ? 'uploaded' : 'error');
+                              }}
+                              className="touch-safe-button inline-flex cursor-pointer items-center gap-1 border border-[#181A1F] bg-[#FFFDF8] px-2.5 py-1 text-[10.5px] font-black text-[#181A1F] transition-colors hover:bg-[#181A1F] hover:text-[#F0BE00] disabled:opacity-55"
+                            >
+                              <CloudUpload size={12} strokeWidth={2.3} />
+                              <span>
+                                {cloudAction === 'uploading'
+                                  ? ui.career.uploadingBtn
+                                  : ui.career.uploadSaveBtn}
+                              </span>
+                            </button>
+                          )}
+                          {cloudSaveSummary && onLoadCloudSave && (
+                            <button
+                              type="button"
+                              data-cloud-save-load="true"
+                              disabled={cloudAction === 'uploading' || cloudAction === 'loading'}
+                              onClick={async () => {
+                                setCloudAction('loading');
+                                const ok = await onLoadCloudSave();
+                                if (ok) onClose();
+                                else setCloudAction('error');
+                              }}
+                              className="touch-safe-button inline-flex cursor-pointer items-center gap-1 border border-[#2563EB] bg-[#EFF6FF] px-2.5 py-1 text-[10.5px] font-black text-[#1D4ED8] transition-colors hover:bg-[#2563EB] hover:text-[#FFFFFF] disabled:opacity-55"
+                            >
+                              <CloudDownload size={12} strokeWidth={2.3} />
+                              <span>
+                                {cloudAction === 'loading'
+                                  ? ui.career.loadingBtn
+                                  : ui.career.loadSaveBtn}
+                              </span>
+                            </button>
+                          )}
+                          {cloudSaveSummary && (
+                            <span className="font-mono-ui text-[9.5px] font-bold text-[#475569]">
+                              {ui.career.cloudSaveReady(
+                                cloudSaveSummary.act,
+                                cloudSaveSummary.floor,
+                                cloudSaveSummary.deckCount
+                              )}
+                            </span>
+                          )}
+                          {cloudAction === 'uploaded' && (
+                            <span className="text-[10px] font-bold text-[#0F766E]">
+                              {ui.career.uploadSuccess}
+                            </span>
+                          )}
+                          {cloudAction === 'error' && (
+                            <span className="text-[10px] font-bold text-[#B91C1C]">
+                              {ui.career.uploadFailed}
+                            </span>
+                          )}
+                        </div>
+                      ) : (
+                        <p className="m-0 mt-1.5 text-[10px] font-medium leading-snug text-[#5B606B]">
+                          {ui.career.syncHintGuest}
+                        </p>
+                      )}
+                    </div>
+                  )}
                   {snapshotBlock}
+                  {onOpenLegal && (
+                    <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-[#181A1F]/12 pt-1.5">
+                      <span className="font-mono-ui text-[9px] font-bold tracking-[0.08em] text-[#5B606B]">
+                        {ui.legal.sectionTitle}
+                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {(
+                          [
+                            { id: 'terms', label: ui.legal.tabTerms, icon: FileText },
+                            { id: 'privacy', label: ui.legal.tabPrivacy, icon: ShieldCheck },
+                            { id: 'copyright', label: ui.legal.tabCopyright, icon: Copyright },
+                          ] as const
+                        ).map((item) => {
+                          const Icon = item.icon;
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              data-open-legal={item.id}
+                              onClick={() => onOpenLegal(item.id)}
+                              className="touch-safe-button inline-flex cursor-pointer items-center gap-1 border border-[#181A1F]/22 bg-[#F5EFE0] px-2 py-0.5 text-[10px] font-bold text-[#2B2F38] transition-colors hover:border-[#181A1F] hover:text-[#181A1F]"
+                            >
+                              <Icon size={11} strokeWidth={2.2} />
+                              <span>{item.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                   {quitHint && (
                     <div
                       data-quit-game-hint="true"

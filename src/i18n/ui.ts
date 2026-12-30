@@ -605,6 +605,42 @@ export interface UIMessages {
     targetAll: string;
     quickPingTitle: string;
   };
+  career: {
+    sectionTitle: string;
+    sectionHintSynced: string;
+    sectionHintLocal: string;
+    statClears: string;
+    statRuns: string;
+    statEnemies: string;
+    statGold: string;
+    statCards: string;
+    statDamage: string;
+    uploadSaveBtn: string;
+    uploadingBtn: string;
+    uploadSuccess: string;
+    uploadFailed: string;
+    loadSaveBtn: string;
+    loadingBtn: string;
+    cloudSaveReady: (act: number, floor: number, deckCount: number) => string;
+    syncHintGuest: string;
+    savingExit: string;
+  };
+  legal: {
+    sectionTitle: string;
+    modalTitle: string;
+    modalSubtitle: string;
+    tabTerms: string;
+    tabPrivacy: string;
+    tabCopyright: string;
+    cookieTitle: string;
+    cookieBody: string;
+    cookiePolicyLink: string;
+    cookieEssentialBtn: string;
+    cookieAcceptBtn: string;
+    termsSections: Array<{ heading: string; body: string }>;
+    privacySections: Array<{ heading: string; body: string }>;
+    copyrightSections: Array<{ heading: string; body: string }>;
+  };
 }
 
 export const UI_PACKS: Record<Locale, UIMessages> = {
@@ -1289,6 +1325,83 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       statusWaiting: '等待队友',
       targetAll: '全队',
       quickPingTitle: '快捷指令',
+    },
+    career: {
+      sectionTitle: '生涯统计与云存档',
+      sectionHintSynced: '已绑定账号 · 云端同步',
+      sectionHintLocal: '游客 · 仅本地记录',
+      statClears: '通关次数',
+      statRuns: '总游玩局数',
+      statEnemies: '消灭敌人',
+      statGold: '累计金币',
+      statCards: '获取卡牌',
+      statDamage: '总造成伤害',
+      uploadSaveBtn: '手动上传云存档',
+      uploadingBtn: '同步中…',
+      uploadSuccess: '云存档已同步',
+      uploadFailed: '同步失败，请稍后重试',
+      loadSaveBtn: '拉取云存档继续',
+      loadingBtn: '拉取中…',
+      cloudSaveReady: (act, floor, deckCount) =>
+        `云端断点：第 ${act} 幕 第 ${floor} 层 · 牌库 ${deckCount} 张`,
+      syncHintGuest: '在「模式选择」或「联机大厅」登录 Google / GitHub 即可跨设备同步生涯统计与云存档。',
+      savingExit: '同步中…',
+    },
+    legal: {
+      sectionTitle: '协议与声明',
+      modalTitle: '用户协议、隐私与版权声明',
+      modalSubtitle: 'LEGAL // PRIVACY // COPYRIGHT',
+      tabTerms: '用户协议',
+      tabPrivacy: '隐私与 Cookie',
+      tabCopyright: '免责与版权',
+      cookieTitle: 'Cookie 与本地存储说明：',
+      cookieBody:
+        '本站仅使用保障 Google / GitHub 登录与联机房间功能的必要 HttpOnly 会话 Cookie，以及保存本地游戏进度的 localStorage，不使用第三方广告或追踪 Cookie。',
+      cookiePolicyLink: '查看用户协议与声明',
+      cookieEssentialBtn: '仅必要 Cookie',
+      cookieAcceptBtn: '同意并继续',
+      termsSections: [
+        {
+          heading: '1. 服务性质与使用范围',
+          body: '《无限盲测 · EVAL ∞》是一款基于开源代码与 Cloudflare Workers 构建的免费非商业网页卡牌游戏，仅供个人娱乐与技术交流使用。',
+        },
+        {
+          heading: '2. 账号与公平游玩',
+          body: '玩家可选择匿名游客模式，或通过 Google / GitHub OAuth 登录以同步排行榜、生涯统计与云存档。禁止利用脚本刷榜、恶意攻击接口或破坏他人联机体验。',
+        },
+        {
+          heading: '3. 服务变更与数据',
+          body: '因版本迭代、规则调整或免费云资源配额限制，本站可能会调整、暂停或维护部分在线功能。请知悉云存档为辅助同步机制，重要对局请勿仅依赖单一设备。',
+        },
+      ],
+      privacySections: [
+        {
+          heading: '1. 我们收集哪些数据',
+          body: '未登录时，游戏进度、语言偏好与 Cookie 选择仅保存在你的浏览器 localStorage 中，不会上传个人身份信息。登录 Google / GitHub 后，仅保存公开昵称、头像 URL、账号唯一 ID，以及你主动触发的排行榜成绩、生涯汇总统计和单局云存档。',
+        },
+        {
+          heading: '2. Cookie 使用说明',
+          body: '本站仅使用严格必要的 HttpOnly 会话 Cookie（opencard_session 与 OAuth 防 CSRF 校验 Cookie opencard_oauth_state）用于维持登录态，不含任何广告投放、跨站画像或第三方统计追踪 Cookie。',
+        },
+        {
+          heading: '3. 数据安全与删除',
+          body: '在线数据托管于 Cloudflare D1 数据库。你可随时退出登录或在本机清除浏览器缓存；如需删除云端记录，可通过开源仓库 Issue 联系维护者处理。',
+        },
+      ],
+      copyrightSections: [
+        {
+          heading: '1. 第三方商标与品牌非关联声明',
+          body: '游戏中出现的 AI 模型与技术生态名称（如 DeepSeek、GPT / OpenAI、Claude / Anthropic、Gemini / Google、Grok / xAI、Kimi / Moonshot、Qwen / Alibaba、GitHub 等）及对应梗元素均属各自权利人所有。本项目为粉丝向二创/讽刺/科普致敬作品，与上述任何公司或机构均无官方隶属、授权、背书或商业合作关系。',
+        },
+        {
+          heading: '2. 开源项目版权',
+          body: '本项目的游戏代码与原创系统设计托管于开源仓库 https://github.com/heshengtao/opencard 。未经仓库许可声明允许，请勿将其用于违法违规或冒充官方商业发行。',
+        },
+        {
+          heading: '3. 按现状提供与免责声明',
+          body: '本游戏按「现状（AS IS）」提供，不附带任何明示或默示的适销性、稳定性或特定用途保证。在适用法律允许的最大范围内，开发者不对因网络中断、浏览器兼容、存档丢失或第三方服务故障造成的任何直接或间接损失承担责任。',
+        },
+      ],
     },
   },
 
@@ -1991,6 +2104,83 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       statusWaiting: 'Waiting',
       targetAll: 'ALL',
       quickPingTitle: 'PING',
+    },
+    career: {
+      sectionTitle: 'Career Stats & Cloud Save',
+      sectionHintSynced: 'SYNCED // OAUTH',
+      sectionHintLocal: 'LOCAL ONLY // GUEST',
+      statClears: 'Clears',
+      statRuns: 'Total Runs',
+      statEnemies: 'Enemies',
+      statGold: 'Gold Earned',
+      statCards: 'Cards Gained',
+      statDamage: 'Total Damage',
+      uploadSaveBtn: 'Upload Cloud Save',
+      uploadingBtn: 'Syncing…',
+      uploadSuccess: 'Cloud save uploaded',
+      uploadFailed: 'Sync failed, try again later',
+      loadSaveBtn: 'Resume Cloud Save',
+      loadingBtn: 'Loading…',
+      cloudSaveReady: (act, floor, deckCount) =>
+        `Cloud Save: Act ${act} · Floor ${floor} · ${deckCount} cards`,
+      syncHintGuest: 'Sign in with Google or GitHub in Mode Select or Co-op Lobby to sync career stats and cloud saves across devices.',
+      savingExit: 'Syncing…',
+    },
+    legal: {
+      sectionTitle: 'Legal & Notices',
+      modalTitle: 'Terms, Privacy & Copyright',
+      modalSubtitle: 'LEGAL // PRIVACY // COPYRIGHT',
+      tabTerms: 'Terms of Use',
+      tabPrivacy: 'Privacy & Cookies',
+      tabCopyright: 'Disclaimer & IP',
+      cookieTitle: 'Cookies & Local Storage:',
+      cookieBody:
+        'This site only uses strictly necessary HttpOnly session cookies for Google / GitHub login and localStorage for game progress. No advertising or tracking cookies are used.',
+      cookiePolicyLink: 'Terms & Privacy',
+      cookieEssentialBtn: 'Essential Only',
+      cookieAcceptBtn: 'Accept & Continue',
+      termsSections: [
+        {
+          heading: '1. Nature of Service',
+          body: 'EVAL ∞ (OpenCard) is a free, open-source, non-commercial web roguelike deckbuilder hosted on Cloudflare Workers for entertainment and technical exchange.',
+        },
+        {
+          heading: '2. Accounts & Fair Play',
+          body: 'You may play as an anonymous guest or sign in via Google / GitHub OAuth to sync leaderboard records, career stats, and manual/exit cloud saves. Automated abuse or API tampering is prohibited.',
+        },
+        {
+          heading: '3. Availability & Saves',
+          body: 'Features may evolve or pause during updates or free-tier maintenance. Cloud saves are provided as a convenience backup rather than guaranteed permanent storage.',
+        },
+      ],
+      privacySections: [
+        {
+          heading: '1. Data We Process',
+          body: 'As a guest, run saves, language preference, and cookie consent remain strictly in your browser localStorage. When signed in via Google / GitHub, we store only your public display name, avatar URL, provider ID, submitted leaderboard scores, aggregated career stats, and explicit cloud saves.',
+        },
+        {
+          heading: '2. Cookie Policy',
+          body: 'Only strictly necessary HttpOnly cookies (opencard_session and OAuth CSRF cookie opencard_oauth_state) are set to support authentication. We do not use third-party analytics, advertising, or cross-site tracking cookies.',
+        },
+        {
+          heading: '3. Security & Removal',
+          body: 'Cloud data is stored on Cloudflare D1. You may sign out or clear browser storage anytime. To request deletion of cloud records, open an issue in the repository.',
+        },
+      ],
+      copyrightSections: [
+        {
+          heading: '1. Third-Party Trademarks & Non-Affiliation',
+          body: 'References to AI models and tech brands (DeepSeek, GPT / OpenAI, Claude / Anthropic, Gemini / Google, Grok / xAI, Kimi / Moonshot, Qwen / Alibaba, GitHub, etc.) remain the property of their respective owners. This is an unofficial parody / fan-made project with no affiliation, endorsement, or sponsorship from those companies.',
+        },
+        {
+          heading: '2. Open-Source Copyright',
+          body: 'Source code and original game systems are hosted at https://github.com/heshengtao/opencard . Please comply with the repository license when reusing or redistributing.',
+        },
+        {
+          heading: '3. AS-IS Warranty Disclaimer',
+          body: 'This game is provided "AS IS" without warranties of any kind. To the fullest extent permitted by law, the maintainers are not liable for any direct or indirect damages arising from outages, browser incompatibilities, or lost saves.',
+        },
+      ],
     },
   },
 };

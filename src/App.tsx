@@ -7,6 +7,7 @@ import { CharacterSelectScreen } from './components/CharacterSelectScreen';
 import { CheckpointScreen } from './components/CheckpointScreen';
 import { CoopLobbyScreen } from './components/CoopLobbyScreen';
 import { CoopSessionView } from './components/CoopSessionView';
+import { CookieConsentBanner } from './components/CookieConsentBanner';
 import { DeckModal } from './components/DeckModal';
 import { EventScreen } from './components/EventScreen';
 import { GameShell } from './components/GameShell';
@@ -83,6 +84,14 @@ import {
   logoutAuth,
   type AuthUser,
 } from './services/leaderboardApi';
+import {
+  downloadCloudSave,
+  fetchCloudProfile,
+  mergeCareerStats,
+  recordCloudRun,
+  uploadCloudSave,
+  type CloudProfileResponse,
+} from './services/profileApi';
 
 const StudioApp = import.meta.env.DEV ? lazy(() => import('./studio/StudioApp')) : null;
 
@@ -340,9 +349,10 @@ function GameApp() {
   const [selectedChar, setSelectedChar] = useState<CharacterId>('deepseek');
   const [run, setRun] = useState<RunState | null>(() => devSandbox);
   const [showDeck, setShowDeck] = useState(false);
-  const { openSettings, updateRunHandlers } = useSettingsModal();
+  const { openSettings, openLegal, updateRunHandlers } = useSettingsModal();
   const [identity, setIdentity] = useState<IdentityState>(() => loadIdentityState(locale));
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [cloudProfile, setCloudProfile] = useState<CloudProfileResponse | null>(null);
   const [githubOAuthEnabled, setGithubOAuthEnabled] = useState(false);
   const [googleOAuthEnabled, setGoogleOAuthEnabled] = useState(false);
   const [lbState, setLbState] = useState<{
@@ -357,6 +367,65 @@ function GameApp() {
   });
   const { toastBatch, dismissToastBatch, resourceFxList, removeResourceFx } = useRunChangeEffects(run);
 
+  const effectiveCareerStats = mergeCareerStats(identity.localStats.career, cloudProfile?.stats);
+
+  useEffect(() => {
+    if (!authUser) {
+      setCloudProfile(null);
+      return;
+    }
+    let active = true;
+    fetchCloudProfile().then((res) => {
+      if (active && res) setCloudProfile(res);
+    });
+    return () => {
+      active = false;
+    };
+  }, [authUser]);
+
+  const handleUploadCloudSave = async (): Promise<boolean> => {
+    if (!authUser || !run || devSandbox) return false;
+    if (run.phase === 'victory' || run.phase === 'defeat') return false;
+    if (run.phase === 'battle' && run.battle && run.battle.status !== 'ongoing') return false;
+    saveRun(run);
+    setSavedRun(run);
+    const res = await uploadCloudSave(run);
+    if (res.ok && res.summary) {
+      setCloudProfile((prev) => ({
+        authenticated: true,
+        stats: prev?.stats ?? effectiveCareerStats,
+        cloudSaveSummary: res.summary!,
+      }));
+      return true;
+    }
+    return false;
+  };
+
+  const handleLoadCloudSave = async (): Promise<boolean> => {
+    if (!authUser) return false;
+    const res = await downloadCloudSave();
+    if (!res.ok || !res.run) return false;
+    saveRun(res.run);
+    setSavedRun(res.run);
+    setRun(res.run);
+    setPhase('run');
+    if (res.summary) {
+      setCloudProfile((prev) => ({
+        authenticated: true,
+        stats: prev?.stats ?? effectiveCareerStats,
+        cloudSaveSummary: res.summary!,
+      }));
+    }
+    return true;
+  };
+
+  const handleSaveExitHome = async () => {
+    if (authUser && run && !devSandbox && run.phase !== 'victory' && run.phase !== 'defeat') {
+      await handleUploadCloudSave();
+    }
+    setPhase('home');
+  };
+
   useEffect(() => {
     const canManageRun =
       phase === 'run' &&
@@ -368,8 +437,13 @@ function GameApp() {
       canManageRun
         ? {
             run,
-            hasSave: Boolean(savedRun),
-            onReturnHome: () => setPhase('home'),
+            hasSave: Boolean(savedRun || (authUser && cloudProfile?.cloudSaveSummary)),
+            authUser,
+            careerStats: effectiveCareerStats,
+            cloudSaveSummary: cloudProfile?.cloudSaveSummary ?? null,
+            onUploadCloudSave: authUser ? handleUploadCloudSave : undefined,
+            onLoadCloudSave: authUser ? handleLoadCloudSave : undefined,
+            onReturnHome: handleSaveExitHome,
             onRestartRun: () => {
               clearSave();
               setSavedRun(null);
@@ -377,9 +451,15 @@ function GameApp() {
               setPhase('select');
             },
           }
-        : { hasSave: Boolean(savedRun) }
+        : {
+            hasSave: Boolean(savedRun || (authUser && cloudProfile?.cloudSaveSummary)),
+            authUser,
+            careerStats: effectiveCareerStats,
+            cloudSaveSummary: cloudProfile?.cloudSaveSummary ?? null,
+            onLoadCloudSave: authUser ? handleLoadCloudSave : undefined,
+          }
     );
-  }, [phase, run, savedRun, devSandbox, updateRunHandlers]);
+  }, [phase, run, savedRun, devSandbox, authUser, cloudProfile, identity.localStats.career, updateRunHandlers]);
 
   useEffect(() => {
     fetchAuthStatus().then((res) => {
@@ -478,6 +558,7 @@ function GameApp() {
   const handleLogout = async () => {
     await logoutAuth();
     setAuthUser(null);
+    setCloudProfile(null);
   };
 
   const updateRun = (updater: (prev: RunState) => RunState) => {
@@ -489,13 +570,15 @@ function GameApp() {
       return (
         <>
           <HomeScreen
-            hasSave={Boolean(savedRun)}
+            hasSave={Boolean(savedRun || (authUser && cloudProfile?.cloudSaveSummary))}
             onStartNew={() => setPhase('mode_select')}
             onOpenCoop={() => setPhase('coop_lobby')}
             onContinue={() => {
               if (savedRun) {
                 setRun(savedRun);
                 setPhase('run');
+              } else if (authUser && cloudProfile?.cloudSaveSummary) {
+                void handleLoadCloudSave();
               }
             }}
             onOpenKnowledge={() => setPhase('knowledge')}
@@ -663,7 +746,9 @@ function GameApp() {
           onFinalizeBattle={() => updateRun((r) => finalizeBattleIfEnded(r))}
           onTenuki={() => updateRun((r) => runTriggerTenuki(r))}
           onKoTakeback={() => updateRun((r) => runTriggerKoTakeback(r))}
-          onReturnHome={() => setPhase('home')}
+          onReturnHome={() => {
+            void handleSaveExitHome();
+          }}
           onRestartRun={() => {
             clearSave();
             setSavedRun(null);
@@ -774,6 +859,17 @@ function GameApp() {
           }}
           onRecordLocalStats={(finishedRun, score) => {
             setIdentity((prev) => recordLocalRunStats(prev, finishedRun, score));
+            if (authUser) {
+              void recordCloudRun(finishedRun, true).then((res) => {
+                if (res.ok && res.stats) {
+                  setCloudProfile({
+                    authenticated: true,
+                    stats: res.stats,
+                    cloudSaveSummary: null,
+                  });
+                }
+              });
+            }
           }}
           onOpenSubmitLeaderboard={(payload) => {
             setLbState({
@@ -804,7 +900,9 @@ function GameApp() {
           onEnterNode={(nodeId) => updateRun((r) => enterMapNode(r, nodeId))}
           onRerollMap={() => updateRun((r) => rerollActMap(r))}
           onOpenDeck={() => setShowDeck(true)}
-          onGoHome={() => setPhase('home')}
+          onGoHome={() => {
+            void handleSaveExitHome();
+          }}
           onOpenSettings={openSettings}
         />
         {showDeck && <DeckModal cards={run.deck} onClose={() => setShowDeck(false)} />}
@@ -878,6 +976,7 @@ function GameApp() {
         onDone={removeResourceFx}
       />
       {showBootIntro && <ArkBootIntro onDone={() => setShowBootIntro(false)} />}
+      {!showBootIntro && <CookieConsentBanner onOpenLegal={openLegal} />}
       {run?.pendingRelicDeckPicker && (
         <CardSelectView
           variant="overlay"

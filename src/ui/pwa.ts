@@ -18,6 +18,102 @@ export function detectClientPlatform(userAgent: string, maxTouchPoints = 0): Cli
 }
 
 export const PWA_PROTOCOL_URL = 'web+opencard://open';
+export const PWA_WINDOW_ADJUSTED_KEY = 'opencard_pwa_window_adjusted_v1';
+
+export function computeDesktopPwaTargetSize(
+  availWidth: number,
+  availHeight: number
+): { width: number; height: number } | null {
+  if (!Number.isFinite(availWidth) || !Number.isFinite(availHeight)) return null;
+  if (availWidth < 1200 || availHeight < 680) return null;
+  if (availWidth >= 1600) {
+    const height = Math.min(1020, Math.round(availHeight * 0.84));
+    const preferredWide = Math.min(1680, Math.round(availWidth * 0.78));
+    const width = Math.min(Math.round(availWidth * 0.9), Math.max(preferredWide, Math.round(height * 1.55)));
+    return { width, height };
+  }
+  return {
+    width: Math.min(1360, Math.round(availWidth * 0.88)),
+    height: Math.min(840, Math.round(availHeight * 0.88)),
+  };
+}
+
+export function adjustDesktopPwaWindowSize(
+  win?: unknown,
+  nav?: unknown,
+  doc?: unknown
+): boolean {
+  const w = (win ?? (typeof window !== 'undefined' ? window : null)) as
+    | {
+        outerWidth?: number;
+        outerHeight?: number;
+        screen?: { availWidth?: number; availHeight?: number; availLeft?: number; availTop?: number };
+        resizeTo?: (width: number, height: number) => void;
+        moveTo?: (x: number, y: number) => void;
+        sessionStorage?: Storage;
+        matchMedia?: (q: string) => { matches: boolean };
+        document?: unknown;
+      }
+    | null;
+  const n = (nav ?? (typeof navigator !== 'undefined' ? navigator : null)) as
+    | { userAgent?: string; maxTouchPoints?: number; standalone?: boolean }
+    | null;
+  const d = doc ?? w?.document;
+  if (!w || !n || !w.screen || typeof w.resizeTo !== 'function') return false;
+  if (detectClientPlatform(n.userAgent ?? '', n.maxTouchPoints ?? 0) !== 'desktop') return false;
+
+  // Inline standalone check matching src/ui/fullscreen.ts so pwa.ts stays zero-cycle
+  let standalone = Boolean(n.standalone === true);
+  if (!standalone && typeof w.matchMedia === 'function') {
+    try {
+      const hasFs = Boolean(
+        d && ((d as Document).fullscreenElement || (d as { webkitFullscreenElement?: Element | null }).webkitFullscreenElement)
+      );
+      standalone =
+        w.matchMedia('(display-mode: standalone)').matches ||
+        w.matchMedia('(display-mode: minimal-ui)').matches ||
+        (w.matchMedia('(display-mode: fullscreen)').matches && !hasFs);
+    } catch {
+      standalone = false;
+    }
+  }
+  if (!standalone) return false;
+
+  try {
+    if (w.sessionStorage?.getItem(PWA_WINDOW_ADJUSTED_KEY) === '1') return false;
+  } catch {
+    // ignore storage failures
+  }
+
+  const availW = w.screen.availWidth ?? 0;
+  const availH = w.screen.availHeight ?? 0;
+  const target = computeDesktopPwaTargetSize(availW, availH);
+  if (!target) return false;
+
+  const curW = w.outerWidth ?? 0;
+  const curH = w.outerHeight ?? 0;
+  if (curW >= target.width - 40 && curH >= target.height - 40) {
+    try {
+      w.sessionStorage?.setItem(PWA_WINDOW_ADJUSTED_KEY, '1');
+    } catch {
+      // ignore
+    }
+    return false;
+  }
+
+  try {
+    w.resizeTo(target.width, target.height);
+    if (typeof w.moveTo === 'function') {
+      const left = (w.screen.availLeft ?? 0) + Math.max(0, Math.round((availW - target.width) / 2));
+      const top = (w.screen.availTop ?? 0) + Math.max(0, Math.round((availH - target.height) / 2));
+      w.moveTo(left, top);
+    }
+    w.sessionStorage?.setItem(PWA_WINDOW_ADJUSTED_KEY, '1');
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 let deferredPrompt: BeforeInstallPromptLike | null = null;
 let appInstalled = false;

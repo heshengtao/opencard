@@ -11,13 +11,16 @@ import {
   toggleFullscreen,
 } from '../fullscreen';
 import {
+  adjustDesktopPwaWindowSize,
   checkPwaInstalled,
+  computeDesktopPwaTargetSize,
   getDeferredInstallPrompt,
   getPwaInstalledState,
   initPwaInstallCapture,
   launchInstalledPwa,
   promptPwaInstall,
   PWA_PROTOCOL_URL,
+  PWA_WINDOW_ADJUSTED_KEY,
   subscribeInstallPrompt,
 } from '../pwa';
 
@@ -302,6 +305,79 @@ describe('installed PWA detection & desktop protocol launch', () => {
       expect(s.pwaOpenDesktopGuide.length).toBeGreaterThan(0);
       expect(s.pwaOpenDesktopLaunchedHint.length).toBeGreaterThan(0);
       expect(s.pwaAndroidInstalledGuide.length).toBeGreaterThan(0);
+      const career = getUIMessages(loc).career;
+      expect(career.uploadSaveBtn.length).toBeGreaterThan(0);
+      expect(career.loadSaveBtn.length).toBeGreaterThan(0);
+      const legal = getUIMessages(loc).legal;
+      expect(legal.cookieTitle.length).toBeGreaterThan(0);
+      expect(legal.termsSections.length).toBeGreaterThanOrEqual(3);
+      expect(legal.privacySections.length).toBeGreaterThanOrEqual(3);
+      expect(legal.copyrightSections.length).toBeGreaterThanOrEqual(3);
     }
+  });
+});
+
+describe('widescreen desktop PWA initial window sizing', () => {
+  it('computes proportional target sizes for laptops and large widescreen monitors', () => {
+    expect(computeDesktopPwaTargetSize(1024, 768)).toBeNull();
+    const laptop = computeDesktopPwaTargetSize(1440, 900)!;
+    expect(laptop.width).toBe(1267);
+    expect(laptop.height).toBe(792);
+
+    const fhd = computeDesktopPwaTargetSize(1920, 1080)!;
+    expect(fhd.width).toBeGreaterThanOrEqual(1400);
+    expect(fhd.height).toBe(907);
+
+    const qhd = computeDesktopPwaTargetSize(2560, 1440)!;
+    expect(qhd.width).toBe(1680);
+    expect(qhd.height).toBe(1020);
+  });
+
+  it('resizes narrow standalone desktop PWA once per session and skips mobile or non-standalone tabs', () => {
+    const store = new Map<string, string>();
+    const sessionStorage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        store.set(k, v);
+      },
+    } as unknown as Storage;
+    const calls: Array<string> = [];
+    const desktopWin = {
+      outerWidth: 960,
+      outerHeight: 720,
+      screen: { availWidth: 2560, availHeight: 1440, availLeft: 0, availTop: 0 },
+      resizeTo: (w: number, h: number) => calls.push(`resize:${w}x${h}`),
+      moveTo: (x: number, y: number) => calls.push(`move:${x},${y}`),
+      sessionStorage,
+      matchMedia: (q: string) => ({ matches: q.includes('standalone') }),
+    };
+
+    // Non-standalone tab: skip
+    expect(
+      adjustDesktopPwaWindowSize(
+        { ...desktopWin, matchMedia: () => ({ matches: false }) },
+        { userAgent: 'Windows NT 10.0', maxTouchPoints: 0 }
+      )
+    ).toBe(false);
+    expect(calls).toHaveLength(0);
+
+    // Mobile UA: skip
+    expect(
+      adjustDesktopPwaWindowSize(desktopWin, { userAgent: 'Android 14 Mobile', maxTouchPoints: 5 })
+    ).toBe(false);
+    expect(calls).toHaveLength(0);
+
+    // First launch in standalone desktop on 2560x1440: resize & center once
+    expect(
+      adjustDesktopPwaWindowSize(desktopWin, { userAgent: 'Windows NT 10.0', maxTouchPoints: 0 })
+    ).toBe(true);
+    expect(calls).toEqual(['resize:1680x1020', 'move:440,210']);
+    expect(store.get(PWA_WINDOW_ADJUSTED_KEY)).toBe('1');
+
+    // Second call in same session: skip
+    expect(
+      adjustDesktopPwaWindowSize(desktopWin, { userAgent: 'Windows NT 10.0', maxTouchPoints: 0 })
+    ).toBe(false);
+    expect(calls).toHaveLength(2);
   });
 });
