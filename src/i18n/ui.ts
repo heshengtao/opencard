@@ -500,6 +500,8 @@ export interface UIMessages {
     currentTag: string;
     usedTimes: (n: number) => string;
     deleteCodenameTitle: string;
+    switchGuestBtn: string;
+    accountSectionTitle: string;
   };
   modeSelect: {
     topTitle: string;
@@ -1245,6 +1247,8 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       currentTag: '当前 ✓',
       usedTimes: (n) => `已用 ${n} 次`,
       deleteCodenameTitle: '删除该临时名称',
+      switchGuestBtn: '切换游客',
+      accountSectionTitle: '账号与游客身份',
     },
     modeSelect: {
       topTitle: '盲测模式选择',
@@ -1387,7 +1391,7 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       loadingBtn: '拉取中…',
       cloudSaveReady: (act, floor, deckCount) =>
         `云端断点：第 ${act} 幕 第 ${floor} 层 · 牌库 ${deckCount} 张`,
-      syncHintGuest: '在「模式选择」或「联机大厅」登录 Google / GitHub 即可跨设备同步生涯统计与云存档。',
+      syncHintGuest: '登录 GitHub 或 Google 账号即可跨设备同步生涯统计与云存档，或随时切换游客代号。',
       savingExit: '同步中…',
     },
     legal: {
@@ -2052,6 +2056,8 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       currentTag: 'ACTIVE ✓',
       usedTimes: (n) => `${n} runs`,
       deleteCodenameTitle: 'Remove this codename',
+      switchGuestBtn: 'Switch Guest',
+      accountSectionTitle: 'Account & Guest ID',
     },
     modeSelect: {
       topTitle: 'MODE SELECT',
@@ -2194,7 +2200,7 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       loadingBtn: 'Loading…',
       cloudSaveReady: (act, floor, deckCount) =>
         `Cloud Save: Act ${act} · Floor ${floor} · ${deckCount} cards`,
-      syncHintGuest: 'Sign in with Google or GitHub in Mode Select or Co-op Lobby to sync career stats and cloud saves across devices.',
+      syncHintGuest: 'Sign in with GitHub or Google to sync career stats and cloud saves across devices, or switch guest codenames anytime.',
       savingExit: 'Syncing…',
     },
     legal: {

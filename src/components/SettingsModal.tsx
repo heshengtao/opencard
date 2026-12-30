@@ -2,10 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Check,
+  ChevronDown,
+  ChevronUp,
   ChevronsRight,
   CloudDownload,
   CloudUpload,
   Copyright,
+  Dices,
   Download,
   ExternalLink,
   FileText,
@@ -41,16 +44,28 @@ import {
 } from '../ui/pwa';
 import { useViewportSize } from '../ui/useViewportSize';
 import { ArkFrame, PORTRAIT_CROP } from './ArkShapes';
+import { GithubGlyph, GoogleGlyph } from './IdentityBar';
+import type { IdentityState } from '../services/identity';
 import type { AuthUser } from '../services/leaderboardApi';
 import type { CloudSaveSummary, PlayerCareerStats } from '../services/profileApi';
+import { splitGuestCodename } from '../shared/codenames';
 import type { LegalTab } from './LegalModal';
 
 export function SettingsModal({
   run,
   hasSave = false,
+  identity,
   authUser,
+  githubOAuthEnabled = false,
+  googleOAuthEnabled = false,
   careerStats,
   cloudSaveSummary,
+  onRerollGuest,
+  onSelectHistoryCodename,
+  onDeleteHistoryCodename,
+  onLinkGithub,
+  onLinkGoogle,
+  onLogout,
   onUploadCloudSave,
   onLoadCloudSave,
   onOpenLegal,
@@ -60,9 +75,18 @@ export function SettingsModal({
 }: {
   run?: RunState;
   hasSave?: boolean;
+  identity?: IdentityState;
   authUser?: AuthUser | null;
+  githubOAuthEnabled?: boolean;
+  googleOAuthEnabled?: boolean;
   careerStats?: PlayerCareerStats;
   cloudSaveSummary?: CloudSaveSummary | null;
+  onRerollGuest?: () => void;
+  onSelectHistoryCodename?: (name: string) => void;
+  onDeleteHistoryCodename?: (name: string) => void;
+  onLinkGithub?: () => void;
+  onLinkGoogle?: () => void;
+  onLogout?: () => void;
   onUploadCloudSave?: () => Promise<boolean>;
   onLoadCloudSave?: () => Promise<boolean>;
   onOpenLegal?: (tab?: LegalTab) => void;
@@ -90,6 +114,8 @@ export function SettingsModal({
   const [launchHintVisible, setLaunchHintVisible] = useState(false);
   const [exitingHome, setExitingHome] = useState(false);
   const [cloudAction, setCloudAction] = useState<'idle' | 'uploading' | 'uploaded' | 'loading' | 'error'>('idle');
+  const [guestListOpen, setGuestListOpen] = useState(false);
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [quitHint, setQuitHint] = useState<'blocked' | 'exited_fs_blocked' | null>(null);
   const quitTimerRef = useRef<number | null>(null);
 
@@ -125,9 +151,10 @@ export function SettingsModal({
   // scrolls the middle section when an extreme short screen cannot fit everything.
   const wideLayout = viewportW >= 600;
   const shortLayout = viewportH < 480;
-  const modalMaxWidth = shortLayout && wideLayout ? 780 : wideLayout ? 680 : 440;
-  const btnH = shortLayout ? 'h-[36px]' : 'h-[40px]';
-  const actionBtnH = shortLayout ? 'h-[36px]' : 'h-[42px]';
+  const landscapeTwoCol = shortLayout && wideLayout;
+  const modalMaxWidth = landscapeTwoCol ? 810 : wideLayout ? 680 : 440;
+  const btnH = shortLayout ? 'h-[32px]' : 'h-[40px]';
+  const actionBtnH = shortLayout ? 'h-[34px]' : 'h-[42px]';
 
   const handleToggleFullscreen = async () => {
     setFullscreenError(false);
@@ -317,14 +344,15 @@ export function SettingsModal({
     </div>
   );
 
+  const languageRowMode = wideLayout && !landscapeTwoCol;
   const languageBlock = (
-    <div className={wideLayout ? 'flex items-center justify-between gap-3' : ''}>
-      <div className={`flex items-center justify-between gap-2 ${wideLayout ? '' : 'mb-1.5'}`}>
+    <div className={languageRowMode ? 'flex items-center justify-between gap-3' : ''}>
+      <div className={`flex items-center justify-between gap-2 ${languageRowMode ? '' : 'mb-1.5'}`}>
         <span className="flex items-center gap-1.5 text-[12px] font-black text-[#181A1F]">
           <Globe size={14} strokeWidth={2.3} className="text-[#2563EB]" />
           {ui.settings.languageSectionTitle}
         </span>
-        {!wideLayout && (
+        {!languageRowMode && (
           <span className="font-mono-ui text-[9px] font-bold text-[#5B606B]">
             {ui.settings.languageSectionHint}
           </span>
@@ -332,7 +360,7 @@ export function SettingsModal({
       </div>
       <div
         className={`grid grid-cols-2 gap-2 ${
-          wideLayout ? `${shortLayout ? 'w-[264px]' : 'w-[296px]'} shrink-0` : ''
+          languageRowMode ? 'w-[296px] shrink-0' : ''
         }`}
       >
         {locales.map((item) => {
@@ -667,23 +695,92 @@ export function SettingsModal({
 
                 <div
                   data-settings-body="true"
-                  className={`flex min-h-0 flex-1 flex-col overflow-y-auto ${
-                    shortLayout ? 'mt-2 gap-2' : 'mt-2.5 gap-2.5'
-                  }`}
+                  className={
+                    landscapeTwoCol
+                      ? 'mt-2 grid min-h-0 flex-1 grid-cols-2 items-start gap-2.5 overflow-y-auto pr-0.5'
+                      : `flex min-h-0 flex-1 flex-col overflow-y-auto ${
+                          shortLayout ? 'mt-2 gap-2' : 'mt-2.5 gap-2.5'
+                        }`
+                  }
                 >
-                  {languageBlock}
-                  {displayAndPwaBlock}
-                  {careerStats && (
+                  {landscapeTwoCol && (
+                    <div className="flex min-w-0 flex-col gap-2">
+                      {languageBlock}
+                      {displayAndPwaBlock}
+                      {snapshotBlock}
+                      {onOpenLegal && (
+                        <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-[#181A1F]/14 pt-1.5">
+                          <span className="flex items-center gap-1.5 font-mono-ui text-[9px] font-bold tracking-[0.08em] text-[#5B606B]">
+                            <span
+                              aria-hidden="true"
+                              className="h-2 w-1.5 bg-[#F0BE00]"
+                              style={{ clipPath: 'polygon(0 0, 100% 50%, 0 100%)' }}
+                            />
+                            {ui.legal.sectionTitle}
+                          </span>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {(
+                              [
+                                { id: 'terms', label: ui.legal.tabTerms, icon: FileText },
+                                { id: 'privacy', label: ui.legal.tabPrivacy, icon: ShieldCheck },
+                                { id: 'copyright', label: ui.legal.tabCopyright, icon: Copyright },
+                              ] as const
+                            ).map((item) => {
+                              const Icon = item.icon;
+                              return (
+                                <button
+                                  key={item.id}
+                                  type="button"
+                                  data-open-legal={item.id}
+                                  onClick={() => onOpenLegal(item.id)}
+                                  className="touch-safe-button cursor-pointer transition-transform hover:-translate-y-0.5"
+                                >
+                                  <ArkFrame
+                                    chamfer={{ tl: 7, tr: 2, br: 7, bl: 2 }}
+                                    fill="#F5EFE0"
+                                    stroke="rgba(24,26,31,0.34)"
+                                    strokeWidth={1.2}
+                                    className="h-[22px]"
+                                  >
+                                    <span className="inline-flex items-center gap-1 px-1.5 text-[9.5px] font-black text-[#181A1F]">
+                                      <Icon size={10} strokeWidth={2.2} className="text-[#2563EB]" />
+                                      <span>{item.label}</span>
+                                    </span>
+                                  </ArkFrame>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                      {quitHint && (
+                        <div
+                          data-quit-game-hint="true"
+                          className="border-l-[3px] border-[#E04832] bg-[#FFF5F3] px-2 py-1 text-[10px] font-bold leading-snug text-[#B91C1C]"
+                        >
+                          {quitHint === 'exited_fs_blocked'
+                            ? ui.settings.quitGameExitedFullscreenHint
+                            : ui.settings.quitGameBlockedHint}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  {!landscapeTwoCol && languageBlock}
+                  {!landscapeTwoCol && displayAndPwaBlock}
+                  {(identity || authUser || careerStats) && (
                     <ArkFrame
                       chamfer={{ tl: 12, tr: 0, br: 12, bl: 0 }}
                       fill="#F5EFE0"
                       stroke="rgba(24,26,31,0.34)"
                       strokeWidth={1.3}
                       cornerAccent="yellow-br"
-                      className="w-full"
+                      className="w-full shrink-0"
                     >
-                      <div data-settings-career="true" className="w-full p-2.5 text-left">
-                        <div className="mb-2 flex items-center justify-between gap-2">
+                      <div
+                        data-settings-career="true"
+                        className={`w-full text-left ${landscapeTwoCol ? 'p-2' : 'p-2.5'}`}
+                      >
+                        <div className={`${landscapeTwoCol ? 'mb-1.5' : 'mb-2'} flex items-center justify-between gap-2`}>
                           <span className="flex items-center gap-1.5 text-[11.5px] font-black text-[#181A1F]">
                             <span
                               aria-hidden="true"
@@ -694,7 +791,7 @@ export function SettingsModal({
                               className="h-3.5 w-[3px] shrink-0 bg-[#1D2026]"
                             />
                             <Trophy size={13} strokeWidth={2.3} className="text-[#D97706]" />
-                            {ui.career.sectionTitle}
+                            {careerStats ? ui.career.sectionTitle : ui.identity.accountSectionTitle}
                           </span>
                           <span
                             className="px-2.5 py-0.5 font-mono-ui text-[8.5px] font-black tracking-[0.06em]"
@@ -707,36 +804,247 @@ export function SettingsModal({
                             {authUser ? ui.career.sectionHintSynced : ui.career.sectionHintLocal}
                           </span>
                         </div>
-                        <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
-                          {[
-                            { label: ui.career.statClears, value: careerStats.victories },
-                            { label: ui.career.statRuns, value: careerStats.totalRuns },
-                            { label: ui.career.statEnemies, value: careerStats.enemiesDefeated },
-                            { label: ui.career.statGold, value: careerStats.goldEarned },
-                            { label: ui.career.statCards, value: careerStats.cardsAcquired },
-                            { label: ui.career.statDamage, value: careerStats.damageDealt },
-                          ].map((s) => (
-                            <div
-                              key={s.label}
-                              className="relative overflow-hidden border border-[#181A1F]/16 bg-[#FFFDF8] px-1.5 pb-1 pt-1.5 text-center"
-                              style={{
-                                clipPath:
-                                  'polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px)',
-                              }}
-                            >
-                              <div className="absolute inset-x-0 top-0 flex h-[2px]">
-                                <span className="w-5 bg-[#F0BE00]" />
-                                <span className="flex-1 bg-[#1D2026]" />
+
+                        {/* Inline Account Login & Guest Switcher */}
+                        {(identity || authUser) && (
+                          <div
+                            data-settings-account="true"
+                            className={`${landscapeTwoCol ? 'mb-1.5 space-y-1 p-1.5' : 'mb-2 space-y-1.5 p-2'} border border-[#181A1F]/16 bg-[#FFFDF8]`}
+                          >
+                            {authUser ? (
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex min-w-0 items-center gap-2">
+                                  {authUser.avatarUrl ? (
+                                    <img
+                                      src={authUser.avatarUrl}
+                                      alt={authUser.displayName}
+                                      className="h-6 w-6 shrink-0 border border-[#181A1F] object-cover"
+                                    />
+                                  ) : authUser.provider === 'google' ? (
+                                    <GoogleGlyph size={16} />
+                                  ) : (
+                                    <GithubGlyph size={16} className="text-[#181A1F]" />
+                                  )}
+                                  <span className="font-mono-ui truncate text-[11.5px] font-black text-[#181A1F]">
+                                    {authUser.displayName}
+                                  </span>
+                                  <span
+                                    className={`font-mono-ui shrink-0 px-1.5 py-0.5 text-[9px] font-bold ${
+                                      authUser.provider === 'google'
+                                        ? 'bg-[#DBEAFE] text-[#1D4ED8]'
+                                        : 'bg-[#CCFBF1] text-[#0F766E]'
+                                    }`}
+                                  >
+                                    {authUser.provider === 'google'
+                                      ? ui.identity.googleBadge
+                                      : ui.identity.githubBadge}
+                                  </span>
+                                </div>
+                                {onLogout && (
+                                  <button
+                                    type="button"
+                                    data-settings-logout="true"
+                                    onClick={() => {
+                                      setAuthNotice(null);
+                                      onLogout();
+                                    }}
+                                    className="touch-safe-button flex cursor-pointer items-center gap-1 border border-[#E04832] bg-[#FEF2F2] px-2.5 py-1 text-[10.5px] font-black text-[#B91C1C] transition-colors hover:bg-[#FEE2E2]"
+                                  >
+                                    <LogOut size={11.5} />
+                                    <span>{ui.identity.logoutBtn}</span>
+                                  </button>
+                                )}
                               </div>
-                              <div className="font-display text-[13px] font-bold leading-none text-[#181A1F]">
-                                {s.value}
+                            ) : (
+                              identity && (() => {
+                                const { label: gLabel, tag: gTag } = splitGuestCodename(identity.activeCodename);
+                                return (
+                                  <>
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <div className="flex h-[30px] min-w-0 flex-1 items-center gap-1.5 border border-[#181A1F]/28 bg-[#F5EFE0] px-2">
+                                        <span className="flex h-4 w-4 shrink-0 items-center justify-center bg-[#F0BE00] text-[#181A1F]">
+                                          <Dices size={10} strokeWidth={2.4} />
+                                        </span>
+                                        <span
+                                          data-settings-guest-name="true"
+                                          className="truncate text-[11px] font-black text-[#181A1F]"
+                                        >
+                                          {gLabel}
+                                        </span>
+                                        {gTag && (
+                                          <span className="font-mono-ui shrink-0 text-[10px] font-bold text-[#64748B]">
+                                            {gTag}
+                                          </span>
+                                        )}
+                                      </div>
+                                      {onRerollGuest && (
+                                        <button
+                                          type="button"
+                                          data-settings-reroll-guest="true"
+                                          onClick={() => {
+                                            setAuthNotice(null);
+                                            onRerollGuest();
+                                          }}
+                                          className="touch-safe-button flex h-[30px] shrink-0 cursor-pointer items-center gap-1 border border-[#181A1F] bg-[#F0BE00] px-2.5 text-[10.5px] font-black text-[#181A1F] hover:brightness-95"
+                                        >
+                                          <Dices size={11.5} />
+                                          <span>{ui.identity.rerollBtn}</span>
+                                        </button>
+                                      )}
+                                      <button
+                                        type="button"
+                                        data-settings-toggle-guests="true"
+                                        onClick={() => setGuestListOpen((v) => !v)}
+                                        className="touch-safe-button flex h-[30px] shrink-0 cursor-pointer items-center gap-1 border border-[#181A1F]/35 bg-[#FFFDF8] px-2 text-[10.5px] font-black text-[#181A1F] hover:border-[#181A1F]"
+                                      >
+                                        <span>
+                                          {ui.identity.switchGuestBtn} ({identity.historyCodenames.length})
+                                        </span>
+                                        {guestListOpen ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                                      </button>
+                                    </div>
+
+                                    {guestListOpen && (
+                                      <div
+                                        data-settings-guest-history="true"
+                                        className="flex max-h-[120px] flex-col gap-1 overflow-y-auto border-t border-[#181A1F]/12 pt-1.5"
+                                      >
+                                        {identity.historyCodenames.length === 0 ? (
+                                          <div className="py-1 text-center text-[10.5px] text-[#94A3B8]">
+                                            {ui.identity.historyEmpty}
+                                          </div>
+                                        ) : (
+                                          identity.historyCodenames.map((item) => {
+                                            const active = item.codename === identity.activeCodename;
+                                            const parts = splitGuestCodename(item.codename);
+                                            return (
+                                              <div key={item.codename} className="flex items-stretch gap-1">
+                                                <button
+                                                  type="button"
+                                                  onClick={() => {
+                                                    onSelectHistoryCodename?.(item.codename);
+                                                    setGuestListOpen(false);
+                                                  }}
+                                                  className={`flex min-w-0 flex-1 cursor-pointer items-center justify-between px-2 py-1 text-left text-[10.5px] transition-colors ${
+                                                    active
+                                                      ? 'border-[1.5px] border-[#181A1F] bg-[#FFFBEF] font-black text-[#181A1F]'
+                                                      : 'border border-[#CBD5E1] bg-[#F8FAFC] font-bold text-[#334155] hover:border-[#181A1F]'
+                                                  }`}
+                                                >
+                                                  <span className="truncate">
+                                                    {parts.label}{' '}
+                                                    <span className="font-mono-ui text-[9.5px] font-bold text-[#64748B]">
+                                                      {parts.tag}
+                                                    </span>
+                                                  </span>
+                                                  {active ? (
+                                                    <span className="font-mono-ui ml-1.5 shrink-0 bg-[#F0BE00] px-1.5 py-0.5 text-[8.5px] font-black text-[#181A1F]">
+                                                      {ui.identity.currentTag}
+                                                    </span>
+                                                  ) : (
+                                                    <span className="font-mono-ui ml-1.5 shrink-0 text-[9px] text-[#64748B]">
+                                                      {ui.identity.usedTimes(item.uses)}
+                                                    </span>
+                                                  )}
+                                                </button>
+                                                {onDeleteHistoryCodename && (
+                                                  <button
+                                                    type="button"
+                                                    aria-label={ui.identity.deleteCodenameTitle}
+                                                    onClick={() => onDeleteHistoryCodename(item.codename)}
+                                                    className="flex w-6 shrink-0 cursor-pointer items-center justify-center border border-[#CBD5E1] bg-[#F8FAFC] text-[#64748B] hover:border-[#E04832] hover:bg-[#FEF2F2] hover:text-[#B91C1C]"
+                                                  >
+                                                    <X size={11} strokeWidth={2.4} />
+                                                  </button>
+                                                )}
+                                              </div>
+                                            );
+                                          })
+                                        )}
+                                      </div>
+                                    )}
+
+                                    <div className="grid grid-cols-2 gap-1.5">
+                                      <button
+                                        type="button"
+                                        data-settings-login-github="true"
+                                        onClick={() => {
+                                          if (!githubOAuthEnabled || !onLinkGithub) {
+                                            setAuthNotice(ui.identity.githubNotConfigured);
+                                            return;
+                                          }
+                                          setAuthNotice(null);
+                                          onLinkGithub();
+                                        }}
+                                        className="touch-safe-button flex h-[32px] cursor-pointer items-center justify-center gap-1.5 border-[1.3px] border-[#181A1F] bg-[#1D2026] px-2 text-[11px] font-black text-[#FFFDF8] transition-colors hover:bg-[#2B303A]"
+                                      >
+                                        <GithubGlyph size={13} />
+                                        <span className="truncate">{ui.identity.linkGithub}</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        data-settings-login-google="true"
+                                        onClick={() => {
+                                          if (!googleOAuthEnabled || !onLinkGoogle) {
+                                            setAuthNotice(ui.identity.googleNotConfigured);
+                                            return;
+                                          }
+                                          setAuthNotice(null);
+                                          onLinkGoogle();
+                                        }}
+                                        className="touch-safe-button flex h-[32px] cursor-pointer items-center justify-center gap-1.5 border-[1.3px] border-[#181A1F] bg-[#FFFDF8] px-2 text-[11px] font-black text-[#181A1F] transition-colors hover:bg-[#F1F5F9]"
+                                      >
+                                        <GoogleGlyph size={13} />
+                                        <span className="truncate">{ui.identity.linkGoogle}</span>
+                                      </button>
+                                    </div>
+
+                                    {authNotice && (
+                                      <div className="border-l-[3px] border-[#F0BE00] bg-[#1D2026] px-2.5 py-1.5 text-[10px] font-medium leading-snug text-[#FFFDF8]">
+                                        {authNotice}
+                                      </div>
+                                    )}
+                                  </>
+                                );
+                              })()
+                            )}
+                          </div>
+                        )}
+
+                        {careerStats && (
+                          <div className={`grid gap-1.5 ${landscapeTwoCol ? 'grid-cols-3' : 'grid-cols-3 sm:grid-cols-6'}`}>
+                            {[
+                              { label: ui.career.statClears, value: careerStats.victories },
+                              { label: ui.career.statRuns, value: careerStats.totalRuns },
+                              { label: ui.career.statEnemies, value: careerStats.enemiesDefeated },
+                              { label: ui.career.statGold, value: careerStats.goldEarned },
+                              { label: ui.career.statCards, value: careerStats.cardsAcquired },
+                              { label: ui.career.statDamage, value: careerStats.damageDealt },
+                            ].map((s) => (
+                              <div
+                                key={s.label}
+                                className={`relative overflow-hidden border border-[#181A1F]/16 bg-[#FFFDF8] px-1.5 text-center ${
+                                  landscapeTwoCol ? 'pb-0.5 pt-1' : 'pb-1 pt-1.5'
+                                }`}
+                                style={{
+                                  clipPath:
+                                    'polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px)',
+                                }}
+                              >
+                                <div className="absolute inset-x-0 top-0 flex h-[2px]">
+                                  <span className="w-5 bg-[#F0BE00]" />
+                                  <span className="flex-1 bg-[#1D2026]" />
+                                </div>
+                                <div className="font-display text-[13px] font-bold leading-none text-[#181A1F]">
+                                  {s.value}
+                                </div>
+                                <div className="mt-0.5 truncate text-[9px] font-bold text-[#5B606B]">
+                                  {s.label}
+                                </div>
                               </div>
-                              <div className="mt-0.5 truncate text-[9px] font-bold text-[#5B606B]">
-                                {s.label}
-                              </div>
-                            </div>
-                          ))}
-                        </div>
+                            ))}
+                          </div>
+                        )}
                         {authUser ? (
                           <div className="mt-2 flex flex-wrap items-center gap-2">
                             {run && onUploadCloudSave && (
@@ -823,15 +1131,19 @@ export function SettingsModal({
                             )}
                           </div>
                         ) : (
-                          <p className="m-0 mt-1.5 text-[10px] font-medium leading-snug text-[#5B606B]">
+                          <p
+                            className={`m-0 font-medium text-[#5B606B] ${
+                              landscapeTwoCol ? 'mt-1 text-[9px] leading-tight' : 'mt-1.5 text-[10px] leading-snug'
+                            }`}
+                          >
                             {ui.career.syncHintGuest}
                           </p>
                         )}
                       </div>
                     </ArkFrame>
                   )}
-                  {snapshotBlock}
-                  {onOpenLegal && (
+                  {!landscapeTwoCol && snapshotBlock}
+                  {!landscapeTwoCol && onOpenLegal && (
                     <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-[#181A1F]/14 pt-2">
                       <span className="flex items-center gap-1.5 font-mono-ui text-[9px] font-bold tracking-[0.08em] text-[#5B606B]">
                         <span
@@ -876,7 +1188,7 @@ export function SettingsModal({
                       </div>
                     </div>
                   )}
-                  {quitHint && (
+                  {!landscapeTwoCol && quitHint && (
                     <div
                       data-quit-game-hint="true"
                       className={`border-l-[3px] border-[#E04832] bg-[#FFF5F3] px-2.5 font-bold leading-snug text-[#B91C1C] ${

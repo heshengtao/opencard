@@ -448,16 +448,30 @@ function GameApp() {
       !devSandbox &&
       run.phase !== 'victory' &&
       run.phase !== 'defeat';
+    const commonIdentityHandlers = {
+      identity,
+      authUser,
+      githubOAuthEnabled,
+      googleOAuthEnabled,
+      careerStats: effectiveCareerStats,
+      cloudSaveSummary: cloudProfile?.cloudSaveSummary ?? null,
+      onRerollGuest: () => setIdentity((prev) => rollNewGuestCodename(prev, locale)),
+      onSelectHistoryCodename: (name: string) =>
+        setIdentity((prev) => selectHistoryCodename(prev, name)),
+      onDeleteHistoryCodename: (name: string) =>
+        setIdentity((prev) => deleteHistoryCodename(prev, name, locale)),
+      onLinkGithub: handleLinkGithub,
+      onLinkGoogle: handleLinkGoogle,
+      onLogout: handleLogout,
+      onLoadCloudSave: authUser ? handleLoadCloudSave : undefined,
+    };
     updateRunHandlers(
       canManageRun
         ? {
+            ...commonIdentityHandlers,
             run,
             hasSave: Boolean(savedRun || (authUser && cloudProfile?.cloudSaveSummary)),
-            authUser,
-            careerStats: effectiveCareerStats,
-            cloudSaveSummary: cloudProfile?.cloudSaveSummary ?? null,
             onUploadCloudSave: authUser ? handleUploadCloudSave : undefined,
-            onLoadCloudSave: authUser ? handleLoadCloudSave : undefined,
             onReturnHome: handleSaveExitHome,
             onRestartRun: () => {
               clearSave();
@@ -467,14 +481,23 @@ function GameApp() {
             },
           }
         : {
+            ...commonIdentityHandlers,
             hasSave: Boolean(savedRun || (authUser && cloudProfile?.cloudSaveSummary)),
-            authUser,
-            careerStats: effectiveCareerStats,
-            cloudSaveSummary: cloudProfile?.cloudSaveSummary ?? null,
-            onLoadCloudSave: authUser ? handleLoadCloudSave : undefined,
           }
     );
-  }, [phase, run, savedRun, devSandbox, authUser, cloudProfile, identity.localStats.career, updateRunHandlers]);
+  }, [
+    phase,
+    run,
+    savedRun,
+    devSandbox,
+    identity,
+    authUser,
+    githubOAuthEnabled,
+    googleOAuthEnabled,
+    locale,
+    cloudProfile,
+    updateRunHandlers,
+  ]);
 
   useEffect(() => {
     fetchAuthStatus().then((res) => {
@@ -589,6 +612,20 @@ function GameApp() {
         <>
           <HomeScreen
             hasSave={Boolean(savedRun || (authUser && cloudProfile?.cloudSaveSummary))}
+            identity={identity}
+            authUser={authUser}
+            githubOAuthEnabled={githubOAuthEnabled}
+            googleOAuthEnabled={googleOAuthEnabled}
+            onRerollGuest={() => setIdentity((prev) => rollNewGuestCodename(prev, locale))}
+            onSelectHistoryCodename={(name) =>
+              setIdentity((prev) => selectHistoryCodename(prev, name))
+            }
+            onDeleteHistoryCodename={(name) =>
+              setIdentity((prev) => deleteHistoryCodename(prev, name, locale))
+            }
+            onLinkGithub={handleLinkGithub}
+            onLinkGoogle={handleLinkGoogle}
+            onLogout={handleLogout}
             onStartNew={() => setPhase('mode_select')}
             onOpenCoop={() => setPhase('coop_lobby')}
             onContinue={() => {

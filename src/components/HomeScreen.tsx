@@ -1,11 +1,14 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { ChevronsRight, Github, RotateCcw, Users, X } from 'lucide-react';
 import { useI18n } from '../i18n';
+import type { IdentityState } from '../services/identity';
+import type { AuthUser } from '../services/leaderboardApi';
 import { useViewportSize } from '../ui/useViewportSize';
 import { ArkFrame } from './ArkShapes';
 import { CropMarks, V2GeometricBackdrop, V2TowerWireframe } from './EditorialDecor';
 import { FitStage } from './FitStage';
 import { OrnatePlaqueButton } from './GameArtUI';
+import { IdentityBar } from './IdentityBar';
 
 /**
  * Full-resolution cover sprite (535x960). The mobile mirror in /assets-m/ is only
@@ -24,8 +27,8 @@ function HomeGithubButton({ label, compact = false }: { label: string; compact?:
       rel="noopener noreferrer"
       data-home-github-link="true"
       onClick={(e) => e.stopPropagation()}
-      className={`touch-safe-button pointer-events-auto group inline-flex cursor-pointer items-center border-[1.5px] border-[#181A1F] bg-[#FFFDF8]/95 font-black tracking-[0.02em] text-[#181A1F] shadow-[0_4px_14px_rgba(24,26,31,0.12)] transition-colors hover:bg-[#181A1F] hover:text-[#F0BE00] ${
-        compact ? 'gap-1.5 px-2.5 py-1 text-[11px]' : 'gap-2 px-3.5 py-2 text-[13px]'
+      className={`touch-safe-button pointer-events-auto group inline-flex shrink-0 cursor-pointer items-center border-[1.5px] border-[#181A1F] bg-[#FFFDF8]/95 font-black tracking-[0.02em] text-[#181A1F] shadow-[0_4px_14px_rgba(24,26,31,0.12)] transition-colors hover:bg-[#181A1F] hover:text-[#F0BE00] ${
+        compact ? 'h-[30px] gap-1.5 px-2.5 text-[11px]' : 'h-[36px] gap-2 px-3.5 text-[13px]'
       }`}
       style={{ clipPath: 'polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%)' }}
     >
@@ -41,6 +44,16 @@ function HomeGithubButton({ label, compact = false }: { label: string; compact?:
 
 export function HomeScreen({
   hasSave,
+  identity,
+  authUser = null,
+  githubOAuthEnabled = false,
+  googleOAuthEnabled = false,
+  onRerollGuest,
+  onSelectHistoryCodename,
+  onDeleteHistoryCodename,
+  onLinkGithub,
+  onLinkGoogle,
+  onLogout,
   onStartNew,
   onOpenCoop,
   onContinue,
@@ -48,6 +61,16 @@ export function HomeScreen({
   onOpenSettings,
 }: {
   hasSave: boolean;
+  identity?: IdentityState;
+  authUser?: AuthUser | null;
+  githubOAuthEnabled?: boolean;
+  googleOAuthEnabled?: boolean;
+  onRerollGuest?: () => void;
+  onSelectHistoryCodename?: (name: string) => void;
+  onDeleteHistoryCodename?: (name: string) => void;
+  onLinkGithub?: () => void;
+  onLinkGoogle?: () => void;
+  onLogout?: () => void;
   onStartNew: () => void;
   onOpenCoop?: () => void;
   onContinue: () => void;
@@ -56,7 +79,8 @@ export function HomeScreen({
 }) {
   const [showCoop, setShowCoop] = useState(false);
   const { ui, tCharacter } = useI18n();
-  const { isCompact, isCompactLandscape } = useViewportSize();
+  const { isCompact, isCompactLandscape, height: viewportH } = useViewportSize();
+  const shortDesktop = !isCompact && viewportH < 520;
   const deepseek = tCharacter('deepseek');
   const portraitTitleRef = useRef<HTMLDivElement | null>(null);
   const [portraitStageTop, setPortraitStageTop] = useState(134);
@@ -455,12 +479,56 @@ export function HomeScreen({
           EVAL ∞
         </div>
 
-        {/* Top-right GitHub issue / PR link */}
+        {/* Top-right Account / Guest switcher + GitHub issue / PR link */}
         <div
-          className="pointer-events-none absolute right-3 top-2.5 z-30"
+          className={`pointer-events-none absolute right-2.5 top-2.5 z-40 flex ${
+            isCompactLandscape ? 'flex-col items-end gap-1.5' : 'flex-row items-center justify-end gap-1.5'
+          }`}
           style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
         >
-          <HomeGithubButton label={ui.home.githubCta} compact />
+          {isCompactLandscape ? (
+            <>
+              {identity && onRerollGuest && onSelectHistoryCodename && onLinkGithub && onLinkGoogle && onLogout && (
+                <div className="pointer-events-auto relative z-20">
+                  <IdentityBar
+                    identity={identity}
+                    authUser={authUser}
+                    githubOAuthEnabled={githubOAuthEnabled}
+                    googleOAuthEnabled={googleOAuthEnabled}
+                    compact
+                    onRerollGuest={onRerollGuest}
+                    onSelectHistoryCodename={onSelectHistoryCodename}
+                    onDeleteHistoryCodename={onDeleteHistoryCodename}
+                    onLinkGithub={onLinkGithub}
+                    onLinkGoogle={onLinkGoogle}
+                    onLogout={onLogout}
+                  />
+                </div>
+              )}
+              <div className="pointer-events-auto relative z-10">
+                <HomeGithubButton label={ui.home.githubCta} compact />
+              </div>
+            </>
+          ) : (
+            <div className="pointer-events-auto flex items-center gap-1.5">
+              <HomeGithubButton label={ui.home.githubCta} compact />
+              {identity && onRerollGuest && onSelectHistoryCodename && onLinkGithub && onLinkGoogle && onLogout && (
+                <IdentityBar
+                  identity={identity}
+                  authUser={authUser}
+                  githubOAuthEnabled={githubOAuthEnabled}
+                  googleOAuthEnabled={googleOAuthEnabled}
+                  compact
+                  onRerollGuest={onRerollGuest}
+                  onSelectHistoryCodename={onSelectHistoryCodename}
+                  onDeleteHistoryCodename={onDeleteHistoryCodename}
+                  onLinkGithub={onLinkGithub}
+                  onLinkGoogle={onLinkGoogle}
+                  onLogout={onLogout}
+                />
+              )}
+            </div>
+          )}
         </div>
 
         {isCompactLandscape ? (
@@ -561,14 +629,39 @@ export function HomeScreen({
       <V2GeometricBackdrop topLeftColor="#181A1F" topLeftSubColor="#F0BE00" bottomRightColor="#F0BE00" />
       <CropMarks showSlashes={false} />
 
-      {/* Top-right GitHub issue / PR link + 3x3 dot matrix */}
-      <div className="pointer-events-none fixed right-3 top-3 z-30 flex flex-col items-end gap-2 md:right-6 md:top-5 md:gap-4">
-        <HomeGithubButton label={ui.home.githubCta} />
-        <div className="mr-1 hidden grid-cols-3 gap-1.5 opacity-35 sm:grid">
-          {Array.from({ length: 9 }).map((_, i) => (
-            <span key={i} className="h-[3px] w-[3px] rounded-full bg-[#181A1F]" />
-          ))}
+      {/* Top-right Account / Guest switcher stacked above GitHub issue / PR link + 3x3 dot matrix */}
+      <div
+        className={`pointer-events-none fixed z-40 flex flex-col items-end ${
+          shortDesktop ? 'right-2.5 top-2 gap-1.5' : 'right-3 top-3 gap-2 md:right-6 md:top-5 md:gap-2.5'
+        }`}
+      >
+        {identity && onRerollGuest && onSelectHistoryCodename && onLinkGithub && onLinkGoogle && onLogout && (
+          <div className="pointer-events-auto relative z-20">
+            <IdentityBar
+              identity={identity}
+              authUser={authUser}
+              githubOAuthEnabled={githubOAuthEnabled}
+              googleOAuthEnabled={googleOAuthEnabled}
+              compact={shortDesktop}
+              onRerollGuest={onRerollGuest}
+              onSelectHistoryCodename={onSelectHistoryCodename}
+              onDeleteHistoryCodename={onDeleteHistoryCodename}
+              onLinkGithub={onLinkGithub}
+              onLinkGoogle={onLinkGoogle}
+              onLogout={onLogout}
+            />
+          </div>
+        )}
+        <div className="pointer-events-auto relative z-10">
+          <HomeGithubButton label={ui.home.githubCta} compact={shortDesktop} />
         </div>
+        {!shortDesktop && (
+          <div className="mr-1 mt-1 hidden grid-cols-3 gap-1.5 opacity-35 sm:grid">
+            {Array.from({ length: 9 }).map((_, i) => (
+              <span key={i} className="h-[3px] w-[3px] rounded-full bg-[#181A1F]" />
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Giant understated warm-taupe watermark behind DeepSeek-chan */}

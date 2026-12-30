@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import type { RunState } from '../engine/types';
+import type { IdentityState } from '../services/identity';
 import type { AuthUser } from '../services/leaderboardApi';
 import type { CloudSaveSummary, PlayerCareerStats } from '../services/profileApi';
 import { LegalModal, type LegalTab } from './LegalModal';
@@ -16,9 +17,18 @@ import { SettingsModal } from './SettingsModal';
 export interface SettingsRunHandlers {
   run?: RunState;
   hasSave?: boolean;
+  identity?: IdentityState;
   authUser?: AuthUser | null;
+  githubOAuthEnabled?: boolean;
+  googleOAuthEnabled?: boolean;
   careerStats?: PlayerCareerStats;
   cloudSaveSummary?: CloudSaveSummary | null;
+  onRerollGuest?: () => void;
+  onSelectHistoryCodename?: (name: string) => void;
+  onDeleteHistoryCodename?: (name: string) => void;
+  onLinkGithub?: () => void;
+  onLinkGoogle?: () => void;
+  onLogout?: () => void;
   onUploadCloudSave?: () => Promise<boolean>;
   onLoadCloudSave?: () => Promise<boolean>;
   onReturnHome?: () => void | Promise<void>;
@@ -84,9 +94,18 @@ export function SettingsModalProvider({ children }: { children: ReactNode }) {
         <SettingsModal
           run={runHandlers.run}
           hasSave={runHandlers.hasSave}
+          identity={runHandlers.identity}
           authUser={runHandlers.authUser}
+          githubOAuthEnabled={runHandlers.githubOAuthEnabled}
+          googleOAuthEnabled={runHandlers.googleOAuthEnabled}
           careerStats={runHandlers.careerStats}
           cloudSaveSummary={runHandlers.cloudSaveSummary}
+          onRerollGuest={runHandlers.onRerollGuest}
+          onSelectHistoryCodename={runHandlers.onSelectHistoryCodename}
+          onDeleteHistoryCodename={runHandlers.onDeleteHistoryCodename}
+          onLinkGithub={runHandlers.onLinkGithub}
+          onLinkGoogle={runHandlers.onLinkGoogle}
+          onLogout={runHandlers.onLogout}
           onUploadCloudSave={runHandlers.onUploadCloudSave}
           onLoadCloudSave={runHandlers.onLoadCloudSave}
           onOpenLegal={openLegal}
