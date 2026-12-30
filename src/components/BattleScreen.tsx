@@ -33,6 +33,7 @@ import {
 } from '../shared/coopTypes';
 import { useI18n } from '../i18n';
 import { ArkFrame, PORTRAIT_CROP } from './ArkShapes';
+import { BattleCardTooltip } from './BattleCardTooltip';
 import { CARD_BASE_H, CARD_BASE_W, CardView } from './CardView';
 import { CoopCardQueue } from './CoopCardQueue';
 import { ScaledBox } from './ScaledBox';
@@ -300,7 +301,7 @@ export function BattleScreen({
   const layoutH = battleStage.height;
   const stageScale = battleStage.scale;
   const isShortDesktop = !isCompact && (layoutW < 1200 || layoutH < 680);
-  const desktopHandBottomPx = 20;
+  const desktopHandBottomPx = battleStage.isScaled ? 12 : 16;
 
   // Animation states
   const [drawAnims, setDrawAnims] = useState<Map<string, { gen: number; delay: number }>>(() => new Map());
@@ -1053,8 +1054,8 @@ export function BattleScreen({
       ? 'compact-landscape'
       : 'compact-portrait';
   const handCount = player.hand.length;
-  const leftReserve = isCompact ? 10 : layoutW >= 1280 ? 220 : (coop ? 210 : 180);
-  const rightReserve = isCompact ? 10 : layoutW >= 1280 ? 345 : 320;
+  const leftReserve = isCompact ? 10 : layoutW >= 1280 ? 210 : (coop ? 205 : 175);
+  const rightReserve = isCompact ? 10 : layoutW >= 1280 ? 335 : 310;
   const coopPortraitWithTeam = Boolean(
     isCompact && !compactLandscape && coop && coopTeammates.length > 0
   );
@@ -1068,14 +1069,26 @@ export function BattleScreen({
           )
         )
       )
-    : Math.round(Math.max(200, Math.min(306, layoutH * 0.34)));
+    : Math.round(
+        Math.max(
+          220,
+          Math.min(
+            battleStage.isScaled ? 296 : 348,
+            layoutH * (battleStage.isScaled ? 0.41 : 0.39)
+          )
+        )
+      );
   const handLeftPx = isCompact ? 10 : leftReserve;
   const handRightPx = isCompact ? 10 : rightReserve;
   const fanAvailableW = Math.max(120, layoutW - handLeftPx - handRightPx);
   const desktopBasePreferredScale =
-    layoutW >= 1360 ? 0.67 : layoutW >= 1080 ? 0.58 : 0.48;
+    layoutW >= 1360 ? 0.84 : layoutW >= 1080 ? 0.76 : 0.66;
   const desktopPreferredScale =
-    layoutW >= 1360 && handCount >= 7 ? 0.6 : desktopBasePreferredScale;
+    handCount >= 8
+      ? Math.min(desktopBasePreferredScale, 0.7)
+      : handCount >= 6
+        ? Math.min(desktopBasePreferredScale, 0.78)
+        : desktopBasePreferredScale;
   const fanLayout = computeHandFanLayout({
     count: handCount,
     availableWidth: fanAvailableW,
@@ -2605,13 +2618,22 @@ export function BattleScreen({
             } else {
               // Compute target placement in screen coordinates so the enlarged card lands cleanly
               // below the scaled top bar and within the screen, then convert back to stage px.
+              const hasTopStickers = Boolean(
+                (resolved.affixes && resolved.affixes.length > 0) ||
+                  resolved.doubleEffect ||
+                  resolved.openSourced ||
+                  resolved.permanentOpenSourced ||
+                  effCost !== resolved.baseCost
+              );
+              const topMarginScreen = (isShortDesktop ? 40 : 56) * stageScale + (hasTopStickers ? 24 : 8);
+              const availHScreen = Math.max(180, viewportH - topMarginScreen - 10);
               const targetScreenScale = Math.min(
-                0.92,
-                (viewportW - 28) / CARD_BASE_W,
-                (viewportH * 0.58) / CARD_BASE_H
+                1.0,
+                (viewportW * 0.44) / CARD_BASE_W,
+                (availHScreen * 0.94) / CARD_BASE_H
               );
               const restingScreenScale = Math.max(0.01, fanLayout.scale * stageScale);
-              const inspectRelScale = Math.max(1.2, targetScreenScale / restingScreenScale);
+              const inspectRelScale = Math.max(1.3, targetScreenScale / restingScreenScale);
               const visWScreen = fanLayout.cardWidth * stageScale * inspectRelScale;
               const visHScreen = fanLayout.cardHeight * stageScale * inspectRelScale;
               const handCenterScreenX =
@@ -2624,12 +2646,11 @@ export function BattleScreen({
               const inspectDxScreen = clampedCenterScreenX - restCenterScreenX;
               const handBottomScreenY = viewportH - desktopHandBottomPx * stageScale;
               const restBottomScreenY = handBottomScreenY - pos.bottom * stageScale;
-              const topMarginScreen = (isShortDesktop ? 40 : 56) * stageScale + 6;
-              const desiredBottomScreenY = topMarginScreen + visHScreen;
-              const tyScreen = Math.min(
-                desiredBottomScreenY - restBottomScreenY,
-                viewportH - 12 - restBottomScreenY
+              const desiredBottomScreenY = Math.min(
+                viewportH - 10,
+                Math.round(topMarginScreen + visHScreen + Math.max(0, (availHScreen - visHScreen) * 0.35))
               );
+              const tyScreen = desiredBottomScreenY - restBottomScreenY;
               cardTransform = `translateX(-50%) translate3d(${(inspectDxScreen / stageScale).toFixed(1)}px, ${(tyScreen / stageScale).toFixed(1)}px, 0) rotate(0deg) scale(${inspectRelScale.toFixed(3)})`;
             }
             cardTransition = 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)';
@@ -2679,11 +2700,33 @@ export function BattleScreen({
             cardZ = 96;
             cardOpacity = 1;
           } else {
-            const hoverScale = isHovered ? 1.15 : 1;
+            const restingScreenScale = Math.max(0.01, fanLayout.scale * stageScale);
+            const targetHoverScreenScale = Math.min(
+              1.04,
+              (viewportW * 0.34) / CARD_BASE_W,
+              (viewportH * (viewportH < 520 ? 0.8 : 0.48)) / CARD_BASE_H
+            );
+            const hoverScale = isHovered
+              ? Math.max(1.22, targetHoverScreenScale / restingScreenScale)
+              : 1;
             const rot = isHovered ? 0 : pos.rotation;
-            const lift = isHovered ? 24 : 0;
+            const lift = isHovered ? 26 : 0;
+            let hoverDx = 0;
+            if (isHovered) {
+              const visWScreen = fanLayout.cardWidth * stageScale * hoverScale;
+              const handCenterScreenX =
+                (leftReserve * stageScale + (viewportW - rightReserve * stageScale)) / 2;
+              const restCenterScreenX = handCenterScreenX + pos.x * stageScale;
+              const clampedCenterScreenX = Math.max(
+                12 + visWScreen / 2,
+                Math.min(viewportW - 12 - visWScreen / 2, restCenterScreenX)
+              );
+              hoverDx = (clampedCenterScreenX - restCenterScreenX) / stageScale;
+            }
             cardBottomCss = pos.bottom + lift;
-            cardTransform = `translateX(-50%) rotate(${rot}deg) scale(${hoverScale})`;
+            cardTransform = isHovered
+              ? `translateX(-50%) translate3d(${hoverDx.toFixed(1)}px, 0, 0) rotate(${rot}deg) scale(${hoverScale.toFixed(3)})`
+              : `translateX(-50%) rotate(${rot}deg) scale(${hoverScale})`;
             cardTransition = 'transform 190ms cubic-bezier(0.22, 1, 0.36, 1), opacity 150ms ease-out';
             cardOpacity = 1;
           }
@@ -3175,6 +3218,41 @@ export function BattleScreen({
           }}
         />
       )}
+
+      {!pileView &&
+        !showMapPreview &&
+        !showRelics &&
+        !battle.pendingHandChoice &&
+        !endingTurn &&
+        (() => {
+          const pressInspectUid =
+            gesture && gesturePhase === 'pressing' && gesture.inspectOpen
+              ? gesture.cardUid
+              : null;
+          const hoverInspectUid =
+            !gesture && hoveredIdx !== null
+              ? (player.hand[hoveredIdx]?.uid ?? null)
+              : null;
+          const inspectedUid = pressInspectUid ?? hoverInspectUid;
+          if (!inspectedUid) return null;
+          const inspectedCard = player.hand.find((c) => c.uid === inspectedUid);
+          if (!inspectedCard) return null;
+          const inspectedResolved = resolveCard(inspectedCard);
+          const inspectedEffCost = getCardEffectiveCost(player, inspectedResolved);
+          const inspectedPlayable =
+            !coopMyEnded && player.hp > 0 && canPlayCard(battle, inspectedCard.uid);
+          return (
+            <BattleCardTooltip
+              card={inspectedCard}
+              effectiveCost={inspectedEffCost}
+              thinkReady={inspectedPlayable && isCardThinkReady(player, inspectedResolved)}
+              isCompact={isCompact}
+              isShortDesktop={isShortDesktop || (!isCompact && (viewportW < 1024 || viewportH < 520))}
+              viewportW={viewportW}
+              viewportH={viewportH}
+            />
+          );
+        })()}
 
     </div>
   );

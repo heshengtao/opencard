@@ -343,7 +343,7 @@ function CostBadge({
   );
 }
 
-interface CardStatusBadgeInfo {
+export interface CardStatusBadgeInfo {
   id: string;
   badge: string;
   title: string;
@@ -353,6 +353,164 @@ interface CardStatusBadgeInfo {
   borderColor?: string;
   textColor?: string;
   barcodeColor?: string;
+}
+
+export function buildCardStatusBadges({
+  resolved,
+  displayCost,
+  thinkReady,
+  isEn,
+  uiCard,
+}: {
+  resolved: ResolvedCard;
+  displayCost: number;
+  thinkReady: boolean;
+  isEn: boolean;
+  uiCard: {
+    stickerDouble: string;
+    stickerDoubleTitle: string;
+    stickerDoubleDesc: string;
+    stickerLiveMirror: string;
+    stickerLiveMirrorTitle: string;
+    stickerLiveMirrorDesc: string;
+    stickerTempArchive: string;
+    stickerTempArchiveTitle: string;
+    stickerTempArchiveDesc: string;
+    stickerInnate: string;
+    stickerInnateTitle: string;
+    stickerInnateDesc: string;
+    stickerGplFinisher: string;
+    stickerGplFinisherTitle: string;
+    stickerGplFinisherDesc: string;
+    stickerPermOpen: string;
+    stickerPermOpenTitle: string;
+    stickerPermOpenDesc: string;
+    stickerOpen: string;
+    stickerOpenTitle: string;
+    stickerOpenDesc: string;
+    stickerThinkReady: string;
+    stickerThinkReadyTitle: string;
+    stickerThinkReadyDesc: string;
+    stickerDiscount: (n: number) => string;
+    stickerDiscountTitle: string;
+    stickerDiscountDesc: (base: number, now: number) => string;
+    stickerSurcharge: (n: number) => string;
+    stickerSurchargeTitle: string;
+    stickerSurchargeDesc: (base: number, now: number) => string;
+  };
+}): CardStatusBadgeInfo[] {
+  const isDiscounted = displayCost < resolved.baseCost;
+  const isCostIncreased = displayCost > resolved.baseCost;
+  const cardStatuses: CardStatusBadgeInfo[] = [];
+
+  for (const afId of resolved.affixes ?? []) {
+    const af = AFFIXES[afId];
+    if (!af) continue;
+    const isDouble = afId === 'affix_double';
+    const isInnate = afId === 'affix_system';
+    cardStatuses.push({
+      id: isDouble ? 'double_effect' : isInnate ? 'innate' : afId,
+      badge: isEn ? af.badgeEn : af.badge,
+      title: isEn ? af.nameEn : af.name,
+      accent: af.accent,
+      description: isEn ? af.descriptionEn : af.description,
+      gradient: af.gradient,
+      borderColor: af.borderColor,
+      textColor: af.textColor,
+      barcodeColor: af.barcodeColor,
+    });
+  }
+
+  if (resolved.doubleEffect && !cardStatuses.some((s) => s.id === 'double_effect')) {
+    cardStatuses.push({
+      id: 'double_effect',
+      badge: uiCard.stickerDouble,
+      title: uiCard.stickerDoubleTitle,
+      accent: '#D97706',
+      description: uiCard.stickerDoubleDesc,
+    });
+  }
+  if (resolved.isLiveMirror) {
+    cardStatuses.push({
+      id: 'live_mirror',
+      badge: uiCard.stickerLiveMirror,
+      title: uiCard.stickerLiveMirrorTitle,
+      accent: '#7C3AED',
+      description: uiCard.stickerLiveMirrorDesc,
+    });
+  } else if (resolved.tempExhaust) {
+    cardStatuses.push({
+      id: 'temp_archive',
+      badge: uiCard.stickerTempArchive,
+      title: uiCard.stickerTempArchiveTitle,
+      accent: '#475569',
+      description: uiCard.stickerTempArchiveDesc,
+    });
+  }
+  if (resolved.forceInnate && !cardStatuses.some((s) => s.id === 'innate')) {
+    cardStatuses.push({
+      id: 'innate',
+      badge: uiCard.stickerInnate,
+      title: uiCard.stickerInnateTitle,
+      accent: '#4F46E5',
+      description: uiCard.stickerInnateDesc,
+    });
+  }
+  if (resolved.gplFreeFinisher) {
+    cardStatuses.push({
+      id: 'gpl_finisher',
+      badge: uiCard.stickerGplFinisher,
+      title: uiCard.stickerGplFinisherTitle,
+      accent: '#DC2626',
+      description: uiCard.stickerGplFinisherDesc,
+    });
+  }
+  if (resolved.permanentOpenSourced) {
+    cardStatuses.push({
+      id: 'perm_open',
+      badge: uiCard.stickerPermOpen,
+      title: uiCard.stickerPermOpenTitle,
+      accent: '#22D3EE',
+      description: uiCard.stickerPermOpenDesc,
+    });
+  } else if (resolved.openSourced) {
+    cardStatuses.push({
+      id: 'open',
+      badge: uiCard.stickerOpen,
+      title: uiCard.stickerOpenTitle,
+      accent: '#38BDF8',
+      description: uiCard.stickerOpenDesc,
+    });
+  }
+  if (thinkReady) {
+    cardStatuses.push({
+      id: 'think_ready',
+      badge: uiCard.stickerThinkReady,
+      title: uiCard.stickerThinkReadyTitle,
+      accent: '#F0BE00',
+      description: uiCard.stickerThinkReadyDesc,
+    });
+  }
+  if (isDiscounted && !resolved.gplFreeFinisher) {
+    cardStatuses.push({
+      id: 'discounted',
+      badge: uiCard.stickerDiscount(resolved.baseCost - displayCost),
+      title: uiCard.stickerDiscountTitle,
+      accent: '#34D399',
+      description: uiCard.stickerDiscountDesc(resolved.baseCost, displayCost),
+    });
+  }
+  if (isCostIncreased) {
+    cardStatuses.push({
+      id: 'cost_increased',
+      badge: uiCard.stickerSurcharge(displayCost - resolved.baseCost),
+      title: uiCard.stickerSurchargeTitle,
+      accent: '#E04832',
+      description: uiCard.stickerSurchargeDesc(resolved.baseCost, displayCost),
+    });
+  }
+
+  return cardStatuses;
 }
 
 /**
@@ -758,114 +916,13 @@ export function CardView({
   const referencedCards = showKeywords ? extractReferencedCards(resolved, cardNameToId) : [];
 
   // Runtime card states & universal affix stickers rendered along outer top rim (1-3) + cascading right edge (4+)!
-  const cardStatuses: CardStatusBadgeInfo[] = [];
-
-  for (const afId of resolved.affixes ?? []) {
-    const af = AFFIXES[afId];
-    if (!af) continue;
-    const isDouble = afId === 'affix_double';
-    const isInnate = afId === 'affix_system';
-    cardStatuses.push({
-      id: isDouble ? 'double_effect' : isInnate ? 'innate' : afId,
-      badge: isEn ? af.badgeEn : af.badge,
-      title: isEn ? af.nameEn : af.name,
-      accent: af.accent,
-      description: isEn ? af.descriptionEn : af.description,
-      gradient: af.gradient,
-      borderColor: af.borderColor,
-      textColor: af.textColor,
-      barcodeColor: af.barcodeColor,
-    });
-  }
-
-  if (resolved.doubleEffect && !cardStatuses.some((s) => s.id === 'double_effect')) {
-    cardStatuses.push({
-      id: 'double_effect',
-      badge: ui.card.stickerDouble,
-      title: ui.card.stickerDoubleTitle,
-      accent: '#D97706',
-      description: ui.card.stickerDoubleDesc,
-    });
-  }
-  if (resolved.isLiveMirror) {
-    cardStatuses.push({
-      id: 'live_mirror',
-      badge: ui.card.stickerLiveMirror,
-      title: ui.card.stickerLiveMirrorTitle,
-      accent: '#7C3AED',
-      description: ui.card.stickerLiveMirrorDesc,
-    });
-  } else if (resolved.tempExhaust) {
-    cardStatuses.push({
-      id: 'temp_archive',
-      badge: ui.card.stickerTempArchive,
-      title: ui.card.stickerTempArchiveTitle,
-      accent: '#475569',
-      description: ui.card.stickerTempArchiveDesc,
-    });
-  }
-  if (resolved.forceInnate && !cardStatuses.some((s) => s.id === 'innate')) {
-    cardStatuses.push({
-      id: 'innate',
-      badge: ui.card.stickerInnate,
-      title: ui.card.stickerInnateTitle,
-      accent: '#4F46E5',
-      description: ui.card.stickerInnateDesc,
-    });
-  }
-  if (resolved.gplFreeFinisher) {
-    cardStatuses.push({
-      id: 'gpl_finisher',
-      badge: ui.card.stickerGplFinisher,
-      title: ui.card.stickerGplFinisherTitle,
-      accent: '#DC2626',
-      description: ui.card.stickerGplFinisherDesc,
-    });
-  }
-  if (resolved.permanentOpenSourced) {
-    cardStatuses.push({
-      id: 'perm_open',
-      badge: ui.card.stickerPermOpen,
-      title: ui.card.stickerPermOpenTitle,
-      accent: '#22D3EE',
-      description: ui.card.stickerPermOpenDesc,
-    });
-  } else if (resolved.openSourced) {
-    cardStatuses.push({
-      id: 'open',
-      badge: ui.card.stickerOpen,
-      title: ui.card.stickerOpenTitle,
-      accent: '#38BDF8',
-      description: ui.card.stickerOpenDesc,
-    });
-  }
-  if (thinkReady) {
-    cardStatuses.push({
-      id: 'think_ready',
-      badge: ui.card.stickerThinkReady,
-      title: ui.card.stickerThinkReadyTitle,
-      accent: '#F0BE00',
-      description: ui.card.stickerThinkReadyDesc,
-    });
-  }
-  if (isDiscounted && !resolved.gplFreeFinisher) {
-    cardStatuses.push({
-      id: 'discounted',
-      badge: ui.card.stickerDiscount(resolved.baseCost - displayCost),
-      title: ui.card.stickerDiscountTitle,
-      accent: '#34D399',
-      description: ui.card.stickerDiscountDesc(resolved.baseCost, displayCost),
-    });
-  }
-  if (isCostIncreased) {
-    cardStatuses.push({
-      id: 'cost_increased',
-      badge: ui.card.stickerSurcharge(displayCost - resolved.baseCost),
-      title: ui.card.stickerSurchargeTitle,
-      accent: '#E04832',
-      description: ui.card.stickerSurchargeDesc(resolved.baseCost, displayCost),
-    });
-  }
+  const cardStatuses = buildCardStatusBadges({
+    resolved,
+    displayCost,
+    thinkReady,
+    isEn,
+    uiCard: ui.card,
+  });
 
   const hasPopover = cardStatuses.length > 0 || keywords.length > 0 || referencedCards.length > 0;
 
