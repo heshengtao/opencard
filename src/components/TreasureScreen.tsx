@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { ArrowRight, PackageOpen, Sparkles } from 'lucide-react';
-import type { RunState } from '../engine/types';
+import { TREASURE_CHEST_VARIANTS } from '../engine/run';
+import type { RunState, TreasureChestVariant } from '../engine/types';
 import { useI18n } from '../i18n';
 import { assetUrl, preloadAsset } from '../ui/assetUrl';
 import { useViewportSize } from '../ui/useViewportSize';
@@ -17,6 +18,36 @@ import { RunTopBar } from './RunTopBar';
  * - Elevated sunlit hexagonal airdrop dais with bespoke Supply Crate artwork + teal/gold telemetry rings.
  * - Crisp chamfered "补给获得 // SUPPLY REWARD" showcase plaque + bold obsidian-yellow action controls.
  */
+const CHEST_VARIANT_ASSETS: Record<
+  TreasureChestVariant,
+  { closed: string; open: string; accent: string; openAccent: string }
+> = {
+  classic: {
+    closed: '/assets/decor/supply_crate.webp',
+    open: '/assets/decor/supply_crate_open.webp',
+    accent: '#0D9488',
+    openAccent: '#F0BE00',
+  },
+  vault: {
+    closed: '/assets/decor/supply_crate_vault.webp',
+    open: '/assets/decor/supply_crate_vault_open.webp',
+    accent: '#2563EB',
+    openAccent: '#38BDF8',
+  },
+  obsidian: {
+    closed: '/assets/decor/supply_crate_obsidian.webp',
+    open: '/assets/decor/supply_crate_obsidian_open.webp',
+    accent: '#B91C1C',
+    openAccent: '#F59E0B',
+  },
+  archive: {
+    closed: '/assets/decor/supply_crate_archive.webp',
+    open: '/assets/decor/supply_crate_archive_open.webp',
+    accent: '#EA580C',
+    openAccent: '#F0BE00',
+  },
+};
+
 export function TreasureScreen({
   run,
   onOpenChest,
@@ -28,9 +59,16 @@ export function TreasureScreen({
 }) {
   const { ui, tRelic } = useI18n();
   const { width, height, isCompact, isCompactLandscape } = useViewportSize();
+  const variant: TreasureChestVariant =
+    run.treasure?.chestVariant ??
+    TREASURE_CHEST_VARIANTS[
+      Math.abs((run.seed ?? 0) + (run.floor ?? 0) * 7 + (run.act ?? 1) * 13) %
+        TREASURE_CHEST_VARIANTS.length
+    ];
+  const assets = CHEST_VARIANT_ASSETS[variant];
   useEffect(() => {
-    preloadAsset('/assets/decor/supply_crate_open.webp');
-  }, []);
+    preloadAsset(assets.open);
+  }, [assets.open]);
   if (!run.treasure) return null;
   const { opened, relicId, gold, bonusCardDefId, isMimic } = run.treasure;
   const relic = relicId ? tRelic(relicId) : null;
@@ -71,9 +109,10 @@ export function TreasureScreen({
                     }`}
                   >
                     <img
-                      src={assetUrl(opened ? '/assets/decor/supply_crate_open.webp' : '/assets/decor/supply_crate.webp')}
+                      src={assetUrl(opened ? assets.open : assets.closed)}
                       alt={ui.treasure.topTitle}
                       data-treasure-crate-state={opened ? 'open' : 'closed'}
+                      data-treasure-variant={variant}
                       data-mimic-hint={isMimic && !opened ? 'true' : undefined}
                       decoding="async"
                       draggable={false}
@@ -83,7 +122,7 @@ export function TreasureScreen({
                       }`}
                     />
                   </button>
-                  <V2FloorRings accent={opened ? '#F0BE00' : '#0D9488'} className="relative z-0 -mt-7 w-[260px] max-w-[92%]" />
+                  <V2FloorRings accent={opened ? assets.openAccent : assets.accent} className="relative z-0 -mt-7 w-[260px] max-w-[92%]" />
                 </div>
               </div>
 
@@ -327,9 +366,10 @@ export function TreasureScreen({
               }`}
             >
               <img
-                src={assetUrl(opened ? '/assets/decor/supply_crate_open.webp' : '/assets/decor/supply_crate.webp')}
+                src={assetUrl(opened ? assets.open : assets.closed)}
                 alt={ui.treasure.topTitle}
                 data-treasure-crate-state={opened ? 'open' : 'closed'}
+                data-treasure-variant={variant}
                 decoding="async"
                 draggable={false}
                 className={`h-[185px] w-auto object-contain transition-all duration-300 md:h-[215px] ${
@@ -337,7 +377,7 @@ export function TreasureScreen({
                 }`}
               />
             </button>
-            <V2FloorRings accent={opened ? '#F0BE00' : '#0D9488'} className="relative z-0 -mt-9 w-[320px] max-w-[92%]" />
+            <V2FloorRings accent={opened ? assets.openAccent : assets.accent} className="relative z-0 -mt-9 w-[320px] max-w-[92%]" />
           </div>
         </div>
 

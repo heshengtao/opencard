@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowRight, Info, RefreshCw, Sparkles, X } from 'lucide-react';
+import { ArrowRight, Check, Info, RefreshCw, Sparkles, X } from 'lucide-react';
 import { getActDef, TOTAL_ACTS } from '../engine/data/acts';
 import { resolveCard } from '../engine/data/cards';
 import { extractCardKeywords } from '../engine/data/keywords';
@@ -128,6 +128,9 @@ export function RewardModal({
   const relicPal = relic ? RELIC_RARITY_COLOR[relic.rarity] : null;
   const rerollsLeft = reward.rerollsRemaining ?? (reward.rerollUsed ? 0 : 1);
   const isBoss = Boolean(reward.isBossReward);
+  const hasEliteRelic = Boolean(relic && relicPal && !isBoss);
+  const isUnclaimedEliteRelic = hasEliteRelic && !reward.relicClaimed;
+  const isVoluntaryBossRarityElite = isUnclaimedEliteRelic && relic?.rarity === 'boss';
   const bossChoices = reward.bossRelicChoices ?? [];
   const nextAct = reward.nextActNumber ?? 2;
   const nextActDef = getActDef(nextAct);
@@ -136,7 +139,11 @@ export function RewardModal({
     ? isEn
       ? `Act ${Math.max(1, nextAct - 1)} Boss Spoils`
       : `第 ${Math.max(1, nextAct - 1)} 章首领战利品`
-    : ui.reward.title;
+    : hasEliteRelic
+      ? isEn
+        ? 'Red Team Spoils'
+        : '红队战利品'
+      : ui.reward.title;
   const bossBadgeText = isEn
     ? `ACT ${Math.max(1, nextAct - 1)} / ${TOTAL_ACTS} CLEARED`
     : `第 ${Math.max(1, nextAct - 1)} / ${TOTAL_ACTS} 章首领已击败`;
@@ -151,12 +158,24 @@ export function RewardModal({
     ? isEn
       ? `Advance to Act ${nextAct} (Full HP Restore) →`
       : `进入${nextActDef.name}（补满生命值）→`
-    : `${ui.common.returnToRoute} →`;
+    : isUnclaimedEliteRelic && relic && !isVoluntaryBossRarityElite
+      ? isEn
+        ? `Collect "${relic.name}" & Return →`
+        : `收取「${relic.name}」并返回路线 →`
+      : `${ui.common.returnToRoute} →`;
   const directReturnLabel = isBoss
     ? isEn
       ? `Skip cards & enter Act ${nextAct} (Full HP Restore) →`
       : `直接进入${nextActDef.name}（补满生命值）→`
-    : ui.reward.returnDirect;
+    : isVoluntaryBossRarityElite
+      ? isEn
+        ? 'Skip All & Return →'
+        : '跳过全部奖励返回 →'
+      : isUnclaimedEliteRelic
+        ? isEn
+          ? 'Skip Cards & Collect Plugin →'
+          : '跳过选牌并收取插件 →'
+        : ui.reward.returnDirect;
   const skipLabel = disableSkip
     ? isEn
       ? 'Cannot Skip (Tithe)'
@@ -175,11 +194,19 @@ export function RewardModal({
   // Flat geometric corner planes + crosshair registration ticks (1:1 matching proto_v2_reward_desktop.png)
   const backgroundDecor = (
     <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
-      {/* Top-left slate right triangle */}
+      {/* Top-left obsidian/slate right triangle (obsidian black pairs with bottom-right yellow for elite spoils) */}
       <div
-        className="absolute left-0 top-0 h-[110px] w-[110px] bg-[#64748B]/78 lg:h-[180px] lg:w-[180px]"
+        className={`absolute left-0 top-0 h-[110px] w-[110px] lg:h-[180px] lg:w-[180px] ${
+          hasEliteRelic ? 'bg-[#181A1F]/88' : 'bg-[#64748B]/78'
+        }`}
         style={{ clipPath: 'polygon(0 0, 100% 0, 0 100%)' }}
       />
+      {hasEliteRelic && (
+        <div
+          className="absolute left-0 top-0 h-[132px] w-[132px] bg-[#F0BE00]/90 lg:h-[214px] lg:w-[214px]"
+          style={{ clipPath: 'polygon(100% 0, 0 100%, 0 calc(100% - 10px), calc(100% - 10px) 0)' }}
+        />
+      )}
       {/* Bottom-right tactical yellow right triangle */}
       <div
         className="absolute bottom-0 right-0 h-[120px] w-[120px] bg-[#F0BE00] lg:h-[210px] lg:w-[210px]"
@@ -209,87 +236,376 @@ export function RewardModal({
   );
 
   const renderLootChips = (chipHeight: string, compactMode = false) => (
-    <>
-      <ArkFrame
-        chamfer={{ tl: 7, tr: 7, br: 7, bl: 7 }}
-        fill={reward.goldClaimed ? '#E5DFD0' : '#F0BE00'}
-        stroke="#181A1F"
-        strokeWidth={1.8}
-        className={`${chipHeight} shrink-0`}
+    <ArkFrame
+      chamfer={{ tl: 7, tr: 7, br: 7, bl: 7 }}
+      fill={reward.goldClaimed ? '#E5DFD0' : '#F0BE00'}
+      stroke="#181A1F"
+      strokeWidth={1.8}
+      className={`${chipHeight} shrink-0`}
+    >
+      <span
+        className={`flex h-full items-center gap-1.5 whitespace-nowrap font-display font-black text-[#181A1F] ${
+          compactMode ? 'px-2.5 text-[11px]' : 'px-4 text-[13px]'
+        }`}
       >
-        <span
-          className={`flex h-full items-center gap-1.5 whitespace-nowrap font-display font-black text-[#181A1F] ${
-            compactMode ? 'px-2.5 text-[11px]' : 'px-4 text-[13px]'
-          }`}
-        >
-          <ShardIcon size={compactMode ? 13 : 15} />
-          <span>{ui.reward.goldLoot(reward.gold)}</span>
-          {reward.goldClaimed && (
-            <span className="font-sans text-[9.5px] font-bold text-[#4A4F5A]">
-              {ui.reward.claimedTag}
-            </span>
-          )}
-        </span>
-      </ArkFrame>
+        <ShardIcon size={compactMode ? 13 : 15} />
+        <span>{ui.reward.goldLoot(reward.gold)}</span>
+        {reward.goldClaimed && (
+          <span className="font-sans text-[9.5px] font-bold text-[#4A4F5A]">
+            {ui.reward.claimedTag}
+          </span>
+        )}
+      </span>
+    </ArkFrame>
+  );
 
-      {relic && relicPal && !isBoss && (
-        <div className={`flex items-stretch gap-1 ${compactMode ? 'min-w-0 flex-1' : ''}`}>
-          <button
-            type="button"
-            onClick={onClaimRelic}
-            disabled={reward.relicClaimed}
-            className={`touch-safe-button cursor-pointer transition-transform hover:-translate-y-0.5 disabled:cursor-default disabled:opacity-70 disabled:hover:translate-y-0 ${
-              compactMode ? 'min-w-0 flex-1' : ''
+  const renderEliteRelicBanner = (mode: 'desktop' | 'short' | 'compact') => {
+    if (!relic || !relicPal || isBoss) return null;
+    const isShort = mode === 'short';
+    const isMobile = mode === 'compact';
+    const isOverclock = relic.rarity === 'boss';
+
+    if (reward.relicClaimed) {
+      return (
+        <div
+          data-elite-relic-banner="true"
+          data-elite-relic-state="claimed"
+          className={`w-full ${isMobile ? '' : 'max-w-[920px]'}`}
+        >
+          <ArkFrame
+            chamfer={{ tl: 12, tr: 4, br: 12, bl: 4 }}
+            fill="#FAF6EC"
+            stroke="#181A1F"
+            strokeWidth={1.7}
+            cornerAccent="yellow-bottom"
+            strokeOnTop
+            className="w-full"
+          >
+            <div
+              className={`flex w-full items-center justify-between ${
+                isMobile
+                  ? 'gap-2 px-3 py-1.5 pb-2'
+                  : isShort
+                    ? 'gap-2.5 px-3.5 py-1.5 pb-2'
+                    : 'gap-3.5 px-4 py-2.5 pb-3'
+              }`}
+            >
+              <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                <span
+                  aria-hidden="true"
+                  className="flex shrink-0 items-center gap-1"
+                >
+                  <span
+                    className="inline-block h-4 w-[5px] bg-[#F0BE00]"
+                    style={{ transform: 'skewX(-22deg)' }}
+                  />
+                  <span
+                    className="inline-block h-4 w-[3px] bg-[#181A1F]"
+                    style={{ transform: 'skewX(-22deg)' }}
+                  />
+                </span>
+                <RelicBadge
+                  relicId={relic.id}
+                  size={isMobile ? 24 : isShort ? 26 : 36}
+                  showTooltip={false}
+                />
+                <div className="min-w-0 flex-1 text-left">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className={`truncate font-black text-[#181A1F] ${
+                        isMobile ? 'text-[11.5px]' : isShort ? 'text-[11.5px]' : 'text-[14px]'
+                      }`}
+                    >
+                      {relic.name}
+                    </span>
+                    <span
+                      className="shrink-0 px-2 py-[1px] font-mono-ui text-[8px] font-black"
+                      style={{
+                        backgroundColor: relicPal.bg,
+                        color: relicPal.text,
+                        border: `1px solid ${relicPal.border}`,
+                        clipPath: 'polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%)',
+                      }}
+                    >
+                      {ui.relicRarities[relic.rarity]}
+                    </span>
+                  </div>
+                  {!isMobile && (
+                    <p
+                      className={`m-0 mt-0.5 text-[#3F4450] ${
+                        isShort ? 'line-clamp-1 text-[10px]' : 'line-clamp-1 text-[11.5px]'
+                      }`}
+                    >
+                      {relic.description}
+                    </p>
+                  )}
+                </div>
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <span
+                  className={`inline-flex items-center gap-1 bg-[#181A1F] font-mono-ui font-black tracking-[0.06em] text-[#F0BE00] ${
+                    isMobile ? 'px-2.5 py-1 text-[9.5px]' : 'px-3.5 py-1 text-[10.5px]'
+                  }`}
+                  style={{ clipPath: 'polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%)' }}
+                >
+                  <Check size={isMobile ? 11 : 13} strokeWidth={3} />
+                  <span>{isEn ? 'EQUIPPED' : '已装配插件'}</span>
+                </span>
+                {isMobile && (
+                  <button
+                    type="button"
+                    data-reward-relic-info={relic.id}
+                    onClick={() => setInspectRelicId(relic.id)}
+                    aria-label={isEn ? 'Plugin details' : '查看插件详情'}
+                    className="touch-safe-button ark-chamfer-sm flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center border-[1.5px] border-[#181A1F] bg-[#FFFDF8] text-[#181A1F]"
+                  >
+                    <Info size={13} strokeWidth={2.4} />
+                  </button>
+                )}
+              </div>
+            </div>
+          </ArkFrame>
+        </div>
+      );
+    }
+
+    if (isMobile) {
+      return (
+        <div
+          data-elite-relic-banner="true"
+          data-elite-relic-state="unclaimed"
+          className="w-full"
+        >
+          <ArkFrame
+            chamfer={{ tl: 12, tr: 4, br: 12, bl: 4 }}
+            fill="#FFFDF8"
+            stroke="#181A1F"
+            strokeWidth={1.8}
+            cornerAccent="yellow-tl-stripes"
+            strokeOnTop
+            shadow="drop-shadow(0 6px 14px rgba(24,26,31,0.16))"
+            className="w-full"
+          >
+            <div className="flex w-full items-center gap-1.5 py-1.5 pl-4 pr-2 text-left">
+              <RelicBadge relicId={relic.id} size={30} showTooltip={false} />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1">
+                  <svg viewBox="0 0 10 12" width={7} height={9} className="shrink-0">
+                    <polygon points="0,0 10,6 0,12" fill="#F0BE00" stroke="#181A1F" strokeWidth="1" />
+                  </svg>
+                  <span className="truncate text-[11.5px] font-black text-[#181A1F]">
+                    {relic.name}
+                  </span>
+                  <span
+                    className="shrink-0 px-1.5 font-mono-ui text-[7.5px] font-black"
+                    style={{
+                      backgroundColor: relicPal.bg,
+                      color: relicPal.text,
+                      border: `1px solid ${relicPal.border}`,
+                      clipPath: 'polygon(3px 0, 100% 0, calc(100% - 3px) 100%, 0 100%)',
+                    }}
+                  >
+                    {ui.relicRarities[relic.rarity]}
+                  </span>
+                </div>
+                <p className="m-0 mt-0.5 truncate text-[9.5px] text-[#3F4450]">
+                  {relic.description}
+                </p>
+              </div>
+              <button
+                type="button"
+                data-elite-relic-claim={relic.id}
+                onClick={onClaimRelic}
+                className="touch-safe-button flex h-8 shrink-0 cursor-pointer items-center gap-1 bg-[#181A1F] px-3 font-mono-ui text-[10.5px] font-black tracking-[0.04em] text-[#F0BE00]"
+                style={{ clipPath: 'polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%)' }}
+              >
+                <svg viewBox="0 0 10 12" width={7} height={8} className="shrink-0">
+                  <polygon points="0,0 10,6 0,12" fill="#F0BE00" />
+                </svg>
+                <span>{isEn ? 'CLAIM' : '拾取'}</span>
+              </button>
+              <button
+                type="button"
+                data-reward-relic-info={relic.id}
+                onClick={() => setInspectRelicId(relic.id)}
+                aria-label={isEn ? 'Plugin details' : '查看插件详情'}
+                className="touch-safe-button flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center bg-[#FAF6EC] text-[#181A1F]"
+                style={{
+                  clipPath: 'polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px)',
+                  boxShadow: 'inset 0 0 0 1.5px #181A1F',
+                }}
+              >
+                <Info size={14} strokeWidth={2.4} />
+              </button>
+            </div>
+          </ArkFrame>
+        </div>
+      );
+    }
+
+    return (
+      <button
+        type="button"
+        data-elite-relic-banner="true"
+        data-elite-relic-state="unclaimed"
+        data-elite-relic-claim={relic.id}
+        onClick={onClaimRelic}
+        className="group relative w-full max-w-[920px] shrink-0 cursor-pointer text-left transition-transform duration-150 hover:-translate-y-0.5"
+      >
+        <ArkFrame
+          chamfer={{ tl: 16, tr: 6, br: 16, bl: 6 }}
+          fill="#FFFDF8"
+          stroke="#181A1F"
+          strokeWidth={2}
+          cornerAccent="yellow-tl-stripes"
+          strokeOnTop
+          shadow="drop-shadow(0 10px 22px rgba(24,26,31,0.18))"
+          className="w-full"
+        >
+          <div
+            className={`relative flex w-full flex-col ${
+              isShort ? 'py-1.5 pl-7 pr-4' : 'py-3 pl-8 pr-5'
             }`}
           >
-            <ArkFrame
-              chamfer={{ tl: 7, tr: 7, br: 7, bl: 7 }}
-              fill={reward.relicClaimed ? '#E5DFD0' : '#5C6D82'}
-              stroke="#181A1F"
-              strokeWidth={1.8}
-              className={`${chipHeight} w-full`}
+            {/* Subtle yellow triangle wedge accent anchored at bottom-right inside frame */}
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 22 22"
+              width={isShort ? 16 : 22}
+              height={isShort ? 16 : 22}
+              className="pointer-events-none absolute bottom-0 right-0"
+            >
+              <polygon points="22,0 22,22 0,22" fill="#F0BE00" />
+            </svg>
+
+            <div
+              className={`flex flex-wrap items-center gap-2 ${
+                isShort ? 'mb-1' : 'mb-2'
+              }`}
             >
               <span
-                className={`flex h-full items-center gap-2 whitespace-nowrap font-bold ${
-                  reward.relicClaimed ? 'text-[#4A4F5A]' : 'text-[#FFFDF8]'
-                } ${compactMode ? 'min-w-0 px-2 text-[11px]' : 'px-3.5 text-[12.5px]'}`}
+                className={`inline-flex items-center gap-1.5 bg-[#181A1F] font-mono-ui font-black tracking-[0.12em] text-[#F0BE00] ${
+                  isShort ? 'py-0.5 pl-2.5 pr-3.5 text-[9px]' : 'py-0.5 pl-3 pr-4 text-[10px]'
+                }`}
+                style={{ clipPath: 'polygon(0 0, 100% 0, calc(100% - 10px) 100%, 0 100%)' }}
               >
-                <span className="pointer-events-none shrink-0">
-                  <RelicBadge relicId={relic.id} size={compactMode ? 24 : 28} showTooltip={false} />
-                </span>
-                <span className="min-w-0 truncate font-black">{relic.name}</span>
-                <span
-                  className={`shrink-0 font-mono-ui text-[9px] font-bold ${
-                    reward.relicClaimed ? 'text-[#5B606B]' : 'text-[#FDE047]'
-                  }`}
-                >
-                  {reward.relicClaimed ? ui.reward.claimedTag : ui.reward.clickToClaim}
+                <svg viewBox="0 0 10 12" width={7} height={9} className="shrink-0">
+                  <polygon points="0,0 10,6 0,12" fill="#F0BE00" />
+                </svg>
+                <span>
+                  {isEn
+                    ? 'STEP 01 // UNCLAIMED PLUGIN'
+                    : 'STEP 01 // 红队插件待拾取'}
                 </span>
               </span>
-            </ArkFrame>
-          </button>
-          {compactMode && (
-            <button
-              type="button"
-              data-reward-relic-info={relic.id}
-              onClick={() => setInspectRelicId(relic.id)}
-              aria-label={isEn ? 'Plugin details' : '查看插件详情'}
-              className="touch-safe-button flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center border-[1.6px] border-[#181A1F] bg-[#FFFDF8] text-[#181A1F]"
-            >
-              <Info size={15} strokeWidth={2.4} />
-            </button>
-          )}
-        </div>
-      )}
-    </>
-  );
+              <span aria-hidden="true" className="flex items-center gap-1">
+                <span
+                  className="inline-block h-[4px] w-6 bg-[#F0BE00]"
+                  style={{ transform: 'skewX(-24deg)' }}
+                />
+                <span
+                  className="inline-block h-[4px] w-2.5 bg-[#181A1F]"
+                  style={{ transform: 'skewX(-24deg)' }}
+                />
+                <span
+                  className="inline-block h-[4px] w-1.5 bg-[#181A1F]/40"
+                  style={{ transform: 'skewX(-24deg)' }}
+                />
+              </span>
+              {isOverclock && (
+                <span
+                  className="bg-[#F0BE00] px-2.5 py-[1px] font-mono-ui text-[8.5px] font-black tracking-[0.08em] text-[#181A1F]"
+                  style={{ clipPath: 'polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%)' }}
+                >
+                  {ui.reward.bossRelicWarning}
+                </span>
+              )}
+            </div>
+
+            <div className={`flex items-center ${isShort ? 'gap-2.5' : 'gap-4'}`}>
+              <span className="pointer-events-none shrink-0">
+                <RelicBadge
+                  relicId={relic.id}
+                  size={isShort ? 32 : 50}
+                  showTooltip={false}
+                />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className={`font-black text-[#181A1F] ${
+                      isShort ? 'text-[12.5px]' : 'text-[16.5px]'
+                    }`}
+                  >
+                    {relic.name}
+                  </span>
+                  <span
+                    className="shrink-0 px-2 py-[1px] font-mono-ui text-[8.5px] font-black"
+                    style={{
+                      backgroundColor: relicPal.bg,
+                      color: relicPal.text,
+                      border: `1px solid ${relicPal.border}`,
+                      clipPath: 'polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%)',
+                    }}
+                  >
+                    {ui.relicRarities[relic.rarity]}
+                  </span>
+                </div>
+                <p
+                  className={`m-0 mt-0.5 text-[#2B2F38] ${
+                    isShort
+                      ? 'line-clamp-1 text-[10px]'
+                      : 'text-[12.5px] leading-snug'
+                  }`}
+                >
+                  {relic.description}
+                </p>
+              </div>
+              <div
+                className={`shrink-0 transition-transform duration-150 group-hover:scale-[1.03] ${
+                  isShort ? 'h-[36px] min-w-[132px]' : 'h-[48px] min-w-[172px]'
+                }`}
+              >
+                <ArkFrame
+                  shape="bevel-nav"
+                  fill="#181A1F"
+                  stroke="#181A1F"
+                  strokeWidth={1.8}
+                  cornerAccent="bevel-nav-yellow"
+                  className="h-full w-full"
+                >
+                  <span
+                    className={`flex h-full w-full items-center justify-between gap-2 whitespace-nowrap font-black tracking-[0.06em] text-[#F0BE00] ${
+                      isShort ? 'pl-5 pr-2 text-[11px]' : 'pl-7 pr-2.5 text-[13.5px]'
+                    }`}
+                  >
+                    <span>{isEn ? 'CLAIM PLUGIN' : '拾取插件'}</span>
+                    <span
+                      className={`flex shrink-0 items-center justify-center bg-[#F0BE00] text-[#181A1F] ${
+                        isShort ? 'h-5 w-5' : 'h-6 w-6'
+                      }`}
+                    >
+                      <svg viewBox="0 0 10 12" width={isShort ? 7 : 8} height={isShort ? 9 : 10}>
+                        <polygon points="1,1 9,6 1,11" fill="#181A1F" />
+                      </svg>
+                    </span>
+                  </span>
+                </ArkFrame>
+              </div>
+            </div>
+          </div>
+        </ArkFrame>
+      </button>
+    );
+  };
 
   const renderRewardGrid = (extraClass = '') => {
     const n = Math.max(1, reward.cardChoices.length);
     const bossReserve =
       isBoss && bossChoices.length > 0 ? (reward.relicClaimed ? 36 : 156) : 0;
+    const eliteReserve = hasEliteRelic ? (reward.relicClaimed ? 46 : 78) : 0;
     const availW = Math.min(520, width - 20) - 12;
-    const availH = Math.max(180, height - 224 - bossReserve);
+    const availH = Math.max(180, height - 224 - bossReserve - eliteReserve);
     const layout = computeBalancedCardLayout({
       count: n,
       availableWidth: availW,
@@ -474,36 +790,88 @@ export function RewardModal({
       );
     })();
 
-  const renderDoneHint = (inline = false) => (
-    <div
-      className={`flex min-w-0 items-center justify-center gap-1.5 ${
-        inline ? 'flex-1 px-1' : 'w-full px-1 py-0.5'
-      }`}
-    >
-      <Sparkles size={14} className="shrink-0 text-[#D8A300]" />
-      <p
-        className={`m-0 font-semibold text-[#181A1F] ${
-          inline
-            ? 'truncate text-[10.5px] leading-tight'
-            : 'line-clamp-2 text-center text-[11.5px] leading-snug'
+  const renderDoneHint = (inline = false) => {
+    if (isUnclaimedEliteRelic && relic) {
+      const msg = isVoluntaryBossRarityElite
+        ? isEn
+          ? `Overclock plugin "${relic.name}" unclaimed — leaving now will forfeit it!`
+          : `过载插件「${relic.name}」尚未拾取 — 直接返回路线将放弃该插件！`
+        : isEn
+          ? `Red Team plugin "${relic.name}" unclaimed — click above to equip, or collect & return below.`
+          : `红队插件「${relic.name}」尚未拾取 — 点击上方卡片装配，或点击下方按钮一并收取并返回。`;
+      return (
+        <div data-elite-unclaimed-alert="true" className={inline ? 'min-w-0 flex-1' : 'w-full'}>
+          <ArkFrame
+            chamfer={{ tl: 10, tr: 4, br: 10, bl: 4 }}
+            fill="#181A1F"
+            stroke="#F0BE00"
+            strokeWidth={1.6}
+            cornerAccent="yellow-tl-stripes"
+            strokeOnTop
+            className="w-full"
+          >
+            <div
+              className={`flex w-full items-center justify-center gap-2 ${
+                inline ? 'px-3 py-1' : 'px-3.5 py-2'
+              }`}
+            >
+              <svg viewBox="0 0 12 12" width={11} height={11} className="shrink-0">
+                <polygon points="6,1 11.5,11 0.5,11" fill="#F0BE00" />
+              </svg>
+              <p
+                className={`m-0 font-bold text-[#FFFDF8] ${
+                  inline
+                    ? 'truncate text-[10.5px] leading-tight'
+                    : 'line-clamp-2 text-center text-[11px] leading-snug'
+                }`}
+              >
+                {msg}
+              </p>
+            </div>
+          </ArkFrame>
+        </div>
+      );
+    }
+    return (
+      <div
+        className={`flex min-w-0 items-center justify-center gap-1.5 ${
+          inline ? 'flex-1 px-1' : 'w-full px-1 py-0.5'
         }`}
       >
-        {ui.reward.doneText}
-      </p>
-    </div>
-  );
+        <Sparkles size={14} className="shrink-0 text-[#D8A300]" />
+        <p
+          className={`m-0 font-semibold text-[#181A1F] ${
+            inline
+              ? 'truncate text-[10.5px] leading-tight'
+              : 'line-clamp-2 text-center text-[11.5px] leading-snug'
+          }`}
+        >
+          {ui.reward.doneText}
+        </p>
+      </div>
+    );
+  };
 
   // ==================== DESKTOP & LANDSCAPE ====================
   if (!isCompact) {
     const headerH = isShortDesktop ? 44 : 64;
     const bossSectionReserve =
       isBoss && bossChoices.length > 0 ? (isShortDesktop ? 86 : 148) : 0;
+    const eliteSectionReserve = hasEliteRelic
+      ? isShortDesktop
+        ? reward.relicClaimed
+          ? 44
+          : 62
+        : reward.relicClaimed
+          ? 68
+          : 118
+      : 0;
     const actionsReserve = isShortDesktop ? 44 : 64;
     const verticalChrome = isShortDesktop ? 32 : 76;
     const desktopAvailW = Math.max(320, Math.min(width - (isShortDesktop ? 28 : 64), 1560));
     const desktopAvailH = Math.max(
       140,
-      height - headerH - bossSectionReserve - actionsReserve - verticalChrome
+      height - headerH - bossSectionReserve - eliteSectionReserve - actionsReserve - verticalChrome
     );
     const desktopColGap = isShortDesktop
       ? 16
@@ -546,7 +914,7 @@ export function RewardModal({
             </h2>
             {width >= 900 && (
               <span className="font-mono-ui text-[13px] font-bold tracking-[0.16em] text-[#5B606B]">
-                // {isBoss ? 'BOSS SPOILS' : 'REWARD'}
+                // {isBoss ? 'BOSS SPOILS' : hasEliteRelic ? 'RED TEAM SPOILS' : 'REWARD'}
               </span>
             )}
             {isBoss && (
@@ -555,6 +923,19 @@ export function RewardModal({
                 style={{ backgroundColor: getActDef(Math.max(1, nextAct - 1)).accentColor }}
               >
                 {bossBadgeText}
+              </span>
+            )}
+            {hasEliteRelic && (
+              <span
+                className="ml-1 inline-flex items-center gap-1.5 bg-[#181A1F] px-3 py-0.5 font-mono-ui text-[10px] font-black tracking-[0.14em] text-[#F0BE00]"
+                style={{ clipPath: 'polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%)' }}
+              >
+                <span
+                  aria-hidden="true"
+                  className="inline-block h-2.5 w-[3px] bg-[#F0BE00]"
+                  style={{ transform: 'skewX(-18deg)' }}
+                />
+                <span>{isEn ? 'ELITE // BREAKTHROUGH' : '红队突破 // ELITE'}</span>
               </span>
             )}
           </div>
@@ -576,18 +957,26 @@ export function RewardModal({
         >
           <div
             className={`animate-fade-in-up flex w-full max-w-[1560px] flex-col items-center ${
-              isShortDesktop ? 'gap-2' : 'gap-6'
+              isShortDesktop ? 'gap-2' : 'gap-4'
             }`}
           >
+            {/* Prominent Center-Stage Elite ("Red Team") Plugin Loot Banner */}
+            {hasEliteRelic && renderEliteRelicBanner(isShortDesktop ? 'short' : 'desktop')}
+
             {/* Boss 3-Choice Overclock Plugin Selector */}
             {isBoss && bossChoices.length > 0 && (
               <div className="w-full max-w-[1080px] shrink-0">
                 <div
-                  className={`flex items-center justify-center gap-2 font-mono-ui font-black tracking-[0.14em] text-[#B91C1C] ${
+                  className={`flex items-center justify-center gap-2 font-mono-ui font-black tracking-[0.14em] text-[#181A1F] ${
                     isShortDesktop ? 'mb-1 text-[9.5px]' : 'mb-2.5 text-[11px]'
                   }`}
                 >
+                  <span className="h-[4px] w-6 bg-[#F0BE00]" style={{ transform: 'skewX(-24deg)' }} />
+                  <svg viewBox="0 0 10 12" width={8} height={9} className="shrink-0">
+                    <polygon points="0,0 10,6 0,12" fill="#F0BE00" stroke="#181A1F" strokeWidth="1" />
+                  </svg>
                   <span>{bossLabelText}</span>
+                  <span className="h-[4px] w-6 bg-[#F0BE00]" style={{ transform: 'skewX(-24deg)' }} />
                 </div>
                 <div className={`grid grid-cols-3 ${isShortDesktop ? 'gap-2' : 'gap-3'}`}>
                   {bossChoices.map((rid) => {
@@ -601,38 +990,61 @@ export function RewardModal({
                         data-boss-relic-option={rid}
                         disabled={reward.relicClaimed}
                         onClick={() => onPickBossRelic?.(rid)}
-                        className={`relative flex cursor-pointer items-start border-[1.8px] text-left transition-colors ${
-                          isShortDesktop ? 'gap-2 p-1.5' : 'gap-3 p-3'
-                        } ${
+                        className={`flex h-full w-full cursor-pointer text-left transition-transform duration-150 ${
                           picked
-                            ? 'border-[#181A1F] bg-[#F0BE00]/30'
+                            ? ''
                             : reward.relicClaimed
-                              ? 'cursor-default border-[#181A1F]/25 bg-[#E5DFD0]/60 opacity-50'
-                              : 'border-[#181A1F] bg-[#FFFDF8] hover:-translate-y-0.5 hover:bg-[#FEF9C3]'
+                              ? 'cursor-default opacity-50'
+                              : 'hover:-translate-y-0.5'
                         }`}
                       >
-                        <span className="absolute inset-x-0 top-0 h-[3px] bg-[#E04832]" />
-                        <RelicBadge relicId={br.id} size={isShortDesktop ? 26 : 40} showTooltip={false} />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-1">
-                            <span className={`${isShortDesktop ? 'text-[10.5px]' : 'text-[13px]'} font-black text-[#181A1F]`}>
-                              {br.name}
-                            </span>
-                            <span
-                              className="border px-1 py-[0.5px] font-mono-ui text-[8px] font-black"
-                              style={{ backgroundColor: bp.bg, color: bp.text, borderColor: bp.border }}
-                            >
-                              {picked ? (isEn ? 'PICKED' : '已选') : ui.relicRarities[br.rarity]}
-                            </span>
-                          </div>
-                          <p
-                            className={`mt-0.5 text-[#4A4F5A] ${
-                              isShortDesktop ? 'line-clamp-2 text-[9px] leading-tight' : 'text-[11px] leading-snug'
+                        <ArkFrame
+                          chamfer={{ tl: 10, tr: 4, br: 10, bl: 4 }}
+                          fill={picked ? '#FEF3C7' : '#FFFDF8'}
+                          stroke="#181A1F"
+                          strokeWidth={1.8}
+                          cornerAccent={picked ? 'yellow-bottom' : 'yellow-br'}
+                          strokeOnTop
+                          className="h-full w-full"
+                        >
+                          <div
+                            className={`flex h-full w-full items-start ${
+                              isShortDesktop ? 'gap-2 p-2' : 'gap-3 p-3'
                             }`}
                           >
-                            {br.description}
-                          </p>
-                        </div>
+                            <RelicBadge relicId={br.id} size={isShortDesktop ? 26 : 40} showTooltip={false} />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span
+                                  aria-hidden="true"
+                                  className="inline-block h-3 w-[3px] shrink-0 bg-[#F0BE00]"
+                                  style={{ transform: 'skewX(-22deg)' }}
+                                />
+                                <span className={`${isShortDesktop ? 'text-[10.5px]' : 'text-[13px]'} font-black text-[#181A1F]`}>
+                                  {br.name}
+                                </span>
+                                <span
+                                  className="px-1.5 py-[0.5px] font-mono-ui text-[8px] font-black"
+                                  style={{
+                                    backgroundColor: picked ? '#181A1F' : bp.bg,
+                                    color: picked ? '#F0BE00' : bp.text,
+                                    border: `1px solid ${picked ? '#181A1F' : bp.border}`,
+                                    clipPath: 'polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%)',
+                                  }}
+                                >
+                                  {picked ? (isEn ? 'PICKED' : '已选') : ui.relicRarities[br.rarity]}
+                                </span>
+                              </div>
+                              <p
+                                className={`mt-1 text-[#3F4450] ${
+                                  isShortDesktop ? 'line-clamp-2 text-[9px] leading-tight' : 'text-[11px] leading-snug'
+                                }`}
+                              >
+                                {br.description}
+                              </p>
+                            </div>
+                          </div>
+                        </ArkFrame>
                       </button>
                     );
                   })}
@@ -642,13 +1054,42 @@ export function RewardModal({
 
             {/* Balanced Card Rows (4 cards stay on 1 wide row on desktop & landscape!) */}
             {!reward.cardClaimed ? (
-              <div
-                className={`flex w-full flex-col items-center ${
-                  isShortDesktop ? 'py-1' : 'pb-2 pt-3'
-                }`}
-                style={{ gap: `${desktopLayout.rowGap}px` }}
-                onMouseLeave={() => setHoveredCardId(null)}
-              >
+              <div className="flex w-full flex-col items-center">
+                {hasEliteRelic && !isShortDesktop && (
+                  <div className="mb-1.5 flex items-center gap-2 font-mono-ui text-[10.5px] font-black tracking-[0.14em] text-[#181A1F]">
+                    <span className="flex items-center gap-1">
+                      <span
+                        className="inline-block h-[4px] w-7 bg-[#F0BE00]"
+                        style={{ transform: 'skewX(-24deg)' }}
+                      />
+                      <span
+                        className="inline-block h-[4px] w-2.5 bg-[#181A1F]"
+                        style={{ transform: 'skewX(-24deg)' }}
+                      />
+                    </span>
+                    <svg viewBox="0 0 10 12" width={8} height={9} className="shrink-0">
+                      <polygon points="0,0 10,6 0,12" fill="#F0BE00" stroke="#181A1F" strokeWidth="1" />
+                    </svg>
+                    <span>{isEn ? 'STEP 02 // DRAFT A PROMPT CARD' : 'STEP 02 // 选取一张提示词'}</span>
+                    <span className="flex items-center gap-1">
+                      <span
+                        className="inline-block h-[4px] w-2.5 bg-[#181A1F]"
+                        style={{ transform: 'skewX(-24deg)' }}
+                      />
+                      <span
+                        className="inline-block h-[4px] w-7 bg-[#F0BE00]"
+                        style={{ transform: 'skewX(-24deg)' }}
+                      />
+                    </span>
+                  </div>
+                )}
+                <div
+                  className={`flex w-full flex-col items-center ${
+                    isShortDesktop ? 'py-1' : 'pb-2 pt-2'
+                  }`}
+                  style={{ gap: `${desktopLayout.rowGap}px` }}
+                  onMouseLeave={() => setHoveredCardId(null)}
+                >
                 {desktopCardRows.map((rowIds, rowIdx) => (
                   <div
                     key={rowIdx}
@@ -685,6 +1126,59 @@ export function RewardModal({
                     })}
                   </div>
                 ))}
+                </div>
+              </div>
+            ) : isUnclaimedEliteRelic && relic ? (
+              <div
+                data-elite-unclaimed-alert="true"
+                className={`w-full max-w-[760px] ${isShortDesktop ? 'my-2' : 'my-5'}`}
+              >
+                <ArkFrame
+                  chamfer={{ tl: 14, tr: 4, br: 14, bl: 4 }}
+                  fill="#181A1F"
+                  stroke="#F0BE00"
+                  strokeWidth={1.8}
+                  cornerAccent="yellow-tl-stripes"
+                  strokeOnTop
+                  shadow="drop-shadow(0 8px 18px rgba(24,26,31,0.22))"
+                  className="w-full"
+                >
+                  <div
+                    className={`flex w-full flex-col items-center text-center ${
+                      isShortDesktop ? 'gap-1 px-6 py-2.5' : 'gap-2 px-8 py-4'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 font-mono-ui text-[10.5px] font-black tracking-[0.14em] text-[#F0BE00]">
+                      <span
+                        className="inline-block h-[4px] w-5 bg-[#F0BE00]"
+                        style={{ transform: 'skewX(-24deg)' }}
+                      />
+                      <svg viewBox="0 0 12 12" width={12} height={12} className="shrink-0">
+                        <polygon points="6,1 11.5,11 0.5,11" fill="#F0BE00" />
+                      </svg>
+                      <span>
+                        {isEn ? 'WARNING // PLUGIN UNCLAIMED' : 'WARNING // 插件尚未拾取'}
+                      </span>
+                      <span
+                        className="inline-block h-[4px] w-5 bg-[#F0BE00]"
+                        style={{ transform: 'skewX(-24deg)' }}
+                      />
+                    </div>
+                    <p
+                      className={`${
+                        isShortDesktop ? 'text-xs' : 'text-[14.5px]'
+                      } m-0 font-bold tracking-[0.03em] text-[#FFFDF8]`}
+                    >
+                      {isVoluntaryBossRarityElite
+                        ? isEn
+                          ? `Overclock plugin "${relic.name}" unclaimed — leaving now will forfeit it!`
+                          : `过载插件「${relic.name}」尚未拾取 — 直接返回路线将放弃该插件！`
+                        : isEn
+                          ? `Red Team plugin "${relic.name}" unclaimed — click above to equip, or collect & return below.`
+                          : `红队插件「${relic.name}」尚未拾取 — 点击上方卡片装配，或点击下方按钮一并收取并返回。`}
+                    </p>
+                  </div>
+                </ArkFrame>
               </div>
             ) : (
               <div className={`flex flex-col items-center text-center ${isShortDesktop ? 'my-3 gap-2' : 'my-8 gap-4'}`}>
@@ -755,11 +1249,31 @@ export function RewardModal({
                     {directReturnLabel}
                   </FlatRewardButton>
                 </>
+              ) : isVoluntaryBossRarityElite && relic ? (
+                <div data-primary-cta className="flex flex-wrap items-center justify-center gap-3">
+                  <FlatRewardButton
+                    fill="#F0BE00"
+                    textColor="#181A1F"
+                    onClick={onClaimRelic}
+                    className={isShortDesktop ? 'h-[38px] min-w-[180px]' : 'h-[48px] min-w-[220px]'}
+                  >
+                    {isEn ? `▸ Claim "${relic.name}"` : `▸ 拾取「${relic.name}」`}
+                  </FlatRewardButton>
+                  <FlatRewardButton
+                    fill="#5C6D82"
+                    textColor="#FFFDF8"
+                    icon={<ArrowRight size={isShortDesktop ? 14 : 16} />}
+                    onClick={onContinue}
+                    className={isShortDesktop ? 'h-[38px] min-w-[170px]' : 'h-[48px] min-w-[210px]'}
+                  >
+                    {isEn ? 'Forfeit Plugin & Return →' : '放弃插件并返回路线 →'}
+                  </FlatRewardButton>
+                </div>
               ) : (
                 <div data-primary-cta>
                   <FlatRewardButton
-                    fill="#0D9488"
-                    textColor="#FFFDF8"
+                    fill={isUnclaimedEliteRelic ? '#F0BE00' : '#0D9488'}
+                    textColor={isUnclaimedEliteRelic ? '#181A1F' : '#FFFDF8'}
                     icon={<ArrowRight size={isShortDesktop ? 14 : 16} />}
                     onClick={onContinue}
                     className={isShortDesktop ? 'h-[38px] min-w-[200px]' : 'h-[48px] min-w-[240px]'}
@@ -808,22 +1322,41 @@ export function RewardModal({
                 <h2 className="text-[21px] font-black leading-tight tracking-[0.05em] text-[#181A1F]">
                   {compactTitle}
                 </h2>
+                {hasEliteRelic && (
+                  <span
+                    className="inline-flex items-center bg-[#181A1F] px-2 py-0.5 font-mono-ui text-[8.5px] font-black tracking-[0.1em] text-[#F0BE00]"
+                    style={{ clipPath: 'polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%)' }}
+                  >
+                    ELITE
+                  </span>
+                )}
               </div>
               <p className="mt-0.5 font-mono-ui text-[9px] font-bold tracking-[0.16em] text-[#5B606B]">
-                // {isBoss ? 'BOSS SPOILS' : 'REWARD'}
+                // {isBoss ? 'BOSS SPOILS' : hasEliteRelic ? 'RED TEAM SPOILS' : 'REWARD'}
               </p>
             </header>
 
-            <div data-reward-loot-row className="flex h-10 w-full shrink-0 items-center justify-center gap-2">
-              {renderLootChips('h-10', true)}
+            <div
+              data-reward-loot-row
+              className={`flex w-full shrink-0 items-center justify-center ${
+                hasEliteRelic ? 'flex-col gap-1.5' : 'h-10 gap-2'
+              }`}
+            >
+              {renderLootChips(hasEliteRelic ? 'h-8' : 'h-10', true)}
+              {hasEliteRelic && renderEliteRelicBanner('compact')}
             </div>
 
             {isBoss && bossChoices.length > 0 && (
               <div className="w-full shrink-0">
                 {!reward.relicClaimed ? (
                   <>
-                    <div className="mb-1.5 text-center font-mono-ui text-[10px] font-black tracking-[0.1em] text-[#B91C1C]">
-                      {bossLabelText}
+                    <div className="mb-1.5 flex items-center justify-center gap-1.5 font-mono-ui text-[10px] font-black tracking-[0.1em] text-[#181A1F]">
+                      <span className="h-[3px] w-4 bg-[#F0BE00]" style={{ transform: 'skewX(-24deg)' }} />
+                      <svg viewBox="0 0 10 12" width={7} height={8} className="shrink-0">
+                        <polygon points="0,0 10,6 0,12" fill="#F0BE00" stroke="#181A1F" strokeWidth="1" />
+                      </svg>
+                      <span>{bossLabelText}</span>
+                      <span className="h-[3px] w-4 bg-[#F0BE00]" style={{ transform: 'skewX(-24deg)' }} />
                     </div>
                     <div className="grid grid-cols-3 items-stretch gap-1.5">
                       {bossChoices.map((rid) => {
@@ -835,31 +1368,52 @@ export function RewardModal({
                             type="button"
                             data-boss-relic-option={rid}
                             onClick={() => onPickBossRelic?.(rid)}
-                            className="flex min-h-[118px] min-w-0 cursor-pointer flex-col items-start border-[1.5px] border-[#181A1F] bg-[#FFFDF8] p-1.5 text-left"
+                            className="flex min-h-[118px] min-w-0 cursor-pointer text-left"
                           >
-                            <div className="flex w-full items-center justify-between gap-1">
-                              <RelicBadge relicId={br.id} size={22} showTooltip={false} />
-                              <span
-                                className="shrink-0 border px-1 font-mono-ui text-[7px] font-black"
-                                style={{ backgroundColor: bp.bg, color: bp.text, borderColor: bp.border }}
-                              >
-                                {ui.relicRarities[br.rarity]}
-                              </span>
-                            </div>
-                            <div className="mt-1 text-[10.5px] font-black leading-[1.15] text-[#181A1F]">
-                              {br.name}
-                            </div>
-                            <p className="mt-1 text-[9.5px] leading-[1.28] text-[#4A4F5A]">
-                              {br.description}
-                            </p>
+                            <ArkFrame
+                              chamfer={{ tl: 8, tr: 3, br: 8, bl: 3 }}
+                              fill="#FFFDF8"
+                              stroke="#181A1F"
+                              strokeWidth={1.6}
+                              cornerAccent="yellow-br"
+                              strokeOnTop
+                              className="h-full w-full"
+                            >
+                              <div className="flex h-full w-full flex-col items-start p-1.5">
+                                <div className="flex w-full items-center justify-between gap-1">
+                                  <RelicBadge relicId={br.id} size={22} showTooltip={false} />
+                                  <span
+                                    className="shrink-0 px-1.5 font-mono-ui text-[7px] font-black"
+                                    style={{
+                                      backgroundColor: bp.bg,
+                                      color: bp.text,
+                                      border: `1px solid ${bp.border}`,
+                                      clipPath: 'polygon(3px 0, 100% 0, calc(100% - 3px) 100%, 0 100%)',
+                                    }}
+                                  >
+                                    {ui.relicRarities[br.rarity]}
+                                  </span>
+                                </div>
+                                <div className="mt-1 text-[10.5px] font-black leading-[1.15] text-[#181A1F]">
+                                  {br.name}
+                                </div>
+                                <p className="mt-1 text-[9.5px] leading-[1.28] text-[#3F4450]">
+                                  {br.description}
+                                </p>
+                              </div>
+                            </ArkFrame>
                           </button>
                         );
                       })}
                     </div>
                   </>
                 ) : (
-                  <div className="flex h-7 items-center justify-center border border-[#181A1F] bg-[#FEF9C3] px-2 text-[10px] font-bold text-[#B91C1C]">
-                    {bossLabelText}
+                  <div
+                    className="flex h-7 items-center justify-center gap-1.5 bg-[#181A1F] px-3 text-[10px] font-bold text-[#F0BE00]"
+                    style={{ clipPath: 'polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%)' }}
+                  >
+                    <Check size={11} strokeWidth={3} />
+                    <span>{bossLabelText}</span>
                   </div>
                 )}
               </div>
@@ -915,13 +1469,37 @@ export function RewardModal({
                     {directReturnLabel}
                   </FlatRewardButton>
                 </div>
+              ) : isVoluntaryBossRarityElite && relic ? (
+                <div className="flex w-full flex-col items-center gap-2">
+                  {renderDoneHint()}
+                  <div data-primary-cta className="flex w-full flex-col gap-2">
+                    <FlatRewardButton
+                      fill="#F0BE00"
+                      textColor="#181A1F"
+                      onClick={onClaimRelic}
+                      className="h-11 w-full"
+                      contentClassName="flex h-full w-full items-center justify-center whitespace-normal px-3 text-center text-xs font-black"
+                    >
+                      {isEn ? `▸ Claim "${relic.name}"` : `▸ 拾取「${relic.name}」`}
+                    </FlatRewardButton>
+                    <FlatRewardButton
+                      fill="#5C6D82"
+                      textColor="#FFFDF8"
+                      onClick={onContinue}
+                      className="h-10 w-full"
+                      contentClassName="flex h-full w-full items-center justify-center whitespace-normal px-3 text-center text-[11.5px] font-black"
+                    >
+                      {isEn ? 'Forfeit Plugin & Return →' : '放弃插件并返回路线 →'}
+                    </FlatRewardButton>
+                  </div>
+                </div>
               ) : (
                 <div className="flex w-full flex-col items-center gap-2">
                   {renderDoneHint()}
                   <div data-primary-cta className="w-full">
                     <FlatRewardButton
-                      fill="#0D9488"
-                      textColor="#FFFDF8"
+                      fill={isUnclaimedEliteRelic ? '#F0BE00' : '#0D9488'}
+                      textColor={isUnclaimedEliteRelic ? '#181A1F' : '#FFFDF8'}
                       onClick={onContinue}
                       className="h-11 w-full"
                       contentClassName="flex h-full w-full items-center justify-center whitespace-normal px-3 text-center text-xs font-black"

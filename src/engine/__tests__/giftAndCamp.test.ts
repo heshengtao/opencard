@@ -456,9 +456,21 @@ describe('Gift cards (kind=gift) — catalog, shop shelf & permanent consumable 
       const filePath = path.join(artDir, `${id}.webp`);
       expect(fs.existsSync(filePath), `missing bespoke art file ${filePath}`).toBe(true);
     }
-    expect(
-      fs.existsSync(path.resolve(process.cwd(), 'public/assets/decor/supply_crate_open.webp'))
-    ).toBe(true);
+    for (const crateFile of [
+      'supply_crate.webp',
+      'supply_crate_open.webp',
+      'supply_crate_vault.webp',
+      'supply_crate_vault_open.webp',
+      'supply_crate_obsidian.webp',
+      'supply_crate_obsidian_open.webp',
+      'supply_crate_archive.webp',
+      'supply_crate_archive_open.webp',
+    ]) {
+      expect(
+        fs.existsSync(path.resolve(process.cwd(), 'public/assets/decor', crateFile)),
+        `missing treasure chest art ${crateFile}`
+      ).toBe(true);
+    }
     for (const campFile of ['camp_rest.webp', 'camp_upgrade.webp', 'camp_prune.webp', 'camp_draft.webp']) {
       expect(
         fs.existsSync(path.resolve(process.cwd(), 'public/assets/camp', campFile)),

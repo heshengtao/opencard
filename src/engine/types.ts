@@ -1190,12 +1190,15 @@ export interface ActiveEventState {
   resolvedText?: string;
 }
 
+export type TreasureChestVariant = 'classic' | 'vault' | 'obsidian' | 'archive';
+
 export interface TreasureState {
   opened: boolean;
   relicId?: string;
   gold: number;
   bonusCardDefId?: string;
   isMimic?: boolean;
+  chestVariant?: TreasureChestVariant;
 }
 
 export type AncientPioneerId =

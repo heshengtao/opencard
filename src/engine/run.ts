@@ -66,9 +66,17 @@ import type {
   RunQuestTrigger,
   RunState,
   ShopState,
+  TreasureChestVariant,
   TokenMatchState,
   TokenMatchTile,
 } from './types';
+
+export const TREASURE_CHEST_VARIANTS: TreasureChestVariant[] = [
+  'classic',
+  'vault',
+  'obsidian',
+  'archive',
+];
 
 export const SAVE_KEY = 'opencard_run_save_v4';
 
@@ -1260,12 +1268,16 @@ export function enterMapNode(
     next.rngState = mimicRoll.state;
     const isMimic = mimicRoll.value < 0.25;
 
+    const chestPick = pickOneDeterministic(TREASURE_CHEST_VARIANTS, next.rngState);
+    next.rngState = chestPick.state;
+
     next.treasure = {
       opened: false,
       relicId,
       gold,
       bonusCardDefId,
       isMimic,
+      chestVariant: chestPick.item,
     };
     next.phase = 'treasure';
     return next;
@@ -2352,7 +2364,15 @@ function transitionToWarpPhase(
       next.rngState = rolled.state;
       bonusCardDefId = rolled.choices[0];
     }
-    next.treasure = { opened: false, relicId: rp.relicId, gold, bonusCardDefId };
+    const chestPick = pickOneDeterministic(TREASURE_CHEST_VARIANTS, next.rngState);
+    next.rngState = chestPick.state;
+    next.treasure = {
+      opened: false,
+      relicId: rp.relicId,
+      gold,
+      bonusCardDefId,
+      chestVariant: chestPick.item,
+    };
     next.phase = 'treasure';
     return next;
   }
