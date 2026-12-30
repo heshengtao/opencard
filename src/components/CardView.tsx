@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
+import { AFFIXES } from '../engine/data/affixes';
 import { extractReferencedCards, resolveCard } from '../engine/data/cards';
 import { CUSTOM_CARD_ART_IDS } from '../engine/data/customCardArt';
 import { extractCardKeywords, tokenizeDescription } from '../engine/data/keywords';
@@ -343,28 +344,22 @@ function CostBadge({
 }
 
 interface CardStatusBadgeInfo {
-  id:
-    | 'open'
-    | 'perm_open'
-    | 'think_ready'
-    | 'discounted'
-    | 'cost_increased'
-    | 'double_effect'
-    | 'innate'
-    | 'gpl_finisher'
-    | 'live_mirror'
-    | 'temp_archive';
+  id: string;
   badge: string;
   title: string;
   accent: string;
   description: string;
+  gradient?: string;
+  borderColor?: string;
+  textColor?: string;
+  barcodeColor?: string;
 }
 
 /**
  * Reusable holographic die-cut adhesive vinyl barcode sticker (modeled 1:1 on the `开源` sticker)
- * for card effects such as `×2`, `系统`, `0费·终结`, `镜像`, and `临时`.
+ * for card effects & universal affixes (`×2`, `∞槽`, `系统`, `0费·终结`, `镜像`, `临时`, etc.).
  */
-function VinylHoloSticker({
+export function VinylHoloSticker({
   statusId,
   badge,
   gradient,
@@ -373,7 +368,7 @@ function VinylHoloSticker({
   barcodeColor,
   rotate = -4,
 }: {
-  statusId: CardStatusBadgeInfo['id'];
+  statusId: string;
   badge: string;
   gradient: string;
   borderColor: string;
@@ -438,7 +433,20 @@ function VinylHoloSticker({
  * Tactile die-cut adhesive vinyl sticker / index tab affixed to the outer top rim of a card
  * (1:1 modeled on v4_06_card_status_stickers.png — zero overlap with the card illustration!).
  */
-function CardStatusSticker({ status }: { status: CardStatusBadgeInfo }) {
+function CardStatusSticker({ status, rotate }: { status: CardStatusBadgeInfo; rotate?: number }) {
+  if (status.gradient && status.borderColor && status.textColor && status.barcodeColor) {
+    return (
+      <VinylHoloSticker
+        statusId={status.id}
+        badge={status.badge}
+        gradient={status.gradient}
+        borderColor={status.borderColor}
+        textColor={status.textColor}
+        barcodeColor={status.barcodeColor}
+        rotate={rotate ?? -4}
+      />
+    );
+  }
   if (status.id === 'double_effect') {
     return (
       <VinylHoloSticker
@@ -749,10 +757,28 @@ export function CardView({
   const keywords = extractCardKeywords(resolved, localizedKeywords, isEn);
   const referencedCards = showKeywords ? extractReferencedCards(resolved, cardNameToId) : [];
 
-  // Runtime card states rendered as tactile outer-edge stickers + concise hover tooltips!
+  // Runtime card states & universal affix stickers rendered along outer top rim (1-3) + cascading right edge (4+)!
   const cardStatuses: CardStatusBadgeInfo[] = [];
 
-  if (resolved.doubleEffect) {
+  for (const afId of resolved.affixes ?? []) {
+    const af = AFFIXES[afId];
+    if (!af) continue;
+    const isDouble = afId === 'affix_double';
+    const isInnate = afId === 'affix_system';
+    cardStatuses.push({
+      id: isDouble ? 'double_effect' : isInnate ? 'innate' : afId,
+      badge: isEn ? af.badgeEn : af.badge,
+      title: isEn ? af.nameEn : af.name,
+      accent: af.accent,
+      description: isEn ? af.descriptionEn : af.description,
+      gradient: af.gradient,
+      borderColor: af.borderColor,
+      textColor: af.textColor,
+      barcodeColor: af.barcodeColor,
+    });
+  }
+
+  if (resolved.doubleEffect && !cardStatuses.some((s) => s.id === 'double_effect')) {
     cardStatuses.push({
       id: 'double_effect',
       badge: ui.card.stickerDouble,
@@ -778,7 +804,7 @@ export function CardView({
       description: ui.card.stickerTempArchiveDesc,
     });
   }
-  if (resolved.forceInnate) {
+  if (resolved.forceInnate && !cardStatuses.some((s) => s.id === 'innate')) {
     cardStatuses.push({
       id: 'innate',
       badge: ui.card.stickerInnate,
@@ -974,32 +1000,40 @@ export function CardView({
                 }}
                 className="h-full w-full object-cover"
               />
-              {(resolved.doubleEffect || resolved.openSourced || thinkReady || cardStatuses.length > 0) && (
+              {(resolved.affixes.length > 0 || resolved.doubleEffect || resolved.openSourced || thinkReady || cardStatuses.length > 0) && (
                 <span
                   className="absolute right-0.5 top-0.5 px-1 py-[1px] font-mono-ui text-[8px] font-black text-white"
                   style={{
-                    backgroundColor: resolved.doubleEffect
-                      ? '#D97706'
-                      : resolved.openSourced
-                        ? '#0284C7'
-                        : resolved.gplFreeFinisher
-                          ? '#DC2626'
-                          : resolved.isLiveMirror
-                            ? '#7C3AED'
-                            : resolved.forceInnate
-                              ? '#4F46E5'
-                              : isDiscounted
-                                ? '#047857'
-                                : isCostIncreased
-                                  ? '#B91C1C'
-                                  : '#B45309',
+                    backgroundColor: resolved.affixes.includes('affix_overclock_limit')
+                      ? '#181A1F'
+                      : resolved.doubleEffect
+                        ? '#D97706'
+                        : resolved.openSourced
+                          ? '#0284C7'
+                          : resolved.gplFreeFinisher
+                            ? '#DC2626'
+                            : resolved.isLiveMirror
+                              ? '#7C3AED'
+                              : resolved.forceInnate
+                                ? '#4F46E5'
+                                : cardStatuses[0]?.accent
+                                  ? cardStatuses[0].accent
+                                  : isDiscounted
+                                    ? '#047857'
+                                    : isCostIncreased
+                                      ? '#B91C1C'
+                                      : '#B45309',
                   }}
                 >
-                  {resolved.doubleEffect
-                    ? ui.card.stickerDouble
-                    : resolved.openSourced
-                      ? ui.card.stickerOpen
-                      : cardStatuses[0]?.badge}
+                  {resolved.affixes.includes('affix_overclock_limit')
+                    ? `∞·${resolved.affixes.length}`
+                    : resolved.affixes.length > 1
+                      ? `${cardStatuses[0]?.badge}+${resolved.affixes.length - 1}`
+                      : resolved.doubleEffect
+                        ? ui.card.stickerDouble
+                        : resolved.openSourced
+                          ? ui.card.stickerOpen
+                          : cardStatuses[0]?.badge}
                 </span>
               )}
             </div>
@@ -1460,14 +1494,24 @@ export function CardView({
           </svg>
         </div>
 
-        {/* TACTILE OUTER-EDGE STATUS STICKER TABS (Protrude cleanly along top rim — ZERO art overlap!) */}
+        {/* TACTILE OUTER-EDGE STATUS & AFFIX STICKER TABS (1–3 along top rim; 4+ cascade down right edge!) */}
         {cardStatuses.length > 0 && (
           <div
             data-card-status-zone="true"
-            className="pointer-events-none absolute -top-[24px] left-[46px] right-[-6px] z-30 flex flex-wrap items-end justify-end gap-1.5"
+            className="pointer-events-none absolute -top-[24px] left-[46px] right-[-6px] z-30 flex flex-nowrap items-end justify-end gap-1"
           >
-            {cardStatuses.map((st) => (
-              <CardStatusSticker key={st.id} status={st} />
+            {cardStatuses.slice(0, 3).map((st, i) => (
+              <CardStatusSticker key={st.id} status={st} rotate={i % 2 === 0 ? -4 : 3} />
+            ))}
+          </div>
+        )}
+        {cardStatuses.length > 3 && (
+          <div
+            data-card-side-status-zone="true"
+            className="pointer-events-none absolute -right-[22px] top-[26px] z-30 flex flex-col items-end gap-1"
+          >
+            {cardStatuses.slice(3).map((st, i) => (
+              <CardStatusSticker key={st.id} status={st} rotate={i % 2 === 0 ? 5 : -4} />
             ))}
           </div>
         )}

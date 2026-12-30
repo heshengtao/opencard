@@ -217,6 +217,7 @@ function specToResolvedCard(spec: StudioCardSpec, upgraded: boolean): ResolvedCa
     openSourced: false,
     permanentOpenSourced: false,
     tempDiscounted: false,
+    affixes: [],
   };
 }
 

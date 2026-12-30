@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowRight, Trash2, X } from 'lucide-react';
+import { AFFIXES, canAttachAffixToCard } from '../engine/data/affixes';
 import { RELIC_RARITY_COLOR } from '../engine/data/relics';
 import { getShopItemPrice, isShopNextItemFree } from '../engine/run';
 import { extractReferencedCards } from '../engine/data/cards';
@@ -10,7 +11,7 @@ import { useI18n } from '../i18n';
 import { assetUrl } from '../ui/assetUrl';
 import { useViewportSize } from '../ui/useViewportSize';
 import { ArkFrame } from './ArkShapes';
-import { CardView } from './CardView';
+import { CardView, VinylHoloSticker } from './CardView';
 import { CardSelectView } from './CardSelectView';
 import { ShardIcon, V2FloorRings, V2GeometricBackdrop } from './EditorialDecor';
 import { FitStage } from './FitStage';
@@ -83,6 +84,7 @@ export function ShopScreen({
   onBuyGift,
   onBuyRelic,
   onPurgeCard,
+  onApplyAffix,
   onLeave,
 }: {
   run: RunState;
@@ -90,11 +92,13 @@ export function ShopScreen({
   onBuyGift: (itemId: string) => void;
   onBuyRelic: (itemId: string) => void;
   onPurgeCard: (cardUid: string) => void;
+  onApplyAffix?: (cardUid: string) => void;
   onLeave: () => void;
 }) {
   const { locale, ui, tRelic, tKeywords, cardNameToId, tCharacter } = useI18n();
   const { width, height, isCompact, isCompactLandscape } = useViewportSize();
   const [purging, setPurging] = useState(false);
+  const [affixing, setAffixing] = useState(false);
   const [inspect, setInspect] = useState<Inspect>(null);
   const [tip, setTip] = useState<{ relicId: string; left: number; top: number } | null>(null);
 
@@ -124,7 +128,45 @@ export function ShopScreen({
     );
   }
 
+  if (affixing && shop.affixOffer && onApplyAffix) {
+    const offer = shop.affixOffer;
+    const afDef = AFFIXES[offer.affixId];
+    const displayAffixPrice = getShopItemPrice(run, offer.price);
+    const eligible = run.deck.filter((c) => canAttachAffixToCard(c, offer.affixId));
+    const afName = locale === 'en' ? afDef.nameEn : afDef.name;
+    const afDesc = locale === 'en' ? afDef.descriptionEn : afDef.description;
+    return (
+      <CardSelectView
+        variant="page"
+        title={ui.shop.affixModalTitle(afName)}
+        enTag="// AFFIX STICKER"
+        subtitle={`${ui.shop.affixModalSub(afDesc)} · ${displayAffixPrice === 0 ? ui.shop.freeTag : ui.shop.priceGold(displayAffixPrice)}`}
+        items={eligible.map((c) => ({ id: c.uid, card: c }))}
+        min={1}
+        max={1}
+        onCancel={() => setAffixing(false)}
+        onConfirm={(ids) => {
+          const uid = ids[0];
+          if (uid) onApplyAffix(uid);
+          setAffixing(false);
+        }}
+      />
+    );
+  }
+
   const isEn = locale === 'en';
+  const affixOffer = shop.affixOffer;
+  const affixDef = affixOffer ? AFFIXES[affixOffer.affixId] : null;
+  const displayAffixPrice = affixOffer ? getShopItemPrice(run, affixOffer.price) : 0;
+  const affixEligibleCount = affixOffer
+    ? run.deck.filter((c) => canAttachAffixToCard(c, affixOffer.affixId)).length
+    : 0;
+  const affixDisabled =
+    !affixOffer ||
+    !onApplyAffix ||
+    affixOffer.used ||
+    run.gold < displayAffixPrice ||
+    affixEligibleCount === 0;
   const cardsLockedByAxiom = run.relics.includes('virus_market_ban');
   const displayPurgePrice = run.freeShopPurgeAvailable ? 0 : shop.purgePrice;
   const giftItems = shop.giftCards ?? [];
@@ -342,6 +384,66 @@ export function ShopScreen({
     </>
   );
 
+  const affixButton = (mobile: boolean) =>
+    affixOffer && affixDef ? (
+      <button
+        type="button"
+        data-shop-affix="true"
+        onClick={() => setAffixing(true)}
+        disabled={affixDisabled}
+        title={isEn ? affixDef.descriptionEn : affixDef.description}
+        className={`touch-safe-button group flex cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${
+          mobile
+            ? 'min-h-[56px] w-full flex-row items-center justify-between gap-3 px-3 py-2'
+            : 'w-full flex-col items-center justify-center gap-1.5 px-3 py-3'
+        }`}
+      >
+        <span className={`flex items-center ${mobile ? 'gap-2 min-w-0' : 'flex-col gap-1.5'}`}>
+          <VinylHoloSticker
+            statusId={affixDef.id}
+            badge={isEn ? affixDef.badgeEn : affixDef.badge}
+            gradient={affixDef.gradient}
+            borderColor={affixDef.borderColor}
+            textColor={affixDef.textColor}
+            barcodeColor={affixDef.barcodeColor}
+            rotate={0}
+          />
+          <span className={`flex min-w-0 flex-col ${mobile ? 'items-start' : 'items-center'}`}>
+            <span className={`${mobile ? 'text-[13px]' : 'text-[12.5px]'} truncate font-black text-[#181A1F]`}>
+              {isEn ? affixDef.nameEn : affixDef.name}
+            </span>
+            <span className="whitespace-nowrap font-mono-ui text-[10px] font-bold text-[#5B606B]">
+              {affixOffer.used ? ui.shop.affixUsedSub : ui.shop.affixBtnTitle}
+            </span>
+          </span>
+        </span>
+        <span
+          className="relative flex shrink-0 items-center justify-center"
+          style={{
+            width: TAG_W,
+            height: TAG_H,
+            backgroundColor: affixOffer.used ? '#94A3B8' : affixDisabled ? '#525866' : '#181A1F',
+            clipPath: 'polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%)',
+          }}
+        >
+          <span className="absolute inset-y-0 left-0 w-1.5 bg-[#7C3AED]" />
+          <span
+            className="flex items-center gap-1 whitespace-nowrap font-display font-bold text-[#FFFDF8]"
+            style={{ fontSize: TAG_F }}
+          >
+            {!affixOffer.used && displayAffixPrice > 0 && <ShardIcon size={Math.round(TAG_F)} />}
+            <span>
+              {affixOffer.used
+                ? ui.shop.purgeUsedBadge
+                : displayAffixPrice === 0
+                  ? ui.shop.freeTag
+                  : displayAffixPrice}
+            </span>
+          </span>
+        </span>
+      </button>
+    ) : null;
+
   const purgeButton = (mobile: boolean) => (
     <button
       type="button"
@@ -351,7 +453,7 @@ export function ShopScreen({
       title={ui.shop.purgeDesc}
       className={`touch-safe-button group flex cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${
         mobile
-          ? 'h-12 w-full flex-row items-center justify-between gap-3 px-3'
+          ? 'min-h-[56px] w-full flex-row items-center justify-between gap-3 px-3 py-2'
           : 'h-full w-full flex-col items-center justify-center gap-2 px-3 py-3'
       }`}
     >
@@ -362,11 +464,11 @@ export function ShopScreen({
         >
           <Trash2 size={mobile ? 17 : 22} strokeWidth={2.2} />
         </span>
-        <span className={`flex flex-col ${mobile ? 'items-start' : 'items-center'}`}>
-          <span className={`${mobile ? 'text-[12px]' : 'text-[14px]'} font-black text-[#181A1F]`}>
+        <span className={`flex min-w-0 flex-col ${mobile ? 'items-start' : 'items-center'}`}>
+          <span className={`${mobile ? 'text-[13px]' : 'text-[14px]'} whitespace-nowrap font-black text-[#181A1F]`}>
             {ui.shop.purgeBtnTitle}
           </span>
-          <span className="font-mono-ui text-[10px] font-bold text-[#5B606B]">{purgeSub}</span>
+          <span className="whitespace-nowrap font-mono-ui text-[10px] font-bold text-[#5B606B]">{purgeSub}</span>
         </span>
       </span>
       <span
@@ -624,7 +726,10 @@ export function ShopScreen({
                     </div>,
                     { className: 'w-full flex-1' }
                   )}
-                  {panel(purgeButton(true), { stroke: '#E04832' })}
+                  <div className="flex w-full flex-col gap-1.5">
+                    {affixOffer && <div className="w-full">{panel(affixButton(true), { stroke: '#7C3AED' })}</div>}
+                    <div className="w-full">{panel(purgeButton(true), { stroke: '#E04832' })}</div>
+                  </div>
                 </div>
               </div>
             ) : (
@@ -636,7 +741,10 @@ export function ShopScreen({
                   </div>
                 )}
                 {lowerRow}
-                {panel(purgeButton(true), { stroke: '#E04832' })}
+                <div className="flex w-full flex-col gap-2">
+                  {affixOffer && <div className="w-full">{panel(affixButton(true), { stroke: '#7C3AED' })}</div>}
+                  <div className="w-full">{panel(purgeButton(true), { stroke: '#E04832' })}</div>
+                </div>
               </div>
             )}
           </FitStage>
@@ -707,7 +815,10 @@ export function ShopScreen({
                   </div>,
                   { className: 'min-w-0 flex-1' }
                 )}
-                {panel(purgeButton(false), { stroke: '#E04832', className: 'w-[162px] shrink-0' })}
+                <div className="flex w-[168px] shrink-0 flex-col gap-2.5">
+                  {affixOffer && panel(affixButton(false), { stroke: '#7C3AED', className: 'w-full' })}
+                  {panel(purgeButton(false), { stroke: '#E04832', className: 'w-full flex-1' })}
+                </div>
               </div>
             </div>
           </div>

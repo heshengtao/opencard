@@ -11,6 +11,12 @@ import {
 } from './battle';
 import { TOTAL_ACTS } from './data/acts';
 import {
+  AFFIXES,
+  attachAffixToCard,
+  canAttachAffixToCard,
+  rollWeightedAffix,
+} from './data/affixes';
+import {
   CARDS,
   COOP_CARD_IDS,
   GIFT_CARD_IDS,
@@ -281,13 +287,21 @@ function addCardToRunDeck(
   run: RunState,
   defId: string,
   upgraded = false,
-  opts?: { fromQuest?: boolean }
+  opts?: { fromQuest?: boolean; affixes?: CardInstance['affixes'] }
 ): RunState {
   const def = getCardDef(defId);
   const hasDuplicate = run.deck.some((c) => c.defId === defId);
   const reviewBonus = hasActiveRunRelic(run, 'cp_code_review') && hasDuplicate;
   const finalUpgraded = upgraded || reviewBonus;
-  const nextDeck = [...run.deck, makeDeckCard(run, defId, finalUpgraded)];
+  let newCard = makeDeckCard(run, defId, finalUpgraded);
+  if (opts?.affixes && opts.affixes.length > 0) {
+    for (const afId of opts.affixes) {
+      if (canAttachAffixToCard(newCard, afId)) {
+        newCard = attachAffixToCard(newCard, afId);
+      }
+    }
+  }
+  const nextDeck = [...run.deck, newCard];
   let maxHp = run.maxHp;
   let hp = run.hp;
   let gold = run.gold + (reviewBonus ? 20 : 0);
@@ -504,7 +518,9 @@ export function resolvePendingRelicDeckPicker(
   const picker = run.pendingRelicDeckPicker;
   let nextDeck = run.deck;
   if (picker.kind === 'grant_innate' && cardUid && run.deck.some((c) => c.uid === cardUid)) {
-    nextDeck = run.deck.map((c) => (c.uid === cardUid ? { ...c, forceInnate: true } : c));
+    nextDeck = run.deck.map((c) =>
+      c.uid === cardUid ? attachAffixToCard(c, 'affix_system') : c
+    );
   }
   return {
     ...run,
@@ -700,6 +716,23 @@ function generateShop(run: RunState): { shop: ShopState; state: number } {
     };
   });
 
+  // Channel A: Shop Affix Sticker Lab (`词条贴纸机`)
+  const affixRoll = rollWeightedAffix(s, [
+    { rarity: 'common', weight: 52 },
+    { rarity: 'rare', weight: 28 },
+    { rarity: 'epic', weight: 13 },
+    { rarity: 'legendary', weight: 5.5 },
+    { rarity: 'mythic', weight: 1.5 },
+  ]);
+  s = affixRoll.state;
+  const affixOffer = affixRoll.affixId
+    ? {
+        affixId: affixRoll.affixId,
+        price: applyPrice(AFFIXES[affixRoll.affixId].shopPrice),
+        used: false,
+      }
+    : undefined;
+
   return {
     shop: {
       cards,
@@ -708,9 +741,54 @@ function generateShop(run: RunState): { shop: ShopState; state: number } {
       purgePrice: run.freeShopPurgeAvailable ? 0 : applyPrice(60),
       purgeUsed: false,
       purchasesThisVisit: 0,
+      affixOffer,
     },
     state: s,
   };
+}
+
+function rollRewardCardAffixes(
+  cardChoices: string[],
+  tier: 'battle' | 'elite' | 'boss',
+  rngState: number
+): { map: Record<string, CardInstance['affixes']>; state: number } {
+  let s = rngState;
+  const chance = tier === 'boss' ? 0.4 : tier === 'elite' ? 0.25 : 0.12;
+  const weights =
+    tier === 'boss'
+      ? [
+          { rarity: 'common' as const, weight: 25 },
+          { rarity: 'rare' as const, weight: 40 },
+          { rarity: 'epic' as const, weight: 22 },
+          { rarity: 'legendary' as const, weight: 10 },
+          { rarity: 'mythic' as const, weight: 3 },
+        ]
+      : tier === 'elite'
+        ? [
+            { rarity: 'common' as const, weight: 45 },
+            { rarity: 'rare' as const, weight: 38 },
+            { rarity: 'epic' as const, weight: 13 },
+            { rarity: 'legendary' as const, weight: 3.5 },
+            { rarity: 'mythic' as const, weight: 0.5 },
+          ]
+        : [
+            { rarity: 'common' as const, weight: 75 },
+            { rarity: 'rare' as const, weight: 22 },
+            { rarity: 'epic' as const, weight: 3 },
+          ];
+  const map: Record<string, CardInstance['affixes']> = {};
+  for (const defId of cardChoices) {
+    const r = nextRand(s);
+    s = r.state;
+    if (r.value >= chance) continue;
+    const probe: CardInstance = { uid: 'probe', defId, upgraded: false };
+    const picked = rollWeightedAffix(s, weights, (id) => canAttachAffixToCard(probe, id));
+    s = picked.state;
+    if (picked.affixId) {
+      map[defId] = [picked.affixId];
+    }
+  }
+  return { map, state: s };
 }
 
 function computeUpgradedChoiceIds(run: RunState, cardChoices: string[]): string[] {
@@ -775,6 +853,8 @@ function buildReward(
         : 'normal';
   const cardRoll = rollCardChoices(run.characterId, s, choiceCount, rollTier);
   s = cardRoll.state;
+  const affixMapRoll = rollRewardCardAffixes(cardRoll.choices, nodeType, s);
+  s = affixMapRoll.state;
 
   let relicId: string | undefined;
   let bossRelicChoices: string[] | undefined;
@@ -836,6 +916,9 @@ function buildReward(
       goldClaimed: false,
       cardChoices: cardRoll.choices,
       upgradedChoiceIds: computeUpgradedChoiceIds(run, cardRoll.choices),
+      cardChoiceAffixes: Object.keys(affixMapRoll.map).length > 0
+        ? (affixMapRoll.map as RewardState['cardChoiceAffixes'])
+        : undefined,
       cardClaimed: false,
       relicId,
       relicClaimed: !relicId && !bossRelicChoices,
@@ -1470,7 +1553,8 @@ export function pickRewardCard(run: RunState, defId: string): RunState {
   if (!run.reward || run.reward.cardClaimed) return run;
   if (!run.reward.cardChoices.includes(defId)) return run;
   const isUpgraded = Boolean(run.reward.upgradedChoiceIds?.includes(defId));
-  let next = addCardToRunDeck(run, defId, isUpgraded);
+  const affixes = run.reward.cardChoiceAffixes?.[defId];
+  let next = addCardToRunDeck(run, defId, isUpgraded, { affixes });
   next.reward = { ...run.reward, cardClaimed: true };
   if (!next.reward.goldClaimed) {
     next.gold += next.reward.gold;
@@ -1562,15 +1646,20 @@ export function rerollRewardCards(run: RunState): RunState {
   const rollTier =
     run.reward.isBossReward || hasComputeTithe ? 'boss' : 'normal';
   const rolled = rollCardChoices(run.characterId, run.rngState, choiceCount, rollTier);
+  const affixRollTier = run.reward.isBossReward || hasComputeTithe ? 'boss' : 'battle';
+  const affixMapRoll = rollRewardCardAffixes(rolled.choices, affixRollTier, rolled.state);
   const nextRemaining = remaining - 1;
   return {
     ...run,
     gold: run.gold - rerollCost,
-    rngState: rolled.state,
+    rngState: affixMapRoll.state,
     reward: {
       ...run.reward,
       cardChoices: rolled.choices,
       upgradedChoiceIds: computeUpgradedChoiceIds(run, rolled.choices),
+      cardChoiceAffixes: Object.keys(affixMapRoll.map).length > 0
+        ? (affixMapRoll.map as RewardState['cardChoiceAffixes'])
+        : undefined,
       rerollsRemaining: nextRemaining,
       rerollUsed: nextRemaining <= 0,
     },
@@ -1737,6 +1826,27 @@ export function buyShopGiftCard(run: RunState, itemId: string): RunState {
     },
     item.defId
   );
+}
+
+export function applyShopAffixToCard(run: RunState, cardUid: string): RunState {
+  const offer = run.shop?.affixOffer;
+  if (!run.shop || !offer || offer.used) return run;
+  const card = run.deck.find((c) => c.uid === cardUid);
+  if (!card || !canAttachAffixToCard(card, offer.affixId)) return run;
+  const price = getShopItemPrice(run, offer.price);
+  if (run.gold < price) return run;
+  return {
+    ...run,
+    gold: run.gold - price,
+    deck: run.deck.map((c) =>
+      c.uid === cardUid ? attachAffixToCard(c, offer.affixId) : c
+    ),
+    shop: {
+      ...run.shop,
+      purchasesThisVisit: (run.shop.purchasesThisVisit ?? 0) + 1,
+      affixOffer: { ...offer, used: true },
+    },
+  };
 }
 
 export function purgeShopCard(run: RunState, cardUid: string): RunState {
@@ -2014,6 +2124,27 @@ export function applyEventOutcomePayload(
   }
   if (payload.transformCards) {
     next = transformDeckCards(next, payload.transformCards);
+  }
+  if (payload.grantRandomAffix) {
+    const count = payload.grantRandomAffix.count ?? 1;
+    const rarities = payload.grantRandomAffix.rarities ?? ['rare', 'epic', 'legendary', 'mythic'];
+    const weights = rarities.map((r) => ({
+      rarity: r,
+      weight: r === 'mythic' ? 3 : r === 'legendary' ? 10 : r === 'epic' ? 25 : r === 'rare' ? 40 : 60,
+    }));
+    for (let i = 0; i < count; i++) {
+      const pickedAffix = rollWeightedAffix(next.rngState, weights);
+      next.rngState = pickedAffix.state;
+      if (!pickedAffix.affixId) break;
+      const afId = pickedAffix.affixId;
+      const eligible = next.deck.filter((c) => canAttachAffixToCard(c, afId));
+      if (eligible.length === 0) continue;
+      const cardPick = pickOneDeterministic(eligible, next.rngState);
+      next.rngState = cardPick.state;
+      next.deck = next.deck.map((c) =>
+        c.uid === cardPick.item.uid ? attachAffixToCard(c, afId) : c
+      );
+    }
   }
   if (payload.removeRandomRareOrEpicCard) {
     const rares = next.deck.filter((c) => {
@@ -2874,15 +3005,21 @@ export function chooseCheckpointOption(
       const chosen =
         (targetUid ? candidates.find((c) => c.uid === targetUid) : undefined) ?? candidates[0];
       if (chosen) {
-        const copy: CardInstance = {
+        let copy: CardInstance = {
           uid: `d_${next.nextUid++}`,
           defId: chosen.defId,
           upgraded: true,
-          costDelta: (chosen.costDelta ?? 0) - 1,
+          costDelta: chosen.costDelta,
           forceInnate: chosen.forceInnate,
           doubleEffect: chosen.doubleEffect,
+          affixes: chosen.affixes ? [...chosen.affixes] : undefined,
           spiritStone: chosen.spiritStone,
         };
+        if (canAttachAffixToCard(copy, 'affix_energy_save')) {
+          copy = attachAffixToCard(copy, 'affix_energy_save');
+        } else {
+          copy.costDelta = (copy.costDelta ?? 0) - 1;
+        }
         next.deck.push(copy);
       }
       break;
@@ -2958,7 +3095,9 @@ export function chooseCheckpointOption(
         (targetUid ? next.deck.find((c) => c.uid === targetUid) : undefined) ?? next.deck[0];
       if (chosen) {
         next.deck = next.deck.map((c) =>
-          c.uid === chosen.uid ? { ...c, upgraded: true, doubleEffect: true } : c
+          c.uid === chosen.uid
+            ? attachAffixToCard({ ...c, upgraded: true }, 'affix_double')
+            : c
         );
       }
       break;
@@ -3004,6 +3143,7 @@ export function chooseCheckpointOption(
           costDelta: c.costDelta,
           forceInnate: c.forceInnate,
           doubleEffect: c.doubleEffect,
+          affixes: c.affixes ? [...c.affixes] : undefined,
           spiritStone: c.spiritStone,
         });
       }

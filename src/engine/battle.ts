@@ -1,4 +1,5 @@
 import { getActDef, getEndlessLoopScaling } from './data/acts';
+import { getEffectiveCardAffixes } from './data/affixes';
 import { CARDS, getCardDef, getRewardPoolForCharacter, resolveCard, RICE_TOKEN_IDS } from './data/cards';
 import { getCharacterDef } from './data/characters';
 import { getEnemyDef, resolveStageBackground } from './data/enemies';
@@ -240,6 +241,7 @@ function addStreamingMirrorToHandMut(
     upgraded: src ? src.upgraded : false,
     costDelta: src?.costDelta,
     doubleEffect: src?.doubleEffect,
+    affixes: src?.affixes?.filter((id) => id !== 'affix_mirror'),
     isLiveMirror: true,
     tempExhaust: true,
   });
@@ -255,6 +257,7 @@ function syncLiveMirrorsInHandMut(player: PlayerState): void {
     c.upgraded = src.upgraded;
     c.costDelta = src.costDelta;
     c.doubleEffect = src.doubleEffect;
+    c.affixes = src.affixes?.filter((id) => id !== 'affix_mirror');
   }
 }
 
@@ -792,6 +795,10 @@ export function getCardEffectiveCost(player: PlayerState, card: ResolvedCard): n
   if (hasActiveRelic(player, 'cp_momentum') && player.cardsPlayedThisTurn === 2) {
     cost = Math.max(0, cost - 1);
   }
+  // N3 Affix (`affix_light_t1`): Turn 1 cost -1 (min 0)
+  if (player.counters.isTurnOne === 1 && card.affixes?.includes('affix_light_t1')) {
+    cost = Math.max(0, cost - 1);
+  }
   if (hasActiveRelic(player, 'cp_zero_fixed_point') && rawBaseCost >= 2) {
     cost += 1;
   }
@@ -1027,6 +1034,12 @@ export function previewCardDamage(
       total += 10;
     }
   }
+  if (hasDmg) {
+    if (card.affixes?.includes('affix_sharp')) total += 3;
+    if (card.affixes?.includes('affix_grow')) {
+      total += player.affixGrowthByUid?.[card.uid] ?? 0;
+    }
+  }
 
   if (hasDmg && (player.elements?.cryo ?? 0) > 0) {
     total = Math.floor(total * 0.5);
@@ -1074,6 +1087,8 @@ function cloneBattle(battle: BattleState): BattleState {
       hand: p.hand.map((c) => ({ ...c })),
       discardPile: p.discardPile.map((c) => ({ ...c })),
       exhaustPile: p.exhaustPile.map((c) => ({ ...c })),
+      affixFirstPlayUsedUids: p.affixFirstPlayUsedUids ? [...p.affixFirstPlayUsedUids] : [],
+      affixGrowthByUid: p.affixGrowthByUid ? { ...p.affixGrowthByUid } : {},
     })),
     enemies: battle.enemies.map((e) => ({
       ...e,
@@ -1573,6 +1588,12 @@ function drawCardsMut(
     player.hand.push(top);
     player.cardsDrawnThisTurn += 1;
     drawn++;
+
+    // N4 Affix (`affix_prefetch`): gain 3 Armor whenever drawn
+    if (getEffectiveCardAffixes(top).includes('affix_prefetch')) {
+      const pGain = gainPlayerBlockMut(battle, player, 3);
+      addEvent(battle, 'player', 'block', `预读 +${pGain}甲`);
+    }
 
     if (top.defId === 'ds_busy_token') {
       drewBusy = true;
@@ -2253,6 +2274,9 @@ export function startBattle(params: StartBattleParams): BattleState {
     persistentTurn1Block: 0,
     turnPlayLocked: false,
     removedRelicsBattle: [],
+    affixFirstPlayUsedUids: [],
+    affixTopDeckUsedThisTurn: false,
+    affixGrowthByUid: {},
     counterCardSources: {},
     counters: { isTurnOne: 1 },
     drawPile: orderedDrawPile,
@@ -2590,7 +2614,7 @@ function executeEffectsPassMut(
           if (i === 0 && revErrorBonus > 0) player.counters.activeErrorBonus = 0;
           if (i === 0 && flatAtkBonus > 0) player.counters.activeFlatAtkBonus = 0;
           dmgDealt += dealDamageToEnemyMut(next, targetEnemy, Math.floor((eff.value + flat) * scaleMult * atkMult) + bonus, {
-            ignoreBlock: Boolean(player.counters.reviewerPierceActive),
+            ignoreBlock: Boolean(player.counters.reviewerPierceActive || player.counters.affixPierceActive),
           }).hpLoss;
         }
         break;
@@ -2602,7 +2626,9 @@ function executeEffectsPassMut(
         if (flatAtkBonus > 0) player.counters.activeFlatAtkBonus = 0;
         for (const e of next.enemies) {
           if (!e.alive) continue;
-          dmgDealt += dealDamageToEnemyMut(next, e, Math.floor((eff.value + flat) * scaleMult * atkMult) + bonus).hpLoss;
+          dmgDealt += dealDamageToEnemyMut(next, e, Math.floor((eff.value + flat) * scaleMult * atkMult) + bonus, {
+            ignoreBlock: Boolean(player.counters.affixPierceActive),
+          }).hpLoss;
         }
         break;
       }
@@ -2613,7 +2639,13 @@ function executeEffectsPassMut(
           const flat = i === 0 && flatAtkBonus > 0 ? flatAtkBonus : 0;
           if (i === 0 && revErrorBonus > 0) player.counters.activeErrorBonus = 0;
           if (i === 0 && flatAtkBonus > 0) player.counters.activeFlatAtkBonus = 0;
-          dmgDealt += dealDamageToRandomEnemyMut(next, Math.floor((eff.value + flat) * scaleMult * atkMult) + bonus);
+          const aliveR = next.enemies.filter((e) => e.alive);
+          if (aliveR.length === 0) break;
+          const pickR = pickOneDeterministic(aliveR, next.rngState);
+          next.rngState = pickR.state;
+          dmgDealt += dealDamageToEnemyMut(next, pickR.item, Math.floor((eff.value + flat) * scaleMult * atkMult) + bonus, {
+            ignoreBlock: Boolean(player.counters.affixPierceActive),
+          }).hpLoss;
         }
         break;
       }
@@ -4547,6 +4579,21 @@ export function playCard(
     addRelicTrigger(next, player, 'cp_moore');
     addEvent(next, 'player', 'spark', `摩尔指数律 ×${m}！`);
   }
+  const cardAffixes = card.affixes ?? [];
+  const hasDirectDmgEff = card.effects.some(
+    (e) => e.type === 'damage' || e.type === 'damage_all' || e.type === 'damage_random'
+  );
+  if (cardAffixes.includes('affix_sharp') && hasDirectDmgEff) {
+    flatAtkBonus += 3;
+  }
+  const affixGrowBonus = cardAffixes.includes('affix_grow')
+    ? (player.affixGrowthByUid?.[inst.uid] ?? 0)
+    : 0;
+  if (affixGrowBonus > 0) {
+    flatAtkBonus += affixGrowBonus;
+    flatBlkBonus += affixGrowBonus;
+  }
+  player.counters.affixPierceActive = cardAffixes.includes('affix_pierce') ? 1 : 0;
   player.counters.activeAttackMult = atkMult;
   player.counters.activeBlockMult = blkMult;
   player.counters.activeFlatAtkBonus = flatAtkBonus;
@@ -4618,12 +4665,167 @@ export function playCard(
   }
   player.counters.activeGradientDmg = 0;
   player.counters.reviewerPierceActive = 0;
+  player.counters.affixPierceActive = 0;
   player.counters.activeScaleMult = 1;
   player.counters.activeAttackMult = 1;
   player.counters.activeBlockMult = 1;
   player.counters.activeFlatAtkBonus = 0;
   player.counters.activeFlatBlockBonus = 0;
   player.counters.activeErrorBonus = 0;
+
+  // ===== Neutral Card Affix Stickers (31-affix catalog) =====
+  if (cardAffixes.length > 0 && next.status === 'ongoing') {
+    const pickAffixEnemy = (): EnemyState | undefined => {
+      if (targetEnemy && targetEnemy.alive) return targetEnemy;
+      const aliveList = next.enemies.filter((e) => e.alive);
+      if (aliveList.length === 0) return undefined;
+      const picked = pickOneDeterministic(aliveList, next.rngState);
+      next.rngState = picked.state;
+      return picked.item;
+    };
+
+    if (cardAffixes.includes('affix_grow')) {
+      if (!player.affixGrowthByUid) player.affixGrowthByUid = {};
+      player.affixGrowthByUid[inst.uid] = affixGrowBonus + 2;
+      addEvent(next, 'player', 'buff', `迭代成长 +${affixGrowBonus + 2}`);
+    }
+    if (cardAffixes.includes('affix_sharp') && !hasDirectDmgEff) {
+      totalDamageDealt += dealDamageToRandomEnemyMut(next, 3);
+    }
+    if (cardAffixes.includes('affix_pierce') && !hasDirectDmgEff) {
+      const pe = pickAffixEnemy();
+      if (pe) {
+        totalDamageDealt += dealDamageToEnemyMut(next, pe, 6, { ignoreBlock: true }).hpLoss;
+      }
+    }
+    if (cardAffixes.includes('affix_fortify')) {
+      const g = gainPlayerBlockMut(next, player, 3);
+      addEvent(next, 'player', 'block', `加厚 +${g}`);
+    }
+    if (cardAffixes.includes('affix_splash')) {
+      for (const e of next.enemies) {
+        if (e.alive) totalDamageDealt += dealDamageToEnemyMut(next, e, 2).hpLoss;
+      }
+    }
+    if (cardAffixes.includes('affix_thorns')) {
+      player.thornsThisTurn += 3;
+      addEvent(next, 'player', 'buff', '反刺 +3');
+    }
+    if (cardAffixes.includes('affix_thermal')) {
+      const te = pickAffixEnemy();
+      if (te) totalDamageDealt += applyElementToEnemyMut(next, te, 'thermal', 1);
+    }
+    if (cardAffixes.includes('affix_cryo')) {
+      const te = pickAffixEnemy();
+      if (te) totalDamageDealt += applyElementToEnemyMut(next, te, 'cryo', 1);
+    }
+    if (cardAffixes.includes('affix_volt')) {
+      const te = pickAffixEnemy();
+      if (te) totalDamageDealt += applyElementToEnemyMut(next, te, 'volt', 1);
+    }
+    if (cardAffixes.includes('affix_virus')) {
+      const te = pickAffixEnemy();
+      if (te) totalDamageDealt += applyElementToEnemyMut(next, te, 'entropy', 1);
+    }
+    if (cardAffixes.includes('affix_expose')) {
+      const te = pickAffixEnemy();
+      if (te) {
+        te.exposeBonus += 1;
+        addEvent(next, te.uid, 'debuff', '暴露 +1');
+      }
+    }
+    if (cardAffixes.includes('affix_focus')) {
+      const te = pickAffixEnemy();
+      if (te) {
+        te.attentionStacks += 1;
+        addEvent(next, te.uid, 'debuff', '注意力 +1');
+      }
+    }
+    if (cardAffixes.includes('affix_cleanse')) {
+      const activeEls = orderedActiveElements(player.elements ?? {});
+      if (activeEls.length > 0 && player.elements) {
+        const ep = pickOneDeterministic(activeEls, next.rngState);
+        next.rngState = ep.state;
+        const left = (player.elements[ep.item] ?? 1) - 1;
+        if (left <= 0) delete player.elements[ep.item];
+        else player.elements[ep.item] = left;
+        addEvent(next, 'player', 'buff', '净化 -1 异常');
+      } else {
+        const g = gainPlayerBlockMut(next, player, 2);
+        addEvent(next, 'player', 'block', `净化 +${g}甲`);
+      }
+    }
+    if (cardAffixes.includes('affix_quick_draw')) {
+      drawCardsMut(next, player, 1);
+    }
+    if (cardAffixes.includes('affix_enchant')) {
+      const te = pickAffixEnemy();
+      if (te) {
+        const ep = pickOneDeterministic(ALL_ELEMENTS, next.rngState);
+        next.rngState = ep.state;
+        totalDamageDealt += applyElementToEnemyMut(next, te, ep.item, 2);
+      }
+    }
+
+    // Once-per-battle-per-card-UID affix triggers (prevents infinite loops!)
+    if (!player.affixFirstPlayUsedUids) player.affixFirstPlayUsedUids = [];
+    const hasOnceAffix = cardAffixes.some(
+      (id) =>
+        id === 'affix_smooth' ||
+        id === 'affix_recharge' ||
+        id === 'affix_vampire' ||
+        id === 'affix_gold_rush' ||
+        id === 'affix_mirror' ||
+        id === 'affix_guardrail' ||
+        id === 'affix_stun'
+    );
+    if (hasOnceAffix && !player.affixFirstPlayUsedUids.includes(inst.uid)) {
+      player.affixFirstPlayUsedUids.push(inst.uid);
+      if (cardAffixes.includes('affix_smooth')) {
+        drawCardsMut(next, player, 1);
+        addEvent(next, 'player', 'buff', '顺滑 +1抽');
+      }
+      if (cardAffixes.includes('affix_recharge')) {
+        player.energy += 1;
+        addEvent(next, 'player', 'spark', '回充 +1算力');
+      }
+      if (cardAffixes.includes('affix_vampire')) {
+        const maxHpEff = getEffectivePlayerMaxHp(player);
+        const healed = Math.min(3, Math.max(0, maxHpEff - player.hp));
+        if (healed > 0) {
+          player.hp += healed;
+          addEvent(next, 'player', 'heal', `吸血 +${healed}`);
+        }
+      }
+      if (cardAffixes.includes('affix_gold_rush')) {
+        next.bonusGoldEarned += 8;
+        addEvent(next, 'player', 'spark', '淘金 +8金');
+      }
+      if (cardAffixes.includes('affix_mirror') && player.hand.length < getMaxHandSize(player)) {
+        player.hand.push({
+          uid: makeUid(next, 'afxm'),
+          defId: card.defId,
+          upgraded: card.upgraded,
+          costDelta: inst.costDelta,
+          affixes: inst.affixes?.filter((id) => id !== 'affix_mirror'),
+          tempCostOverride: 0,
+          tempExhaust: true,
+        });
+        addEvent(next, 'player', 'spark', '镜像衍生！');
+      }
+      if (cardAffixes.includes('affix_guardrail')) {
+        player.negateHits += 1;
+        addEvent(next, 'player', 'buff', '护栏 +1');
+      }
+      if (cardAffixes.includes('affix_stun')) {
+        const se = pickAffixEnemy();
+        if (se) {
+          se.stunned = true;
+          addEvent(next, se.uid, 'debuff', '震荡击晕！');
+        }
+      }
+    }
+  }
 
   // C6 Copyleft Protocol (`cp_gpl_copyleft`): playing the 0-cost finisher locks further plays this turn
   if (inst.gplFreeFinisher) {
@@ -5138,6 +5340,7 @@ export function playCard(
       upgraded: card.upgraded,
       costDelta: inst.costDelta,
       doubleEffect: inst.doubleEffect,
+      affixes: inst.affixes ? [...inst.affixes] : undefined,
     };
     player.lastPlayedCardThisTurn = snapCard;
     player.lastPlayedCardBattle = snapCard;
@@ -5186,6 +5389,11 @@ export function playCard(
   } else if (card.exhaust) {
     player.exhaustPile.push(settledCard);
     totalDamageDealt += triggerArchiveEchoMut(next, player, card.defId);
+  } else if (cardAffixes.includes('affix_top_deck') && !player.affixTopDeckUsedThisTurn) {
+    player.affixTopDeckUsedThisTurn = true;
+    player.drawPile.unshift(settledCard);
+    addCardTransfer(next, 'player', 'draw', card.defId, 'normal', card.upgraded);
+    addEvent(next, 'player', 'buff', `回顶「${card.name}」`);
   } else {
     player.discardPile.push(settledCard);
     player.cardsDiscardedThisTurn += 1;
@@ -6116,6 +6324,7 @@ export function startNextPlayerTurn(battle: BattleState): BattleState {
   player.playedDefIdsThisTurn = [];
   player.batchBusDoubledThisTurn = false;
   player.turnPlayLocked = false;
+  player.affixTopDeckUsedThisTurn = false;
   const prevTurnLastPlayed = player.lastPlayedCardThisTurn;
   player.lastPlayedCardThisTurn = null;
   player.counters.reluAttackDouble = 0;
@@ -6199,6 +6408,7 @@ export function startNextPlayerTurn(battle: BattleState): BattleState {
         upgraded: snap.upgraded,
         costDelta: snap.costDelta,
         doubleEffect: snap.doubleEffect,
+        affixes: snap.affixes ? [...snap.affixes] : undefined,
         tempExhaust: true,
       });
     }
@@ -6224,6 +6434,7 @@ export function startNextPlayerTurn(battle: BattleState): BattleState {
       upgraded: prevTurnLastPlayed.upgraded,
       costDelta: prevTurnLastPlayed.costDelta,
       doubleEffect: prevTurnLastPlayed.doubleEffect,
+      affixes: prevTurnLastPlayed.affixes ? [...prevTurnLastPlayed.affixes] : undefined,
       tempExhaust: true,
     });
     addRelicTrigger(next, player, 'kv_cache');

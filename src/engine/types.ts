@@ -266,6 +266,63 @@ export interface CardDef {
   };
 }
 
+export type AffixRarity = 'mythic' | 'legendary' | 'epic' | 'rare' | 'common';
+
+export type CardAffixId =
+  // Mythic (1)
+  | 'affix_overclock_limit'
+  // Legendary (2)
+  | 'affix_double'
+  | 'affix_zero_cost'
+  // Epic (4)
+  | 'affix_mirror'
+  | 'affix_guardrail'
+  | 'affix_top_deck'
+  | 'affix_stun'
+  // Rare (8)
+  | 'affix_energy_save'
+  | 'affix_quick_draw'
+  | 'affix_recharge'
+  | 'affix_pierce'
+  | 'affix_enchant'
+  | 'affix_vampire'
+  | 'affix_gold_rush'
+  | 'affix_grow'
+  // Common (16)
+  | 'affix_system'
+  | 'affix_retain'
+  | 'affix_light_t1'
+  | 'affix_prefetch'
+  | 'affix_sharp'
+  | 'affix_fortify'
+  | 'affix_splash'
+  | 'affix_thorns'
+  | 'affix_thermal'
+  | 'affix_cryo'
+  | 'affix_volt'
+  | 'affix_virus'
+  | 'affix_expose'
+  | 'affix_focus'
+  | 'affix_cleanse'
+  | 'affix_smooth';
+
+export interface CardAffixDef {
+  id: CardAffixId;
+  rarity: AffixRarity;
+  badge: string;
+  badgeEn: string;
+  name: string;
+  nameEn: string;
+  description: string;
+  descriptionEn: string;
+  gradient: string;
+  borderColor: string;
+  textColor: string;
+  barcodeColor: string;
+  accent: string;
+  shopPrice: number;
+}
+
 export interface CardInstance {
   uid: string;
   defId: string;
@@ -276,8 +333,10 @@ export interface CardInstance {
   forceInnate?: boolean;
   /** Permanent Spirit Stone enchantment (legacy save compatibility). */
   spiritStone?: boolean;
-  /** Permanent ×2 double-effect enchantment (g1_spirit_stone). */
+  /** Permanent ×2 double-effect enchantment (legacy alias synced with affix_double). */
   doubleEffect?: boolean;
+  /** Permanent neutral card affix stickers (default cap 2; unlimited with affix_overclock_limit). */
+  affixes?: CardAffixId[];
   /** Transient battle flag: C6 cp_gpl_copyleft 0-cost card that locks further plays this turn. */
   gplFreeFinisher?: boolean;
   /** Transient battle flag: C5 cp_streaming_cache live mirror that auto-archives at end of turn. */
@@ -324,6 +383,7 @@ export interface ResolvedCard {
   gplFreeFinisher?: boolean;
   isLiveMirror?: boolean;
   tempExhaust?: boolean;
+  affixes: CardAffixId[];
 }
 
 export type RelicRarity = 'starter' | 'common' | 'rare' | 'shop' | 'boss' | 'event' | 'virus';
@@ -765,6 +825,10 @@ export interface PlayerState {
   persistentTurn1Block?: number;
   turnPlayLocked?: boolean;
   removedRelicsBattle?: string[];
+  /** Per-battle affix tracking fields. */
+  affixFirstPlayUsedUids?: string[];
+  affixTopDeckUsedThisTurn?: boolean;
+  affixGrowthByUid?: Record<string, number>;
   /** Last card defId that applied each turn/status counter (for card-art counter badges). */
   counterCardSources?: Record<string, string>;
   /** Extensible numeric state bag reserved for future AI characters & community mods */
@@ -873,6 +937,7 @@ export interface RewardState {
   goldClaimed: boolean;
   cardChoices: string[];
   upgradedChoiceIds?: string[];
+  cardChoiceAffixes?: Record<string, CardAffixId[]>;
   cardClaimed: boolean;
   relicId?: string;
   relicClaimed: boolean;
@@ -907,6 +972,7 @@ export interface ShopState {
   purgeUsed: boolean;
   vipRefineUsed?: boolean;
   purchasesThisVisit?: number;
+  affixOffer?: { affixId: CardAffixId; price: number; used: boolean };
 }
 
 export type EventMiniGameKind = 'token_match' | 'context_21';
@@ -980,6 +1046,7 @@ export interface EventOutcomePayload {
   upgradeRandomCard?: boolean;
   upgradeRandomCardsCount?: number;
   upgradeAllBasics?: boolean;
+  grantRandomAffix?: { rarities?: AffixRarity[]; count?: number };
   duplicateRandomNonStarterCard?: boolean;
   transformRandomBasicCard?: boolean;
   transformCards?: DeckCardTransformSpec;

@@ -99,6 +99,11 @@ export const CONTENT_EN: ContentTranslationPack = {
       en: 'MIRROR',
       description: 'Creates a temporary 0-cost Archive copy for this turn.',
     },
+    affix: {
+      term: 'Affix',
+      en: 'AFFIX',
+      description: 'Universal permanent buff stickers attached to a card rim (default cap 2 unique affixes; Mythic Limitless Overclock removes the cap).',
+    },
     element: {
       term: 'Element',
       en: 'ELEMENTAL',

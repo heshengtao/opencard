@@ -291,7 +291,10 @@ export interface UIMessages {
     title: string;
     tabCards: string;
     tabPlugins: string;
+    tabAffixes: string;
     tabKeywords: string;
+    affixRuleBanner: string;
+    affixRarityLabels: Record<'mythic' | 'legendary' | 'epic' | 'rare' | 'common', string>;
     neutralFilter: string;
     wipNotice: (count: number) => string;
     upgradePreview: string;
@@ -390,6 +393,12 @@ export interface UIMessages {
     freeTag: string;
     innatePickerTitle: string;
     innatePickerSub: string;
+    affixTitle: string;
+    affixBtnTitle: string;
+    affixUsedSub: string;
+    affixModalTitle: (name: string) => string;
+    affixModalSub: (desc: string) => string;
+    affixEmptyDeck: string;
     purgeUsedBadge: string;
     purgeModalTitle: string;
   };
@@ -940,7 +949,16 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       title: '知识库',
       tabCards: '提示词图鉴',
       tabPlugins: '插件',
+      tabAffixes: '词条',
       tabKeywords: '快捷指令',
+      affixRuleBanner: '通用永久增益贴纸 · 每张牌默认最多挂载 2 个不同词条（神话「极限超频」可解除上限）',
+      affixRarityLabels: {
+        mythic: '神话词条',
+        legendary: '传说词条',
+        epic: '史诗词条',
+        rare: '稀有词条',
+        common: '普通词条',
+      },
       neutralFilter: '通用中立',
       wipNotice: (count) => `其余 ${count} 位模型娘施工中`,
       upgradePreview: '精炼预览 +',
@@ -1044,6 +1062,12 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       freeTag: '免费',
       innatePickerTitle: 'System Prompt 置顶夹',
       innatePickerSub: '选择 1 张卡牌永久赋予「系统」（每场战斗必定出现在起手手牌）',
+      affixTitle: '词条贴纸机',
+      affixBtnTitle: '贴附词条',
+      affixUsedSub: '本次集市已贴附',
+      affixModalTitle: (name) => `选择 1 张卡牌贴附「${name}」`,
+      affixModalSub: (desc) => `永久词条 · ${desc}`,
+      affixEmptyDeck: '当前没有可贴附该词条的卡牌',
       purgeUsedBadge: '已用',
       purgeModalTitle: '选择要永久移除的提示词牌',
     },
@@ -1613,7 +1637,16 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       title: 'Compendium',
       tabCards: 'Prompt Cards',
       tabPlugins: 'Plugins',
+      tabAffixes: 'Affixes',
       tabKeywords: 'Commands',
+      affixRuleBanner: 'Universal permanent buff stickers · Default cap 2 unique affixes per card (Mythic Limitless Overclock removes the cap)',
+      affixRarityLabels: {
+        mythic: 'Mythic Affix',
+        legendary: 'Legendary Affixes',
+        epic: 'Epic Affixes',
+        rare: 'Rare Affixes',
+        common: 'Common Affixes',
+      },
       neutralFilter: 'Neutral',
       wipNotice: (count) => `${count} more AI girls WIP`,
       upgradePreview: 'Refined +',
@@ -1718,6 +1751,12 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       freeTag: 'FREE',
       innatePickerTitle: 'System Prompt Pin',
       innatePickerSub: 'Pick 1 card to permanently gain System (starts in every opening hand)',
+      affixTitle: 'Affix Sticker Lab',
+      affixBtnTitle: 'Attach Affix',
+      affixUsedSub: 'Used in this market',
+      affixModalTitle: (name) => `Pick 1 Card for "${name}"`,
+      affixModalSub: (desc) => `Permanent Affix · ${desc}`,
+      affixEmptyDeck: 'No eligible cards can take this affix right now.',
       purgeUsedBadge: 'USED',
       purgeModalTitle: 'Choose a Prompt Card to Purge',
     },

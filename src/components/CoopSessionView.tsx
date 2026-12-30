@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
+  applyShopAffixToCard,
   buyShopCard,
   buyShopGiftCard,
   buyShopRelic,
@@ -307,6 +308,7 @@ export function CoopSessionView({
           onBuyGift={(id) => updateMyNode((r) => buyShopGiftCard(r, id))}
           onBuyRelic={(id) => updateMyNode((r) => buyShopRelic(r, id))}
           onPurgeCard={(uid) => updateMyNode((r) => purgeShopCard(r, uid))}
+          onApplyAffix={(uid) => updateMyNode((r) => applyShopAffixToCard(r, uid))}
           onLeave={finishMyNode}
         />
       );

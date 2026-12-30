@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Box } from 'lucide-react';
+import { AFFIX_RARITY_ORDER, AFFIXES, ALL_AFFIX_IDS } from '../engine/data/affixes';
 import { CARDS } from '../engine/data/cards';
 import { CHARACTER_ORDER, getCharacterDef } from '../engine/data/characters';
 import { RELIC_RARITY_COLOR, RELIC_RARITY_ORDER, RELICS } from '../engine/data/relics';
@@ -7,12 +8,12 @@ import type { CardKind, CardRarity, CharacterId, RelicRarity } from '../engine/t
 import { useI18n } from '../i18n';
 import { ArkFrame, PORTRAIT_CROP } from './ArkShapes';
 import { CardZoomModal } from './CardZoomModal';
-import { CardView } from './CardView';
+import { CardView, VinylHoloSticker } from './CardView';
 import { CropMarks, V2GeometricBackdrop } from './EditorialDecor';
 import { RelicBadge } from './GameArtUI';
 import { SettingsButton } from './SettingsButton';
 
-type Tab = 'cards' | 'relics' | 'keywords';
+type Tab = 'cards' | 'relics' | 'affixes' | 'keywords';
 type OwnerFilter = 'all' | CharacterId | 'neutral';
 
 const RARITY_DOTS: { id: CardRarity; dot: string }[] = [
@@ -229,7 +230,8 @@ function OwnerFilterStrip({
 }
 
 export function KnowledgeBaseScreen({ onBack }: { onBack: () => void }) {
-  const { ui, tCharacter, tRelic, tKeywords } = useI18n();
+  const { locale, ui, tCharacter, tRelic, tKeywords } = useI18n();
+  const isEn = locale === 'en';
   const [tab, setTab] = useState<Tab>('cards');
   const [ownerFilter, setOwnerFilter] = useState<OwnerFilter>('all');
   const [rarityFilter, setRarityFilter] = useState<'all' | CardRarity>('all');
@@ -394,6 +396,7 @@ export function KnowledgeBaseScreen({ onBack }: { onBack: () => void }) {
               [
                 { id: 'cards', label: ui.knowledge.tabCards },
                 { id: 'relics', label: ui.knowledge.tabPlugins },
+                { id: 'affixes', label: ui.knowledge.tabAffixes },
                 { id: 'keywords', label: ui.knowledge.tabKeywords },
               ] as const
             ).map((item) => {
@@ -720,6 +723,66 @@ export function KnowledgeBaseScreen({ onBack }: { onBack: () => void }) {
                 );
               })}
             </div>
+          </div>
+        )}
+
+        {tab === 'affixes' && (
+          <div className="space-y-6 pb-14">
+            <div className="rounded border border-[#7C3AED]/30 bg-[#F5F3FF] px-4 py-2.5 text-[12.5px] font-bold text-[#4C1D95]">
+              {ui.knowledge.affixRuleBanner}
+              <span className="ml-2 font-mono-ui text-[11px] opacity-80">
+                ({ALL_AFFIX_IDS.length})
+              </span>
+            </div>
+            {AFFIX_RARITY_ORDER.map((rarity) => {
+              const items = ALL_AFFIX_IDS.map((id) => AFFIXES[id]).filter((a) => a.rarity === rarity);
+              if (items.length === 0) return null;
+              return (
+                <section key={rarity} className="space-y-3">
+                  <div className="flex items-center justify-between border-b border-[#181A1F]/14 pb-1.5">
+                    <h2 className="m-0 text-[15px] font-black tracking-[0.06em] text-[#181A1F]">
+                      {ui.knowledge.affixRarityLabels[rarity]}
+                    </h2>
+                    <span className="font-mono-ui text-[11px] font-bold text-[#5B606B]">
+                      {items.length}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {items.map((af) => (
+                      <ArkFrame
+                        key={af.id}
+                        chamfer={{ tl: 8, tr: 8, br: 8, bl: 8 }}
+                        fill="#FFFDF8"
+                        stroke={af.borderColor}
+                        strokeWidth={1.5}
+                      >
+                        <div className="flex h-full items-start gap-3 p-3">
+                          <div className="shrink-0 pt-0.5">
+                            <VinylHoloSticker
+                              statusId={af.id}
+                              badge={isEn ? af.badgeEn : af.badge}
+                              gradient={af.gradient}
+                              borderColor={af.borderColor}
+                              textColor={af.textColor}
+                              barcodeColor={af.barcodeColor}
+                              rotate={0}
+                            />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="text-[13.5px] font-black text-[#181A1F]">
+                              {isEn ? af.nameEn : af.name}
+                            </div>
+                            <p className="m-0 mt-1 text-[11.5px] leading-[1.45] text-[#4A4F5A]">
+                              {isEn ? af.descriptionEn : af.description}
+                            </p>
+                          </div>
+                        </div>
+                      </ArkFrame>
+                    ))}
+                  </div>
+                </section>
+              );
+            })}
           </div>
         )}
 

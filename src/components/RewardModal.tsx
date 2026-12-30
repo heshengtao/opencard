@@ -324,6 +324,7 @@ export function RewardModal({
               {rowIds.map((defId) => {
                 const focused = isCardFocused(defId);
                 const upgraded = Boolean(reward.upgradedChoiceIds?.includes(defId));
+                const affixes = reward.cardChoiceAffixes?.[defId];
                 return (
                   <div
                     key={defId}
@@ -335,7 +336,7 @@ export function RewardModal({
                     <div className="relative">
                       <FocusCornerTriangles active={focused} size={9} />
                       <CardView
-                        instance={{ uid: 'rew_' + defId, defId, upgraded }}
+                        instance={{ uid: 'rew_' + defId, defId, upgraded, affixes }}
                         scale={layout.scale}
                         nativeTitle={false}
                         playable
@@ -381,10 +382,12 @@ export function RewardModal({
     typeof document !== 'undefined' &&
     (() => {
       const upgraded = Boolean(reward.upgradedChoiceIds?.includes(inspectCardId));
+      const affixes = reward.cardChoiceAffixes?.[inspectCardId];
       const rawCard = resolveCard({
         uid: `rew_insp_${inspectCardId}`,
         defId: inspectCardId,
         upgraded,
+        affixes,
       });
       const resolved = tCard(rawCard);
       const keywords = extractCardKeywords(resolved, tKeywords(), isEn).slice(0, 3);
@@ -414,7 +417,7 @@ export function RewardModal({
               </button>
             </div>
             <CardView
-              instance={{ uid: `rew_insp_${inspectCardId}`, defId: inspectCardId, upgraded }}
+              instance={{ uid: `rew_insp_${inspectCardId}`, defId: inspectCardId, upgraded, affixes }}
               scale={modalScale}
               playable
               disabled={false}
@@ -671,6 +674,7 @@ export function RewardModal({
                               uid: `rew_${defId}`,
                               defId,
                               upgraded: Boolean(reward.upgradedChoiceIds?.includes(defId)),
+                              affixes: reward.cardChoiceAffixes?.[defId],
                             }}
                             scale={desktopLayout.scale}
                             playable

@@ -1756,6 +1756,7 @@ export const EVENTS: EventDef[] = [
             chancePercent: 65,
             upgradeRandomCardsCount: 2,
             goldDelta: 45,
+            grantRandomAffix: { rarities: ['rare', 'epic', 'legendary', 'mythic'], count: 1 },
             failOutcome: {
               hpDelta: -12,
               removeRandomRareOrEpicCard: true,
@@ -1790,6 +1791,7 @@ export const EVENTS: EventDef[] = [
         maxHpDelta: -4,
         addRandomRareRelic: true,
         upgradeRandomCardsCount: 2,
+        grantRandomAffix: { rarities: ['epic', 'legendary', 'mythic'], count: 1 },
         setFlags: ['matrix_red_pill'],
       },
       {

@@ -23,6 +23,7 @@ import { ShopScreen } from './components/ShopScreen';
 import { TreasureScreen } from './components/TreasureScreen';
 import { useRunChangeEffects } from './components/useRunChangeEffects';
 import {
+  applyShopAffixToCard,
   buyShopCard,
   buyShopGiftCard,
   buyShopRelic,
@@ -93,6 +94,29 @@ function isStudioMode(): boolean {
 function buildDevSandboxRun(): RunState | null {
   if (!import.meta.env.DEV || typeof window === 'undefined') return null;
   const mode = new URLSearchParams(window.location.search).get('sandbox');
+  if (mode === 'shop') {
+    const fresh = createInitialRun('deepseek', 2026);
+    const firstNode = fresh.map.find((n) => n.floor === 1);
+    const originNode = fresh.map.find((n) => n.floor === 0);
+    if (!firstNode || !originNode) return null;
+    const mapped = fresh.map.map((n) =>
+      n.id === originNode.id
+        ? { ...n, nextIds: [firstNode.id] }
+        : n.id === firstNode.id
+          ? { ...n, type: 'shop' as const }
+          : n
+    );
+    return enterMapNode(
+      {
+        ...fresh,
+        gold: 350,
+        relics: ['deep_weights', 'vip_api_key'],
+        currentNodeId: originNode.id,
+        map: mapped,
+      },
+      firstNode.id
+    );
+  }
   if (mode !== 'powers') return null;
   const fresh = createInitialRun('deepseek', 2026);
   const firstNode = fresh.map.find((n) => n.floor === 1);
@@ -713,6 +737,7 @@ function GameApp() {
           onBuyGift={(id) => updateRun((r) => buyShopGiftCard(r, id))}
           onBuyRelic={(id) => updateRun((r) => buyShopRelic(r, id))}
           onPurgeCard={(uid) => updateRun((r) => purgeShopCard(r, uid))}
+          onApplyAffix={(uid) => updateRun((r) => applyShopAffixToCard(r, uid))}
           onLeave={() => updateRun((r) => returnToMap(r))}
         />
       );

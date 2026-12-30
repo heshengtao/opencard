@@ -1,3 +1,4 @@
+import { getEffectiveCardAffixes } from './affixes';
 import type {
   AncientPioneerId,
   CardDef,
@@ -3318,8 +3319,11 @@ export function getCardDef(id: string): CardDef {
 export function resolveCard(inst: CardInstance): ResolvedCard {
   const def = getCardDef(inst.defId);
   const up = inst.upgraded && def.upgrade ? def.upgrade : null;
+  const affixes = getEffectiveCardAffixes(inst);
   const rawBase = up?.cost ?? def.cost;
-  const baseCost = Math.max(0, rawBase + (inst.costDelta ?? 0));
+  const baseCost = affixes.includes('affix_zero_cost')
+    ? 0
+    : Math.max(0, rawBase + (inst.costDelta ?? 0) - (affixes.includes('affix_energy_save') ? 1 : 0));
   const cost = inst.tempCostOverride !== undefined ? inst.tempCostOverride : baseCost;
 
   return {
@@ -3336,8 +3340,8 @@ export function resolveCard(inst: CardInstance): ResolvedCard {
     description: up?.description ?? def.description,
     effects: up?.effects ?? def.effects,
     exhaust: Boolean(inst.tempExhaust || (up?.exhaust ?? def.exhaust ?? false)),
-    retain: up?.retain ?? def.retain ?? false,
-    innate: Boolean(inst.forceInnate || up?.innate || def.innate),
+    retain: Boolean(affixes.includes('affix_retain') || (up?.retain ?? def.retain ?? false)),
+    innate: Boolean(inst.forceInnate || affixes.includes('affix_system') || up?.innate || def.innate),
     unplayable: def.unplayable ?? false,
     upgraded: inst.upgraded,
     isToken: def.isToken ?? false,
@@ -3346,11 +3350,12 @@ export function resolveCard(inst: CardInstance): ResolvedCard {
     openSourced: Boolean(inst.openSourced || inst.permanentOpenSourced),
     permanentOpenSourced: Boolean(inst.permanentOpenSourced),
     tempDiscounted: inst.tempCostOverride !== undefined && inst.tempCostOverride < baseCost,
-    doubleEffect: Boolean(inst.doubleEffect),
-    forceInnate: Boolean(inst.forceInnate),
+    doubleEffect: Boolean(inst.doubleEffect || affixes.includes('affix_double')),
+    forceInnate: Boolean(inst.forceInnate || affixes.includes('affix_system')),
     gplFreeFinisher: Boolean(inst.gplFreeFinisher),
     isLiveMirror: Boolean(inst.isLiveMirror),
     tempExhaust: Boolean(inst.tempExhaust),
+    affixes,
   };
 }
 

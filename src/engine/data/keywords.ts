@@ -171,6 +171,15 @@ export const KEYWORDS: KeywordDef[] = [
     colorDark: '#C4B5FD',
     description: '生成 1 张本回合 0 费且归档的临时复制品。',
   },
+  {
+    id: 'affix',
+    term: '词条',
+    en: 'AFFIX',
+    owner: 'neutral',
+    colorLight: '#7C3AED',
+    colorDark: '#C4B5FD',
+    description: '贴附在卡牌右上角的通用永久增益贴纸，每张牌默认最多挂载 2 个不同词条；神话词条「极限超频」可解除上限。',
+  },
   // ===== 四象机房元素异常（全部为纯负面 Debuff · 敌我对称）=====
   {
     id: 'element',
