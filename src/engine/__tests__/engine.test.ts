@@ -2137,7 +2137,7 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     const afterKill = playCard(pB, 'pl_atk', pB.enemies[0].uid).battle;
     expect(afterKill.players[0].counters.reviewerMaxHpBonus).toBe(2);
 
-    // Test rice_ladle every 2nd rice + archive_capacitor (the first draw of the turn pulls from discard pile)
+    // Test rice_ladle every 2nd rice + archive_capacitor (in-turn draws stay on the draw pile; GC only changes even-turn opening hands)
     let r2: typeof pB = {
       ...pB,
       enemies: [{ ...pB.enemies[0], hp: 90, block: 0, currentIntent: { type: 'attack' as const, value: 25, label: '重击' } }],
@@ -2150,14 +2150,16 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
           energy: 2,
           firstAttackUsedBattle: true,
           midTurnDrawPhase: true,
-          gcDiscardDrawUsedThisTurn: false,
           discardPile: [{ uid: 'disc_only', defId: 'ds_deep_dive', upgraded: false }],
         },
       ],
     };
+    const topDrawUid = r2.players[0].drawPile[0]?.uid;
     r2 = playCard(r2, 'pl_r1', r2.enemies[0].uid).battle;
-    r2 = playCard(r2, 'pl_r2', r2.enemies[0].uid).battle; // 2nd rice -> rice_ladle draws 1 from discardPile!
-    expect(r2.players[0].hand.some((c) => c.uid === 'disc_only')).toBe(true);
+    r2 = playCard(r2, 'pl_r2', r2.enemies[0].uid).battle; // 2nd rice -> rice_ladle draws 1 from the draw pile
+    expect(r2.players[0].hand.some((c) => c.uid === topDrawUid)).toBe(true);
+    expect(r2.players[0].hand.some((c) => c.uid === 'disc_only')).toBe(false);
+    expect(r2.players[0].discardPile.some((c) => c.uid === 'disc_only')).toBe(true);
     expect(r2.players[0].block).toBe(0);
     r2 = playCard(r2, 'pl_r3', r2.enemies[0].uid).battle;
     expect(r2.enemies[0].hp).toBe(90 - 4 - 4 - 4);

@@ -171,7 +171,7 @@ export const RELICS: Record<string, RelicDef> = {
   archive_capacitor: {
     id: 'archive_capacitor',
     name: 'GC 垃圾回收器',
-    description: '每回合摸的第一张牌改为从弃牌堆获取（弃牌堆为空时正常摸牌）。',
+    description: '偶数回合的起手手牌改为从弃牌堆摸牌，回合内的摸牌仍从抽牌堆摸牌。',
     rarity: 'rare',
     motif: 'battery',
   },

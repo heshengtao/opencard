@@ -1764,7 +1764,8 @@ function triggerArchiveEchoMut(
 function drawCardsMut(
   battle: BattleState,
   player: PlayerState,
-  count: number
+  count: number,
+  opts?: { openingFromDiscard?: boolean }
 ): { drawn: number; drewBusy: boolean; busyCount: number } {
   let drawn = 0;
   let drewBusy = false;
@@ -1823,17 +1824,14 @@ function drawCardsMut(
       }
     }
 
-    // P7 GC Garbage Collector (`archive_capacitor`): the first card drawn each turn comes from the discard pile.
-    // The effect triggers once per turn; if the discard pile is empty the draw falls back to the draw pile.
+    // P7 GC Garbage Collector (`archive_capacitor`): even-turn opening hands are drawn from the discard pile.
+    // In-turn draws (and odd-turn opening hands) still come from the draw pile.
     let top: CardInstance | undefined;
-    if (hasActiveRelic(player, 'archive_capacitor') && !player.gcDiscardDrawUsedThisTurn) {
-      player.gcDiscardDrawUsedThisTurn = true;
-      if (player.discardPile.length > 0) {
-        top = player.discardPile.pop();
-        if (top) {
-          addRelicTrigger(battle, player, 'archive_capacitor');
-          addCardTransfer(battle, 'discard', 'hand', top.defId, 'normal', top.upgraded);
-        }
+    if (opts?.openingFromDiscard && player.discardPile.length > 0) {
+      top = player.discardPile.pop();
+      if (top) {
+        addRelicTrigger(battle, player, 'archive_capacitor');
+        addCardTransfer(battle, 'discard', 'hand', top.defId, 'normal', top.upgraded);
       }
     }
     if (!top) {
@@ -2625,7 +2623,6 @@ export function startBattle(params: StartBattleParams): BattleState {
     axiomFirstSkillUsedThisTurn: false,
     proxyGoldPool: params.gold ?? 0,
     midTurnDrawPhase: false,
-    gcDiscardDrawUsedThisTurn: false,
     lastPlayedCardThisTurn: null,
     lastPlayedCardBattle: null,
     playedDefIdsThisTurn: [],
@@ -7029,7 +7026,6 @@ export function startNextPlayerTurn(battle: BattleState): BattleState {
   player.axiomFirstAtkUsedThisTurn = false;
   player.axiomFirstSkillUsedThisTurn = false;
   player.midTurnDrawPhase = false;
-  player.gcDiscardDrawUsedThisTurn = false;
   player.playedDefIdsThisTurn = [];
   player.batchBusDoubledThisTurn = false;
   player.turnPlayLocked = false;
@@ -7155,7 +7151,9 @@ export function startNextPlayerTurn(battle: BattleState): BattleState {
       (backpropTriggered ? 1 : 0) -
       drawPenalty;
     nextDrawCount = Math.max(1, nextDrawCount);
-    drawCardsMut(next, player, nextDrawCount);
+    // P7 GC Garbage Collector (`archive_capacitor`): even-numbered turns open with a hand drawn from the discard pile.
+    const openingFromDiscard = hasActiveRelic(player, 'archive_capacitor') && next.turn % 2 === 0;
+    drawCardsMut(next, player, nextDrawCount, { openingFromDiscard });
   }
   // Apply turn-start boss hand tags (CloseAI Paid Trial & HAL-9000 Chip 1 Door Lock)
   applyTurnStartBossHandTagsMut(next, player);

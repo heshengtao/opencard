@@ -242,8 +242,8 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     archive_capacitor: {
       name: 'GC Garbage Collector',
-      description: 'The first card you draw each turn is taken from your discard pile instead (draw normally if it is empty).',
-      shortTag: '1st Draw Each Turn: From Discard',
+      description: 'On even-numbered turns, your opening hand is drawn from your discard pile instead. In-turn draws still come from your draw pile.',
+      shortTag: 'Even Turn Opening: From Discard',
     },
     prompt_metronome: {
       name: 'Token Metronome',

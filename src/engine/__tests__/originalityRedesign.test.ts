@@ -174,7 +174,7 @@ describe('User-specified P1-P16 & C1-C10 redesign suite', () => {
     expect(duped.deck.length).toBe(beforeLen * 2);
   });
 
-  it('P7 archive_capacitor takes only the first drawn card of each turn from discard & P8 reflect_mirror deals 3 dmg on status inject', () => {
+  it('P7 archive_capacitor draws even-turn opening hands from discard while in-turn draws stay on the draw pile & P8 reflect_mirror deals 3 dmg on status inject', () => {
     const base = startBattle({
       seed: 107, rngState: 107, nodeType: 'battle', characterId: 'deepseek',
       hp: 76, maxHp: 76, baseEnergy: 3,
@@ -185,60 +185,81 @@ describe('User-specified P1-P16 & C1-C10 redesign suite', () => {
       relics: ['archive_capacitor', 'reflect_mirror'],
       enemyDefIds: ['overfit_sentinel'],
     });
-    // The opening hand's first draw already used this turn's discard draw.
-    expect(base.players[0].gcDiscardDrawUsedThisTurn).toBe(true);
+    // Turn 1 (odd) opens from the draw pile as usual.
+    expect(base.turn).toBe(1);
+    expect(base.players[0].hand.every((c) => c.uid.startsWith('u_'))).toBe(true);
 
-    // A later draw in the same turn must come from the draw pile, not the discard pile.
-    let b: typeof base = {
-      ...base,
-      enemies: [{ ...base.enemies[0], block: 0, traits: [], currentIntent: { type: 'defend', value: 0, label: 'idle' } }],
-      players: [{
-        ...base.players[0],
-        energy: 3,
-        hand: [{ uid: 'refill_a', defId: 'ds_rice_refill', upgraded: false }],
-        drawPile: [{ uid: 'draw_top', defId: 'ds_deep_dive', upgraded: false }],
-        discardPile: [{ uid: 'disc_top', defId: 'ds_deep_dive', upgraded: false }],
-      }],
-    };
-    b = playCard(b, 'refill_a').battle;
-    expect(b.players[0].hand.some((c) => c.uid === 'draw_top')).toBe(true);
-    expect(b.players[0].hand.some((c) => c.uid === 'disc_top')).toBe(false);
-    expect(b.players[0].discardPile.some((c) => c.uid === 'disc_top')).toBe(true);
-
-    // Next turn: the first drawn card is taken from the discard pile.
-    let nextTurn: typeof base = {
+    // Turn 2 (even): the entire opening hand comes from the discard pile, top card first.
+    let turn2: typeof base = {
       ...base,
       enemies: [{ ...base.enemies[0], block: 0, traits: [], currentIntent: { type: 'defend', value: 0, label: 'idle' } }],
       players: [{
         ...base.players[0],
         hand: [],
         drawPile: makeDeck(['ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap']),
-        discardPile: [{ uid: 'disc_marker', defId: 'ds_deep_dive', upgraded: false }],
+        discardPile: [
+          { uid: 'disc_1', defId: 'ds_deep_dive', upgraded: false },
+          { uid: 'disc_2', defId: 'ds_deep_dive', upgraded: false },
+          { uid: 'disc_3', defId: 'ds_deep_dive', upgraded: false },
+          { uid: 'disc_4', defId: 'ds_deep_dive', upgraded: false },
+          { uid: 'disc_5', defId: 'ds_deep_dive', upgraded: false },
+        ],
       }],
     };
-    nextTurn = endPlayerTurn(nextTurn);
-    expect(nextTurn.players[0].hand[0]?.uid).toBe('disc_marker');
-    expect(nextTurn.players[0].gcDiscardDrawUsedThisTurn).toBe(true);
+    turn2 = endPlayerTurn(turn2);
+    expect(turn2.turn).toBe(2);
+    expect(turn2.players[0].hand.map((c) => c.uid)).toEqual(['disc_5', 'disc_4', 'disc_3', 'disc_2', 'disc_1']);
+    expect(turn2.players[0].drawPile.length).toBe(5);
 
-    // ...and only once: a later draw that turn is back to the draw pile.
+    // In-turn draws on an even turn still come from the draw pile.
+    const topDrawUid = turn2.players[0].drawPile[0].uid;
     let midTurn2: typeof base = {
-      ...nextTurn,
+      ...turn2,
       players: [{
-        ...nextTurn.players[0],
+        ...turn2.players[0],
         hand: [{ uid: 'refill_b', defId: 'ds_rice_refill', upgraded: false }],
-        drawPile: [
-          { uid: 'draw_turn2', defId: 'ds_deep_dive', upgraded: false },
-          ...nextTurn.players[0].drawPile,
-        ],
-        discardPile: [
-          ...nextTurn.players[0].discardPile,
-          { uid: 'disc_turn2', defId: 'ds_deep_dive', upgraded: false },
-        ],
+        discardPile: [{ uid: 'disc_turn2', defId: 'ds_deep_dive', upgraded: false }],
       }],
     };
     midTurn2 = playCard(midTurn2, 'refill_b').battle;
-    expect(midTurn2.players[0].hand.some((c) => c.uid === 'draw_turn2')).toBe(true);
+    expect(midTurn2.players[0].hand.some((c) => c.uid === topDrawUid)).toBe(true);
     expect(midTurn2.players[0].hand.some((c) => c.uid === 'disc_turn2')).toBe(false);
+    expect(midTurn2.players[0].discardPile.some((c) => c.uid === 'disc_turn2')).toBe(true);
+
+    // Turn 3 (odd) opens from the draw pile again, leaving the discard pile untouched.
+    let turn3: typeof base = {
+      ...turn2,
+      enemies: [{ ...turn2.enemies[0], block: 0, traits: [], currentIntent: { type: 'defend', value: 0, label: 'idle' } }],
+      players: [{
+        ...turn2.players[0],
+        hand: [],
+        drawPile: makeDeck(['ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap']),
+        discardPile: [{ uid: 'disc_odd', defId: 'ds_deep_dive', upgraded: false }],
+      }],
+    };
+    turn3 = endPlayerTurn(turn3);
+    expect(turn3.turn).toBe(3);
+    expect(turn3.players[0].hand[0]?.uid).toBe('u_0');
+    expect(turn3.players[0].hand.some((c) => c.uid === 'disc_odd')).toBe(false);
+    expect(turn3.players[0].discardPile.some((c) => c.uid === 'disc_odd')).toBe(true);
+
+    // Turn 4 (even) with a short discard pile: draw what's available there, then fall back to the draw pile.
+    let turn4: typeof base = {
+      ...turn3,
+      enemies: [{ ...turn3.enemies[0], block: 0, traits: [], currentIntent: { type: 'defend', value: 0, label: 'idle' } }],
+      players: [{
+        ...turn3.players[0],
+        hand: [],
+        drawPile: makeDeck(['ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap']),
+        discardPile: [
+          { uid: 'disc_a', defId: 'ds_deep_dive', upgraded: false },
+          { uid: 'disc_b', defId: 'ds_deep_dive', upgraded: false },
+        ],
+      }],
+    };
+    turn4 = endPlayerTurn(turn4);
+    expect(turn4.turn).toBe(4);
+    expect(turn4.players[0].hand.map((c) => c.uid)).toEqual(['disc_b', 'disc_a', 'u_0', 'u_1', 'u_2']);
 
     // P8 reflect_mirror deals 3 damage when a status card is injected.
     let mirror = startBattle({
