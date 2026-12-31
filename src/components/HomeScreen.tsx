@@ -479,56 +479,31 @@ export function HomeScreen({
           EVAL ∞
         </div>
 
-        {/* Top-right Account / Guest switcher + GitHub issue / PR link */}
+        {/* Top-right Account / Guest switcher stacked above the GitHub issue / PR link */}
         <div
-          className={`pointer-events-none absolute right-2.5 top-2.5 z-40 flex ${
-            isCompactLandscape ? 'flex-col items-end gap-1.5' : 'flex-row items-center justify-end gap-1.5'
-          }`}
+          className="pointer-events-none absolute right-2.5 top-2.5 z-40 flex flex-col items-end gap-1.5"
           style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
         >
-          {isCompactLandscape ? (
-            <>
-              {identity && onRerollGuest && onSelectHistoryCodename && onLinkGithub && onLinkGoogle && onLogout && (
-                <div className="pointer-events-auto relative z-20">
-                  <IdentityBar
-                    identity={identity}
-                    authUser={authUser}
-                    githubOAuthEnabled={githubOAuthEnabled}
-                    googleOAuthEnabled={googleOAuthEnabled}
-                    compact
-                    onRerollGuest={onRerollGuest}
-                    onSelectHistoryCodename={onSelectHistoryCodename}
-                    onDeleteHistoryCodename={onDeleteHistoryCodename}
-                    onLinkGithub={onLinkGithub}
-                    onLinkGoogle={onLinkGoogle}
-                    onLogout={onLogout}
-                  />
-                </div>
-              )}
-              <div className="pointer-events-auto relative z-10">
-                <HomeGithubButton label={ui.home.githubCta} compact />
-              </div>
-            </>
-          ) : (
-            <div className="pointer-events-auto flex items-center gap-1.5">
-              <HomeGithubButton label={ui.home.githubCta} compact />
-              {identity && onRerollGuest && onSelectHistoryCodename && onLinkGithub && onLinkGoogle && onLogout && (
-                <IdentityBar
-                  identity={identity}
-                  authUser={authUser}
-                  githubOAuthEnabled={githubOAuthEnabled}
-                  googleOAuthEnabled={googleOAuthEnabled}
-                  compact
-                  onRerollGuest={onRerollGuest}
-                  onSelectHistoryCodename={onSelectHistoryCodename}
-                  onDeleteHistoryCodename={onDeleteHistoryCodename}
-                  onLinkGithub={onLinkGithub}
-                  onLinkGoogle={onLinkGoogle}
-                  onLogout={onLogout}
-                />
-              )}
+          {identity && onRerollGuest && onSelectHistoryCodename && onLinkGithub && onLinkGoogle && onLogout && (
+            <div className="pointer-events-auto relative z-20">
+              <IdentityBar
+                identity={identity}
+                authUser={authUser}
+                githubOAuthEnabled={githubOAuthEnabled}
+                googleOAuthEnabled={googleOAuthEnabled}
+                compact
+                onRerollGuest={onRerollGuest}
+                onSelectHistoryCodename={onSelectHistoryCodename}
+                onDeleteHistoryCodename={onDeleteHistoryCodename}
+                onLinkGithub={onLinkGithub}
+                onLinkGoogle={onLinkGoogle}
+                onLogout={onLogout}
+              />
             </div>
           )}
+          <div className="pointer-events-auto relative z-10">
+            <HomeGithubButton label={ui.home.githubCta} compact />
+          </div>
         </div>
 
         {isCompactLandscape ? (
