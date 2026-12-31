@@ -2137,7 +2137,7 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     const afterKill = playCard(pB, 'pl_atk', pB.enemies[0].uid).battle;
     expect(afterKill.players[0].counters.reviewerMaxHpBonus).toBe(2);
 
-    // Test rice_ladle every 2nd rice + archive_capacitor (mid-turn draw pulls from discard pile)
+    // Test rice_ladle every 2nd rice + archive_capacitor (the first draw of the turn pulls from discard pile)
     let r2: typeof pB = {
       ...pB,
       enemies: [{ ...pB.enemies[0], hp: 90, block: 0, currentIntent: { type: 'attack' as const, value: 25, label: '重击' } }],
@@ -2150,6 +2150,7 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
           energy: 2,
           firstAttackUsedBattle: true,
           midTurnDrawPhase: true,
+          gcDiscardDrawUsedThisTurn: false,
           discardPile: [{ uid: 'disc_only', defId: 'ds_deep_dive', upgraded: false }],
         },
       ],

@@ -174,21 +174,87 @@ describe('User-specified P1-P16 & C1-C10 redesign suite', () => {
     expect(duped.deck.length).toBe(beforeLen * 2);
   });
 
-  it('P7 archive_capacitor mid-turn draw pulls from discard & P8 reflect_mirror deals 3 dmg on status inject', () => {
-    let b = startBattle({
+  it('P7 archive_capacitor takes only the first drawn card of each turn from discard & P8 reflect_mirror deals 3 dmg on status inject', () => {
+    const base = startBattle({
+      seed: 107, rngState: 107, nodeType: 'battle', characterId: 'deepseek',
+      hp: 76, maxHp: 76, baseEnergy: 3,
+      deck: makeDeck([
+        'ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap',
+        'ds_deep_dive', 'ds_deep_dive', 'ds_deep_dive', 'ds_deep_dive', 'ds_deep_dive',
+      ]),
+      relics: ['archive_capacitor', 'reflect_mirror'],
+      enemyDefIds: ['overfit_sentinel'],
+    });
+    // The opening hand's first draw already used this turn's discard draw.
+    expect(base.players[0].gcDiscardDrawUsedThisTurn).toBe(true);
+
+    // A later draw in the same turn must come from the draw pile, not the discard pile.
+    let b: typeof base = {
+      ...base,
+      enemies: [{ ...base.enemies[0], block: 0, traits: [], currentIntent: { type: 'defend', value: 0, label: 'idle' } }],
+      players: [{
+        ...base.players[0],
+        energy: 3,
+        hand: [{ uid: 'refill_a', defId: 'ds_rice_refill', upgraded: false }],
+        drawPile: [{ uid: 'draw_top', defId: 'ds_deep_dive', upgraded: false }],
+        discardPile: [{ uid: 'disc_top', defId: 'ds_deep_dive', upgraded: false }],
+      }],
+    };
+    b = playCard(b, 'refill_a').battle;
+    expect(b.players[0].hand.some((c) => c.uid === 'draw_top')).toBe(true);
+    expect(b.players[0].hand.some((c) => c.uid === 'disc_top')).toBe(false);
+    expect(b.players[0].discardPile.some((c) => c.uid === 'disc_top')).toBe(true);
+
+    // Next turn: the first drawn card is taken from the discard pile.
+    let nextTurn: typeof base = {
+      ...base,
+      enemies: [{ ...base.enemies[0], block: 0, traits: [], currentIntent: { type: 'defend', value: 0, label: 'idle' } }],
+      players: [{
+        ...base.players[0],
+        hand: [],
+        drawPile: makeDeck(['ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap']),
+        discardPile: [{ uid: 'disc_marker', defId: 'ds_deep_dive', upgraded: false }],
+      }],
+    };
+    nextTurn = endPlayerTurn(nextTurn);
+    expect(nextTurn.players[0].hand[0]?.uid).toBe('disc_marker');
+    expect(nextTurn.players[0].gcDiscardDrawUsedThisTurn).toBe(true);
+
+    // ...and only once: a later draw that turn is back to the draw pile.
+    let midTurn2: typeof base = {
+      ...nextTurn,
+      players: [{
+        ...nextTurn.players[0],
+        hand: [{ uid: 'refill_b', defId: 'ds_rice_refill', upgraded: false }],
+        drawPile: [
+          { uid: 'draw_turn2', defId: 'ds_deep_dive', upgraded: false },
+          ...nextTurn.players[0].drawPile,
+        ],
+        discardPile: [
+          ...nextTurn.players[0].discardPile,
+          { uid: 'disc_turn2', defId: 'ds_deep_dive', upgraded: false },
+        ],
+      }],
+    };
+    midTurn2 = playCard(midTurn2, 'refill_b').battle;
+    expect(midTurn2.players[0].hand.some((c) => c.uid === 'draw_turn2')).toBe(true);
+    expect(midTurn2.players[0].hand.some((c) => c.uid === 'disc_turn2')).toBe(false);
+
+    // P8 reflect_mirror deals 3 damage when a status card is injected.
+    let mirror = startBattle({
       seed: 107, rngState: 107, nodeType: 'battle', characterId: 'deepseek',
       hp: 76, maxHp: 76, baseEnergy: 3,
       deck: makeDeck(['ds_whale_leap', 'ds_whale_leap']),
       relics: ['archive_capacitor', 'reflect_mirror'],
       enemyDefIds: ['overfit_sentinel'],
     });
-    b = {
-      ...b,
-      enemies: [{ ...b.enemies[0], block: 0, traits: [], currentIntent: { type: 'inject_status', value: 0, statusCardId: 'hallucination_noise', targetPile: 'discard', label: 'inject' } }],
+    mirror = {
+      ...mirror,
+      enemies: [{ ...mirror.enemies[0], block: 0, traits: [], currentIntent: { type: 'inject_status', value: 0, statusCardId: 'hallucination_noise', targetPile: 'discard', label: 'inject' } }],
     };
-    const hp0 = b.enemies[0].hp;
-    b = endPlayerTurn(b);
-    expect(b.enemies[0].hp).toBe(hp0 - 3);
+    const hp0 = mirror.enemies[0].hp;
+    mirror = endPlayerTurn(mirror);
+    expect(mirror.enemies[0].hp).toBe(hp0 - 3);
   });
 
   it('P9 checkpoint_anchor replaces Turn 2 opening hand with temp Archive copies of Turn 1 hand', () => {

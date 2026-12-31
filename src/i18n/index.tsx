@@ -68,7 +68,7 @@ const RELIC_SHORT_TAG_ZH: Record<string, string> = {
   context_bookmark: '开局检索能力牌且 -1 费',
   bounty_crawler: '战后额外 +15 金币',
   tokenizer_quill: '≥2费首打抽1且-1费',
-  archive_capacitor: '每归档 1 牌 +3 护甲',
+  archive_capacitor: '每回合首抽来自弃牌堆',
   prompt_metronome: '第 5 牌 +1算力/+1抽',
   reflect_mirror: '常驻受击反弹 3 伤',
   checkpoint_anchor: '回合末最多保留 10 护甲',

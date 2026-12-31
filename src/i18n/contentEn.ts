@@ -242,8 +242,8 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     archive_capacitor: {
       name: 'GC Garbage Collector',
-      description: 'Except for start-of-turn draws, all other card draws pull from your discard pile instead.',
-      shortTag: 'Mid-Turn Draw: From Discard',
+      description: 'The first card you draw each turn is taken from your discard pile instead (draw normally if it is empty).',
+      shortTag: '1st Draw Each Turn: From Discard',
     },
     prompt_metronome: {
       name: 'Token Metronome',

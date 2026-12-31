@@ -858,6 +858,8 @@ export interface PlayerState {
   axiomFirstSkillUsedThisTurn: boolean;
   proxyGoldPool: number;
   midTurnDrawPhase: boolean;
+  /** P7 GC Garbage Collector (`archive_capacitor`): the once-per-turn discard draw has been used this turn. */
+  gcDiscardDrawUsedThisTurn: boolean;
   /** User-specified redesign fields (P1–P16, C1–C10). */
   lastPlayedCardThisTurn?: CardInstance | null;
   lastPlayedCardBattle?: CardInstance | null;

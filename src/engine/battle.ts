@@ -1823,14 +1823,20 @@ function drawCardsMut(
       }
     }
 
-    // P7 GC Garbage Collector (`archive_capacitor`): non-turn-start draws pull from discard pile
+    // P7 GC Garbage Collector (`archive_capacitor`): the first card drawn each turn comes from the discard pile.
+    // The effect triggers once per turn; if the discard pile is empty the draw falls back to the draw pile.
     let top: CardInstance | undefined;
-    if (hasActiveRelic(player, 'archive_capacitor') && player.midTurnDrawPhase) {
-      top = player.discardPile.pop();
-      if (!top) break;
-      addRelicTrigger(battle, player, 'archive_capacitor');
-      addCardTransfer(battle, 'discard', 'hand', top.defId, 'normal', top.upgraded);
-    } else {
+    if (hasActiveRelic(player, 'archive_capacitor') && !player.gcDiscardDrawUsedThisTurn) {
+      player.gcDiscardDrawUsedThisTurn = true;
+      if (player.discardPile.length > 0) {
+        top = player.discardPile.pop();
+        if (top) {
+          addRelicTrigger(battle, player, 'archive_capacitor');
+          addCardTransfer(battle, 'discard', 'hand', top.defId, 'normal', top.upgraded);
+        }
+      }
+    }
+    if (!top) {
       if (player.drawPile.length === 0) {
         if (player.discardPile.length === 0) break;
         const shuffledCount = Math.min(4, player.discardPile.length);
@@ -2619,6 +2625,7 @@ export function startBattle(params: StartBattleParams): BattleState {
     axiomFirstSkillUsedThisTurn: false,
     proxyGoldPool: params.gold ?? 0,
     midTurnDrawPhase: false,
+    gcDiscardDrawUsedThisTurn: false,
     lastPlayedCardThisTurn: null,
     lastPlayedCardBattle: null,
     playedDefIdsThisTurn: [],
@@ -7022,6 +7029,7 @@ export function startNextPlayerTurn(battle: BattleState): BattleState {
   player.axiomFirstAtkUsedThisTurn = false;
   player.axiomFirstSkillUsedThisTurn = false;
   player.midTurnDrawPhase = false;
+  player.gcDiscardDrawUsedThisTurn = false;
   player.playedDefIdsThisTurn = [];
   player.batchBusDoubledThisTurn = false;
   player.turnPlayLocked = false;
