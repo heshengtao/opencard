@@ -6,6 +6,7 @@ import {
   computeArrowHeadPoints,
   computeBattleEnemyLayout,
   computeBattleStageMetrics,
+  computeCompactEnemyArea,
   computeHandFanLayout,
   computeStableHandVisualTop,
 } from '../ui/mobileLayout';
@@ -1163,28 +1164,13 @@ export function BattleScreen({
     hudStripHeightPx +
     8 +
     (compactTeammatesMoved ? compactTeammateStripHeightPx + compactTeammateStripGapPx : 0);
-  const portraitEnemyClearancePx =
-    viewportH < 700
-      ? 34
-      : Math.min(114, Math.round((viewportH - 640) * 0.4) + 34);
-  // On short portrait screens, reclaim the extra clearance and let the co-op strip
-  // itself separate enemies from the player HUD. Tall phones keep the airier spacing.
-  const compactEnemyGapPx = compactTeammatesMoved && viewportH < 700
-    ? 6
-    : portraitEnemyClearancePx;
-  const compactCoopEnemyAreaPx = Math.max(
-    120,
-    viewportH -
-      82 -
-      (hudBottomOffsetPx +
-        hudStripHeightPx +
-        compactTeammateEnemyReservePx +
-        compactEnemyGapPx)
-  );
-  const compactCoopEnemySpriteCapPx =
-    compactTeammatesMoved && viewportH < 700
-      ? Math.max(78, Math.round(compactCoopEnemyAreaPx - 92))
-      : 9999;
+  // Portrait enemies sit low above the HUD; the sprite cap keeps the intent bar clear of the relic rail.
+  const compactEnemyArea = computeCompactEnemyArea({
+    viewportH,
+    hudBottomOffsetPx,
+    hudStripHeightPx,
+    teammateReservePx: compactTeammateEnemyReservePx,
+  });
   const visibleEnemies = battle.enemies.filter((e) => e.alive || dyingUntil[e.uid] !== undefined);
   const stableDesktopHandTopPx = computeStableHandVisualTop({
     availableWidth: fanAvailableW,
@@ -1939,8 +1925,8 @@ export function BattleScreen({
           ? {
               left: '4%',
               right: '4%',
-              top: `calc(74px + env(safe-area-inset-top, 0px))`,
-              bottom: `calc(${Math.round(hudBottomOffsetPx + hudStripHeightPx + compactTeammateEnemyReservePx + compactEnemyGapPx)}px + env(safe-area-inset-bottom, 0px))`,
+              top: `calc(${compactEnemyArea.topPx}px + env(safe-area-inset-top, 0px))`,
+              bottom: `calc(${Math.round(compactEnemyArea.bottomOffsetPx)}px + env(safe-area-inset-bottom, 0px))`,
               gap: '4px',
             }
           : {
@@ -2007,7 +1993,7 @@ export function BattleScreen({
                 : isBoss
                   ? Math.min(180, Math.round(viewportH * 0.26))
                   : Math.min(168, Math.round(viewportH * 0.235));
-          const compactSpriteH = Math.min(compactSpriteBaseH, compactCoopEnemySpriteCapPx);
+          const compactSpriteH = Math.min(compactSpriteBaseH, compactEnemyArea.spriteCapPx);
 
           return (
             <div

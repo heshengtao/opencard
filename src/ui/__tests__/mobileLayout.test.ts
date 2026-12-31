@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   computeArrowGeometry,
   computeArrowHeadPoints,
+  computeCompactEnemyArea,
   computeFitScale,
   computeHandFanLayout,
   getTouchAimPoint,
@@ -304,5 +305,22 @@ describe('touch aim, magnetic targeting, arrow and fit geometry', () => {
     expect(computeFitScale(720, 500, 360, 200)).toBe(1);
     expect(computeFitScale(200, 100, 360, 400)).toBe(0.25);
     expect(computeFitScale(0, 100, 360, 200)).toBe(1);
+  });
+
+  it('keeps the portrait enemy intent chrome below the relic rail and the enemy area above the HUD', () => {
+    for (const viewportH of [640, 667, 844, 932]) {
+      const area = computeCompactEnemyArea({
+        viewportH,
+        hudBottomOffsetPx: viewportH < 700 ? 250 : 278,
+        hudStripHeightPx: 72,
+      });
+      // Enemy intent badge (96px chrome) starts at or below the rail bottom + 4px.
+      expect(area.topPx).toBeGreaterThanOrEqual(82);
+      expect(area.bottomOffsetPx + area.areaPx).toBeLessThanOrEqual(viewportH - area.topPx);
+      expect(area.spriteCapPx).toBeGreaterThanOrEqual(78);
+      // Enemies stay close to the HUD instead of floating high up the screen.
+      expect(area.gapPx).toBeGreaterThanOrEqual(16);
+      expect(area.gapPx).toBeLessThanOrEqual(40);
+    }
   });
 });

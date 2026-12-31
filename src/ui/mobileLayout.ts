@@ -251,6 +251,52 @@ export function computeStableHandVisualTop(input: StableHandVisualTopInput): num
   return Math.ceil(stableTop);
 }
 
+export interface CompactEnemyAreaInput {
+  viewportH: number;
+  /** Distance from the bottom of the screen to the top of the compact player HUD strip. */
+  hudBottomOffsetPx: number;
+  hudStripHeightPx: number;
+  /** Extra bottom space reserved by the co-op teammate strip, if present. */
+  teammateReservePx?: number;
+  /** Bottom edge of the compact relic rail. */
+  railBottomPx?: number;
+}
+
+export interface CompactEnemyArea {
+  /** Gap between the enemy area bottom and the player HUD (or teammate strip). */
+  gapPx: number;
+  /** Top of the enemy area, kept below the relic rail. */
+  topPx: number;
+  /** Vertical space available to the enemy column(s). */
+  areaPx: number;
+  /** Maximum sprite height so the intent/HP chrome stays below the relic rail. */
+  spriteCapPx: number;
+  /** Distance from the viewport bottom to the enemy area bottom. */
+  bottomOffsetPx: number;
+}
+
+/** Intent badge + HP bar + name + trait badges above the compact enemy sprite. */
+const COMPACT_ENEMY_CHROME_PX = 96;
+const COMPACT_ENEMY_MIN_AREA_PX = 120;
+const COMPACT_ENEMY_MIN_SPRITE_PX = 78;
+
+/**
+ * Portrait enemy placement. Enemies are anchored above the player HUD, but the whole
+ * column (intent badge, HP/name, sprite) must stay clear of the relic rail at the top.
+ */
+export function computeCompactEnemyArea(input: CompactEnemyAreaInput): CompactEnemyArea {
+  const gapPx = Math.min(40, 16 + Math.round(Math.max(0, input.viewportH - 640) * 0.1));
+  const topPx = (input.railBottomPx ?? 78) + 4;
+  const bottomOffsetPx =
+    input.hudBottomOffsetPx + input.hudStripHeightPx + (input.teammateReservePx ?? 0) + gapPx;
+  const areaPx = Math.max(COMPACT_ENEMY_MIN_AREA_PX, input.viewportH - topPx - bottomOffsetPx);
+  const spriteCapPx = Math.max(
+    COMPACT_ENEMY_MIN_SPRITE_PX,
+    Math.round(areaPx - COMPACT_ENEMY_CHROME_PX)
+  );
+  return { gapPx, topPx, areaPx, spriteCapPx, bottomOffsetPx };
+}
+
 export function computeArrowHeadPoints(
   geo: { endX: number; endY: number; ctrlX: number; ctrlY: number },
   length = 15,
