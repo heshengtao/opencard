@@ -125,7 +125,7 @@ export interface CardEffect {
     | 'set_ones_zero_turn' // 本回合手牌中所有基础 1 费牌变为 0 费
     | 'gain_draw_discount_turn' // 本回合后续每抽到 1 张牌，其费用 -value
     | 'enable_hot_reload_turn' // 本回合此后每打 1 张牌自动抽 value 张
-    | 'gain_next_card_double' // 本回合接下来的 value 张牌触发两次（secondaryValue=1 时同时令下 1 张 0 费）
+    | 'gain_next_card_double' // 接下来的 value 张牌触发两次（默认跨回合保留；turnScoped 时仅本回合；secondaryValue=1 时同时令下 1 张 0 费）
     | 'gain_open_source_turn_dmg' // 本回合每打出 1 张已开源的牌，对随机敌人造成 value 点伤害
     | 'retain_hand_this_turn' // 本回合结束时保留全部手牌
     | 'bounce_self_zero_once_turn' // 本回合首次触发时，本牌结算后立刻回到手牌且本回合费用变为 0
@@ -230,6 +230,11 @@ export interface CardEffect {
    * 慢思考(X)：若设置，则仅当本回合在此前已打出至少 X 张牌（减去阈值减免）时才生效！
    */
   thinkReq?: number;
+  /**
+   * 仅用于明确写了“本回合”的限时增益（如「左右互搏」）。
+   * 未标记时按跨回合保留处理：卡面没写“本回合/每回合”的效果不应被回合边界清掉。
+   */
+  turnScoped?: boolean;
 }
 
 export interface CardDef {
@@ -738,8 +743,12 @@ export interface PlayerState {
   allCardsZeroThisTurn: boolean;
   drawCostReduceThisTurn: number;
   hotReloadDrawThisTurn: number;
+  /** 下 N 张牌双发；默认跨回合保留到消耗完，只有 turnScoped 部分会在回合末失效。 */
   nextCardDouble: number;
+  /** nextCardDouble 中属于“本回合”限定的部分（回合结束清零）。 */
+  nextCardDoubleTurnScoped: number;
   nextCardFree: boolean;
+  nextCardFreeTurnScoped: boolean;
   openSourceTurnDmg: number;
   openSourceAllHandDiscountTurn: boolean;
   openSourceNoConsumeTurn: boolean;
@@ -756,7 +765,11 @@ export interface PlayerState {
   firstAnyCardDoubledThisTurn: boolean;
   // Commercial-grade enemy traits, rebuilt plugins & mythic state tracking
   lastCardKindThisTurn: CardKind | null;
+  /** 上一张非干扰/非礼品牌的类型，跨回合保留（文案未写“本回合”的连续/末张判定）。 */
+  lastCardKindBattle: CardKind | null;
   lastCardBaseCostThisTurn: number | null;
+  /** Last non-null base cost played this battle (哥德尔不完备定理: compared across turns). */
+  lastCardBaseCostBattle: number | null;
   prevTurnFirstCardKind: CardKind | null;
   firstCardKindThisTurn: CardKind | null;
   immuneToAttacksThisTurn: boolean;
@@ -793,6 +806,8 @@ export interface PlayerState {
   relicCharges?: Record<string, number>;
   /** v2.1 Checkpoint Overhaul lightweight battle tracking fields */
   lastCardDefIdThisTurn: string | null;
+  /** 上一张打出的牌 ID，跨回合保留（「自注意力回路」的“连续同名牌”判定）。 */
+  lastCardDefIdBattle: string | null;
   sameCostRefundsThisTurn: number;
   recursiveAxiomCosts?: number[];
   selfAttentionDoubledThisTurn: boolean;

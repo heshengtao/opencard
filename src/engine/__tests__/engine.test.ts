@@ -314,6 +314,263 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     expect(b.players[0].block).toBe(3 + 3 + 3 + 8 + 4); // 21 block!
   });
 
+  it('无限白嫖永动机 counts every 2nd 0-cost card across the whole battle, not per turn', () => {
+    let b = startBattle({
+      seed: 121,
+      rngState: 121,
+      nodeType: 'battle',
+      characterId: 'deepseek',
+      hp: 76,
+      maxHp: 76,
+      baseEnergy: 5,
+      deck: makeDeck(['ds_zero_stream_power', 'ds_rice_bowl', 'ds_whale_leap']),
+      relics: [],
+      enemyDefIds: ['overfit_sentinel'],
+    });
+    b = {
+      ...b,
+      enemies: b.enemies.map((e) => ({ ...e, traits: [] })),
+      players: [{
+        ...b.players[0],
+        hand: [
+          { uid: 'zs_power', defId: 'ds_zero_stream_power', upgraded: false },
+          { uid: 'zs_rice_1', defId: 'ds_rice_bowl', upgraded: false },
+        ],
+        drawPile: makeDeck(['ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap']),
+        energy: 5,
+      }],
+    };
+
+    b = playCard(b, 'zs_power').battle;
+    expect(b.players[0].powers.zeroCostDrawEvery2).toBe(1);
+
+    const handBeforeFirstZero = b.players[0].hand.length;
+    b = playCard(b, 'zs_rice_1', b.enemies[0].uid).battle;
+    expect(b.players[0].zeroCostPlayedBattle).toBe(1);
+    expect(b.players[0].hand.length).toBe(handBeforeFirstZero - 1); // 1/2 — no draw yet
+
+    // New turn: the per-turn counter resets, the battle counter must not.
+    b = startNextPlayerTurn(b);
+    expect(b.players[0].zeroCostPlayedThisTurn).toBe(0);
+    expect(b.players[0].zeroCostPlayedBattle).toBe(1);
+    b = {
+      ...b,
+      players: [{
+        ...b.players[0],
+        hand: [{ uid: 'zs_rice_2', defId: 'ds_rice_bowl', upgraded: false }],
+        drawPile: makeDeck(['ds_whale_leap', 'ds_whale_leap']),
+        energy: 5,
+      }],
+    };
+
+    const handBeforeSecondZero = b.players[0].hand.length;
+    b = playCard(b, 'zs_rice_2', b.enemies[0].uid).battle;
+    expect(b.players[0].zeroCostPlayedThisTurn).toBe(1);
+    expect(b.players[0].zeroCostPlayedBattle).toBe(2);
+    expect(b.players[0].hand.length).toBe(handBeforeSecondZero - 1 + 1); // 2/2 across turns → draw 1
+  });
+
+  it('哥德尔不完备定理 compares cost against the last card played across turns', () => {
+    let b = startBattle({
+      seed: 122,
+      rngState: 122,
+      nodeType: 'battle',
+      characterId: 'deepseek',
+      hp: 76,
+      maxHp: 76,
+      baseEnergy: 5,
+      deck: makeDeck(['myth_param_awakening', 'ds_rice_bowl', 'ds_whale_leap']),
+      relics: [],
+      enemyDefIds: ['semantic_grimoire'],
+    });
+    b = {
+      ...b,
+      enemies: [{ ...b.enemies[0], hp: 80, block: 0, traits: [] }],
+      players: [{
+        ...b.players[0],
+        powers: { ...b.players[0].powers, godelAlternatingDouble: true },
+        hand: [{ uid: 'godel_zero', defId: 'ds_rice_bowl', upgraded: false }],
+        drawPile: makeDeck(['ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap']),
+        energy: 5,
+      }],
+    };
+
+    b = playCard(b, 'godel_zero', b.enemies[0].uid).battle; // 0-cost
+    expect(b.enemies[0].hp).toBe(80 - 4);
+
+    b = startNextPlayerTurn(b);
+    b = {
+      ...b,
+      players: [{
+        ...b.players[0],
+        hand: [{ uid: 'godel_one', defId: 'ds_whale_leap', upgraded: false }],
+        energy: 5,
+      }],
+    };
+    b = playCard(b, 'godel_one', b.enemies[0].uid).battle; // 1-cost ≠ last turn's 0-cost
+    expect(b.enemies[0].hp).toBe(80 - 4 - 12);
+  });
+
+  it('买一送一券 keeps its next-card double across turns until it is consumed', () => {
+    let b = startBattle({
+      seed: 123,
+      rngState: 123,
+      nodeType: 'battle',
+      characterId: 'deepseek',
+      hp: 76,
+      maxHp: 76,
+      baseEnergy: 5,
+      deck: makeDeck(['gift_double_cashback', 'ds_whale_leap']),
+      relics: [],
+      enemyDefIds: ['semantic_grimoire'],
+    });
+    b = {
+      ...b,
+      enemies: [{ ...b.enemies[0], hp: 80, block: 0, traits: [] }],
+      players: [{
+        ...b.players[0],
+        hand: [{ uid: 'gift_double', defId: 'gift_double_cashback', upgraded: false }],
+        drawPile: makeDeck(['ds_deep_dive', 'ds_deep_dive']),
+        energy: 5,
+      }],
+    };
+
+    b = playCard(b, 'gift_double').battle;
+    expect(b.players[0].nextCardDouble).toBe(1);
+
+    b = startNextPlayerTurn(b);
+    expect(b.players[0].nextCardDouble).toBe(1); // no "this turn" wording → survives the turn boundary
+    b = {
+      ...b,
+      players: [{
+        ...b.players[0],
+        hand: [{ uid: 'gift_next', defId: 'ds_whale_leap', upgraded: false }],
+        energy: 5,
+      }],
+    };
+    b = playCard(b, 'gift_next', b.enemies[0].uid).battle;
+    expect(b.enemies[0].hp).toBe(80 - 12);
+    expect(b.players[0].nextCardDouble).toBe(0);
+  });
+
+  it('自注意力回路 treats same-name cards as consecutive across turns', () => {
+    let b = startBattle({
+      seed: 124,
+      rngState: 124,
+      nodeType: 'battle',
+      characterId: 'deepseek',
+      hp: 76,
+      maxHp: 76,
+      baseEnergy: 5,
+      deck: makeDeck(['ds_whale_leap', 'ds_whale_leap']),
+      relics: ['cp_self_attention'],
+      enemyDefIds: ['semantic_grimoire'],
+    });
+    b = {
+      ...b,
+      enemies: [{ ...b.enemies[0], hp: 80, block: 0, traits: [] }],
+      players: [{
+        ...b.players[0],
+        hand: [{ uid: 'attn_a', defId: 'ds_whale_leap', upgraded: false }],
+        drawPile: makeDeck(['ds_deep_dive', 'ds_deep_dive']),
+        energy: 5,
+      }],
+    };
+
+    b = playCard(b, 'attn_a', b.enemies[0].uid).battle;
+    expect(b.enemies[0].hp).toBe(80 - 6);
+
+    b = startNextPlayerTurn(b);
+    b = {
+      ...b,
+      players: [{
+        ...b.players[0],
+        hand: [{ uid: 'attn_b', defId: 'ds_whale_leap', upgraded: false }],
+        energy: 5,
+      }],
+    };
+    b = playCard(b, 'attn_b', b.enemies[0].uid).battle;
+    expect(b.enemies[0].hp).toBe(80 - 6 - 12); // same name as last turn's last card → doubled
+  });
+
+  it('过拟合学习 treats same-kind cards as consecutive across turns', () => {
+    let b = startBattle({
+      seed: 125,
+      rngState: 125,
+      nodeType: 'battle',
+      characterId: 'deepseek',
+      hp: 76,
+      maxHp: 76,
+      baseEnergy: 5,
+      deck: makeDeck(['ds_whale_leap', 'ds_whale_leap']),
+      relics: [],
+      enemyDefIds: ['overfit_sentinel'],
+    });
+    b = {
+      ...b,
+      enemies: [{ ...b.enemies[0], hp: 80, block: 0, traits: [{ id: 'overfit_memory', value: 4 }] }],
+      players: [{
+        ...b.players[0],
+        hand: [{ uid: 'of_a', defId: 'ds_whale_leap', upgraded: false }],
+        drawPile: makeDeck(['ds_deep_dive', 'ds_deep_dive']),
+        energy: 5,
+      }],
+    };
+
+    b = playCard(b, 'of_a', b.enemies[0].uid).battle;
+    expect(b.enemies[0].block).toBe(0);
+
+    b = startNextPlayerTurn(b);
+    b = {
+      ...b,
+      players: [{
+        ...b.players[0],
+        hand: [{ uid: 'of_b', defId: 'ds_whale_leap', upgraded: false }],
+        energy: 5,
+      }],
+    };
+    b = playCard(b, 'of_b', b.enemies[0].uid).battle;
+    expect(b.enemies[0].block).toBe(4);
+  });
+
+  it('T-1000 tail-card mimic remembers the last card kind across turns', () => {
+    let b = startBattle({
+      seed: 126,
+      rngState: 126,
+      nodeType: 'boss',
+      characterId: 'deepseek',
+      hp: 76,
+      maxHp: 76,
+      baseEnergy: 5,
+      deck: makeDeck(['ds_whale_leap', 'ds_whale_leap']),
+      relics: [],
+      enemyDefIds: ['boss_t1000'],
+    });
+    b = {
+      ...b,
+      enemies: [{
+        ...b.enemies[0],
+        phase: 1,
+        hpBarsRemaining: 3,
+        hp: 80,
+        maxHp: 80,
+        block: 0,
+        traits: b.enemies[0].traits.map((t) => ({ ...t })),
+      }],
+      players: [{
+        ...b.players[0],
+        hand: [{ uid: 'mimic_atk', defId: 'ds_whale_leap', upgraded: false }],
+        drawPile: makeDeck(['ds_deep_dive', 'ds_deep_dive']),
+        energy: 5,
+      }],
+    };
+
+    b = playCard(b, 'mimic_atk', b.enemies[0].uid).battle;
+    b = startNextPlayerTurn(b);
+    b = beginEndPlayerTurnPhase(b);
+    expect(b.enemies[0].mimicAtkBonus).toBe(4);
+  });
+
   it('R1-Zero 涌现态 reduces 慢思考(X) thresholds by 1 & 后台推理集群 deals sustained AoE per 慢思考 trigger', () => {
     let b = startBattle({
       seed: 33,

@@ -1035,16 +1035,23 @@ export function BattleScreen({
     });
   }
   if (player.nextCardDouble > 0) {
+    const persistentNextDouble = Math.max(
+      0,
+      player.nextCardDouble - (player.nextCardDoubleTurnScoped ?? 0)
+    );
     mechanicBadges.push({
       key: 'dbl',
       value: `×${player.nextCardDouble}`,
-      title: ui.battle.doubleTitle,
-      category: ui.battle.catThisTurn,
+      title: persistentNextDouble > 0 ? ui.battle.doublePersistentTitle : ui.battle.doubleTitle,
+      category: persistentNextDouble > 0 ? ui.battle.catPersistent : ui.battle.catThisTurn,
       description: player.nextCardFree
         ? ui.battle.doubleFreeDesc(player.nextCardDouble)
         : ui.battle.doubleDesc(player.nextCardDouble),
       accentColor: '#E04832',
-      artCardId: counterSources.dbl ?? 'ds_double_inference',
+      artCardId:
+        (persistentNextDouble > 0
+          ? counterSources.dblPersist ?? counterSources.dbl
+          : counterSources.dbl) ?? 'ds_double_inference',
       artMotif: 'spark',
     });
   }

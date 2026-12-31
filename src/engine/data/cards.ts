@@ -2189,7 +2189,7 @@ export const CARDS: Record<string, CardDef> = {
     exhaust: true,
     description: '本回合你打出的下 2 张牌各触发两次！繁忙 2。归档。',
     effects: [
-      { type: 'gain_next_card_double', value: 2 },
+      { type: 'gain_next_card_double', value: 2, turnScoped: true },
       { type: 'busy_top', value: 2 },
     ],
     upgrade: {
@@ -2198,7 +2198,7 @@ export const CARDS: Record<string, CardDef> = {
       exhaust: true,
       description: '本回合你打出的下 2 张牌各触发两次！繁忙 2。归档。',
       effects: [
-        { type: 'gain_next_card_double', value: 2 },
+        { type: 'gain_next_card_double', value: 2, turnScoped: true },
         { type: 'busy_top', value: 2 },
       ],
     },

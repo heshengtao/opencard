@@ -199,9 +199,11 @@ export interface UIMessages {
     doubleFreeLabel: (n: number) => string;
     doubleLabel: (n: number) => string;
     doubleTitle: string;
+    doublePersistentTitle: string;
     doubleFreeDesc: (n: number) => string;
     doubleDesc: (n: number) => string;
     catThisTurn: string;
+    catPersistent: string;
     catDefense: string;
     catStatus: string;
     catPower: string;
@@ -906,10 +908,12 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       doubleFreeLabel: (n) => `0费双发 ×${n}`,
       doubleLabel: (n) => `双发 ×${n}`,
       doubleTitle: '左右互搏',
+      doublePersistentTitle: '下张双发',
       doubleFreeDesc: (n) =>
-        `本回合接下来 ${n} 张打出的非干扰牌触发两次，且下 1 张牌费用变为 0。`,
-      doubleDesc: (n) => `本回合接下来 ${n} 张打出的非干扰牌各触发两次。`,
+        `接下来 ${n} 张打出的非干扰牌触发两次，且下 1 张牌费用变为 0。`,
+      doubleDesc: (n) => `接下来 ${n} 张打出的非干扰牌各触发两次。`,
       catThisTurn: '本回合',
+      catPersistent: '跨回合',
       catDefense: '防御',
       catStatus: '状态',
       catPower: '能力',
@@ -1708,10 +1712,12 @@ export const UI_PACKS: Record<Locale, UIMessages> = {
       doubleFreeLabel: (n) => `0-Cost 2× (${n})`,
       doubleLabel: (n) => `Double ×${n}`,
       doubleTitle: 'Dual-Mind Debate',
+      doublePersistentTitle: 'Next-Card Double',
       doubleFreeDesc: (n) =>
-        `Your next ${n} non-Error card(s) trigger twice this turn, and your next card costs 0.`,
-      doubleDesc: (n) => `Your next ${n} non-Error card(s) trigger twice this turn.`,
+        `Your next ${n} non-Error card(s) trigger twice, and your next card costs 0.`,
+      doubleDesc: (n) => `Your next ${n} non-Error card(s) trigger twice.`,
       catThisTurn: 'THIS TURN',
+      catPersistent: 'PERSISTENT',
       catDefense: 'DEFENSE',
       catStatus: 'STATUS',
       catPower: 'POWER',

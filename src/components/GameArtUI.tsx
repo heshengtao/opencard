@@ -2191,15 +2191,15 @@ export function getActivePlayerPowers(
       id: 'ds_zero_stream_power',
       name: isEn ? 'Free-Tier Perpetual' : '无限白嫖永动机',
       en: 'FREE ENGINE',
-      badgeValue: `${player.zeroCostPlayedThisTurn % 2}/2`,
+      badgeValue: `${player.zeroCostPlayedBattle % 2}/2`,
       accentColor: '#FDE047',
       icon: 'sparkles',
       description: isEn
         ? `Every 2 zero-cost cards played this battle, automatically draw ${p.zeroCostDrawEvery2} card(s).`
         : `本场战斗你每打出 2 张 0 费牌，自动抽 ${p.zeroCostDrawEvery2} 张牌。`,
       liveNote: isEn
-        ? `Counter: ${player.zeroCostPlayedThisTurn % 2}/2`
-        : `当前计数 ${player.zeroCostPlayedThisTurn % 2}/2`,
+        ? `Counter: ${player.zeroCostPlayedBattle % 2}/2`
+        : `当前计数 ${player.zeroCostPlayedBattle % 2}/2`,
     });
   }
   if (p.firstZeroDouble > 0) {

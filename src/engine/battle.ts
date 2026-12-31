@@ -2521,7 +2521,9 @@ export function startBattle(params: StartBattleParams): BattleState {
     drawCostReduceThisTurn: 0,
     hotReloadDrawThisTurn: 0,
     nextCardDouble: 0,
+    nextCardDoubleTurnScoped: 0,
     nextCardFree: false,
+    nextCardFreeTurnScoped: false,
     openSourceTurnDmg: 0,
     openSourceAllHandDiscountTurn: false,
     openSourceNoConsumeTurn: false,
@@ -2535,7 +2537,9 @@ export function startBattle(params: StartBattleParams): BattleState {
     firstZeroDoubledThisTurn: false,
     firstAnyCardDoubledThisTurn: false,
     lastCardKindThisTurn: null,
+    lastCardKindBattle: null,
     lastCardBaseCostThisTurn: null,
+    lastCardBaseCostBattle: null,
     prevTurnFirstCardKind: null,
     firstCardKindThisTurn: null,
     immuneToAttacksThisTurn: false,
@@ -2565,6 +2569,7 @@ export function startBattle(params: StartBattleParams): BattleState {
     firstAttackUsedTurn1: false,
     relicCharges: { ...(params.relicCharges ?? {}) },
     lastCardDefIdThisTurn: null,
+    lastCardDefIdBattle: null,
     sameCostRefundsThisTurn: 0,
     recursiveAxiomCosts: [],
     selfAttentionDoubledThisTurn: false,
@@ -3846,9 +3851,15 @@ function executeEffectsPassMut(
       }
       case 'gain_next_card_double': {
         player.nextCardDouble += eff.value;
-        setCounterSource(player, 'dbl', card.defId);
+        if (eff.turnScoped) {
+          player.nextCardDoubleTurnScoped = (player.nextCardDoubleTurnScoped ?? 0) + eff.value;
+          setCounterSource(player, 'dbl', card.defId);
+        } else {
+          setCounterSource(player, 'dblPersist', card.defId);
+        }
         if (eff.secondaryValue === 1) {
           player.nextCardFree = true;
+          player.nextCardFreeTurnScoped = Boolean(eff.turnScoped);
           addEvent(next, 'player', 'spark', '下张牌 0 费且双发！');
         } else {
           addEvent(next, 'player', 'spark', `下 ${eff.value} 张牌双发！`);
@@ -4682,6 +4693,7 @@ export function playCard(
     // Auto-played for free (e.g. 涌现临界点)
   } else if (player.nextCardFree) {
     player.nextCardFree = false;
+    player.nextCardFreeTurnScoped = false;
     player.discountsThisTurn += 1;
   } else {
     player.energy -= effCost;
@@ -4717,9 +4729,11 @@ export function playCard(
     }
   }
 
-  const prevDefIdThisTurn = player.lastCardDefIdThisTurn;
-  const prevKindThisTurn = player.lastCardKindThisTurn;
+  const prevDefIdBattle = player.lastCardDefIdBattle ?? player.lastCardDefIdThisTurn;
+  const prevKindBattle = player.lastCardKindBattle ?? player.lastCardKindThisTurn;
   const prevBaseCostThisTurn = player.lastCardBaseCostThisTurn;
+  // Old mid-battle saves predate lastCardBaseCostBattle; fall back to the per-turn value.
+  const prevBaseCostBattle = player.lastCardBaseCostBattle ?? player.lastCardBaseCostThisTurn;
   if (player.firstCardKindThisTurn === null && card.kind !== 'status' && card.kind !== 'gift') {
     player.firstCardKindThisTurn = card.kind;
   }
@@ -4775,6 +4789,7 @@ export function playCard(
   const usedNextDouble = player.nextCardDouble > 0 && card.kind !== 'status';
   if (usedNextDouble) {
     player.nextCardDouble -= 1;
+    if ((player.nextCardDoubleTurnScoped ?? 0) > 0) player.nextCardDoubleTurnScoped -= 1;
   }
   const usedFirstZeroDouble =
     playedAsZeroCost &&
@@ -4841,12 +4856,12 @@ export function playCard(
 
   const usedGodelDouble =
     player.powers.godelAlternatingDouble &&
-    prevBaseCostThisTurn !== null &&
-    card.baseCost !== prevBaseCostThisTurn &&
+    prevBaseCostBattle !== null &&
+    card.baseCost !== prevBaseCostBattle &&
     card.kind !== 'status';
   const usedSelfAttnDouble =
-    prevDefIdThisTurn !== null &&
-    prevDefIdThisTurn === card.defId &&
+    prevDefIdBattle !== null &&
+    prevDefIdBattle === card.defId &&
     !player.selfAttentionDoubledThisTurn &&
     hasActiveRelic(player, 'cp_self_attention') &&
     card.kind !== 'status';
@@ -5364,6 +5379,7 @@ export function playCard(
     player.lastNonPowerPlayedUidThisTurn = card.uid;
   }
   player.lastCardDefIdThisTurn = card.defId;
+  player.lastCardDefIdBattle = card.defId;
 
   // ===== 审稿人二号的认可 / 首包极速响应 / 大铁盆饭勺 / 强行圆场凭证 / Token 节拍器 =====
   if (reviewerActive) {
@@ -5450,7 +5466,7 @@ export function playCard(
       });
       next.log.push(`【免费额度狂轰】触发：对随机敌人造成 ${player.powers.zeroCostDmg} 点伤害。`);
     }
-    if (player.powers.zeroCostDrawEvery2 > 0 && player.zeroCostPlayedThisTurn % 2 === 0) {
+    if (player.powers.zeroCostDrawEvery2 > 0 && player.zeroCostPlayedBattle % 2 === 0) {
       drawCardsMut(next, player, player.powers.zeroCostDrawEvery2);
       addEvent(next, 'player', 'buff', `零费流 +${player.powers.zeroCostDrawEvery2}抽`);
     }
@@ -5605,6 +5621,7 @@ export function playCard(
     addEvent(next, 'player', 'spark', '哥德尔交错 +1算力/+1抽');
   }
   player.lastCardBaseCostThisTurn = card.baseCost;
+  player.lastCardBaseCostBattle = card.baseCost;
 
   // Mythic: AGI 奇点时刻 (burst on Xth card played each turn!)
   if (
@@ -5631,7 +5648,7 @@ export function playCard(
   for (const e of next.enemies) {
     if (!e.alive) continue;
     const overfit = e.traits.find((t) => t.id === 'overfit_memory');
-    if (overfit && prevKindThisTurn !== null && prevKindThisTurn === card.kind) {
+    if (overfit && prevKindBattle !== null && prevKindBattle === card.kind) {
       const blk = overfit.value ?? 4;
       const gain = reduceArmorGainByVoltMut(next, e, blk, e.uid);
       e.block += gain;
@@ -5692,8 +5709,8 @@ export function playCard(
     if (
       card.kind !== 'status' &&
       card.kind !== 'gift' &&
-      prevKindThisTurn !== null &&
-      prevKindThisTurn !== card.kind &&
+      prevKindBattle !== null &&
+      prevKindBattle !== card.kind &&
       e.traits.some((t) => t.id === 'rlhf_jailbreak')
     ) {
       reduceRlhfComplianceMut(next, e, 12, '话术切换');
@@ -5708,6 +5725,7 @@ export function playCard(
   }
   if (card.kind !== 'status' && card.kind !== 'gift') {
     player.lastCardKindThisTurn = card.kind;
+    player.lastCardKindBattle = card.kind;
   }
 
   // Mythic: AGI 奇点时刻 (1st non-status card played each turn spawns Mirrors in hand!)
@@ -6069,8 +6087,12 @@ export function beginEndPlayerTurnPhase(battle: BattleState): BattleState {
       addEvent(next, e.uid, 'buff', '自动续费涨价：过载+2');
     }
     // T-1000 Bar 1: tail-card mimic (last non-status card kind)
-    if (e.defId === 'boss_t1000' && e.phase === 1 && player.lastCardKindThisTurn) {
-      if (player.lastCardKindThisTurn === 'attack') {
+    if (
+      e.defId === 'boss_t1000' &&
+      e.phase === 1 &&
+      (player.lastCardKindBattle ?? player.lastCardKindThisTurn)
+    ) {
+      if ((player.lastCardKindBattle ?? player.lastCardKindThisTurn) === 'attack') {
         e.mimicAtkBonus = lvEnd >= 9 ? 6 : 4;
         addEvent(next, e.uid, 'buff', `拟态攻击 +${e.mimicAtkBonus}`);
       } else {
@@ -6943,8 +6965,26 @@ export function startNextPlayerTurn(battle: BattleState): BattleState {
   player.allCardsZeroThisTurn = false;
   player.drawCostReduceThisTurn = 0;
   player.hotReloadDrawThisTurn = 0;
-  player.nextCardDouble = 0;
-  player.nextCardFree = false;
+  if (player.nextCardDoubleTurnScoped === undefined) {
+    // Legacy mid-battle saves predate persistent next-card tracking: preserve the old all-turn-scoped behavior.
+    player.nextCardDoubleTurnScoped = player.nextCardDouble ?? 0;
+  }
+  if (player.nextCardFreeTurnScoped === undefined) {
+    player.nextCardFreeTurnScoped = player.nextCardFree;
+  }
+  // Only next-card doubles explicitly marked as "this turn" expire; unmarked ones stay until consumed.
+  player.nextCardDouble = Math.max(
+    0,
+    (player.nextCardDouble ?? 0) - (player.nextCardDoubleTurnScoped ?? 0)
+  );
+  player.nextCardDoubleTurnScoped = 0;
+  if (player.nextCardFreeTurnScoped) {
+    player.nextCardFree = false;
+    player.nextCardFreeTurnScoped = false;
+  }
+  if (player.nextCardDouble === 0 && player.counterCardSources) {
+    delete player.counterCardSources.dblPersist;
+  }
   player.openSourceTurnDmg = 0;
   player.openSourceAllHandDiscountTurn = false;
   player.openSourceNoConsumeTurn = false;
@@ -7074,6 +7114,7 @@ export function startNextPlayerTurn(battle: BattleState): BattleState {
     player.tenukiPendingNextTurn = false;
     player.energy += 2;
     player.nextCardDouble += 1;
+    player.nextCardDoubleTurnScoped = (player.nextCardDoubleTurnScoped ?? 0) + 1;
     addRelicTrigger(next, player, 'cp_tenuki');
     addEvent(next, 'player', 'spark', '脱先爆发：+2算力/+2抽/首牌双发！');
   }
