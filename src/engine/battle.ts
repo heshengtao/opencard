@@ -986,7 +986,7 @@ export function previewCardDamage(
         break;
       case 'damage_double_per_think_turn':
         hasDmg = true;
-        total += eff.value * Math.pow(2, Math.min(player.thinkTriggersTurn, 8));
+        total += eff.value * Math.pow(2, Math.min(player.thinkTriggersTurn, 2));
         break;
       case 'damage_per_cards_turn':
       case 'damage_all_per_cards_turn':
@@ -1011,10 +1011,15 @@ export function previewCardDamage(
         total += eff.value + zeros * (eff.secondaryValue ?? 5);
         break;
       }
-      case 'damage_if_self_open':
+      case 'damage_if_self_open': {
         hasDmg = true;
-        total += card.openSourced ? eff.secondaryValue ?? eff.value : eff.value;
+        const selfBoosted =
+          card.openSourced ||
+          card.tempDiscounted ||
+          (!card.unplayable && getCardEffectiveCost(player, card) < card.baseCost);
+        total += selfBoosted ? eff.secondaryValue ?? eff.value : eff.value;
         break;
+      }
       case 'damage_per_open_source':
         hasDmg = true;
         total += eff.value + player.openSourceCount * (eff.secondaryValue ?? 4);
@@ -2460,6 +2465,7 @@ export function startBattle(params: StartBattleParams): BattleState {
       zeroCostDmg: 0,
       zeroCostBlock: 0,
       zeroCostDrawEvery2: 0,
+      zeroCostDrawEvery3: 0,
       firstZeroDouble: 0,
       openSourceBlock: 0,
       openSourceAllDmg: 0,
@@ -3215,7 +3221,7 @@ function executeEffectsPassMut(
       case 'damage_double_per_think_turn': {
         if (!targetEnemy || !targetEnemy.alive) targetEnemy = next.enemies.find((e) => e.alive);
         if (!targetEnemy) break;
-        const mult = Math.pow(2, Math.min(player.thinkTriggersTurn, 8));
+        const mult = Math.pow(2, Math.min(player.thinkTriggersTurn, 2));
         const dmg = eff.value * mult;
         dmgDealt += dealDamageToEnemyMut(next, targetEnemy, dmg).hpLoss;
         if (mult > 1) {
@@ -3488,7 +3494,8 @@ function executeEffectsPassMut(
       case 'damage_if_self_open': {
         if (!targetEnemy || !targetEnemy.alive) targetEnemy = next.enemies.find((e) => e.alive);
         if (!targetEnemy) break;
-        const dmg = card.openSourced ? eff.secondaryValue ?? eff.value : eff.value;
+        const selfBoosted = card.openSourced || card.discountedAtPlay || card.tempDiscounted;
+        const dmg = selfBoosted ? eff.secondaryValue ?? eff.value : eff.value;
         dmgDealt += dealDamageToEnemyMut(next, targetEnemy, dmg).hpLoss;
         break;
       }
@@ -3524,7 +3531,7 @@ function executeEffectsPassMut(
       }
       case 'energy_per_open_hand': {
         const openInHand = player.hand.filter((c) => c.openSourced).length;
-        const gain = openInHand * eff.value;
+        const gain = Math.min(openInHand * eff.value, eff.extra ?? 99);
         if (gain > 0) {
           player.energy += gain;
           addEvent(next, 'player', 'spark', `众筹算力 +${gain}`);
@@ -3567,7 +3574,10 @@ function executeEffectsPassMut(
           const r = resolveCard(c);
           return !r.unplayable && getCardEffectiveCost(player, r) === 0;
         }).length;
-        const eGain = Math.floor(zeros / 2) * (eff.secondaryValue ?? 1);
+        const eGain = Math.min(
+          Math.floor(zeros / 3) * (eff.secondaryValue ?? 1),
+          eff.extra ?? 99
+        );
         if (eGain > 0) {
           player.energy += eGain;
           addEvent(next, 'player', 'spark', `摇人凑算力 +${eGain}算力`);
@@ -3810,7 +3820,7 @@ function executeEffectsPassMut(
         }
         player.hand = kept;
         if (zeros.length > 0) {
-          const stacks = zeros.length * Math.max(1, eff.value);
+          const stacks = Math.floor(zeros.length / 2) * Math.max(1, eff.value);
           player.negateHits += stacks;
           setCounterSource(player, 'neg', card.defId);
           addEvent(next, 'player', 'spark', `风控拦截 ×${zeros.length} · 护栏 +${stacks}`);
@@ -3981,7 +3991,7 @@ function executeEffectsPassMut(
         break;
       }
       case 'power_zero_draw': {
-        player.powers.zeroCostDrawEvery2 += eff.value;
+        player.powers.zeroCostDrawEvery3 += eff.value;
         addEvent(next, 'player', 'buff', '白嫖永动机就绪');
         break;
       }
@@ -4691,6 +4701,8 @@ export function playCard(
   const effCost = freePlay ? 0 : getCardEffectiveCost(player, card);
   const rawBaseCost = getCardRawBaseCost(card.defId, card.upgraded);
   const wasDiscountedAtPlay = !freePlay && !player.nextCardFree && effCost < card.cost;
+  // 「本牌已被减费」：打出时有效费用低于卡面基础费用（含临时减费/光环减费/下一张免费等）
+  card.discountedAtPlay = !freePlay && effCost < card.baseCost;
   const actualPaidCost = freePlay || player.nextCardFree ? 0 : effCost;
 
   if (freePlay) {
@@ -5473,6 +5485,10 @@ export function playCard(
     if (player.powers.zeroCostDrawEvery2 > 0 && player.zeroCostPlayedBattle % 2 === 0) {
       drawCardsMut(next, player, player.powers.zeroCostDrawEvery2);
       addEvent(next, 'player', 'buff', `零费流 +${player.powers.zeroCostDrawEvery2}抽`);
+    }
+    if (player.powers.zeroCostDrawEvery3 > 0 && player.zeroCostPlayedBattle % 3 === 0) {
+      drawCardsMut(next, player, player.powers.zeroCostDrawEvery3);
+      addEvent(next, 'player', 'buff', `白嫖永动机 +${player.powers.zeroCostDrawEvery3}抽`);
     }
     if (player.relics.includes('zero_capacitor') && player.zeroCostPlayedThisTurn === 3) {
       gainPlayerBlockMut(next, player, 8);

@@ -2202,6 +2202,22 @@ export function getActivePlayerPowers(
         : `当前计数 ${player.zeroCostPlayedBattle % 2}/2`,
     });
   }
+  if (p.zeroCostDrawEvery3 > 0) {
+    list.push({
+      id: 'ds_zero_stream_power',
+      name: isEn ? 'Free-Tier Perpetual' : '无限白嫖永动机',
+      en: 'FREE ENGINE',
+      badgeValue: `${player.zeroCostPlayedBattle % 3}/3`,
+      accentColor: '#FDE047',
+      icon: 'sparkles',
+      description: isEn
+        ? `Every 3 zero-cost cards played this battle, automatically draw ${p.zeroCostDrawEvery3} card(s).`
+        : `本场战斗你每打出 3 张 0 费牌，自动抽 ${p.zeroCostDrawEvery3} 张牌。`,
+      liveNote: isEn
+        ? `Counter: ${player.zeroCostPlayedBattle % 3}/3`
+        : `当前计数 ${player.zeroCostPlayedBattle % 3}/3`,
+    });
+  }
   if (p.firstZeroDouble > 0) {
     list.push({
       id: 'ds_abyss_echo_power',

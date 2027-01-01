@@ -91,19 +91,19 @@ export interface CardEffect {
     | 'open_source_deck_all' // 将手牌、抽牌堆与弃牌堆中所有非干扰牌标记为本场始终开源
     | 'open_source_status_all' // 将手牌、抽牌堆与弃牌堆中所有干扰牌（含新生成）标记为本场始终开源
     | 'execute_enemy' // 消灭目标敌人（value=0 仅限非BOSS，value=1 允许BOSS）
-    | 'damage_if_self_open' // 造成 value 伤害；若本牌自身已开源则改为造成 secondaryValue 伤害
+    | 'damage_if_self_open' // 造成 value 伤害；若本牌自身已开源或已被减费则改为造成 secondaryValue 伤害
     | 'damage_per_open_source' // 造成 value + 本场累计开源数 * (secondaryValue ?? 4) 伤害
     | 'damage_all_per_open_source' // 对全体造成 value + 本场累计开源数 * (secondaryValue ?? 2) 伤害
     | 'damage_per_discount_turn' // 造成 value + 本回合减费次数 * (secondaryValue ?? 5) 伤害
-    | 'energy_per_open_hand' // 手牌每有 1 张开源牌，获得 value 点算力
+    | 'energy_per_open_hand' // 手牌每有 1 张开源牌，获得 value 点算力（extra 为算力上限）
     | 'draw_if_open_in_hand' // 若手牌中存在已开源的牌，抽 value 张牌
     // DeepSeek: 繁忙联动 & 通用运转
     | 'block_per_busy_in_hand' // 手牌中每有 1 张「服务器繁忙」，获得 value 点护甲
     | 'draw_bonus_if_busy_drawn' // 抽 value 张牌；若其中抽到「服务器繁忙」则额外获得 secondaryValue 算力
     | 'draw_bonus_if_zero_in_hand' // 抽 value 张牌；若之后手牌中有 0 费牌则获得 secondaryValue 算力
-    | 'draw_energy_per_two_zeros_hand' // 抽 value 张牌；随后手牌每有 2 张 0 费牌获得 secondaryValue 算力
+    | 'draw_energy_per_two_zeros_hand' // 抽 value 张牌；随后手牌每有 3 张 0 费牌获得 secondaryValue 算力（extra 为算力上限）
     | 'damage_bonus_if_busy_played' // 造成 value 伤害；若本回合打过「服务器繁忙」则额外造成 secondaryValue 伤害并抽 times 张
-    | 'damage_draw_per_busy_turn' // 造成 value 伤害；本回合每打出或归档过 1 张「服务器繁忙」，额外造成 secondaryValue 伤害并抽 times 张牌
+    | 'damage_draw_per_busy_turn' // 造成 value 伤害；本回合每打出或归档过 1 张「服务器繁忙」，额外造成 secondaryValue 伤害并抽 times 张牌（times=0 表示不抽牌）
     | 'prune_busy_draw' // 归档抽牌堆中所有「服务器繁忙」，每张对全体造成 value 伤害并获 secondaryValue 护甲
     | 'damage_per_busy_battle' // 造成 value + 本场累计触发繁忙次数 * (secondaryValue ?? 7) 伤害
     | 'damage_all_kill_refund' // 对全体造成 value 伤害，若击杀任意敌人则获得 secondaryValue 算力并抽 times 张牌
@@ -120,7 +120,7 @@ export interface CardEffect {
     | 'gain_thorns_turn' // 本回合每次受到攻击时，对攻击者反击 value 点伤害
     | 'gain_thorns_from_block_half' // 获得等同于当前护甲值一半的反击
     | 'convert_block_to_guardrail' // 旧兼容：消耗全部护甲，每 value 点护甲获得 1 层护栏（至少 1 层）
-    | 'archive_all_zero_hand_guardrail' // 归档手牌中所有 0 费牌，每归档 1 张获得 value 层护栏
+    | 'archive_all_zero_hand_guardrail' // 归档手牌中所有 0 费牌，每归档 2 张获得 value 层护栏
     // Burst / Turn Modifiers (爆发引擎开关)
     | 'set_ones_zero_turn' // 本回合手牌中所有基础 1 费牌变为 0 费
     | 'gain_draw_discount_turn' // 本回合后续每抽到 1 张牌，其费用 -value
@@ -387,6 +387,8 @@ export interface ResolvedCard {
   openSourced: boolean;
   permanentOpenSourced: boolean;
   tempDiscounted: boolean;
+  /** Transient play-time flag: this card's effective cost was reduced when played (被减费). */
+  discountedAtPlay?: boolean;
   doubleEffect?: boolean;
   forceInnate?: boolean;
   gplFreeFinisher?: boolean;
@@ -653,7 +655,8 @@ export interface PlayerPowers {
   thinkTriggerBonusBlock: number; // 每次触发慢思考获 N 护甲
   zeroCostDmg: number; // 每打出 0 费牌随机打 N 伤
   zeroCostBlock: number; // 每打出 0 费牌获 N 护甲
-  zeroCostDrawEvery2: number; // 每打出 2 张 0 费牌抽 N 张
+  zeroCostDrawEvery2: number; // 每打出 2 张 0 费牌抽 N 张（遗物：零值不动点）
+  zeroCostDrawEvery3: number; // 每打出 3 张 0 费牌抽 N 张（卡牌：无限白嫖永动机）
   firstZeroDouble: number; // 每回合第 1 张 0 费牌触发两次
   openSourceBlock: number; // 每打开源牌获 N 护甲
   openSourceAllDmg: number; // 每打开源牌全体打 N 伤

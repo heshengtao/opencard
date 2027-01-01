@@ -220,14 +220,14 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     expect(isCardThinkReady(b.players[0], resolveCard(streamInst))).toBe(false);
     expect(previewCardDamage(b.players[0], resolveCard(streamInst))).toBe(6);
 
-    // Card #1: 0-cost 极致性价比 (deals 8, gains 4 block, places 0-cost 服务器繁忙 on top of drawPile)
+    // Card #1: 0-cost 极致性价比 (deals 5, gains 2 block, places 0-cost 服务器繁忙 on top of drawPile)
     b = playCard(b, hand[0].uid, b.enemies[0].uid).battle;
     expect(b.players[0].cardsPlayedThisTurn).toBe(1);
-    expect(b.players[0].block).toBe(4);
+    expect(b.players[0].block).toBe(2);
     expect(b.players[0].drawPile[0].defId).toBe('ds_busy_token');
     expect(isCardThinkReady(b.players[0], resolveCard(streamInst))).toBe(false);
 
-    // Card #2: 0-cost 白嫖大法 (draws 服务器繁忙 + 1 card, marks all 0-cost cards 开源!)
+    // Card #2: 0-cost 白嫖大法 (draws 服务器繁忙, marks all 0-cost cards 开源!)
     b = playCard(b, hand[1].uid).battle;
     expect(b.players[0].cardsPlayedThisTurn).toBe(2);
     const busyInHand = b.players[0].hand.find((c) => c.defId === 'ds_busy_token')!;
@@ -246,13 +246,13 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     expect(b.players[0].hand.filter((c) => RICE_TOKEN_IDS.includes(c.defId)).length).toBe(riceBefore + 1);
     expect(b.players[0].thinkTriggersBattle).toBe(1);
 
-    // Card #4: 深度思考 triggers 深思(2) -> draws 1 card, gains 4 block (4+4=8), AND deals 4 damage!
+    // Card #4: 深度思考 triggers 深思(2) -> draws 1 card, gains 4 block (2+4=6), AND deals 4 damage!
     const r1 = b.players[0].hand.find((c) => c.defId === 'ds_r1_think')!;
     const handCountBeforeR1 = b.players[0].hand.length;
     const enemyHpBeforeR1 = b.enemies[0].hp;
     b = playCard(b, r1.uid, b.enemies[0].uid).battle;
     expect(b.players[0].hand.length).toBe(handCountBeforeR1 - 1 + 1);
-    expect(b.players[0].block).toBe(8);
+    expect(b.players[0].block).toBe(6);
     expect(b.enemies[0].hp).toBe(enemyHpBeforeR1 - 4);
     expect(b.players[0].thinkTriggersBattle).toBe(2);
   });
@@ -272,9 +272,9 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     });
 
     const hand = makeDeck([
-      'ds_zero_ping_power', // 1费: 每打 0 费随机打 4
-      'ds_zero_shield_power', // 1费: 每打 0 费获 3 甲
-      'ds_zero_stream_power', // 1费: 每打 2 张 0 费抽 1
+      'ds_zero_ping_power', // 1费: 每打 0 费随机打 3
+      'ds_zero_shield_power', // 1费: 每打 0 费获 2 甲
+      'ds_zero_stream_power', // 1费: 每打 3 张 0 费抽 1
       'ds_busy_token', // 0费 #1 (开源!)
       'ds_cot_step', // 0费 #2
       'ds_cheap_api', // 0费 #3
@@ -294,27 +294,27 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     b = playCard(b, hand[2].uid).battle;
     const enemyHpStart = b.enemies[0].hp;
 
-    // 0-cost #1: 开源 服务器繁忙 -> +3 block, +4 dmg, discounts 归零坍缩 (2 -> 1 cost!)
+    // 0-cost #1: 开源 服务器繁忙 -> +2 block, +3 dmg, discounts 归零坍缩 (2 -> 1 cost!)
     b = playCard(b, hand[3].uid).battle;
     expect(b.players[0].zeroCostPlayedThisTurn).toBe(1);
-    expect(b.players[0].block).toBe(3);
-    expect(b.enemies[0].hp).toBe(enemyHpStart - 4);
+    expect(b.players[0].block).toBe(2);
+    expect(b.enemies[0].hp).toBe(enemyHpStart - 3);
     const collapse = b.players[0].hand.find((c) => c.defId === 'ds_zero_collapse')!;
     expect(resolveCard(collapse).cost).toBe(1);
 
-    // 0-cost #2: 单步验算 (4 dmg + 慢思考(2) draws 1) + 极速零费流 draws 1 (2nd 0-cost!) + 4 ping dmg + 3 block
+    // 0-cost #2: 单步验算 (4 dmg + 慢思考(2) draws 1) + 3 ping dmg + 2 block (永动机 2/3, no draw yet)
     const handBeforeCot = b.players[0].hand.length;
     b = playCard(b, hand[4].uid, b.enemies[0].uid).battle;
     expect(b.players[0].zeroCostPlayedThisTurn).toBe(2);
-    expect(b.players[0].hand.length).toBe(handBeforeCot - 1 + 2); // +1 慢思考(2) draw + 1 极速零费流 draw!
+    expect(b.players[0].hand.length).toBe(handBeforeCot - 1 + 1); // +1 慢思考(2) draw only
 
-    // 0-cost #3: 极致性价比 -> triggers 零费电容 relic (+8 block, 6 AoE) + powers (+3 block, +4 ping) + card (+8 dmg, +4 block)
+    // 0-cost #3: 极致性价比 -> triggers 零费电容 relic (+8 block, 6 AoE) + powers (+2 block, +3 ping) + 永动机 (3/3 → draw 1) + card (+5 dmg, +2 block)
     b = playCard(b, hand[5].uid, b.enemies[0].uid).battle;
     expect(b.players[0].zeroCostPlayedThisTurn).toBe(3);
-    expect(b.players[0].block).toBe(3 + 3 + 3 + 8 + 4); // 21 block!
+    expect(b.players[0].block).toBe(2 + 2 + 2 + 8 + 2); // 16 block!
   });
 
-  it('无限白嫖永动机 counts every 2nd 0-cost card across the whole battle, not per turn', () => {
+  it('无限白嫖永动机 counts every 3rd 0-cost card across the whole battle, not per turn', () => {
     let b = startBattle({
       seed: 121,
       rngState: 121,
@@ -342,12 +342,12 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     };
 
     b = playCard(b, 'zs_power').battle;
-    expect(b.players[0].powers.zeroCostDrawEvery2).toBe(1);
+    expect(b.players[0].powers.zeroCostDrawEvery3).toBe(1);
 
     const handBeforeFirstZero = b.players[0].hand.length;
     b = playCard(b, 'zs_rice_1', b.enemies[0].uid).battle;
     expect(b.players[0].zeroCostPlayedBattle).toBe(1);
-    expect(b.players[0].hand.length).toBe(handBeforeFirstZero - 1); // 1/2 — no draw yet
+    expect(b.players[0].hand.length).toBe(handBeforeFirstZero - 1); // 1/3 — no draw yet
 
     // New turn: the per-turn counter resets, the battle counter must not.
     b = startNextPlayerTurn(b);
@@ -367,7 +367,24 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     b = playCard(b, 'zs_rice_2', b.enemies[0].uid).battle;
     expect(b.players[0].zeroCostPlayedThisTurn).toBe(1);
     expect(b.players[0].zeroCostPlayedBattle).toBe(2);
-    expect(b.players[0].hand.length).toBe(handBeforeSecondZero - 1 + 1); // 2/2 across turns → draw 1
+    expect(b.players[0].hand.length).toBe(handBeforeSecondZero - 1); // 2/3 across turns — still no draw
+
+    b = startNextPlayerTurn(b);
+    b = {
+      ...b,
+      players: [{
+        ...b.players[0],
+        hand: [{ uid: 'zs_rice_3', defId: 'ds_rice_bowl', upgraded: false }],
+        drawPile: makeDeck(['ds_whale_leap', 'ds_whale_leap']),
+        energy: 5,
+      }],
+    };
+
+    const handBeforeThirdZero = b.players[0].hand.length;
+    b = playCard(b, 'zs_rice_3', b.enemies[0].uid).battle;
+    expect(b.players[0].zeroCostPlayedThisTurn).toBe(1);
+    expect(b.players[0].zeroCostPlayedBattle).toBe(3);
+    expect(b.players[0].hand.length).toBe(handBeforeThirdZero - 1 + 1); // 3/3 across turns → draw 1
   });
 
   it('哥德尔不完备定理 compares cost against the last card played across turns', () => {
@@ -586,7 +603,7 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     });
     const hand = makeDeck([
       'ds_r1_zero_mode', // 2费: 慢思考门槛 -1, 每次触发 +4 甲 / 随机 6 伤
-      'ds_background_cluster', // 2费: 回合末每触发1次慢思考全体 8 伤
+      'ds_background_cluster', // 2费: 回合末每触发1次慢思考全体 5 伤
       'ds_token_stream', // 1费: 慢思考(2) -> 现在只要 1 张即触发！(cardsPlayedBefore=2 >= 1)
     ]);
     const draw = makeDeck(['ds_whale_leap', 'ds_whale_leap']);
@@ -604,12 +621,12 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     // Relic think_crystal reduces req -1 (min 1) & draws 1 on first trigger (NO +1 energy anymore!)
     expect(b.players[0].energy).toBe(2);
 
-    // End turn: 后台推理集群 deals 1 * 8 = 8 AoE to both enemies!
+    // End turn: 后台推理集群 deals 1 * 5 = 5 AoE to both enemies!
     const hp0 = b.enemies[0].hp;
     const hp1 = b.enemies[1].hp;
     b = endPlayerTurn(b);
-    expect(b.enemies[0].hp).toBe(Math.max(0, hp0 - 8));
-    expect(b.enemies[1].hp).toBe(Math.max(0, hp1 - 8));
+    expect(b.enemies[0].hp).toBe(Math.max(0, hp0 - 5));
+    expect(b.enemies[1].hp).toBe(Math.max(0, hp1 - 5));
   });
 
   it('Creative Defense: 拦截免伤, 单次伤害上限, 伤害减半, 护甲留存, and 量化反制', () => {
@@ -870,7 +887,7 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     expect(pinB.players[0].hand.length).toBe(handBeforeSpike - 1 + 2);
 
     const lora = resolveCard({ uid: 't2', defId: 'ds_lora_fork', upgraded: false });
-    expect(extractCardKeywords(lora).map((k) => k.term)).toEqual(['白饭', '开源']);
+    expect(extractCardKeywords(lora).map((k) => k.term)).toEqual(['白饭']);
 
     const cheap = resolveCard({ uid: 't3', defId: 'ds_cheap_api', upgraded: false });
     expect(extractReferencedCards(cheap).map((c) => c.id)).toEqual(['ds_busy_token']);
@@ -953,11 +970,11 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     // 开源奇点+ itself was open-sourced so s4 already dropped 2 -> 1!
     expect(resolveCard(syn.players[0].hand.find((c) => c.uid === 's4')!).cost).toBe(1);
 
-    // Play s2 (0-cost 极致性价比, open-sourced): deals 8 dmg + 4 block, KEEPS openSourced in discard, discounts ALL remaining hand cards -1 again (s4: 1 -> 0)!
+    // Play s2 (0-cost 极致性价比, open-sourced): deals 5 dmg + 2 block, KEEPS openSourced in discard, discounts ALL remaining hand cards -1 again (s4: 1 -> 0)!
     const bossHp0 = syn.enemies[0].hp;
     syn = playCard(syn, 's2', syn.enemies[0].uid).battle;
-    expect(syn.enemies[0].hp).toBe(bossHp0 - 8);
-    expect(syn.players[0].block).toBe(4);
+    expect(syn.enemies[0].hp).toBe(bossHp0 - 5);
+    expect(syn.players[0].block).toBe(2);
     expect(syn.players[0].busyGeneratedCount).toBe(1);
     expect(syn.players[0].discardPile.find((c) => c.uid === 's2')?.openSourced).toBe(true);
     expect(resolveCard(syn.players[0].hand.find((c) => c.uid === 's5')!).cost).toBe(0);
@@ -1248,7 +1265,7 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     stB = playCard(stB, 'st1').battle; // cost 1, drew 2 busy -> +2 energy => net +1!
     expect(stB.players[0].energy).toBe(eBeforeQueue - 1 + 2);
 
-    // Full Risk Lockdown (全员风控拦截): archives all playable 0-cost cards in hand, grants +1 Guardrail each, preserves block
+    // Full Risk Lockdown (全员风控拦截): archives all playable 0-cost cards in hand, grants +1 Guardrail per 2 cards, preserves block
     let zt = startBattle({
       seed: 91,
       rngState: 91,
@@ -1283,7 +1300,7 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     };
     zt = playCard(zt, 'zt_play').battle;
     expect(zt.players[0].block).toBe(20);
-    expect(zt.players[0].negateHits).toBe(4);
+    expect(zt.players[0].negateHits).toBe(2); // 1 initial + floor(3 zero cards / 2) = 2
     expect(zt.players[0].busyConsumedThisTurn).toBe(2);
     expect(zt.players[0].hand.map((c) => c.uid)).toEqual(['zt_keep', 'zt_noise']);
     expect(zt.players[0].exhaustPile.map((c) => c.uid)).toEqual(
@@ -1367,8 +1384,8 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     expect(p75.players[0].block).toBe(12); // 2 服务器繁忙 in hand * 6 block!
     const osNow = p75.players[0].openSourceCount;
     const p75E1Before = p75.enemies[1].hp;
-    p75 = playCard(p75, 'n4').battle; // 开源雪崩: 2E, 12 + os*3 AoE!
-    expect(p75.enemies[1].hp).toBe(p75E1Before - (12 + osNow * 3));
+    p75 = playCard(p75, 'n4').battle; // 开源雪崩: 2E, 12 + os*2 AoE!
+    expect(p75.enemies[1].hp).toBe(p75E1Before - (12 + osNow * 2));
 
     // Verify Rule-Purified Mechanics: 无限续饭协议, 思路重置, 零费齐射, 深海记忆固化 (retain hand + max 12!),
     // 反思二连 (bounces once per turn at 0 cost!), and real 系统 innate card (公开技术报告)!
@@ -1630,7 +1647,6 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     );
     expect(extractCardKeywords(enLora, enKws, true).map((k) => k.id)).toEqual([
       'white_rice',
-      'open_source',
     ]);
 
     const enCheap = localizeResolvedCard(
@@ -1869,15 +1885,15 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     expect(rareB.players[0].hand.some((c) => c.uid === 'r_busy2')).toBe(true); // hand busy is untouched
 
     const arbInst = rareB.players[0].hand.find((c) => c.uid === 'r_arb')!;
-    expect(previewCardDamage(rareB.players[0], resolveCard(arbInst))).toBe(8 + 2 * 8); // 24!
+    expect(previewCardDamage(rareB.players[0], resolveCard(arbInst))).toBe(8 + 2 * 6); // 20!
     const bossHpArb = rareB.enemies[0].hp;
     const handBeforeArb = rareB.players[0].hand.length;
     rareB = playCard(rareB, 'r_arb', rareB.enemies[0].uid).battle;
-    // r_conc dealt 32 dmg to HTTP Gateway Golem -> 503 Expose(+2) boosts 24 -> 26 dmg!
-    expect(rareB.enemies[0].hp).toBe(bossHpArb - 26);
-    expect(rareB.players[0].hand.length).toBe(Math.min(10, handBeforeArb - 1 + 2)); // drew 2!
+    // r_conc dealt 32 dmg to HTTP Gateway Golem -> 503 Expose(+2) boosts 20 -> 22 dmg!
+    expect(rareB.enemies[0].hp).toBe(bossHpArb - 22);
+    expect(rareB.players[0].hand.length).toBe(handBeforeArb - 1); // no draw from busy cards anymore
 
-    // 摇人凑算力: fresh clean hand with 1 zero-cost + draw 3 zero-cost from drawPile = 4 zero-cost -> +2 Compute!
+    // 摇人凑算力: fresh clean hand with 1 zero-cost + draw 3 zero-cost from drawPile = 4 zero-cost -> +1 Compute (per 3)!
     let moeB = startBattle({
       seed: 203,
       rngState: 203,
@@ -1899,15 +1915,15 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
           drawPile: makeDeck(['ds_rice_bowl', 'ds_rice_refill', 'ds_rice_crispy']),
           hand: [
             { uid: 'm1', defId: 'ds_moe_routing', upgraded: false },
-            { uid: 'm2', defId: 'ds_busy_token', upgraded: false }, // 1 existing 0-cost + 3 drawn 0-cost = 4 -> +2E!
+            { uid: 'm2', defId: 'ds_busy_token', upgraded: false }, // 1 existing 0-cost + 3 drawn 0-cost = 4 -> floor(4/3) = +1E!
           ],
         },
       ],
     };
-    moeB = playCard(moeB, 'm1').battle; // costs 1 (3->2), draws 3 zeros (4 total zeros) -> +2E => 4 energy!
-    expect(moeB.players[0].energy).toBe(4);
+    moeB = playCard(moeB, 'm1').battle; // costs 1 (3->2), draws 3 zeros (4 total zeros) -> +1E => 3 energy!
+    expect(moeB.players[0].energy).toBe(3);
 
-    // 4. Verify 长期记忆+ (0E, retains 75% Armor) + 等等，我再想想 (2-turn sliding window for Deep Thought plays!)
+    // 4. Verify 长期记忆+ (1E, retains 75% Armor) + 等等，我再想想 (2-turn sliding window for Deep Thought plays!)
     expect(CARDS.ds_double_thought_slash.name).toBe('额度重置');
     expect(CARDS.ds_silent_abyss.name).toBe('深度睡眠');
     expect(CARDS.ds_snapshot_persist.name).toBe('长期记忆');
@@ -1941,7 +1957,7 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
             'ds_token_stream', 'ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap',
           ]),
           hand: [
-            { uid: 'l1', defId: 'ds_snapshot_persist', upgraded: true }, // 0E: 75% Armor retain!
+            { uid: 'l1', defId: 'ds_snapshot_persist', upgraded: true }, // 1E: 75% Armor retain!
             { uid: 'l2', defId: 'ds_long_chain_scale', upgraded: false }, // 2E: 2-turn Deep Thought window!
             { uid: 'l3', defId: 'ds_whale_leap', upgraded: false }, // 1E
           ],
@@ -3789,28 +3805,28 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
 
     // Play power card -> ActivePowerBadge appears in getActivePlayerPowers
     b = playCard(b, 'zp_pwr').battle;
-    expect(b.players[0].powers.zeroCostDmg).toBe(4);
+    expect(b.players[0].powers.zeroCostDmg).toBe(3);
     const active = getActivePlayerPowers(b.players[0]);
-    expect(active.some((p) => p.id === 'ds_zero_ping_power' && p.badgeValue === '4')).toBe(true);
+    expect(active.some((p) => p.id === 'ds_zero_ping_power' && p.badgeValue === '3')).toBe(true);
 
-    // Unblocked 0-cost attack -> triggers labeled 免费狂轰 -4
+    // Unblocked 0-cost attack -> triggers labeled 免费狂轰 -3
     b = playCard(b, 'zp_rice1', b.enemies[0].uid).battle;
-    expect(b.events.some((e) => e.target === b.enemies[0].uid && e.text === '免费狂轰 -4')).toBe(true);
-    expect(b.enemies[0].hp).toBe(52); // 60 - 4 (rice) - 4 (barrage)
+    expect(b.events.some((e) => e.target === b.enemies[0].uid && e.text === '免费狂轰 -3')).toBe(true);
+    expect(b.enemies[0].hp).toBe(53); // 60 - 4 (rice) - 3 (barrage)
 
-    // Enemy with block -> triggers labeled 免费狂轰 护甲抵消 4
+    // Enemy with block -> triggers labeled 免费狂轰 护甲抵消 3
     b = {
       ...b,
       enemies: [{ ...b.enemies[0], block: 10 }],
     };
     b = playCard(b, 'zp_rice2', b.enemies[0].uid).battle;
     expect(
-      b.events.some((e) => e.target === b.enemies[0].uid && e.text === '免费狂轰 护甲抵消 4')
+      b.events.some((e) => e.target === b.enemies[0].uid && e.text === '免费狂轰 护甲抵消 3')
     ).toBe(true);
-    expect(b.enemies[0].block).toBe(2); // 10 - 4 (rice) - 4 (barrage)
+    expect(b.enemies[0].block).toBe(3); // 10 - 4 (rice) - 3 (barrage)
 
-    expect(localizeCombatPopup('免费狂轰 -4', 'en')).toBe('Free Barrage -4');
-    expect(localizeCombatPopup('免费狂轰 护甲抵消 4', 'en')).toBe('Free Barrage Blocked 4');
+    expect(localizeCombatPopup('免费狂轰 -3', 'en')).toBe('Free Barrage -3');
+    expect(localizeCombatPopup('免费狂轰 护甲抵消 3', 'en')).toBe('Free Barrage Blocked 3');
     expect(localizeCombatPopup('高频做市 -3', 'en')).toBe('HF Ping -3');
     expect(localizeCombatPopup('归档回响 护甲抵消 5', 'en')).toBe('Archive Echo Blocked 5');
   });
@@ -4300,5 +4316,98 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     expect(RICE_TOKEN_IDS.includes(next.players[0].drawPile[0].defId)).toBe(true);
     expect(next.players[0].drawPile[0].upgraded).toBe(true);
     expect(next.players[0].hand.some((c) => c.uid === 'busy_hand')).toBe(true);
+  });
+
+  it('三碗白饭管饱 only generates rice (no Open-Source rider) and 满血本地部署 boosts when Open-Source OR discounted', () => {
+    // --- 1. 三碗白饭管饱: 3 rice tokens, none open-sourced by the card itself ---
+    let b = startBattle({
+      seed: 301,
+      rngState: 301,
+      nodeType: 'battle',
+      characterId: 'deepseek',
+      hp: 76,
+      maxHp: 76,
+      baseEnergy: 5,
+      deck: makeDeck(['ds_lora_fork', 'ds_local_weight']),
+      relics: [],
+      enemyDefIds: ['boss_429'],
+    });
+    b = {
+      ...b,
+      players: [
+        {
+          ...b.players[0],
+          energy: 5,
+          hand: [{ uid: 'lora', defId: 'ds_lora_fork', upgraded: false }],
+        },
+      ],
+    };
+    const loraOut = playCard(b, 'lora');
+    expect(loraOut.played).toBe(true);
+    const riceGen = loraOut.battle.players[0].hand.filter((c) => RICE_TOKEN_IDS.includes(c.defId));
+    expect(riceGen).toHaveLength(3);
+    expect(riceGen.every((c) => !c.openSourced)).toBe(true);
+
+    // --- 2. 满血本地部署: 14 base / 24 when open-sourced / 24 when discounted / 24 when both ---
+    const buildHand = (card: { uid: string; defId: string; upgraded: boolean; openSourced?: boolean; tempCostOverride?: number }, energy = 5) => {
+      const base = startBattle({
+        seed: 302,
+        rngState: 302,
+        nodeType: 'battle',
+        characterId: 'deepseek',
+        hp: 76,
+        maxHp: 76,
+        baseEnergy: energy,
+        deck: makeDeck(['ds_local_weight']),
+        relics: [],
+        enemyDefIds: ['boss_429'],
+      });
+      return {
+        ...base,
+        players: [{ ...base.players[0], energy, hand: [card] }],
+      };
+    };
+    const enemyUid = (s: ReturnType<typeof startBattle>) => s.enemies[0].uid;
+    const hpLossOf = (before: number, after: number) => before - after;
+
+    // 2a. plain: 14 damage (enemy has block? boss_429 starts with 0 block presumably)
+    let s = buildHand({ uid: 'plain', defId: 'ds_local_weight', upgraded: false });
+    let eBefore = s.enemies[0].hp + s.enemies[0].block;
+    s = playCard(s, 'plain', enemyUid(s)).battle;
+    expect(hpLossOf(eBefore, s.enemies[0].hp + s.enemies[0].block)).toBe(14);
+
+    // 2b. open-sourced: 24 damage
+    s = buildHand({ uid: 'open', defId: 'ds_local_weight', upgraded: false, openSourced: true });
+    eBefore = s.enemies[0].hp + s.enemies[0].block;
+    s = playCard(s, 'open', enemyUid(s)).battle;
+    expect(hpLossOf(eBefore, s.enemies[0].hp + s.enemies[0].block)).toBe(24);
+
+    // 2c. discounted (tempCostOverride 1 < base 2): 24 damage
+    s = buildHand({ uid: 'disc', defId: 'ds_local_weight', upgraded: false, tempCostOverride: 1 });
+    eBefore = s.enemies[0].hp + s.enemies[0].block;
+    expect(s.players[0].hand[0].tempCostOverride).toBe(1);
+    s = playCard(s, 'disc', enemyUid(s)).battle;
+    expect(hpLossOf(eBefore, s.enemies[0].hp + s.enemies[0].block)).toBe(24);
+
+    // 2d. both open-sourced and discounted: still 24 (no double dip)
+    s = buildHand({ uid: 'both', defId: 'ds_local_weight', upgraded: false, openSourced: true, tempCostOverride: 0 });
+    eBefore = s.enemies[0].hp + s.enemies[0].block;
+    s = playCard(s, 'both', enemyUid(s)).battle;
+    expect(hpLossOf(eBefore, s.enemies[0].hp + s.enemies[0].block)).toBe(24);
+
+    // 2e. upgraded open-sourced: 30 damage
+    s = buildHand({ uid: 'up', defId: 'ds_local_weight', upgraded: true, openSourced: true });
+    eBefore = s.enemies[0].hp + s.enemies[0].block;
+    s = playCard(s, 'up', enemyUid(s)).battle;
+    expect(hpLossOf(eBefore, s.enemies[0].hp + s.enemies[0].block)).toBe(30);
+
+    // 2f. preview reflects the same rule
+    const previewState = buildHand({ uid: 'pv', defId: 'ds_local_weight', upgraded: false, tempCostOverride: 1 });
+    const pvCard = resolveCard(previewState.players[0].hand[0]);
+    expect(previewCardDamage(previewState.players[0], pvCard, previewState.enemies[0], previewState.enemies)).toBe(24);
+    const pvPlain = buildHand({ uid: 'pv2', defId: 'ds_local_weight', upgraded: false });
+    expect(
+      previewCardDamage(pvPlain.players[0], resolveCard(pvPlain.players[0].hand[0]), pvPlain.enemies[0], pvPlain.enemies)
+    ).toBe(14);
   });
 });

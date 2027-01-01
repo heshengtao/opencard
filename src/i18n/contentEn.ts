@@ -797,9 +797,9 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     ds_cheap_api: {
       name: 'Dirt-Cheap API',
-      description: 'Deal 8 damage. Gain 4 Armor. Busy 1.',
+      description: 'Deal 5 damage. Gain 2 Armor. Busy 1.',
       upgradeName: 'Dirt-Cheap API+',
-      upgradeDescription: 'Deal 11 damage. Gain 6 Armor. Busy 1.',
+      upgradeDescription: 'Deal 7 damage. Gain 3 Armor. Busy 1.',
     },
     ds_overclock_sandbox: {
       name: 'Iron-Basin Defense',
@@ -869,9 +869,9 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     ds_local_weight: {
       name: 'Full Local Deploy',
-      description: 'Deal 14 damage (24 instead if this card is Open-Source).',
+      description: 'Deal 14 damage (24 instead if this card is Open-Source or discounted).',
       upgradeName: 'Full Local Deploy+',
-      upgradeDescription: 'Deal 18 damage (30 instead if this card is Open-Source).',
+      upgradeDescription: 'Deal 18 damage (30 instead if this card is Open-Source or discounted).',
     },
     ds_queue_jump: {
       name: 'Queue Jump',
@@ -881,9 +881,9 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     ds_lora_fork: {
       name: 'Three-Bowl Feast',
-      description: 'Add 3 White Rice cards to hand and Open-Source all White Rice in hand.',
+      description: 'Add 3 White Rice cards to hand.',
       upgradeName: 'Three-Bowl Feast+',
-      upgradeDescription: 'Add 3 White Rice cards to hand and Open-Source all White Rice in hand.',
+      upgradeDescription: 'Add 3 White Rice cards to hand.',
     },
     ds_sandbox_cap: {
       name: 'Sandbox Limit',
@@ -925,9 +925,9 @@ export const CONTENT_EN: ContentTranslationPack = {
     // 3. DeepSeek Rare (22)
     ds_moe_routing: {
       name: 'Crowdsource GPUs',
-      description: 'Draw 3 cards; then gain 1 Compute per 2 zero-cost cards in hand!',
+      description: 'Draw 3 cards; then gain 1 Compute per 3 zero-cost cards in hand (max 2)!',
       upgradeName: 'Crowdsource GPUs+',
-      upgradeDescription: 'Draw 4 cards; then gain 1 Compute per 2 zero-cost cards in hand!',
+      upgradeDescription: 'Draw 4 cards; then gain 1 Compute per 3 zero-cost cards in hand (max 2)!',
     },
     ds_fuse_breaker: {
       name: 'Pull the Plug',
@@ -943,9 +943,9 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     ds_deep_conclusion: {
       name: 'Bulleted Conclusion',
-      description: 'Deal 8 damage; doubles for each Deep Thought triggered earlier this turn!',
+      description: 'Deal 8 damage; doubles for each Deep Thought triggered earlier this turn (max 2 doublings)!',
       upgradeName: 'Bulleted Conclusion+',
-      upgradeDescription: 'Deal 11 damage; doubles for each Deep Thought triggered earlier this turn!',
+      upgradeDescription: 'Deal 11 damage; doubles for each Deep Thought triggered earlier this turn (max 2 doublings)!',
     },
     ds_elastic_scale: {
       name: 'Borrow Some GPUs',
@@ -955,16 +955,16 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     ds_crowdfund_gpu: {
       name: 'Crowdfund GPUs',
-      description: 'Open-Source 1 hand card, then gain 1 Compute per Open-Source card in hand.',
+      description: 'Open-Source 1 hand card, then gain 1 Compute per Open-Source card in hand (max 3).',
       upgradeName: 'Crowdfund GPUs+',
       upgradeDescription:
-        'Open-Source 1 hand card, then gain 1 Compute per Open-Source card in hand.',
+        'Open-Source 2 hand cards, then gain 1 Compute per Open-Source card in hand (max 4).',
     },
     ds_busy_arbitrage: {
       name: 'Lag Counterattack',
-      description: 'Deal 8 dmg; +8 dmg & draw 1 for each "Server Busy" played or Archived this turn!',
+      description: 'Deal 8 dmg; +6 dmg for each "Server Busy" played or Archived this turn!',
       upgradeName: 'Lag Counterattack+',
-      upgradeDescription: 'Deal 11 dmg; +10 dmg & draw 1 for each "Server Busy" played or Archived this turn!',
+      upgradeDescription: 'Deal 11 dmg; +8 dmg for each "Server Busy" played or Archived this turn!',
     },
     ds_weight_prune: {
       name: 'One-Click Cache Wipe',
@@ -980,15 +980,15 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     ds_mla_compress: {
       name: 'Freeload Art',
-      description: 'Draw 2 cards. Mark all 0-cost cards in hand Open-Source.',
+      description: 'Draw 1 card. Mark all 0-cost cards in hand Open-Source.',
       upgradeName: 'Freeload Art+',
-      upgradeDescription: 'Draw 3 cards. Mark all 0-cost cards in hand Open-Source.',
+      upgradeDescription: 'Draw 2 cards. Mark all 0-cost cards in hand Open-Source.',
     },
     ds_overloaded_wall: {
       name: 'Server Play Dead',
-      description: 'Gain 20 Armor. Busy 2. Deep Thought(2): Draw 2 cards.',
+      description: 'Gain 15 Armor. Busy 2. Deep Thought(2): Draw 2 cards.',
       upgradeName: 'Server Play Dead+',
-      upgradeDescription: 'Gain 26 Armor. Busy 2. Deep Thought(2): Draw 2 cards.',
+      upgradeDescription: 'Gain 20 Armor. Busy 2. Deep Thought(2): Draw 2 cards.',
     },
     ds_think_barrier: {
       name: 'Think Before Tanking',
@@ -1011,16 +1011,16 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     ds_zero_ping_power: {
       name: 'Free-Tier Barrage',
-      description: 'Whenever you play a 0-cost card this battle, deal 4 damage to a random enemy.',
+      description: 'Whenever you play a 0-cost card this battle, deal 3 damage to a random enemy.',
       upgradeName: 'Free-Tier Barrage+',
       upgradeDescription:
-        'Whenever you play a 0-cost card this battle, deal 6 damage to a random enemy.',
+        'Whenever you play a 0-cost card this battle, deal 4 damage to a random enemy.',
     },
     ds_zero_shield_power: {
       name: 'Free-Tier Shielding',
-      description: 'Whenever you play a 0-cost card this battle, gain 3 Armor.',
+      description: 'Whenever you play a 0-cost card this battle, gain 2 Armor.',
       upgradeName: 'Free-Tier Shielding+',
-      upgradeDescription: 'Whenever you play a 0-cost card this battle, gain 5 Armor.',
+      upgradeDescription: 'Whenever you play a 0-cost card this battle, gain 3 Armor.',
     },
     ds_retry_engine: {
       name: 'Auto-Retry Spam',
@@ -1036,15 +1036,15 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     ds_community_guard: {
       name: 'Community Modding',
-      description: 'Whenever you play an Open-Source card this battle, gain 4 Armor.',
+      description: 'Whenever you play an Open-Source card this battle, gain 3 Armor.',
       upgradeName: 'Community Modding+',
-      upgradeDescription: 'Whenever you play an Open-Source card this battle, gain 6 Armor.',
+      upgradeDescription: 'Whenever you play an Open-Source card this battle, gain 4 Armor.',
     },
     ds_open_cascade: {
       name: 'Freebie Chain Reaction',
-      description: 'Deal 6 damage (+6 per cost discount triggered this turn).',
+      description: 'Deal 6 damage (+4 per cost discount triggered this turn).',
       upgradeName: 'Freebie Chain Reaction+',
-      upgradeDescription: 'Deal 8 damage (+8 per cost discount triggered this turn).',
+      upgradeDescription: 'Deal 8 damage (+5 per cost discount triggered this turn).',
     },
     ds_double_thought_slash: {
       name: 'Quota Reset',
@@ -1062,23 +1062,23 @@ export const CONTENT_EN: ContentTranslationPack = {
     // 4. DeepSeek Epic (16)
     ds_background_cluster: {
       name: 'Midnight GPU Farm',
-      description: 'End of turn: deal 8 damage to all enemies per Deep Thought triggered this turn.',
+      description: 'End of turn: deal 5 damage to all enemies per Deep Thought triggered this turn.',
       upgradeName: 'Midnight GPU Farm+',
       upgradeDescription:
-        'End of turn: deal 10 damage to all enemies per Deep Thought triggered this turn.',
+        'End of turn: deal 6 damage to all enemies per Deep Thought triggered this turn.',
     },
     ds_zero_stream_power: {
       name: 'Free-Tier Perpetual',
-      description: 'Every 2 zero-cost cards you play this battle, automatically draw 1 card!',
+      description: 'Every 3 zero-cost cards you play this battle, automatically draw 1 card!',
       upgradeName: 'Free-Tier Perpetual+',
-      upgradeDescription: 'Every 2 zero-cost cards you play this battle, automatically draw 1 card!',
+      upgradeDescription: 'Every 3 zero-cost cards you play this battle, automatically draw 1 card!',
     },
     ds_archive_echo: {
       name: 'Memory Echoes',
-      description: 'Whenever a card is Archived this battle, deal 7 random dmg and gain 3 Armor.',
+      description: 'Whenever a card is Archived this battle, deal 4 random dmg and gain 2 Armor.',
       upgradeName: 'Memory Echoes+',
       upgradeDescription:
-        'Whenever a card is Archived this battle, deal 10 random dmg and gain 5 Armor.',
+        'Whenever a card is Archived this battle, deal 6 random dmg and gain 3 Armor.',
     },
     ds_hot_reload_loop: {
       name: 'Endless Continuation',
@@ -1094,9 +1094,9 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     ds_zero_trust_gate: {
       name: 'Full Risk Lockdown',
-      description: 'Archive all 0-cost cards in hand; gain 1 Guardrail for each card archived. Archive.',
+      description: 'Archive all 0-cost cards in hand; gain 1 Guardrail per 2 cards archived. Archive.',
       upgradeName: 'Full Risk Lockdown+',
-      upgradeDescription: 'Pinned. Archive all 0-cost cards in hand; gain 1 Guardrail for each card archived. Archive.',
+      upgradeDescription: 'Pinned. Archive all 0-cost cards in hand; gain 1 Guardrail per 2 cards archived. Archive.',
     },
     ds_silent_abyss: {
       name: 'Deep Sleep',
@@ -1121,16 +1121,16 @@ export const CONTENT_EN: ContentTranslationPack = {
     ds_busy_storm: {
       name: 'Outage Alert',
       description:
-        'Whenever you play "Server Busy" this battle, gain 6 Armor & deal 8 random dmg.',
+        'Whenever you play "Server Busy" this battle, gain 4 Armor & deal 6 random dmg.',
       upgradeName: 'Outage Alert+',
       upgradeDescription:
-        'Whenever you play "Server Busy" this battle, gain 9 Armor & deal 12 random dmg.',
+        'Whenever you play "Server Busy" this battle, gain 6 Armor & deal 9 random dmg.',
     },
     ds_chain_epiphany: {
       name: 'Aha! Moment',
-      description: 'Draw 1 card. Deep Thought(3): Gain 2 Compute & draw 2 cards. Archive.',
+      description: 'Draw 1 card. Deep Thought(4): Gain 2 Compute & draw 2 cards. Archive.',
       upgradeName: 'Aha! Moment+',
-      upgradeDescription: 'Draw 2 cards. Deep Thought(2): Gain 2 Compute & draw 2 cards. Archive.',
+      upgradeDescription: 'Draw 2 cards. Deep Thought(3): Gain 2 Compute & draw 2 cards. Archive.',
     },
     ds_long_cot_beam: {
       name: '10k-Word Essay',
@@ -1146,9 +1146,9 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     ds_open_avalanche: {
       name: 'Open Avalanche',
-      description: 'Deal 12 AoE damage (+3 per Open-Source triggered this battle).',
+      description: 'Deal 12 AoE damage (+2 per Open-Source triggered this battle).',
       upgradeName: 'Open Avalanche+',
-      upgradeDescription: 'Deal 15 AoE damage (+4 per Open-Source triggered this battle).',
+      upgradeDescription: 'Deal 15 AoE damage (+3 per Open-Source triggered this battle).',
     },
     ds_zero_finisher: {
       name: 'Endless Rice Buffet',
@@ -1204,9 +1204,9 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     ds_double_inference: {
       name: 'Dual-Mind Debate',
-      description: 'Your next 2 cards played this turn trigger twice! Busy 2. Archive.',
+      description: 'Your next card played this turn triggers twice! Busy 2. Archive.',
       upgradeName: 'Dual-Mind Debate+',
-      upgradeDescription: 'Your next 2 cards played this turn trigger twice! Busy 2. Archive.',
+      upgradeDescription: 'Your next card played this turn triggers twice! Busy 2. Archive.',
     },
     ds_infinite_context: {
       name: 'Million-Token Memory',
