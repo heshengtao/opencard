@@ -7,7 +7,7 @@ import { useViewportSize } from '../ui/useViewportSize';
 import { ArkFrame } from './ArkShapes';
 import { CropMarks, V2GeometricBackdrop, V2TowerWireframe } from './EditorialDecor';
 import { FitStage } from './FitStage';
-import { OrnatePlaqueButton } from './GameArtUI';
+import { OrnatePlaqueButton } from './OrnatePlaqueButton';
 import { IdentityBar } from './IdentityBar';
 
 /**

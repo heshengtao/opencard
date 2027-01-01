@@ -2,13 +2,17 @@ import { lazy, Suspense, useEffect, useRef, useState, type ComponentType } from 
 import { ArkBootIntro, ArkTransitionCurtain } from './components/ArkMotion';
 import { CookieConsentBanner } from './components/CookieConsentBanner';
 import { GameShell } from './components/GameShell';
+import { GameLoadingScreen } from './components/GameLoadingScreen';
 import { HomeScreen } from './components/HomeScreen';
 import { SettingsModalProvider, useSettingsModal } from './components/SettingsContext';
 import { useRunChangeEffects } from './components/useRunChangeEffects';
+import { getLoadedGameBundle, loadGameBundle, prefetchGameBundle, type GameBundle } from './game/loader';
+import type { RunEngine } from './engine/lazy';
 
 /**
- * Most screens are split into their own chunks so the first paint only downloads
- * the home screen; battle / map / shop / event / compendium code loads on demand.
+ * Screens that are NOT part of a run (compendium / leaderboard / co-op) stay
+ * separate on-demand chunks. They are prefetched in the background once the
+ * game bundle is ready, so clicking them is normally instant too.
  */
 function lazyNamed<K extends string, M extends Record<K, ComponentType<any>>>(
   loader: () => Promise<M>,
@@ -17,18 +21,8 @@ function lazyNamed<K extends string, M extends Record<K, ComponentType<any>>>(
   return lazy(async () => ({ default: (await loader())[name] }));
 }
 
-const BattleScreen = lazyNamed(() => import('./components/BattleScreen'), 'BattleScreen');
-const CampScreen = lazyNamed(() => import('./components/CampScreen'), 'CampScreen');
-const CardSelectView = lazyNamed(() => import('./components/CardSelectView'), 'CardSelectView');
-const CharacterSelectScreen = lazyNamed(
-  () => import('./components/CharacterSelectScreen'),
-  'CharacterSelectScreen'
-);
-const CheckpointScreen = lazyNamed(() => import('./components/CheckpointScreen'), 'CheckpointScreen');
 const CoopLobbyScreen = lazyNamed(() => import('./components/CoopLobbyScreen'), 'CoopLobbyScreen');
 const CoopSessionView = lazyNamed(() => import('./components/CoopSessionView'), 'CoopSessionView');
-const DeckModal = lazyNamed(() => import('./components/DeckModal'), 'DeckModal');
-const EventScreen = lazyNamed(() => import('./components/EventScreen'), 'EventScreen');
 const KnowledgeBaseScreen = lazyNamed(
   () => import('./components/KnowledgeBaseScreen'),
   'KnowledgeBaseScreen'
@@ -37,21 +31,12 @@ const LeaderboardScreen = lazyNamed(
   () => import('./components/LeaderboardScreen'),
   'LeaderboardScreen'
 );
-const MapScreen = lazyNamed(() => import('./components/MapScreen'), 'MapScreen');
-const ModeSelectScreen = lazyNamed(() => import('./components/ModeSelectScreen'), 'ModeSelectScreen');
-const RewardModal = lazyNamed(() => import('./components/RewardModal'), 'RewardModal');
-const RunEndScreen = lazyNamed(() => import('./components/RunEndScreen'), 'RunEndScreen');
-const ShopScreen = lazyNamed(() => import('./components/ShopScreen'), 'ShopScreen');
-const TreasureScreen = lazyNamed(() => import('./components/TreasureScreen'), 'TreasureScreen');
-const RunChangeToastOverlay = lazyNamed(
-  () => import('./components/RunChangeToastOverlay'),
-  'RunChangeToastOverlay'
-);
-const ResourceFxOverlay = lazyNamed(
-  () => import('./components/RunChangeToastOverlay'),
-  'ResourceFxOverlay'
-);
-import { getLoadedRunEngine, loadCoopEngine, loadRunEngine, type RunEngine } from './engine/lazy';
+
+/** Engine helpers backed by the single on-demand game bundle. */
+const loadRunEngine = (): Promise<RunEngine> => loadGameBundle().then((bundle) => bundle.run);
+const loadCoopEngine = () => loadGameBundle().then((bundle) => bundle.coop);
+const getLoadedRunEngine = (): RunEngine | null => getLoadedGameBundle()?.run ?? null;
+
 import { SAVE_KEY } from './engine/saveKey';
 import { getStorageAdapter } from './engine/storage';
 import type { RunLeaderboardPayload } from './engine/modes';
@@ -123,6 +108,7 @@ function GameApp() {
   } | null>(null);
   const [devSandbox, setDevSandbox] = useState<RunState | null>(null);
   const [showBootIntro, setShowBootIntro] = useState<boolean>(true);
+  const [game, setGame] = useState<GameBundle | null>(() => getLoadedGameBundle());
   const [savedRun, setSavedRun] = useState<RunState | null>(null);
   const [hasLocalSave] = useState<boolean>(() => {
     try {
@@ -160,9 +146,9 @@ function GameApp() {
 
   const effectiveCareerStats = mergeCareerStats(identity.localStats.career, cloudProfile?.stats);
 
-  // Hydrate the saved run + warm up the engine chunk.
-  // - With a local save: load once the first paint has settled so the "resume" entry appears.
-  // - Fresh visitors: don't download the engine until they actually interact with the page.
+  // Prefetch the single game bundle right after the home screen paints.
+  // - With a local save: hydrate it as soon as the bundle arrives so "resume" works immediately.
+  // - Fresh visitors: the bundle still warms up in the background, so entering a run is instant.
   useEffect(() => {
     let active = true;
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -171,33 +157,57 @@ function GameApp() {
       requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
       cancelIdleCallback?: (id: number) => void;
     };
-    const hydrate = () => {
-      void loadRunEngine().then((eng) => {
-        if (!active) return;
-        setSavedRun(eng.loadRun());
-        setSaveHydrated(true);
-      });
+    const warm = () => {
+      void loadGameBundle()
+        .then((bundle) => {
+          if (!active) return;
+          setGame(bundle);
+          if (hasLocalSave) {
+            setSavedRun(bundle.run.loadRun());
+            setSaveHydrated(true);
+          }
+        })
+        .catch(() => {
+          // Network hiccup: the next click / explicit load will retry.
+        });
     };
-    if (hasLocalSave) {
+    // Wait until the home page's own resources (fonts / hero art) finished
+    // loading so the prefetch never steals bandwidth from the first paint.
+    const schedule = () => {
       if (typeof w.requestIdleCallback === 'function') {
-        idleId = w.requestIdleCallback(hydrate, { timeout: 1200 });
+        idleId = w.requestIdleCallback(warm, { timeout: 600 });
       } else {
-        timer = setTimeout(hydrate, 600);
+        timer = setTimeout(warm, 150);
       }
+    };
+    if (document.readyState === 'complete') {
+      schedule();
     } else {
-      window.addEventListener('pointerdown', hydrate, { once: true, passive: true });
-      window.addEventListener('keydown', hydrate, { once: true });
-      window.addEventListener('touchstart', hydrate, { once: true, passive: true });
+      window.addEventListener('load', schedule, { once: true });
     }
     return () => {
       active = false;
       if (timer) clearTimeout(timer);
       if (idleId !== null && typeof w.cancelIdleCallback === 'function') w.cancelIdleCallback(idleId);
-      window.removeEventListener('pointerdown', hydrate);
-      window.removeEventListener('keydown', hydrate);
-      window.removeEventListener('touchstart', hydrate);
+      window.removeEventListener('load', schedule);
     };
   }, [hasLocalSave]);
+
+  // Once the game bundle is in, quietly warm the side screens (compendium /
+  // leaderboard / co-op / settings) so opening them never flashes a loader.
+  useEffect(() => {
+    if (!game) return;
+    const timer = setTimeout(() => {
+      prefetchGameBundle();
+      void import('./components/KnowledgeBaseScreen').catch(() => {});
+      void import('./components/LeaderboardScreen').catch(() => {});
+      void import('./components/CoopLobbyScreen').catch(() => {});
+      void import('./components/CoopSessionView').catch(() => {});
+      void import('./components/SettingsModal').catch(() => {});
+      void import('./components/LegalModal').catch(() => {});
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [game]);
 
   // Dev-only sandbox routes (/?sandbox=shop|powers|coop4), stripped from production builds.
   useEffect(() => {
@@ -566,46 +576,6 @@ function GameApp() {
       );
     }
 
-    if (phase === 'mode_select') {
-      return (
-        <ModeSelectScreen
-          identity={identity}
-          authUser={authUser}
-          githubOAuthEnabled={githubOAuthEnabled}
-          googleOAuthEnabled={googleOAuthEnabled}
-          onBack={() => setPhase('home')}
-          onSelectStandard={() => {
-            setPendingRunMode('standard');
-            setPhase('select');
-          }}
-          onStartDaily={startDailyRun}
-          onSelectEndless={() => {
-            setPendingRunMode('endless');
-            setPhase('select');
-          }}
-          onOpenLeaderboard={(mode, date) => {
-            setLbState({
-              mode,
-              date,
-              pendingSubmission: null,
-              returnPhase: 'mode_select',
-            });
-            setPhase('leaderboard');
-          }}
-          onRerollGuest={() => setIdentity((prev) => rollNewGuestCodename(prev, locale))}
-          onSelectHistoryCodename={(name) =>
-            setIdentity((prev) => selectHistoryCodename(prev, name))
-          }
-          onDeleteHistoryCodename={(name) =>
-            setIdentity((prev) => deleteHistoryCodename(prev, name, locale))
-          }
-          onLinkGithub={handleLinkGithub}
-          onLinkGoogle={handleLinkGoogle}
-          onLogout={handleLogout}
-        />
-      );
-    }
-
     if (phase === 'leaderboard') {
       return (
         <LeaderboardScreen
@@ -645,6 +615,52 @@ function GameApp() {
       );
     }
 
+    // Every phase below this point belongs to the game bundle (mode select /
+    // character select / run). If the background prefetch has not finished yet
+    // (fast click on a slow link), show one loader until the bundle arrives.
+    if (!game) return <GameLoadingScreen />;
+    const G = game;
+
+    if (phase === 'mode_select') {
+      return (
+        <G.ModeSelectScreen
+          identity={identity}
+          authUser={authUser}
+          githubOAuthEnabled={githubOAuthEnabled}
+          googleOAuthEnabled={googleOAuthEnabled}
+          onBack={() => setPhase('home')}
+          onSelectStandard={() => {
+            setPendingRunMode('standard');
+            setPhase('select');
+          }}
+          onStartDaily={startDailyRun}
+          onSelectEndless={() => {
+            setPendingRunMode('endless');
+            setPhase('select');
+          }}
+          onOpenLeaderboard={(mode, date) => {
+            setLbState({
+              mode,
+              date,
+              pendingSubmission: null,
+              returnPhase: 'mode_select',
+            });
+            setPhase('leaderboard');
+          }}
+          onRerollGuest={() => setIdentity((prev) => rollNewGuestCodename(prev, locale))}
+          onSelectHistoryCodename={(name) =>
+            setIdentity((prev) => selectHistoryCodename(prev, name))
+          }
+          onDeleteHistoryCodename={(name) =>
+            setIdentity((prev) => deleteHistoryCodename(prev, name, locale))
+          }
+          onLinkGithub={handleLinkGithub}
+          onLinkGoogle={handleLinkGoogle}
+          onLogout={handleLogout}
+        />
+      );
+    }
+
     if (phase === 'select' || !run) {
       const maxUnlockedStress = getUnlockedStressLevel(identity);
       const selectedStress = Math.min(
@@ -652,7 +668,7 @@ function GameApp() {
         identity.localStats.lastSelectedStressLevel ?? 0
       );
       return (
-        <CharacterSelectScreen
+        <G.CharacterSelectScreen
           selectedId={selectedChar}
           mode={pendingRunMode}
           stressLevel={selectedStress}
@@ -667,7 +683,7 @@ function GameApp() {
 
     if (run.phase === 'battle' && run.battle) {
       return (
-        <BattleScreen
+        <G.BattleScreen
           run={run}
           battle={run.battle}
           fullDeck={run.deck}
@@ -706,7 +722,7 @@ function GameApp() {
 
     if (run.phase === 'reward' && run.reward) {
       return (
-        <RewardModal
+        <G.RewardModal
           reward={run.reward}
           gold={run.gold}
           freeReroll={
@@ -728,7 +744,7 @@ function GameApp() {
 
     if (run.phase === 'checkpoint') {
       return (
-        <CheckpointScreen
+        <G.CheckpointScreen
           run={run}
           onChoose={(id, payload) => void applyRun((r, eng) => eng.chooseCheckpointOption(r, id, payload))}
           onResolveDegradedChoice={(choice) =>
@@ -741,7 +757,7 @@ function GameApp() {
 
     if (run.phase === 'camp') {
       return (
-        <CampScreen
+        <G.CampScreen
           run={run}
           onRest={() => void applyRun((r, eng) => eng.campRest(r))}
           onUpgrade={(uid) => void applyRun((r, eng) => eng.campUpgradeCard(r, uid))}
@@ -754,7 +770,7 @@ function GameApp() {
 
     if (run.phase === 'event') {
       return (
-        <EventScreen
+        <G.EventScreen
           run={run}
           onChoose={(id) => void applyRun((r, eng) => eng.chooseEventOption(r, id))}
           onLeave={() => void applyRun((r, eng) => eng.returnToMap(r))}
@@ -764,7 +780,7 @@ function GameApp() {
 
     if (run.phase === 'shop') {
       return (
-        <ShopScreen
+        <G.ShopScreen
           run={run}
           onBuyCard={(id) => void applyRun((r, eng) => eng.buyShopCard(r, id))}
           onBuyGift={(id) => void applyRun((r, eng) => eng.buyShopGiftCard(r, id))}
@@ -778,7 +794,7 @@ function GameApp() {
 
     if (run.phase === 'treasure') {
       return (
-        <TreasureScreen
+        <G.TreasureScreen
           run={run}
           onOpenChest={() => void applyRun((r, eng) => eng.openTreasureChest(r))}
           onLeave={() => void applyRun((r, eng) => eng.returnToMap(r))}
@@ -788,7 +804,7 @@ function GameApp() {
 
     if (run.phase === 'victory' || run.phase === 'defeat') {
       return (
-        <RunEndScreen
+        <G.RunEndScreen
           run={run}
           onRestart={() => {
             const nextMode = run.mode === 'daily' ? 'daily' : run.mode === 'endless' ? 'endless' : 'standard';
@@ -846,7 +862,7 @@ function GameApp() {
 
     return (
       <>
-        <MapScreen
+        <G.MapScreen
           run={run}
           onEnterNode={(nodeId) => void applyRun((r, eng) => eng.enterMapNode(r, nodeId))}
           onRerollMap={() => void applyRun((r, eng) => eng.rerollActMap(r))}
@@ -856,24 +872,21 @@ function GameApp() {
           }}
           onOpenSettings={openSettings}
         />
-        {showDeck && <DeckModal cards={run.deck} onClose={() => setShowDeck(false)} />}
+        {showDeck && <G.DeckModal cards={run.deck} onClose={() => setShowDeck(false)} />}
       </>
     );
   };
+
+  const GameUI = game;
+  const DevCoopBattle = GameUI && devCoop4 && devCoop4.room.battle ? GameUI.BattleScreen : null;
 
   return (
     <>
       <GameShell>
         <div key={activeViewKey} className="game-screen ark-enter-screen">
-          <Suspense
-            fallback={
-              <div className="ark-surface flex min-h-screen items-center justify-center font-mono-ui text-sm font-bold text-[#181A1F]">
-                LOADING...
-              </div>
-            }
-          >
-            {devCoop4 && devCoop4.room.battle ? (
-              <BattleScreen
+          <Suspense fallback={<GameLoadingScreen />}>
+            {devCoop4 && devCoop4.room.battle && DevCoopBattle ? (
+              <DevCoopBattle
                 run={devCoop4.run}
                 battle={devCoop4.room.battle}
                 fullDeck={devCoop4.run.deck}
@@ -933,32 +946,26 @@ function GameApp() {
         transitionId={transitionState.id}
         viewKey={transitionState.key}
       />
-      {toastBatch && (
-        <Suspense fallback={null}>
-          <RunChangeToastOverlay batch={toastBatch} onDone={dismissToastBatch} />
-        </Suspense>
+      {GameUI && toastBatch && (
+        <GameUI.RunChangeToastOverlay batch={toastBatch} onDone={dismissToastBatch} />
       )}
-      {resourceFxList.length > 0 && (
-        <Suspense fallback={null}>
-          <ResourceFxOverlay events={resourceFxList} onDone={removeResourceFx} />
-        </Suspense>
+      {GameUI && resourceFxList.length > 0 && (
+        <GameUI.ResourceFxOverlay events={resourceFxList} onDone={removeResourceFx} />
       )}
       {showBootIntro && <ArkBootIntro onDone={() => setShowBootIntro(false)} />}
       {!showBootIntro && <CookieConsentBanner onOpenLegal={openLegal} />}
-      {run?.pendingRelicDeckPicker && (
-        <Suspense fallback={null}>
-          <CardSelectView
-            variant="overlay"
-            title={ui.shop.innatePickerTitle}
-            enTag="// SYSTEM PIN"
-            subtitle={ui.shop.innatePickerSub}
-            items={run.deck.map((c) => ({ id: c.uid, card: c }))}
-            min={1}
-            max={1}
-            onCancel={() => void applyRun((r, eng) => eng.resolvePendingRelicDeckPicker(r, null))}
-            onConfirm={(ids) => void applyRun((r, eng) => eng.resolvePendingRelicDeckPicker(r, ids[0] ?? null))}
-          />
-        </Suspense>
+      {GameUI && run?.pendingRelicDeckPicker && (
+        <GameUI.CardSelectView
+          variant="overlay"
+          title={ui.shop.innatePickerTitle}
+          enTag="// SYSTEM PIN"
+          subtitle={ui.shop.innatePickerSub}
+          items={run.deck.map((c) => ({ id: c.uid, card: c }))}
+          min={1}
+          max={1}
+          onCancel={() => void applyRun((r, eng) => eng.resolvePendingRelicDeckPicker(r, null))}
+          onConfirm={(ids) => void applyRun((r, eng) => eng.resolvePendingRelicDeckPicker(r, ids[0] ?? null))}
+        />
       )}
     </>
   );

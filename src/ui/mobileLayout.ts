@@ -1,4 +1,4 @@
-import { CARD_BASE_H, CARD_BASE_W } from '../components/CardView';
+import { CARD_BASE_H, CARD_BASE_W } from './cardGeometry';
 
 export type LayoutMode = 'desktop' | 'compact-portrait' | 'compact-landscape';
 export type CardTargetKind = 'enemy' | 'all_enemies' | 'self' | 'ally' | 'allies';

@@ -9,11 +9,10 @@ import { extractCardKeywords, tokenizeDescription, type KeywordDef } from '../en
 import type { ArtMotif, CardDef, CardInstance, CardKind, CardRarity, ResolvedCard } from '../engine/types';
 import { useI18n } from '../i18n';
 import { assetUrl } from '../ui/assetUrl';
+import { CARD_BASE_H, CARD_BASE_W, CARD_STICKER_TOP_BLEED } from '../ui/cardGeometry';
 import { isFinePointer } from '../ui/pointerEnv';
 
-export const CARD_BASE_W = 240;
-export const CARD_BASE_H = 356;
-export const CARD_STICKER_TOP_BLEED = 26;
+export { CARD_BASE_H, CARD_BASE_W, CARD_STICKER_TOP_BLEED } from '../ui/cardGeometry';
 export const CARD_STICKER_RIGHT_BLEED_TOP = 12;
 export const CARD_STICKER_RIGHT_BLEED_SIDE = 46;
 
