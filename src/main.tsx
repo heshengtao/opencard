@@ -1,5 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import './i18n/content';
 import App from './App';
 import { DEFAULT_LOCALE, ensureContentPack, I18nProvider, loadSavedLocale } from './i18n';
 import { adjustDesktopPwaWindowSize, initPwaInstallCapture, registerServiceWorker } from './ui/pwa';

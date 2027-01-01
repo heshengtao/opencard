@@ -495,6 +495,12 @@ export default defineConfig({
   build: {
     rollupOptions: {
       output: {
+        // Emit all Vite content-hashed bundles under /assets/pkg/ so Cloudflare
+        // can serve them with immutable long-term caching without colliding with
+        // stable artwork paths under /assets/*.
+        entryFileNames: 'assets/pkg/[name]-[hash].js',
+        chunkFileNames: 'assets/pkg/[name]-[hash].js',
+        assetFileNames: 'assets/pkg/[name]-[hash][extname]',
         // Keep the framework in its own long-lived chunk so deploys only
         // invalidate the (much smaller) game code.
         manualChunks(id) {

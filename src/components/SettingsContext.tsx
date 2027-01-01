@@ -1,7 +1,5 @@
 import {
-  Suspense,
   createContext,
-  lazy,
   useCallback,
   useContext,
   useEffect,
@@ -13,14 +11,8 @@ import type { RunState } from '../engine/types';
 import type { IdentityState } from '../services/identity';
 import type { AuthUser } from '../services/leaderboardApi';
 import type { CloudSaveSummary, PlayerCareerStats } from '../services/profileApi';
-import type { LegalTab } from './LegalModal';
-
-const SettingsModal = lazy(async () => ({
-  default: (await import('./SettingsModal')).SettingsModal,
-}));
-const LegalModal = lazy(async () => ({
-  default: (await import('./LegalModal')).LegalModal,
-}));
+import { LegalModal, type LegalTab } from './LegalModal';
+import { SettingsModal } from './SettingsModal';
 
 export interface SettingsRunHandlers {
   run?: RunState;
@@ -99,49 +91,45 @@ export function SettingsModalProvider({ children }: { children: ReactNode }) {
     <SettingsModalContext.Provider value={value}>
       {children}
       {isOpen && (
-        <Suspense fallback={null}>
-          <SettingsModal
-            run={runHandlers.run}
-            hasSave={runHandlers.hasSave}
-            identity={runHandlers.identity}
-            authUser={runHandlers.authUser}
-            githubOAuthEnabled={runHandlers.githubOAuthEnabled}
-            googleOAuthEnabled={runHandlers.googleOAuthEnabled}
-            careerStats={runHandlers.careerStats}
-            cloudSaveSummary={runHandlers.cloudSaveSummary}
-            onRerollGuest={runHandlers.onRerollGuest}
-            onSelectHistoryCodename={runHandlers.onSelectHistoryCodename}
-            onDeleteHistoryCodename={runHandlers.onDeleteHistoryCodename}
-            onLinkGithub={runHandlers.onLinkGithub}
-            onLinkGoogle={runHandlers.onLinkGoogle}
-            onLogout={runHandlers.onLogout}
-            onUploadCloudSave={runHandlers.onUploadCloudSave}
-            onLoadCloudSave={runHandlers.onLoadCloudSave}
-            onOpenLegal={openLegal}
-            onClose={closeSettings}
-            onReturnHome={
-              runHandlers.onReturnHome
-                ? async () => {
-                    await runHandlers.onReturnHome?.();
-                    closeSettings();
-                  }
-                : undefined
-            }
-            onRestartRun={
-              runHandlers.onRestartRun
-                ? () => {
-                    closeSettings();
-                    runHandlers.onRestartRun?.();
-                  }
-                : undefined
-            }
-          />
-        </Suspense>
+        <SettingsModal
+          run={runHandlers.run}
+          hasSave={runHandlers.hasSave}
+          identity={runHandlers.identity}
+          authUser={runHandlers.authUser}
+          githubOAuthEnabled={runHandlers.githubOAuthEnabled}
+          googleOAuthEnabled={runHandlers.googleOAuthEnabled}
+          careerStats={runHandlers.careerStats}
+          cloudSaveSummary={runHandlers.cloudSaveSummary}
+          onRerollGuest={runHandlers.onRerollGuest}
+          onSelectHistoryCodename={runHandlers.onSelectHistoryCodename}
+          onDeleteHistoryCodename={runHandlers.onDeleteHistoryCodename}
+          onLinkGithub={runHandlers.onLinkGithub}
+          onLinkGoogle={runHandlers.onLinkGoogle}
+          onLogout={runHandlers.onLogout}
+          onUploadCloudSave={runHandlers.onUploadCloudSave}
+          onLoadCloudSave={runHandlers.onLoadCloudSave}
+          onOpenLegal={openLegal}
+          onClose={closeSettings}
+          onReturnHome={
+            runHandlers.onReturnHome
+              ? async () => {
+                  await runHandlers.onReturnHome?.();
+                  closeSettings();
+                }
+              : undefined
+          }
+          onRestartRun={
+            runHandlers.onRestartRun
+              ? () => {
+                  closeSettings();
+                  runHandlers.onRestartRun?.();
+                }
+              : undefined
+          }
+        />
       )}
       {legalTab && (
-        <Suspense fallback={null}>
-          <LegalModal initialTab={legalTab} onClose={closeLegal} />
-        </Suspense>
+        <LegalModal initialTab={legalTab} onClose={closeLegal} />
       )}
     </SettingsModalContext.Provider>
   );

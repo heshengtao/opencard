@@ -1,14 +1,22 @@
 /* OpenCard PWA Service Worker
- * - Precaches index.html + hashed JS/CSS entry bundles so first offline reload works immediately.
- * - Navigation HTML: network-first (fresh deploys immediately), offline fallback to cached shell.
- * - Static game/icon assets: stale-while-revalidate with bounded cache size.
+ * - Dedicated caches:
+ *   - SHELL_CACHE: HTML shell, manifest, PWA icons
+ *   - IMMUTABLE_CACHE: content-hashed JS/CSS under /assets/pkg/ and self-hosted /fonts/
+ *   - ASSET_CACHE: artwork under /assets/ (excluding /assets/pkg/), /assets-m/, /icons/, /favicon.ico
+ * - Navigation HTML: network-first with 3.5s timeout fallback to cached shell so stalled
+ *   cross-border links still boot promptly while updating the shell in the background.
+ * - Immutable bundles & artwork: pure cache-first (zero wasted background requests).
+ * - Manifest: stale-while-revalidate.
  * - Never intercepts /api/* (auth, leaderboard, co-op rooms & WebSocket), non-GET, or cross-origin.
  */
-const CACHE_VERSION = 'v3';
+const CACHE_VERSION = 'v4';
 const SHELL_CACHE = `opencard-shell-${CACHE_VERSION}`;
+const IMMUTABLE_CACHE = `opencard-immutable-${CACHE_VERSION}`;
 const ASSET_CACHE = `opencard-assets-${CACHE_VERSION}`;
-const KNOWN_CACHES = [SHELL_CACHE, ASSET_CACHE];
-const MAX_ASSET_ENTRIES = 260;
+const KNOWN_CACHES = [SHELL_CACHE, IMMUTABLE_CACHE, ASSET_CACHE];
+const MAX_IMMUTABLE_ENTRIES = 60;
+const MAX_ASSET_ENTRIES = 800;
+const NAV_NETWORK_TIMEOUT_MS = 3500;
 
 const EXTRA_SHELL_URLS = [
   '/manifest.webmanifest',
@@ -28,17 +36,37 @@ function extractBundleUrls(html) {
   return Array.from(urls);
 }
 
+async function trimCache(cache, maxEntries) {
+  const keys = await cache.keys();
+  if (keys.length <= maxEntries) return;
+  const toDelete = keys.slice(0, keys.length - maxEntries);
+  await Promise.all(toDelete.map((req) => cache.delete(req)));
+}
+
+async function precacheBundlesFromHtml(html) {
+  const bundleUrls = extractBundleUrls(html);
+  if (bundleUrls.length === 0) return;
+  const cache = await caches.open(IMMUTABLE_CACHE);
+  await Promise.allSettled(
+    bundleUrls.map(async (u) => {
+      const existing = await cache.match(u);
+      if (!existing) {
+        await cache.add(u);
+      }
+    })
+  );
+  await trimCache(cache, MAX_IMMUTABLE_ENTRIES);
+}
+
 async function precacheShell() {
   const cache = await caches.open(SHELL_CACHE);
-  // Fetch fresh index HTML and extract its content-hashed entry JS/CSS so offline boot has code too.
   try {
     const res = await fetch('/', { cache: 'no-cache' });
     if (res && res.ok) {
       const html = await res.clone().text();
       await cache.put('/index.html', res.clone());
       await cache.put('/', res);
-      const bundleUrls = extractBundleUrls(html);
-      await Promise.allSettled(bundleUrls.map((u) => cache.add(u)));
+      await precacheBundlesFromHtml(html);
     }
   } catch {
     // Offline during update: keep existing cached shell
@@ -64,23 +92,39 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-async function trimCache(cache, maxEntries) {
-  const keys = await cache.keys();
-  if (keys.length <= maxEntries) return;
-  const toDelete = keys.slice(0, keys.length - maxEntries);
-  await Promise.all(toDelete.map((req) => cache.delete(req)));
-}
-
+let immutablePutCounter = 0;
 let assetPutCounter = 0;
 
-function isCacheableStaticAsset(pathname) {
+function isImmutableAsset(pathname) {
+  return pathname.startsWith('/assets/pkg/') || pathname.startsWith('/fonts/');
+}
+
+function isArtworkAsset(pathname) {
   return (
-    pathname.startsWith('/assets/') ||
+    (pathname.startsWith('/assets/') && !pathname.startsWith('/assets/pkg/')) ||
     pathname.startsWith('/assets-m/') ||
     pathname.startsWith('/icons/') ||
-    pathname === '/manifest.webmanifest' ||
     pathname === '/favicon.ico'
   );
+}
+
+async function cacheFirst(request, cacheName, maxEntries, onPut) {
+  const cached = await caches.match(request);
+  if (cached) return cached;
+
+  try {
+    const response = await fetch(request);
+    if (response && response.ok && response.type === 'basic') {
+      const cache = await caches.open(cacheName);
+      await cache.put(request, response.clone());
+      if (onPut(cache, maxEntries)) {
+        await trimCache(cache, maxEntries);
+      }
+    }
+    return response;
+  } catch {
+    return new Response('', { status: 504, statusText: 'Offline' });
+  }
 }
 
 self.addEventListener('fetch', (event) => {
@@ -100,23 +144,41 @@ self.addEventListener('fetch', (event) => {
   if (request.mode === 'navigate') {
     event.respondWith(
       (async () => {
-        const cache = await caches.open(SHELL_CACHE);
-        try {
-          const response = await fetch(request);
+        const shellCache = await caches.open(SHELL_CACHE);
+        const cachedShell =
+          (await shellCache.match('/index.html')) || (await shellCache.match('/'));
+
+        const networkPromise = fetch(request).then(async (response) => {
           if (response && response.ok) {
             const html = await response.clone().text();
-            await cache.put('/index.html', response.clone());
-            await cache.put('/', response.clone());
-            // Opportunistically precache any newly hashed bundles from the latest HTML
-            const bundleUrls = extractBundleUrls(html);
-            event.waitUntil(
-              Promise.allSettled(bundleUrls.map((u) => cache.add(u)))
-            );
+            await shellCache.put('/index.html', response.clone());
+            await shellCache.put('/', response.clone());
+            event.waitUntil(precacheBundlesFromHtml(html));
           }
           return response;
+        });
+
+        if (cachedShell) {
+          // Keep updating shell cache in the background even if the timeout wins.
+          event.waitUntil(networkPromise.catch(() => {}));
+          let timeoutId;
+          const timeoutPromise = new Promise((resolve) => {
+            timeoutId = setTimeout(() => resolve(null), NAV_NETWORK_TIMEOUT_MS);
+          });
+          try {
+            const winner = await Promise.race([
+              networkPromise.catch(() => null),
+              timeoutPromise,
+            ]);
+            return winner || cachedShell;
+          } finally {
+            clearTimeout(timeoutId);
+          }
+        }
+
+        try {
+          return await networkPromise;
         } catch {
-          const cached = (await cache.match('/index.html')) || (await cache.match('/'));
-          if (cached) return cached;
           return new Response('Offline', { status: 503, statusText: 'Offline' });
         }
       })()
@@ -124,34 +186,46 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  if (isCacheableStaticAsset(url.pathname)) {
+  if (url.pathname === '/manifest.webmanifest') {
     event.respondWith(
       (async () => {
-        // Search all caches so entry bundles precached in SHELL_CACHE are found too
-        const cached = await caches.match(request);
-        const networkPromise = caches.open(ASSET_CACHE).then(async (cache) => {
-          try {
-            const response = await fetch(request);
+        const cache = await caches.open(SHELL_CACHE);
+        const cached = await cache.match(request);
+        const networkPromise = fetch(request)
+          .then(async (response) => {
             if (response && response.ok && response.type === 'basic') {
               await cache.put(request, response.clone());
-              assetPutCounter += 1;
-              if (assetPutCounter % 40 === 0) {
-                await trimCache(cache, MAX_ASSET_ENTRIES);
-              }
             }
             return response;
-          } catch {
-            return null;
-          }
-        });
+          })
+          .catch(() => null);
 
         if (cached) {
           event.waitUntil(networkPromise);
           return cached;
         }
-        const fresh = await networkPromise;
-        return fresh || new Response('', { status: 504, statusText: 'Offline' });
+        return (await networkPromise) || new Response('', { status: 504, statusText: 'Offline' });
       })()
+    );
+    return;
+  }
+
+  if (isImmutableAsset(url.pathname)) {
+    event.respondWith(
+      cacheFirst(request, IMMUTABLE_CACHE, MAX_IMMUTABLE_ENTRIES, () => {
+        immutablePutCounter += 1;
+        return immutablePutCounter % 15 === 0;
+      })
+    );
+    return;
+  }
+
+  if (isArtworkAsset(url.pathname)) {
+    event.respondWith(
+      cacheFirst(request, ASSET_CACHE, MAX_ASSET_ENTRIES, () => {
+        assetPutCounter += 1;
+        return assetPutCounter % 40 === 0;
+      })
     );
   }
 });
