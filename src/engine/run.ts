@@ -1,3 +1,4 @@
+import { SAVE_KEY } from './saveKey';
 import {
   beginEndPlayerTurnPhase,
   endPlayerTurn,
@@ -79,7 +80,7 @@ export const TREASURE_CHEST_VARIANTS: TreasureChestVariant[] = [
   'archive',
 ];
 
-export const SAVE_KEY = 'opencard_run_save_v4';
+export { SAVE_KEY } from './saveKey';
 
 export interface CreateRunOptions {
   mode?: GameMode;

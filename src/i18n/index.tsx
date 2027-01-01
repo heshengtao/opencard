@@ -28,7 +28,6 @@ import type {
   RelicDef,
   ResolvedCard,
 } from '../engine/types';
-import { CONTENT_EN } from './contentEn';
 import { DEFAULT_LOCALE, SUPPORTED_LOCALES } from './types';
 import type { ContentTranslationPack, Locale, LocaleMeta } from './types';
 import { UI_PACKS } from './ui';
@@ -43,10 +42,41 @@ export const LOCALE_STORAGE_KEY = 'opencard_locale_v1';
  * Registry of content translation packs for non-source locales.
  * Source canonical text lives in `src/engine/data/*` (zh-CN).
  * Adding a new language later only requires registering a pack here + in `UI_PACKS` + `SUPPORTED_LOCALES`.
+ *
+ * Packs are registered lazily (see `ensureContentPack`) so the large English
+ * content bundle is only downloaded when the player actually uses English.
  */
-const CONTENT_PACKS: Partial<Record<Locale, ContentTranslationPack>> = {
-  en: CONTENT_EN,
+const CONTENT_PACKS: Partial<Record<Locale, ContentTranslationPack>> = {};
+
+const CONTENT_PACK_LOADERS: Partial<Record<Locale, () => Promise<{ CONTENT_EN: ContentTranslationPack }>>> = {
+  en: () => import('./contentEn'),
 };
+
+export function registerContentPack(locale: Locale, pack: ContentTranslationPack): void {
+  CONTENT_PACKS[locale] = pack;
+}
+
+let pendingContentPackLoad: Promise<void> | null = null;
+
+/** Load + register the content pack for a non-source locale on demand. */
+export function ensureContentPack(locale: Locale): Promise<void> {
+  if (locale === DEFAULT_LOCALE || CONTENT_PACKS[locale]) return Promise.resolve();
+  const loader = CONTENT_PACK_LOADERS[locale];
+  if (!loader) return Promise.resolve();
+  if (!pendingContentPackLoad) {
+    pendingContentPackLoad = loader()
+      .then((mod) => {
+        registerContentPack(locale, mod.CONTENT_EN);
+      })
+      .catch(() => {
+        // Missing pack: fall back to source text instead of blocking the UI.
+      })
+      .finally(() => {
+        pendingContentPackLoad = null;
+      });
+  }
+  return pendingContentPackLoad;
+}
 
 const RELIC_SHORT_TAG_ZH: Record<string, string> = {
   deep_weights: '首回合开源 1 牌 · +1 白饭',
@@ -557,12 +587,24 @@ const I18nContext = createContext<I18nContextValue | null>(null);
 
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [locale, setLocaleState] = useState<Locale>(() => loadSavedLocale());
+  const [packVersion, setPackVersion] = useState(0);
 
   const setLocale = (next: Locale) => {
     if (!isSupportedLocale(next)) return;
     setLocaleState(next);
     saveLocale(next);
   };
+
+  useEffect(() => {
+    if (locale === DEFAULT_LOCALE || getContentPack(locale)) return;
+    let active = true;
+    ensureContentPack(locale).then(() => {
+      if (active) setPackVersion((v) => v + 1);
+    });
+    return () => {
+      active = false;
+    };
+  }, [locale]);
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
@@ -599,7 +641,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       tCheckpointOption: (id) => localizeCheckpointOption(getCheckpointOptionDef(id), locale),
       tCombatPopup: (text) => localizeCombatPopup(text, locale),
     };
-  }, [locale]);
+  }, [locale, packVersion]);
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }

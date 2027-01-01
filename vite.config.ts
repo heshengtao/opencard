@@ -492,8 +492,22 @@ function opencardCoopDevPlugin(): Plugin {
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), opencardStudioPlugin(), opencardCoopDevPlugin(), opencardLeaderboardDevPlugin()],
+  build: {
+    rollupOptions: {
+      output: {
+        // Keep the framework in its own long-lived chunk so deploys only
+        // invalidate the (much smaller) game code.
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined;
+          if (/node_modules[\\/](react|react-dom|scheduler)[\\/]/.test(id)) return 'react-vendor';
+          return 'vendor';
+        },
+      },
+    },
+  },
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts', 'worker/**/*.test.ts'],
+    setupFiles: ['./src/test/setup.ts'],
   },
 });
