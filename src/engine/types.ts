@@ -101,7 +101,7 @@ export interface CardEffect {
     | 'block_per_busy_in_hand' // 手牌中每有 1 张「服务器繁忙」，获得 value 点护甲
     | 'draw_bonus_if_busy_drawn' // 抽 value 张牌；若其中抽到「服务器繁忙」则额外获得 secondaryValue 算力
     | 'draw_bonus_if_zero_in_hand' // 抽 value 张牌；若之后手牌中有 0 费牌则获得 secondaryValue 算力
-    | 'draw_energy_per_two_zeros_hand' // 抽 value 张牌；随后手牌每有 3 张 0 费牌获得 secondaryValue 算力（extra 为算力上限）
+    | 'draw_energy_per_zero_drawn' // 抽 value 张牌；每抽到 1 张 0 费牌获得 secondaryValue 点算力（无上限）
     | 'damage_bonus_if_busy_played' // 造成 value 伤害；若本回合打过「服务器繁忙」则额外造成 secondaryValue 伤害并抽 times 张
     | 'damage_draw_per_busy_turn' // 造成 value 伤害；本回合每打出或归档过 1 张「服务器繁忙」，额外造成 secondaryValue 伤害并抽 times 张牌（times=0 表示不抽牌）
     | 'prune_busy_draw' // 归档抽牌堆中所有「服务器繁忙」，每张对全体造成 value 伤害并获 secondaryValue 护甲

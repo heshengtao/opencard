@@ -1893,7 +1893,7 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     expect(rareB.enemies[0].hp).toBe(bossHpArb - 22);
     expect(rareB.players[0].hand.length).toBe(handBeforeArb - 1); // no draw from busy cards anymore
 
-    // 摇人凑算力: fresh clean hand with 1 zero-cost + draw 3 zero-cost from drawPile = 4 zero-cost -> +1 Compute (per 3)!
+    // 摇人凑算力: draw 2 cards, +1 Compute per 0-cost card drawn (existing zeros in hand do NOT count)!
     let moeB = startBattle({
       seed: 203,
       rngState: 203,
@@ -1915,13 +1915,29 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
           drawPile: makeDeck(['ds_rice_bowl', 'ds_rice_refill', 'ds_rice_crispy']),
           hand: [
             { uid: 'm1', defId: 'ds_moe_routing', upgraded: false },
-            { uid: 'm2', defId: 'ds_busy_token', upgraded: false }, // 1 existing 0-cost + 3 drawn 0-cost = 4 -> floor(4/3) = +1E!
+            { uid: 'm2', defId: 'ds_busy_token', upgraded: false }, // existing 0-cost in hand — does not count
           ],
         },
       ],
     };
-    moeB = playCard(moeB, 'm1').battle; // costs 1 (3->2), draws 3 zeros (4 total zeros) -> +1E => 3 energy!
-    expect(moeB.players[0].energy).toBe(3);
+    moeB = playCard(moeB, 'm1').battle; // costs 1 (3->2), draws 2 zero-cost cards -> +2E => 4 energy!
+    expect(moeB.players[0].energy).toBe(4);
+    expect(moeB.players[0].hand.some((c) => c.uid === 'm2')).toBe(true);
+
+    // Upgraded 摇人凑算力+: draws 3 cards, +1 Compute per 0-cost card drawn -> +3E!
+    let moeUp = {
+      ...moeB,
+      players: [
+        {
+          ...moeB.players[0],
+          energy: 3,
+          drawPile: makeDeck(['ds_rice_bowl', 'ds_rice_refill', 'ds_rice_crispy']),
+          hand: [{ uid: 'm1u', defId: 'ds_moe_routing', upgraded: true }],
+        },
+      ],
+    };
+    moeUp = playCard(moeUp, 'm1u').battle; // costs 1 (3->2), draws 3 zero-cost cards -> +3E => 5 energy!
+    expect(moeUp.players[0].energy).toBe(5);
 
     // 4. Verify 长期记忆+ (1E, retains 75% Armor) + 等等，我再想想 (2-turn sliding window for Deep Thought plays!)
     expect(CARDS.ds_double_thought_slash.name).toBe('额度重置');

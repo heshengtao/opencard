@@ -925,9 +925,9 @@ export const CONTENT_EN: ContentTranslationPack = {
     // 3. DeepSeek Rare (22)
     ds_moe_routing: {
       name: 'Crowdsource GPUs',
-      description: 'Draw 3 cards; then gain 1 Compute per 3 zero-cost cards in hand (max 2)!',
+      description: 'Draw 2 cards; gain 1 Compute for each 0-cost card drawn!',
       upgradeName: 'Crowdsource GPUs+',
-      upgradeDescription: 'Draw 4 cards; then gain 1 Compute per 3 zero-cost cards in hand (max 2)!',
+      upgradeDescription: 'Draw 3 cards; gain 1 Compute for each 0-cost card drawn!',
     },
     ds_fuse_breaker: {
       name: 'Pull the Plug',
@@ -943,9 +943,9 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     ds_deep_conclusion: {
       name: 'Bulleted Conclusion',
-      description: 'Deal 8 damage; doubles for each Deep Thought triggered earlier this turn (max 2 doublings)!',
+      description: 'Deal 8 damage; doubles for each Deep Thought triggered earlier this turn!',
       upgradeName: 'Bulleted Conclusion+',
-      upgradeDescription: 'Deal 11 damage; doubles for each Deep Thought triggered earlier this turn (max 2 doublings)!',
+      upgradeDescription: 'Deal 11 damage; doubles for each Deep Thought triggered earlier this turn!',
     },
     ds_elastic_scale: {
       name: 'Borrow Some GPUs',

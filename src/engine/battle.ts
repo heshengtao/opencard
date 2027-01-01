@@ -986,7 +986,7 @@ export function previewCardDamage(
         break;
       case 'damage_double_per_think_turn':
         hasDmg = true;
-        total += eff.value * Math.pow(2, Math.min(player.thinkTriggersTurn, 2));
+        total += eff.value * Math.pow(2, Math.min(player.thinkTriggersTurn, 8));
         break;
       case 'damage_per_cards_turn':
       case 'damage_all_per_cards_turn':
@@ -3221,7 +3221,7 @@ function executeEffectsPassMut(
       case 'damage_double_per_think_turn': {
         if (!targetEnemy || !targetEnemy.alive) targetEnemy = next.enemies.find((e) => e.alive);
         if (!targetEnemy) break;
-        const mult = Math.pow(2, Math.min(player.thinkTriggersTurn, 2));
+        const mult = Math.pow(2, Math.min(player.thinkTriggersTurn, 8));
         const dmg = eff.value * mult;
         dmgDealt += dealDamageToEnemyMut(next, targetEnemy, dmg).hpLoss;
         if (mult > 1) {
@@ -3568,16 +3568,15 @@ function executeEffectsPassMut(
         }
         break;
       }
-      case 'draw_energy_per_two_zeros_hand': {
+      case 'draw_energy_per_zero_drawn': {
+        const handUidsBefore = new Set(player.hand.map((c) => c.uid));
         drawCardsMut(next, player, eff.value);
-        const zeros = player.hand.filter((c) => {
+        const drawnZeros = player.hand.filter((c) => {
+          if (handUidsBefore.has(c.uid)) return false;
           const r = resolveCard(c);
           return !r.unplayable && getCardEffectiveCost(player, r) === 0;
         }).length;
-        const eGain = Math.min(
-          Math.floor(zeros / 3) * (eff.secondaryValue ?? 1),
-          eff.extra ?? 99
-        );
+        const eGain = drawnZeros * (eff.secondaryValue ?? 1);
         if (eGain > 0) {
           player.energy += eGain;
           addEvent(next, 'player', 'spark', `摇人凑算力 +${eGain}算力`);
