@@ -186,8 +186,8 @@ export function CoopSessionView({
         fullDeck={myRun.deck}
         floor={room.floor}
         gold={myRun.gold}
-        onPlayCard={(cardUid, targetEnemyUid, targetAllySlot) =>
-          send({ type: 'play_card', cardUid, targetEnemyUid, targetAllySlot })
+        onPlayCard={(cardUid, targetEnemyUid, targetAllySlot, targetAssistantSlot) =>
+          send({ type: 'play_card', cardUid, targetEnemyUid, targetAllySlot, targetAssistantSlot })
         }
         onResolveHandChoice={(selectedUids) =>
           send({ type: 'resolve_hand_choice', selectedUids })

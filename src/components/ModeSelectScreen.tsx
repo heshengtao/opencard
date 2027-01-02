@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Infinity as InfinityIcon, Trophy } from 'lucide-react';
 import { CHARACTER_ORDER } from '../engine/data/characters';
-import { getUnlockedStressLevel } from '../services/identity';
+import { MAX_STRESS_LEVEL } from '../engine/data/stress';
 import {
   formatCountdown,
   getDailyChallengeConfig,
@@ -297,7 +297,7 @@ export function ModeSelectScreen({
                     {ui.modeSelect.stdCleared} {identity.localStats.standardClears}
                   </span>
                   <span className="border border-[#181A1F] bg-[#181A1F] px-1.5 py-0.5 font-mono-ui text-[#F0BE00]">
-                    压测 Lv.0~{getUnlockedStressLevel(identity)}
+                    压测 Lv.0~{MAX_STRESS_LEVEL}
                   </span>
                 </div>
                 <button
@@ -664,7 +664,7 @@ export function ModeSelectScreen({
                               FREE BUILD
                             </span>
                             <span className="border border-[#181A1F] bg-[#181A1F] px-1.5 py-0.5 font-mono-ui text-[#F0BE00]">
-                              压测 Lv.0~{getUnlockedStressLevel(identity)}
+                              压测 Lv.0~{MAX_STRESS_LEVEL}
                             </span>
                           </div>
                         </div>

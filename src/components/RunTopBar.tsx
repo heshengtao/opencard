@@ -354,11 +354,26 @@ export function RunTopBar({
               type="button"
               data-stress-badge-btn="true"
               onClick={() => setShowStressModal(true)}
-              className={`touch-safe-button cursor-pointer border-[1.5px] border-[#181A1F] bg-[#181A1F] font-mono-ui font-black text-[#F0BE00] transition-transform hover:-translate-y-0.5 ${
-                isShortDesktop ? 'px-2 py-0.5 text-[9.5px]' : 'px-2.5 py-1 text-[10.5px]'
-              }`}
+              className="touch-safe-button cursor-pointer transition-transform duration-150 hover:-translate-y-0.5 active:translate-y-0"
             >
-              压测 Lv.{stressLevel}
+              <ArkFrame
+                chamfer={{ tl: 6, tr: 3, br: 8, bl: 3 }}
+                fill="#181A1F"
+                stroke="#181A1F"
+                strokeWidth={1.5}
+                cornerAccent="yellow-br"
+                shadow="drop-shadow(0 2px 5px rgba(24,26,31,0.18))"
+                className={isShortDesktop ? 'h-[28px]' : 'h-[34px]'}
+              >
+                <span
+                  className={`flex items-center gap-1.5 whitespace-nowrap font-mono-ui font-black tracking-[0.06em] text-[#FFFDF8] ${
+                    isShortDesktop ? 'pl-2.5 pr-3 text-[9.5px]' : 'pl-3 pr-4 text-[10.5px]'
+                  }`}
+                >
+                  <ScrollText size={isShortDesktop ? 12 : 14} strokeWidth={2.3} className="text-[#F0BE00]" />
+                  <span>压测 Lv.{stressLevel}</span>
+                </span>
+              </ArkFrame>
             </button>
           )}
           <ActiveQuestsBadge quests={run.quests ?? []} compact={isShortDesktop} />

@@ -3,12 +3,14 @@ import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
   ArrowRight,
+  BookOpen,
   ChevronLeft,
   ChevronRight,
   Construction,
   Copy,
   Info,
   Sparkles,
+  X,
 } from 'lucide-react';
 import { CHARACTER_ORDER } from '../engine/data/characters';
 import {
@@ -61,7 +63,6 @@ export function CharacterSelectScreen({
   selectedId,
   mode = 'standard',
   stressLevel = 0,
-  maxUnlockedStress = 0,
   onChangeStress,
   coop,
   onSelect,
@@ -78,12 +79,11 @@ export function CharacterSelectScreen({
   onBack: () => void;
   onStartRun: (id: PlayableCharacterId) => void;
 }) {
-  const { ui, tCharacter, tRelic } = useI18n();
+  const { locale, ui, tCharacter, tRelic } = useI18n();
   const { isCompact, isCompactLandscape } = useViewportSize();
   const [showRelicInfo, setShowRelicInfo] = useState(false);
   const [showStressList, setShowStressList] = useState(false);
-  const safeMaxUnlocked = clampStressLevel(maxUnlockedStress);
-  const activeStress = Math.min(safeMaxUnlocked, clampStressLevel(stressLevel)) as StressLevel;
+  const activeStress = clampStressLevel(stressLevel);
   const activeStressDef = getStressTierDef(activeStress);
   const showStressPicker = !coop && mode === 'standard' && Boolean(onChangeStress);
 
@@ -545,59 +545,111 @@ export function CharacterSelectScreen({
   const renderStressPicker = (compactPicker: boolean) => {
     if (!showStressPicker) return null;
     return (
-      <div
-        data-stress-selector="true"
-        className={`flex w-full items-center justify-between gap-2 border-[1.6px] border-[#181A1F] bg-[#FAF6EC] ${
-          compactPicker ? 'px-2.5 py-1.5' : 'px-3 py-2'
-        }`}
+      <ArkFrame
+        chamfer={{ tl: 8, tr: 8, br: 8, bl: 8 }}
+        fill="rgba(245,239,224,0.88)"
+        stroke="rgba(24,26,31,0.35)"
+        strokeWidth={1.4}
+        className="w-full"
       >
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5">
-            <span className="bg-[#181A1F] px-1.5 py-0.5 font-mono-ui text-[9px] font-black text-[#F0BE00]">
-              压测 Lv.{activeStress}
-            </span>
-            <span className={`truncate font-black text-[#181A1F] ${compactPicker ? 'text-[11px]' : 'text-[12.5px]'}`}>
-              {activeStressDef.nameZh}
+        <div
+          data-stress-selector="true"
+          className={`flex w-full items-center justify-between gap-2 ${
+            compactPicker ? 'px-2.5 py-1.5' : 'px-3 py-2'
+          }`}
+        >
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="bg-[#181A1F] px-1.5 py-0.5 font-mono-ui text-[9px] font-black text-[#F0BE00]">
+                压测 Lv.{activeStress}
+              </span>
+              <span className={`truncate font-black text-[#181A1F] ${compactPicker ? 'text-[11px]' : 'text-[12.5px]'}`}>
+                {activeStressDef.nameZh}
+              </span>
+              <button
+                type="button"
+                data-stress-rules-btn="true"
+                onClick={() => setShowStressList(true)}
+                className="touch-safe-button shrink-0 cursor-pointer transition-transform duration-150 hover:-translate-y-0.5 active:translate-y-0"
+              >
+                <ArkFrame
+                  chamfer={{ tl: 5, tr: 3, br: 7, bl: 3 }}
+                  fill="#FFFDF8"
+                  stroke="#181A1F"
+                  strokeWidth={1.4}
+                  shadow="drop-shadow(0 2px 4px rgba(24,26,31,0.12))"
+                  className={compactPicker ? 'h-[22px]' : 'h-[26px]'}
+                >
+                  <span
+                    className={
+                      compactPicker
+                        ? 'flex items-center gap-1 whitespace-nowrap px-2 text-[9.5px] font-black tracking-[0.06em] text-[#181A1F]'
+                        : 'flex items-center gap-1 whitespace-nowrap px-2.5 text-[10.5px] font-black tracking-[0.06em] text-[#181A1F]'
+                    }
+                  >
+                    <BookOpen size={compactPicker ? 10 : 12} strokeWidth={2.4} className="text-[#181A1F]" />
+                    <span>{locale === 'en' ? 'Rules' : '规则'}</span>
+                  </span>
+                </ArkFrame>
+              </button>
+            </div>
+            {!compactPicker && (
+              <p className="mt-0.5 truncate text-[10.5px] font-semibold text-[#475569]">
+                {activeStressDef.descZh}
+              </p>
+            )}
+          </div>
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              data-stress-dec="true"
+              disabled={activeStress <= 0}
+              onClick={() => onChangeStress?.(clampStressLevel(activeStress - 1))}
+              className="touch-safe-button cursor-pointer transition-transform duration-150 hover:-translate-y-0.5 active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:translate-y-0"
+            >
+              <ArkFrame
+                chamfer={{ tl: 4, tr: 4, br: 4, bl: 4 }}
+                fill={activeStress <= 0 ? '#E5DFD0' : '#FFFDF8'}
+                stroke={activeStress <= 0 ? 'rgba(24,26,31,0.22)' : '#181A1F'}
+                strokeWidth={1.4}
+                className="h-7 w-7"
+              >
+                <span
+                  className="text-sm font-black leading-none"
+                  style={{ color: activeStress <= 0 ? '#7D828C' : '#181A1F' }}
+                >
+                  -
+                </span>
+              </ArkFrame>
+            </button>
+            <span className="min-w-[38px] text-center font-mono-ui text-[10.5px] font-black text-[#181A1F]">
+              {activeStress}/{MAX_STRESS_LEVEL}
             </span>
             <button
               type="button"
-              data-stress-rules-btn="true"
-              onClick={() => setShowStressList(true)}
-              className="cursor-pointer font-mono-ui text-[9.5px] font-bold text-[#2563EB] underline"
+              data-stress-inc="true"
+              disabled={activeStress >= MAX_STRESS_LEVEL}
+              onClick={() => onChangeStress?.(clampStressLevel(activeStress + 1))}
+              className="touch-safe-button cursor-pointer transition-transform duration-150 hover:-translate-y-0.5 active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:translate-y-0"
             >
-              规则
+              <ArkFrame
+                chamfer={{ tl: 4, tr: 4, br: 4, bl: 4 }}
+                fill={activeStress >= MAX_STRESS_LEVEL ? '#E5DFD0' : '#181A1F'}
+                stroke={activeStress >= MAX_STRESS_LEVEL ? 'rgba(24,26,31,0.22)' : '#181A1F'}
+                strokeWidth={1.4}
+                className="h-7 w-7"
+              >
+                <span
+                  className="text-sm font-black leading-none"
+                  style={{ color: activeStress >= MAX_STRESS_LEVEL ? '#7D828C' : '#F0BE00' }}
+                >
+                  +
+                </span>
+              </ArkFrame>
             </button>
           </div>
-          {!compactPicker && (
-            <p className="mt-0.5 truncate text-[10.5px] font-semibold text-[#475569]">
-              {activeStressDef.descZh}
-            </p>
-          )}
         </div>
-        <div className="flex shrink-0 items-center gap-1">
-          <button
-            type="button"
-            data-stress-dec="true"
-            disabled={activeStress <= 0}
-            onClick={() => onChangeStress?.(clampStressLevel(activeStress - 1))}
-            className="touch-safe-button flex h-7 w-7 cursor-pointer items-center justify-center border-[1.4px] border-[#181A1F] bg-[#FFFDF8] text-sm font-black text-[#181A1F] disabled:cursor-not-allowed disabled:opacity-35"
-          >
-            -
-          </button>
-          <span className="min-w-[34px] text-center font-mono-ui text-[10.5px] font-black text-[#181A1F]">
-            {activeStress}/{safeMaxUnlocked}
-          </span>
-          <button
-            type="button"
-            data-stress-inc="true"
-            disabled={activeStress >= safeMaxUnlocked}
-            onClick={() => onChangeStress?.(clampStressLevel(activeStress + 1))}
-            className="touch-safe-button flex h-7 w-7 cursor-pointer items-center justify-center border-[1.4px] border-[#181A1F] bg-[#181A1F] text-sm font-black text-[#F0BE00] disabled:cursor-not-allowed disabled:opacity-35"
-          >
-            +
-          </button>
-        </div>
-      </div>
+      </ArkFrame>
     );
   };
 
@@ -615,49 +667,50 @@ export function CharacterSelectScreen({
                 fill="#FFFDF8"
                 stroke="#181A1F"
                 strokeWidth={2}
+                strokeOnTop
               >
                 <div className="flex max-h-[82vh] w-full flex-col overflow-hidden">
                   <div className="flex items-center justify-between border-b-[2px] border-[#181A1F] bg-[#181A1F] px-4 py-3 text-[#F0BE00]">
                     <span className="font-mono-ui text-[12px] font-black tracking-[0.1em]">
-                      压测难度 Lv.0 ~ Lv.{MAX_STRESS_LEVEL}（已解锁 Lv.{safeMaxUnlocked}）
+                      压测难度规则 · Lv.0 ~ Lv.{MAX_STRESS_LEVEL}
                     </span>
                     <button
                       type="button"
                       onClick={() => setShowStressList(false)}
-                      className="cursor-pointer border border-[#F0BE00]/60 px-2 py-0.5 text-[11px] font-black text-[#F0BE00]"
+                      aria-label={ui.common.close}
+                      className="touch-safe-button cursor-pointer transition-transform duration-150 hover:-translate-y-0.5 active:translate-y-0"
                     >
-                      {ui.common.close}
+                      <ArkFrame
+                        chamfer={{ tl: 4, tr: 4, br: 4, bl: 4 }}
+                        fill="#272A32"
+                        stroke="#F0BE00"
+                        strokeWidth={1.3}
+                        className="h-7 w-7"
+                      >
+                        <X size={14} strokeWidth={2.6} className="text-[#F0BE00]" />
+                      </ArkFrame>
                     </button>
                   </div>
                   <div className="flex flex-col gap-1.5 overflow-y-auto p-3.5">
                     {STRESS_TIERS.map((tier) => {
-                      const unlocked = tier.level <= safeMaxUnlocked;
                       const selected = tier.level === activeStress;
                       return (
                         <button
                           key={tier.level}
                           type="button"
-                          disabled={!unlocked}
                           onClick={() => {
-                            if (!unlocked) return;
                             onChangeStress?.(tier.level);
                             setShowStressList(false);
                           }}
-                          className={`border-[1.4px] p-2.5 text-left transition-colors ${
+                          className={`cursor-pointer border-[1.4px] p-2.5 text-left transition-colors ${
                             selected
                               ? 'border-[#181A1F] bg-[#FEF3C7]'
-                              : unlocked
-                                ? 'cursor-pointer border-[#CBD5E1] bg-[#FAF6EC] hover:border-[#181A1F]'
-                                : 'cursor-not-allowed border-[#E2E8F0] bg-[#F1F5F9] opacity-60'
+                              : 'border-[#CBD5E1] bg-[#FAF6EC] hover:border-[#181A1F]'
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2">
-                              <span
-                                className={`px-1.5 py-0.5 font-mono-ui text-[9px] font-black ${
-                                  unlocked ? 'bg-[#181A1F] text-[#F0BE00]' : 'bg-[#94A3B8] text-[#FFFFFF]'
-                                }`}
-                              >
+                              <span className="bg-[#181A1F] px-1.5 py-0.5 font-mono-ui text-[9px] font-black text-[#F0BE00]">
                                 Lv.{tier.level}
                               </span>
                               <span className="text-[12.5px] font-black text-[#181A1F]">
@@ -665,7 +718,7 @@ export function CharacterSelectScreen({
                               </span>
                             </div>
                             <span className="font-mono-ui text-[9px] font-bold text-[#64748B]">
-                              {selected ? '当前选择' : unlocked ? '已解锁' : `通关 Lv.${tier.level - 1} 解锁`}
+                              {selected ? '当前选择' : '点击选择'}
                             </span>
                           </div>
                           <p className="mt-1 text-[11px] font-semibold leading-snug text-[#475569]">

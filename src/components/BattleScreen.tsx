@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
-import { Archive, BookOpen, ChevronsRight, Crosshair, Layers, Map as MapIcon, MessageSquare, RotateCcw, Settings } from 'lucide-react';
+import { Archive, BookOpen, ChevronsRight, Crosshair, Layers, Map as MapIcon, MessageSquare, RotateCcw, Settings, SkipForward, Undo2 } from 'lucide-react';
 import {
   computeArrowGeometry,
   computeArrowHeadPoints,
@@ -34,6 +34,12 @@ import {
   formatFutureSummary,
   getCardAspectMatch,
 } from '../engine/gptMechanics';
+import {
+  ASSISTANT_ROLE_DEFS,
+  getLongShelfBonus,
+  getMaxAssistantSlots,
+  getTungstenBonus,
+} from '../engine/claudeMechanics';
 import type { ArtMotif, BattleState, CardInstance, EnemyState, RunState } from '../engine/types';
 import {
   COOP_QUICK_PINGS,
@@ -189,7 +195,12 @@ export function BattleScreen({
   fullDeck: CardInstance[];
   floor: number;
   gold: number;
-  onPlayCard: (cardUid: string, targetEnemyUid?: string, targetAllySlot?: number) => void;
+  onPlayCard: (
+    cardUid: string,
+    targetEnemyUid?: string,
+    targetAllySlot?: number,
+    targetAssistantSlot?: number
+  ) => void;
   onResolveHandChoice?: (selectedUids: string[]) => void;
   onEndTurn: () => void;
   onBeginEndTurn?: () => void;
@@ -212,11 +223,15 @@ export function BattleScreen({
     : [];
   const coopDoneCount = coopAliveMembers.filter((m) => Boolean(coopEndedMap[m.slot])).length;
   const coopTeammates = coop ? coop.room.members.filter((m) => m.slot !== coop.mySlot) : [];
+  const hasCoopTeammates = Boolean(coop && coopBattle && coopTeammates.length > 0);
+  const hasAssistants = (player.assistants?.length ?? 0) > 0;
   const isAllyTargetable = (slot: number) => {
     if (!coop || !coopBattle || slot === coop.mySlot) return false;
     const member = coop.room.members.find((m) => m.slot === slot);
     return Boolean(member?.connected && (coopBattle.players[slot]?.hp ?? 0) > 0);
   };
+  const isAssistantTargetable = (slot: number) => Boolean(player.assistants?.[slot]);
+  const [hoveredAssistantInfoIdx, setHoveredAssistantInfoIdx] = useState<number | null>(null);
   const [showCoopPings, setShowCoopPings] = useState(false);
   const [activePingsBySlot, setActivePingsBySlot] = useState<Record<number, CoopPingEvent>>({});
   const seenPingIdsRef = useRef<Set<number>>(new Set());
@@ -699,6 +714,7 @@ export function BattleScreen({
     handleCardPointerDown,
     handleEnemyClick,
     handleAllyClick,
+    handleAssistantClick,
     handleArenaClick,
   } = useBattleCardInteraction({
     battle,
@@ -715,9 +731,10 @@ export function BattleScreen({
     selectedEnemyUid,
     onSelectEnemy: (uid) => setSelectedEnemyUid(uid),
     onBeforePlay: (inst, ox, oy) => spawnFlyingCard(inst, ox, oy),
-    onPlayCard: (uid, targetEnemyUid, targetAllySlot) =>
-      onPlayCard(uid, targetEnemyUid, targetAllySlot),
+    onPlayCard: (uid, targetEnemyUid, targetAllySlot, targetAssistantSlot) =>
+      onPlayCard(uid, targetEnemyUid, targetAllySlot, targetAssistantSlot),
     isAllyTargetable,
+    isAssistantTargetable,
     getHandBandRect: () => handZoneRef.current?.getBoundingClientRect() ?? null,
     getHandVisualTop: () => {
       const r = handZoneRef.current?.getBoundingClientRect();
@@ -1037,6 +1054,97 @@ export function BattleScreen({
         strokeColor: '#0D9488',
         artCardId: 'gpt_catch_you_firmly',
         artMotif: 'guardrail_wall',
+      });
+    }
+  }
+
+  // Claude-chan status counters (书童 / 拆书 / 临时效果)
+  if (player.characterId === 'claude' || (player.assistants?.length ?? 0) > 0) {
+    const maxSlots = getMaxAssistantSlots(player);
+    mechanicBadges.push({
+      key: 'claude_assistants',
+      value: `${player.assistants?.length ?? 0}/${maxSlots}`,
+      cornerTag: isEn ? 'AS' : '童',
+      title: isEn ? 'Assistants' : '书童槽位',
+      category: isEn ? 'CLAUDE' : '书童',
+      description: isEn
+        ? 'Chibi Assistants act left-to-right at end of turn. Drag/click Elixirs onto them to feed!'
+        : 'Q版书童在回合末从左到右行动；将「原液」拖/点到书童身上即可投喂强化！',
+      accentColor: '#EA580C',
+      strokeColor: '#EA580C',
+      artCardId: 'claude_origami_assistant',
+      artMotif: 'pages',
+    });
+    if ((player.shredCountBattle ?? 0) > 0) {
+      mechanicBadges.push({
+        key: 'claude_shreds',
+        value: `${player.shredCountBattle}`,
+        cornerTag: isEn ? 'SH' : '拆',
+        title: isEn ? 'Shredded Cards' : '累计拆书',
+        category: isEn ? 'CLAUDE' : '拆书',
+        description: isEn
+          ? `Cards Shredded this battle: ${player.shredCountBattle}. Powers Piracy Backlash & Final Verdict.`
+          : `本场战斗已拆书 ${player.shredCountBattle} 张，强化「盗版抓包反噬」与「十五亿版权终审」。`,
+        accentColor: '#B45309',
+        strokeColor: '#B45309',
+        artCardId: 'claude_hydraulic_cut',
+        artMotif: 'book_tea',
+      });
+    }
+    if (player.powers.claudeLongShelfBonus > 0) {
+      const bonus = getLongShelfBonus(player);
+      mechanicBadges.push({
+        key: 'claude_long_shelf',
+        value: `+${bonus}`,
+        cornerTag: isEn ? 'LC' : '架',
+        title: isEn ? 'Long-Context Shelf' : '超长上下文书架',
+        category: isEn ? 'POWER' : '能力',
+        description: isEn
+          ? `Hand limit 12. Current bonus: +${bonus} damage & Armor (max +6).`
+          : `手牌上限 12。当前超出 5 张奖励：全牌伤甲 +${bonus}（上限 +6）。`,
+        accentColor: '#7C3AED',
+        strokeColor: '#7C3AED',
+        artCardId: 'claude_long_shelf',
+        artMotif: 'server_cluster',
+      });
+    }
+    if (player.fullBanImmuneThisTurn) {
+      mechanicBadges.push({
+        key: 'claude_full_ban_immune',
+        value: isEn ? 'IMM' : '免',
+        title: isEn ? 'Total Ban Immunity' : '全面封禁免疫',
+        category: isEn ? 'BAN' : '封号',
+        description: isEn ? 'Immune to direct enemy intent damage this turn.' : '本回合免疫所有敌方意图直接伤害。',
+        accentColor: '#991B1B',
+        strokeColor: '#991B1B',
+        artCardId: 'claude_full_ban_decree',
+        artMotif: 'guardrail_wall',
+      });
+    }
+    if (player.noClaudeReflectThisTurn) {
+      mechanicBadges.push({
+        key: 'claude_no_claude_reflect',
+        value: isEn ? 'REF' : '反',
+        title: isEn ? 'License: No Claude' : '禁 Claude 反弹',
+        category: isEn ? 'BAN' : '封号',
+        description: isEn ? 'Reflects enemy elements, status cards & 2nd+ attack hits.' : '反弹敌人元素、状态牌及多段攻击第 2 段起伤害。',
+        accentColor: '#DC2626',
+        strokeColor: '#DC2626',
+        artCardId: 'claude_no_claude_license',
+        artMotif: 'glitch',
+      });
+    }
+    if (player.blissNextDoubleArmed) {
+      mechanicBadges.push({
+        key: 'claude_bliss_armed',
+        value: '×2',
+        title: isEn ? 'Bliss Spiral Ready' : '极乐螺旋就绪',
+        category: isEn ? 'SPIRAL' : '悟道',
+        description: isEn ? 'Next non-Elixir card triggers twice!' : '下一张非原液牌额外触发 1 次！',
+        accentColor: '#9333EA',
+        strokeColor: '#9333EA',
+        artCardId: 'claude_bliss_spiral_state',
+        artMotif: 'knot',
       });
     }
   }
@@ -1392,6 +1500,7 @@ export function BattleScreen({
   const activeResolved = activeCardRaw ? tCard(activeCardRaw) : null;
   const hoveredEnemyUid = activeGesture?.targetEnemyUid ?? null;
   const hoveredAllySlot = activeGesture?.targetAllySlot ?? null;
+  const hoveredAssistantSlot = activeGesture?.targetAssistantSlot ?? null;
   const isTargetedAim = Boolean(
     activeCardRaw?.target === 'enemy' &&
       activeGesture &&
@@ -1399,6 +1508,12 @@ export function BattleScreen({
   );
   const isAllyTargetAim = Boolean(
     activeCardRaw?.target === 'ally' &&
+      activeGesture &&
+      (gesturePhase === 'dragging' || gesturePhase === 'aiming')
+  );
+  const isAssistantTargetAim = Boolean(
+    (activeCardRaw?.target === 'assistant' || activeCardRaw?.canFeedAssistant) &&
+      (player.assistants?.length ?? 0) > 0 &&
       activeGesture &&
       (gesturePhase === 'dragging' || gesturePhase === 'aiming')
   );
@@ -1503,7 +1618,10 @@ export function BattleScreen({
                 const anchorX = handRectForArrow.left + handRectForArrow.width / 2 + activeHandPos.x * stageScale;
                 const anchorBottomY = handRectForArrow.bottom - activeHandPos.bottom * stageScale;
                 const targetedWithArrow =
-                  activeCardRaw?.target === 'enemy' || activeCardRaw?.target === 'ally';
+                  activeCardRaw?.target === 'enemy' ||
+                  activeCardRaw?.target === 'ally' ||
+                  activeCardRaw?.target === 'assistant' ||
+                  Boolean(activeCardRaw?.canFeedAssistant && hoveredAssistantSlot !== null);
                 if (gesturePhase === 'dragging') {
                   const m = isCompact
                     ? compactCardMotion(activeGesture, targetedWithArrow)
@@ -1537,13 +1655,18 @@ export function BattleScreen({
         .join(' ')
     : '';
   const arrowAccent =
-    activeCardRaw?.target === 'ally'
-      ? hoveredAllySlot !== null
-        ? COOP_SLOT_COLORS[hoveredAllySlot % COOP_SLOT_COLORS.length]
-        : '#0F766E'
-      : hoveredEnemyUid
-        ? '#E04832'
-        : '#181A1F';
+    activeCardRaw?.target === 'assistant' ||
+    (activeCardRaw?.canFeedAssistant && hoveredAssistantSlot !== null)
+      ? hoveredAssistantSlot !== null
+        ? '#EA580C'
+        : '#D97706'
+      : activeCardRaw?.target === 'ally'
+        ? hoveredAllySlot !== null
+          ? COOP_SLOT_COLORS[hoveredAllySlot % COOP_SLOT_COLORS.length]
+          : '#0F766E'
+        : hoveredEnemyUid
+          ? '#E04832'
+          : '#181A1F';
 
   const drawDockButtonJsx = (
     <button
@@ -1720,6 +1843,133 @@ export function BattleScreen({
       </button>
     </>
   );
+
+  const canShowTenuki =
+    battle.status === 'ongoing' &&
+    !battle.pendingHandChoice &&
+    Boolean(
+      onTenuki &&
+        player.relics.includes('cp_tenuki') &&
+        !player.exhaustedRelics.includes('cp_tenuki') &&
+        !player.tenukiUsed
+    );
+  const canShowKoTakeback =
+    battle.status === 'ongoing' &&
+    !battle.pendingHandChoice &&
+    Boolean(
+      onKoTakeback &&
+        !coop &&
+        player.relics.includes('cp_ko_takeback') &&
+        !player.exhaustedRelics.includes('cp_ko_takeback') &&
+        !player.koTakebackUsed &&
+        Boolean(battle.koTakebackSnapshot)
+    );
+  const tenukiDisabled = endingTurn || player.cardsPlayedThisTurn > 0;
+  const koTakebackDisabled = endingTurn;
+
+  const battleStandaloneActionsJsx =
+    canShowTenuki || canShowKoTakeback ? (
+      <>
+        <div
+          data-battle-action-group="true"
+          className="flex shrink-0 items-center gap-1.5"
+        >
+          {canShowTenuki && (
+            <button
+              type="button"
+              data-battle-action="tenuki"
+              disabled={tenukiDisabled}
+              title={
+                tenukiDisabled
+                  ? locale === 'en'
+                    ? 'Only usable before playing any card this turn'
+                    : '仅本回合未出牌时可用'
+                  : locale === 'en'
+                    ? 'End turn immediately: next turn +2 Compute, +2 draw, 1st card triggers twice'
+                    : '立即结束本回合：下回合算力 +2、多抽 2 张牌，首张牌触发两次'
+              }
+              onClick={(e) => {
+                e.stopPropagation();
+                onTenuki?.();
+              }}
+              className="touch-safe-button group shrink-0 cursor-pointer transition-transform duration-150 hover:-translate-y-0.5 active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-75 disabled:hover:translate-y-0"
+            >
+              <ArkFrame
+                chamfer={isCompact ? { tl: 5, tr: 2, br: 7, bl: 2 } : { tl: 7, tr: 3, br: 9, bl: 3 }}
+                fill={tenukiDisabled ? '#E5DFD0' : '#0F766E'}
+                stroke={tenukiDisabled ? 'rgba(24,26,31,0.28)' : '#181A1F'}
+                strokeWidth={1.6}
+                cornerAccent={tenukiDisabled ? 'none' : 'yellow-br'}
+                shadow={tenukiDisabled ? undefined : 'drop-shadow(0 3px 6px rgba(24,26,31,0.22))'}
+                className={isCompact ? 'h-[24px]' : 'h-[32px]'}
+              >
+                <span
+                  className={
+                    isCompact
+                      ? 'flex items-center gap-1 whitespace-nowrap pl-2 pr-2.5 text-[10px] font-black tracking-[0.04em]'
+                      : 'flex items-center gap-1.5 whitespace-nowrap pl-2.5 pr-3.5 text-[11.5px] font-black tracking-[0.06em]'
+                  }
+                  style={{ color: tenukiDisabled ? '#7D828C' : '#FFFDF8' }}
+                >
+                  <SkipForward
+                    size={isCompact ? 11 : 13}
+                    strokeWidth={2.5}
+                    className={tenukiDisabled ? 'text-[#7D828C]' : 'text-[#F0BE00]'}
+                  />
+                  <span>{locale === 'en' ? 'Tenuki' : '脱先'}</span>
+                </span>
+              </ArkFrame>
+            </button>
+          )}
+          {canShowKoTakeback && (
+            <button
+              type="button"
+              data-battle-action="ko-takeback"
+              disabled={koTakebackDisabled}
+              title={
+                locale === 'en'
+                  ? 'Undo Turn: restore battle to start of this turn and gain +1 Compute'
+                  : '悔棋：回滚至本回合开始时的状态，并本回合额外获得 +1 算力'
+              }
+              onClick={(e) => {
+                e.stopPropagation();
+                onKoTakeback?.();
+              }}
+              className="touch-safe-button group shrink-0 cursor-pointer transition-transform duration-150 hover:-translate-y-0.5 active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-75 disabled:hover:translate-y-0"
+            >
+              <ArkFrame
+                chamfer={isCompact ? { tl: 5, tr: 2, br: 7, bl: 2 } : { tl: 7, tr: 3, br: 9, bl: 3 }}
+                fill={koTakebackDisabled ? '#E5DFD0' : '#F0BE00'}
+                stroke={koTakebackDisabled ? 'rgba(24,26,31,0.28)' : '#181A1F'}
+                strokeWidth={1.6}
+                shadow={koTakebackDisabled ? undefined : 'drop-shadow(0 3px 6px rgba(24,26,31,0.22))'}
+                className={isCompact ? 'h-[24px]' : 'h-[32px]'}
+              >
+                <span
+                  className={
+                    isCompact
+                      ? 'flex items-center gap-1 whitespace-nowrap px-2 text-[10px] font-black tracking-[0.04em]'
+                      : 'flex items-center gap-1.5 whitespace-nowrap px-2.5 text-[11.5px] font-black tracking-[0.06em]'
+                  }
+                  style={{ color: koTakebackDisabled ? '#7D828C' : '#181A1F' }}
+                >
+                  <Undo2 size={isCompact ? 11 : 13} strokeWidth={2.5} />
+                  <span>{locale === 'en' ? 'Undo Turn' : '悔棋'}</span>
+                </span>
+              </ArkFrame>
+            </button>
+          )}
+        </div>
+        <span
+          aria-hidden="true"
+          className={
+            isCompact
+              ? 'mx-0.5 h-4 w-[1.5px] shrink-0 bg-[#181A1F]/30'
+              : 'mx-0.5 h-5 w-[1.5px] shrink-0 bg-[#181A1F]/30'
+          }
+        />
+      </>
+    ) : null;
 
   return (
     <div
@@ -2030,11 +2280,16 @@ export function BattleScreen({
             ref={heroStageRef}
             style={{
               bottom: `${Math.round(layoutH * 0.055)}px`,
-              left: coop && coopTeammates.length > 0 ? '1.2%' : '2.5%',
+              left:
+                (coop && coopTeammates.length > 0) || (player.assistants?.length ?? 0) > 0
+                  ? '0.6%'
+                  : '2.5%',
               width: `${
                 coop && coopTeammates.length > 0
                   ? Math.min(330, Math.round(layoutW * 0.24))
-                  : Math.min(390, Math.round(layoutW * 0.32))
+                  : (player.assistants?.length ?? 0) > 0
+                    ? Math.min(340, Math.round(layoutW * 0.255))
+                    : Math.min(390, Math.round(layoutW * 0.32))
               }px`,
             }}
             className="ark-enter-left pointer-events-none absolute z-22 flex flex-col items-center"
@@ -2101,6 +2356,191 @@ export function BattleScreen({
             </div>
           </div>
 
+          {/* Claude-chan Q-chibi Assistant companions beside hero & clearly ABOVE the hand fan (teammate-style targeting!) */}
+          {(player.assistants?.length ?? 0) > 0 && (player.assistants ?? []).map((asst, aIdx) => {
+            const rDef = ASSISTANT_ROLE_DEFS[asst.role];
+            const tb = getTungstenBonus(player);
+            const isSenior = rDef.tier === 'senior';
+            const aHovered = isAssistantTargetAim && hoveredAssistantSlot === aIdx;
+            const baseFloorPx = Math.max(
+              Math.round(layoutH * 0.34),
+              desktopHandBottomPx + stableDesktopHandTopPx + 18
+            );
+            const slotCoords = [
+              { left: '19.5%', bottomPx: baseFloorPx, z: 26 },
+              { left: '28.5%', bottomPx: baseFloorPx + 24, z: 25 },
+              { left: '37.5%', bottomPx: baseFloorPx, z: 27 },
+              { left: '46.2%', bottomPx: baseFloorPx + 24, z: 24 },
+            ][aIdx] ?? { left: `${19 + aIdx * 8.5}%`, bottomPx: baseFloorPx, z: 24 };
+            const asstEvents = battle.events.filter((ev) => ev.target === `assistant:${asst.uid}`);
+            const durText = player.powers.claudeInfiniteAssistants ? '∞' : `${asst.durability}`;
+            const isHoverInfo = hoveredAssistantInfoIdx === aIdx && !activeGesture;
+            const isFeedMode = Boolean(activeCardRaw?.canFeedAssistant);
+            const coopFloorPx = Math.max(
+              Math.round(layoutH * 0.34),
+              desktopHandBottomPx + stableDesktopHandTopPx + 12
+            );
+            const coopSlotCoords = [
+              { left: '15.4%', bottomPx: coopFloorPx, z: 26 },
+              { left: '23.3%', bottomPx: coopFloorPx, z: 25 },
+              { left: '31.2%', bottomPx: coopFloorPx, z: 27 },
+              { left: '39.1%', bottomPx: coopFloorPx, z: 24 },
+            ][aIdx] ?? { left: `${15.4 + aIdx * 7.9}%`, bottomPx: coopFloorPx, z: 24 };
+            const activeSlotCoords = hasCoopTeammates ? coopSlotCoords : slotCoords;
+            const asstWidthPx = hasCoopTeammates
+              ? Math.min(104, Math.round(layoutW * 0.075))
+              : Math.min(134, Math.round(layoutW * 0.1));
+            const asstHeightPx = hasCoopTeammates
+              ? Math.min(100, Math.round(layoutH * 0.115))
+              : Math.min(138, Math.round(layoutH * 0.165));
+            const blockForAllyAim = isAllyTargetAim && !isAssistantTargetAim;
+
+            return (
+              <div
+                key={asst.uid}
+                data-assistant-slot={aIdx}
+                data-assistant-role={asst.role}
+                data-assistant-target-state={
+                  aHovered ? 'hover' : isAssistantTargetAim ? 'available' : 'none'
+                }
+                style={{
+                  left: activeSlotCoords.left,
+                  bottom: `${activeSlotCoords.bottomPx}px`,
+                  zIndex: aHovered || isHoverInfo ? 38 : activeSlotCoords.z,
+                  width: `${asstWidthPx}px`,
+                }}
+                onMouseEnter={() => setHoveredAssistantInfoIdx(aIdx)}
+                onMouseLeave={() => setHoveredAssistantInfoIdx((cur) => (cur === aIdx ? null : cur))}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleAssistantClick(aIdx);
+                }}
+                className={`absolute flex flex-col items-center transition-transform duration-150 ${
+                  blockForAllyAim
+                    ? 'pointer-events-none opacity-80'
+                    : isAssistantTargetAim
+                      ? 'pointer-events-auto cursor-pointer'
+                      : 'pointer-events-auto cursor-default'
+                } ${aHovered ? 'scale-[1.1]' : isHoverInfo ? 'scale-[1.04]' : ''}`}
+              >
+                {/* Hover tooltip explaining exact action & retire report */}
+                {isHoverInfo && (
+                  <div className="pointer-events-none absolute bottom-[calc(100%+12px)] left-1/2 z-50 w-[212px] -translate-x-1/2 border-[2px] border-[#181A1F] bg-[#FFFDF8]/98 px-2.5 py-2 text-[#181A1F] shadow-[0_10px_24px_rgba(24,26,31,0.28)]">
+                    <div className="flex items-center justify-between gap-1 border-b border-[#181A1F]/15 pb-1">
+                      <span className="text-[11.5px] font-black" style={{ color: rDef.accentColor }}>
+                        {locale === 'en' ? rDef.enName : rDef.zhName}
+                      </span>
+                      <span className="border border-[#181A1F]/20 bg-[#FAF6EC] px-1 py-0.2 font-mono-ui text-[9px] font-black">
+                        {isSenior ? (locale === 'en' ? 'SENIOR' : '高阶') : (locale === 'en' ? 'BASE' : '基础')} · ⏳{durText}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[10px] font-bold leading-snug text-[#181A1F]">
+                      {locale === 'en' ? rDef.enAction(asst, tb) : rDef.zhAction(asst, tb)}
+                    </p>
+                    <p className="mt-0.5 text-[9.5px] font-medium leading-snug text-[#5B606B]">
+                      {locale === 'en' ? rDef.enRetire : rDef.zhRetire}
+                    </p>
+                    <p className="mt-1 border-t border-dashed border-[#EA580C]/40 pt-0.5 font-mono-ui text-[8.5px] font-bold text-[#EA580C]">
+                      {locale === 'en' ? 'Drag/Click Elixir here to Feed' : '拖/点「原液」到此可投喂强化'}
+                    </p>
+                  </div>
+                )}
+
+                {/* Targeting halo matching co-op teammate style */}
+                {isAssistantTargetAim && (
+                  <>
+                    <span
+                      data-assistant-target-ring={aIdx}
+                      className="pointer-events-none absolute -inset-x-1 -inset-y-1 z-20 rounded-xl transition-all duration-150"
+                      style={{
+                        border: `2.5px ${aHovered ? 'solid' : 'dashed'} ${aHovered ? '#EA580C' : '#F59E0B'}`,
+                        boxShadow: aHovered
+                          ? '0 0 0 5px rgba(234,88,12,0.28), 0 0 28px rgba(234,88,12,0.75)'
+                          : '0 0 12px rgba(245,158,11,0.35)',
+                        backgroundColor: aHovered ? 'rgba(234,88,12,0.1)' : 'transparent',
+                      }}
+                    />
+                    <span
+                      className="pointer-events-none absolute -top-5 left-1/2 z-30 -translate-x-1/2 whitespace-nowrap border border-[#181A1F] px-1.5 py-0.5 font-mono-ui text-[9px] font-black text-[#FFFDF8] shadow-sm"
+                      style={{ backgroundColor: aHovered ? '#EA580C' : '#B45309' }}
+                    >
+                      {isFeedMode ? (locale === 'en' ? 'FEED' : '投喂') : (locale === 'en' ? 'TARGET' : '指定')}
+                    </span>
+                  </>
+                )}
+
+                {/* Mini ground contact ellipse */}
+                <svg viewBox="0 0 120 32" className="pointer-events-none absolute -bottom-1 w-[86%] opacity-90" fill="none">
+                  <ellipse cx="60" cy="18" rx="46" ry="11" fill="#181A1F" fillOpacity="0.18" />
+                  <ellipse
+                    cx="60"
+                    cy="18"
+                    rx="50"
+                    ry="12"
+                    stroke={isSenior ? '#F0BE00' : rDef.accentColor}
+                    strokeWidth={isSenior ? '2.8' : '2'}
+                    strokeDasharray="16 8"
+                  />
+                </svg>
+
+                <div
+                  style={{ height: `${asstHeightPx}px` }}
+                  className="relative flex w-full items-end justify-center"
+                >
+                  <img
+                    src={assetUrl(rDef.sprite)}
+                    alt={locale === 'en' ? rDef.enName : rDef.zhName}
+                    draggable={false}
+                    decoding="async"
+                    className="animate-float relative z-10 h-full w-auto max-w-full object-contain object-bottom drop-shadow-[0_8px_14px_rgba(24,26,31,0.28)]"
+                    style={{ animationDelay: `${aIdx * 0.35}s` }}
+                  />
+                  {asst.meditatingThisTurn && (
+                    <span className="pointer-events-none absolute right-0 top-1 z-30 rounded-full border border-[#181A1F] bg-[#7C3AED] px-1 text-[10px] text-white shadow">
+                      🌀
+                    </span>
+                  )}
+                  {asstEvents.map((ev, eIdx) => (
+                    <div
+                      key={ev.id}
+                      className="animate-pop-float pointer-events-none absolute left-1/2 z-40 -translate-x-1/2 whitespace-nowrap font-display text-[11px] font-bold"
+                      style={{
+                        bottom: `calc(100% + ${4 + eIdx * 16}px)`,
+                        color: ev.kind === 'block' ? '#2563EB' : ev.kind === 'debuff' ? '#DC2626' : '#EA580C',
+                        textShadow: '0 1.5px 0 #FFFDF8, 0 -1.5px 0 #FFFDF8, 1.5px 0 0 #FFFDF8, -1.5px 0 0 #FFFDF8',
+                      }}
+                    >
+                      {tCombatPopup(ev.text)}
+                    </div>
+                  ))}
+                </div>
+
+                {/* Compact nameplate + durability + bonus chip */}
+                <div
+                  className={`relative z-20 -mt-1 flex items-center whitespace-nowrap border font-black shadow-sm ${
+                    hasCoopTeammates
+                      ? 'gap-0.5 px-1 py-[1px] text-[8.5px]'
+                      : 'gap-1 px-1.5 py-[1px] text-[9.5px]'
+                  }`}
+                  style={{
+                    backgroundColor: '#FFFDF8',
+                    borderColor: isSenior ? '#D97706' : '#181A1F',
+                    borderWidth: isSenior ? '1.8px' : '1.4px',
+                    color: '#181A1F',
+                  }}
+                >
+                  <span style={{ color: rDef.accentColor }}>{locale === 'en' ? rDef.enName : rDef.zhName}</span>
+                  <span className="font-mono-ui text-[8.5px] text-[#5B606B]">⏳{durText}</span>
+                  {(asst.bonusValue + tb) > 0 && (
+                    <span className="bg-[#EA580C] px-1 font-mono-ui text-[8px] font-black text-white">
+                      +{asst.bonusValue + tb}
+                    </span>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+
           {/* Full-size Co-op teammate sprites (status cards unified in top-left corner) */}
           {coop && coopBattle && coopTeammates.map((m, idx) => {
             const tp = coopBattle.players[m.slot];
@@ -2110,11 +2550,19 @@ export function BattleScreen({
             const tColor = COOP_SLOT_COLORS[m.slot % COOP_SLOT_COLORS.length];
             const tTargetable = isAllyTargetable(m.slot);
             const tHovered = isAllyTargetAim && hoveredAllySlot === m.slot && tTargetable;
-            const slotPos = [
-              { left: '17.8%', bottom: '12.5%', z: 18 },
-              { left: '29.5%', bottom: '7.5%', z: 16 },
-              { left: '9.5%', bottom: '19.5%', z: 15 },
-            ][idx] ?? { left: '18%', bottom: '12.5%', z: 16 };
+            const slotPos = (
+              hasAssistants
+                ? [
+                    { left: '17.4%', bottom: '18.5%', z: 18 },
+                    { left: '27.8%', bottom: '16.5%', z: 16 },
+                    { left: '8.4%', bottom: '20.5%', z: 15 },
+                  ]
+                : [
+                    { left: '17.8%', bottom: '12.5%', z: 18 },
+                    { left: '29.5%', bottom: '7.5%', z: 16 },
+                    { left: '9.5%', bottom: '19.5%', z: 15 },
+                  ]
+            )[idx] ?? { left: '18%', bottom: '12.5%', z: 16 };
 
             return (
               <div
@@ -2546,6 +2994,7 @@ export function BattleScreen({
                     : 'gap-[3px]'
               }`}
             >
+              {battleStandaloneActionsJsx}
               <HandLimitBadge
                 handCount={handCount}
                 limitInfo={handLimitInfo}
@@ -2689,6 +3138,7 @@ export function BattleScreen({
                   unifiedStatusCounters.length + 1 <= 6 ? 'gap-1' : 'gap-[3px]'
                 }`}
               >
+                {battleStandaloneActionsJsx}
                 <HandLimitBadge
                   handCount={handCount}
                   limitInfo={handLimitInfo}
@@ -3268,10 +3718,58 @@ export function BattleScreen({
         </div>
       )}
 
+      {/* ===== COMPACT MOBILE ASSISTANT STRIP ===== */}
+      {isCompact && (player.assistants?.length ?? 0) > 0 && (
+        <div
+          data-assistant-strip-mobile="true"
+          className="fixed inset-x-2 z-[28] flex items-center justify-center gap-1.5"
+          style={{ bottom: `${hudBottomOffsetPx + hudStripHeightPx + 6}px` }}
+        >
+          {(player.assistants ?? []).map((asst, aIdx) => {
+            const rDef = ASSISTANT_ROLE_DEFS[asst.role];
+            const tb = getTungstenBonus(player);
+            const aHovered = isAssistantTargetAim && hoveredAssistantSlot === aIdx;
+            const durText = player.powers.claudeInfiniteAssistants ? '∞' : `${asst.durability}`;
+            return (
+              <div
+                key={asst.uid}
+                data-assistant-slot={aIdx}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleAssistantClick(aIdx);
+                }}
+                className="relative flex items-center gap-1 border-[1.5px] bg-[#FFFDF8]/95 px-1.5 py-0.5 shadow-sm"
+                style={{
+                  borderColor: aHovered ? '#EA580C' : isAssistantTargetAim ? '#F59E0B' : '#181A1F',
+                }}
+              >
+                <img
+                  src={assetUrl(rDef.sprite)}
+                  alt={locale === 'en' ? rDef.enName : rDef.zhName}
+                  draggable={false}
+                  className="h-8 w-8 object-contain"
+                />
+                <div className="flex flex-col leading-none">
+                  <span className="text-[9px] font-black" style={{ color: rDef.accentColor }}>
+                    {locale === 'en' ? rDef.enName : rDef.zhName}
+                  </span>
+                  <span className="font-mono-ui text-[8px] text-[#5B606B]">
+                    ⏳{durText}{asst.bonusValue + tb > 0 ? ` +${asst.bonusValue + tb}` : ''}
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       {/* ===== SHARED DRAG / TARGET ARROW & FOLLOW GHOST ===== */}
       {activeGesture &&
       draggedCardForRender &&
-      (activeCardRaw?.target === 'enemy' || activeCardRaw?.target === 'ally') &&
+      (activeCardRaw?.target === 'enemy' ||
+        activeCardRaw?.target === 'ally' ||
+        activeCardRaw?.target === 'assistant' ||
+        (activeCardRaw?.canFeedAssistant && hoveredAssistantSlot !== null)) &&
       arrowGeo ? (
         <svg className="pointer-events-none fixed inset-0 z-50 h-full w-full" aria-hidden="true">
           <path d={arrowPath} stroke="#FFFDF8" strokeOpacity="0.82" strokeWidth="10" fill="none" strokeLinecap="round" />
@@ -3328,62 +3826,6 @@ export function BattleScreen({
           onClose={() => setPileView(null)}
         />
       )}
-
-      {battle.status === 'ongoing' &&
-        !battle.pendingHandChoice &&
-        ((onTenuki &&
-          player.relics.includes('cp_tenuki') &&
-          !player.exhaustedRelics.includes('cp_tenuki') &&
-          !player.tenukiUsed) ||
-          (onKoTakeback &&
-            !coop &&
-            player.relics.includes('cp_ko_takeback') &&
-            !player.exhaustedRelics.includes('cp_ko_takeback') &&
-            !player.koTakebackUsed &&
-            Boolean(battle.koTakebackSnapshot))) && (
-          <div className="fixed right-3 top-[64px] z-[35] flex items-center gap-1.5 sm:right-4 sm:top-[72px]">
-            {onTenuki &&
-              player.relics.includes('cp_tenuki') &&
-              !player.exhaustedRelics.includes('cp_tenuki') &&
-              !player.tenukiUsed && (
-                <button
-                  type="button"
-                  data-battle-action="tenuki"
-                  disabled={player.cardsPlayedThisTurn > 0}
-                  title={
-                    player.cardsPlayedThisTurn > 0
-                      ? locale === 'en'
-                        ? 'Only usable before playing any card this turn'
-                        : '仅本回合未出牌时可用'
-                      : undefined
-                  }
-                  onClick={onTenuki}
-                  className={`touch-safe-button border-[1.5px] border-[#181A1F] px-2.5 py-1 text-[11px] font-black tracking-[0.06em] shadow-sm transition-transform ${
-                    player.cardsPlayedThisTurn > 0
-                      ? 'cursor-not-allowed bg-[#CBD5E1] text-[#64748B] opacity-70'
-                      : 'cursor-pointer bg-[#0D9488] text-[#FFFDF8] hover:-translate-y-0.5'
-                  }`}
-                >
-                  {locale === 'en' ? 'Tenuki' : '脱先'}
-                </button>
-              )}
-            {onKoTakeback &&
-              !coop &&
-              player.relics.includes('cp_ko_takeback') &&
-              !player.exhaustedRelics.includes('cp_ko_takeback') &&
-              !player.koTakebackUsed &&
-              Boolean(battle.koTakebackSnapshot) && (
-                <button
-                  type="button"
-                  data-battle-action="ko-takeback"
-                  onClick={onKoTakeback}
-                  className="touch-safe-button cursor-pointer border-[1.5px] border-[#181A1F] bg-[#F0BE00] px-2.5 py-1 text-[11px] font-black tracking-[0.06em] text-[#181A1F] shadow-sm transition-transform hover:-translate-y-0.5"
-                >
-                  {locale === 'en' ? 'Undo Turn' : '悔棋'}
-                </button>
-              )}
-          </div>
-        )}
 
       {showMapPreview && (
         <div
@@ -3455,6 +3897,90 @@ export function BattleScreen({
               </div>
             </ArkFrame>
           </div>
+        ) : battle.pendingHandChoice.kind === 'claude_choose_assistant' ? (
+          <div
+            data-assistant-choice-modal="true"
+            className="fixed inset-0 z-[90] flex items-center justify-center bg-[#181A1F]/68 p-4 backdrop-blur-[2px]"
+          >
+            <div className="w-full max-w-[680px] border-[2.5px] border-[#181A1F] bg-[#FFFDF8] p-5 shadow-[0_22px_50px_rgba(24,26,31,0.45)]">
+              <div className="mb-1 font-mono-ui text-[10px] font-black tracking-[0.2em] text-[#EA580C]">
+                // {locale === 'en' ? 'SELECT ASSISTANT' : '选择书童'}
+              </div>
+              <div className="mb-4 font-display text-xl font-black text-[#181A1F]">
+                {battle.pendingHandChoice.sourceCardName}
+              </div>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                {(player.assistants ?? []).map((asst) => {
+                  const rDef = ASSISTANT_ROLE_DEFS[asst.role];
+                  const tb = getTungstenBonus(player);
+                  return (
+                    <button
+                      key={asst.uid}
+                      type="button"
+                      onClick={() => onResolveHandChoice([asst.uid])}
+                      className="flex cursor-pointer flex-col items-center border-[2px] border-[#181A1F] bg-[#FAF6EC] p-3 text-center transition-all hover:-translate-y-1 hover:border-[#EA580C] hover:bg-[#FFF7ED]"
+                    >
+                      <img src={assetUrl(rDef.sprite)} alt={rDef.zhName} className="h-24 w-auto object-contain" />
+                      <div className="mt-1.5 text-sm font-black" style={{ color: rDef.accentColor }}>
+                        {locale === 'en' ? rDef.enName : rDef.zhName}
+                      </div>
+                      <div className="mt-0.5 font-mono-ui text-[10px] font-bold text-[#5B606B]">
+                        ⏳{player.powers.claudeInfiniteAssistants ? '∞' : asst.durability}
+                        {asst.bonusValue + tb > 0 ? ` · +${asst.bonusValue + tb}` : ''}
+                      </div>
+                      <div className="mt-1 text-[10px] font-medium leading-snug text-[#181A1F]">
+                        {locale === 'en' ? rDef.enAction(asst, tb) : rDef.zhAction(asst, tb)}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        ) : battle.pendingHandChoice.kind === 'claude_shred_hand' ||
+          battle.pendingHandChoice.kind === 'claude_shred_discard' ||
+          battle.pendingHandChoice.kind === 'claude_scry_delve' ||
+          battle.pendingHandChoice.kind === 'claude_undercover_cover' ? (
+          <CardSelectView
+            variant="overlay"
+            title={
+              battle.pendingHandChoice.kind === 'claude_shred_hand'
+                ? (locale === 'en' ? 'Select Hand Cards to Shred' : '选择要拆书的手牌')
+                : battle.pendingHandChoice.kind === 'claude_shred_discard'
+                  ? (locale === 'en' ? 'Select Discard Cards to Shred' : '从弃牌堆选择拆书')
+                  : battle.pendingHandChoice.kind === 'claude_scry_delve'
+                    ? (locale === 'en' ? 'Delve: Pick 1 Card to Hand' : '深入剖析：选 1 张加入手牌')
+                    : (locale === 'en' ? 'Choose a Cost >=2 Card to Cover' : '选择 1 张基础费 ≥2 的手牌')
+            }
+            enTag={
+              battle.pendingHandChoice.kind === 'claude_shred_hand' ||
+              battle.pendingHandChoice.kind === 'claude_shred_discard'
+                ? '// SHRED PAGES'
+                : battle.pendingHandChoice.kind === 'claude_scry_delve'
+                  ? '// DELVE DEEPLY'
+                  : '// UNDERCOVER COVER'
+            }
+            subtitle={battle.pendingHandChoice.sourceCardName}
+            footerNote={ui.cardSelect.battleFooterHint}
+            items={(() => {
+              const ch = battle.pendingHandChoice!;
+              if (ch.kind === 'claude_shred_discard') return player.discardPile;
+              if (ch.kind === 'claude_scry_delve') {
+                const uids = new Set(ch.scryCandidateUids ?? []);
+                return player.drawPile.filter((c) => uids.has(c.uid));
+              }
+              if (ch.kind === 'claude_undercover_cover') {
+                return player.hand.filter((c) => resolveCard(c).baseCost >= 2);
+              }
+              return player.hand;
+            })().map((c) => ({ id: c.uid, card: c }))}
+            min={battle.pendingHandChoice.min}
+            max={battle.pendingHandChoice.max}
+            resetToken={battle.pendingHandChoice}
+            getEffectiveCost={(card) => getCardEffectiveCost(player, resolveCard(card))}
+            onCancel={() => onResolveHandChoice([])}
+            onConfirm={(ids) => onResolveHandChoice(ids)}
+          />
         ) : battle.pendingHandChoice.kind === 'discover_glimmer' ? (
           <CardSelectView
             variant="overlay"

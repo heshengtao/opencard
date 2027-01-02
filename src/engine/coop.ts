@@ -603,7 +603,8 @@ export function applyCoopAction(
         member.slot,
         action.cardUid,
         action.targetEnemyUid,
-        action.targetAllySlot
+        action.targetAllySlot,
+        action.targetAssistantSlot
       );
       if (!res.played) return state;
       const def = inst ? getCardDef(inst.defId) : null;

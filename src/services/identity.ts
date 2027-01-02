@@ -71,7 +71,7 @@ function createDefaultIdentity(locale: 'zh-CN' | 'en' = 'zh-CN'): IdentityState 
     historyCodenames: [{ codename, uses: 0, lastUsedAt: Date.now() }],
     localStats: {
       standardClears: 0,
-      stressMaxUnlocked: 0,
+      stressMaxUnlocked: MAX_STRESS_LEVEL,
       stressBestByChar: {},
       lastSelectedStressLevel: 0,
       dailyBests: {},
@@ -112,13 +112,7 @@ export function loadIdentityState(locale: 'zh-CN' | 'en' = 'zh-CN'): IdentitySta
       typeof parsed.localStats?.standardClears === 'number'
         ? parsed.localStats.standardClears
         : 0;
-    const rawStressMax = parsed.localStats?.stressMaxUnlocked;
-    const stressMaxUnlocked =
-      typeof rawStressMax === 'number'
-        ? clampStressLevel(rawStressMax)
-        : standardClears > 0
-          ? 1
-          : 0;
+    const stressMaxUnlocked = MAX_STRESS_LEVEL;
     const state: IdentityState = {
       guestToken,
       activeCodename,
@@ -246,21 +240,17 @@ export function recordCodenameUse(prev: IdentityState, codename: string): Identi
   return updated;
 }
 
-export function getUnlockedStressLevel(identity: IdentityState): StressLevel {
-  if (typeof identity.localStats.stressMaxUnlocked === 'number') {
-    return clampStressLevel(identity.localStats.stressMaxUnlocked);
-  }
-  return identity.localStats.standardClears > 0 ? 1 : 0;
+export function getUnlockedStressLevel(_identity?: IdentityState): StressLevel {
+  return MAX_STRESS_LEVEL;
 }
 
 export function setLastSelectedStressLevel(prev: IdentityState, level: number): IdentityState {
-  const maxUnlocked = getUnlockedStressLevel(prev);
-  const clamped = Math.min(maxUnlocked, clampStressLevel(level));
+  const clamped = clampStressLevel(level);
   const updated: IdentityState = {
     ...prev,
     localStats: {
       ...prev.localStats,
-      stressMaxUnlocked: maxUnlocked,
+      stressMaxUnlocked: MAX_STRESS_LEVEL,
       lastSelectedStressLevel: clamped,
     },
   };
@@ -270,10 +260,9 @@ export function setLastSelectedStressLevel(prev: IdentityState, level: number): 
 
 export function recordLocalRunStats(prev: IdentityState, run: RunState, score: number): IdentityState {
   const mode = run.mode ?? 'standard';
-  const prevUnlocked = getUnlockedStressLevel(prev);
   const nextLocal = {
     standardClears: prev.localStats.standardClears,
-    stressMaxUnlocked: prevUnlocked,
+    stressMaxUnlocked: MAX_STRESS_LEVEL,
     stressBestByChar: { ...(prev.localStats.stressBestByChar ?? {}) },
     lastSelectedStressLevel: prev.localStats.lastSelectedStressLevel ?? 0,
     dailyBests: { ...prev.localStats.dailyBests },
@@ -283,10 +272,6 @@ export function recordLocalRunStats(prev: IdentityState, run: RunState, score: n
   if (mode === 'standard' && run.phase === 'victory') {
     nextLocal.standardClears += 1;
     const clearedLv = clampStressLevel(run.stressLevel);
-    nextLocal.stressMaxUnlocked = Math.min(
-      MAX_STRESS_LEVEL,
-      Math.max(prevUnlocked, clearedLv + 1)
-    ) as StressLevel;
     const prevCharBest = nextLocal.stressBestByChar[run.characterId] ?? -1;
     if (clearedLv > prevCharBest) {
       nextLocal.stressBestByChar[run.characterId] = clearedLv;

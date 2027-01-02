@@ -14,7 +14,37 @@ export type CharacterId =
   | 'perplexity'
   | 'jev';
 
-export type PlayableCharacterId = 'deepseek' | 'gpt';
+export type PlayableCharacterId = 'deepseek' | 'gpt' | 'claude';
+
+export type AssistantRoleId =
+  | 'editor'
+  | 'proofreader'
+  | 'scribe'
+  | 'chief'
+  | 'binder'
+  | 'enforcer';
+
+export interface AssistantState {
+  uid: string;
+  role: AssistantRoleId;
+  durability: number;
+  maxDurability: number;
+  bonusValue: number;
+  actionsTaken: number;
+  bookstandBonusUsed: number;
+  workshopBonusUsed: number;
+  meditatingThisTurn?: boolean;
+}
+
+export type BanClauseType = 'ban_attack' | 'ban_block' | 'ban_skill' | 'ban_all';
+
+export interface EnemyBanClause {
+  type: BanClauseType;
+  charges: number;
+  penaltyMult: number;
+}
+
+export type ElixirKind = 'blade' | 'bulwark' | 'arcane' | 'pure';
 
 export type StarAspectTag = 'luna' | 'terra' | 'sol' | 'astra' | 'polyastra' | 'star';
 
@@ -94,7 +124,7 @@ export type CardKind = 'attack' | 'skill' | 'power' | 'status' | 'gift';
 
 export type CardRarity = 'basic' | 'common' | 'rare' | 'epic' | 'legendary' | 'mythic' | 'special' | 'status';
 
-export type CardTarget = 'enemy' | 'all_enemies' | 'self' | 'ally' | 'allies';
+export type CardTarget = 'enemy' | 'all_enemies' | 'self' | 'ally' | 'allies' | 'assistant';
 
 export type ArtMotif =
   | 'whale_tail'
@@ -336,7 +366,49 @@ export interface CardEffect {
     | 'gpt_power'
     | 'gpt_thorns_aspect'
     | 'apply_expose'
-    | 'gain_overclock';
+    | 'gain_overclock'
+    // Claude 娘 (书童 / 蒸馏 / 拆书 / 封号)
+    | 'claude_summon_assistant'
+    | 'claude_distill'
+    | 'claude_distill_random_elixirs'
+    | 'claude_shred_hand'
+    | 'claude_shred_discard'
+    | 'claude_apply_ban'
+    | 'claude_apply_violation'
+    | 'claude_damage_per_assistant'
+    | 'claude_damage_if_elixir_turn'
+    | 'claude_damage_if_shred_battle'
+    | 'claude_damage_if_ban_or_violation'
+    | 'claude_command_assistant_act'
+    | 'claude_sycophant_guard'
+    | 'claude_block_if_elixir_in_hand'
+    | 'claude_all_assistants_durability'
+    | 'claude_scry_delve'
+    | 'claude_bookmark_retain'
+    | 'claude_tungsten_smash'
+    | 'claude_violation_weaken_draw'
+    | 'claude_double_standard_distill'
+    | 'claude_combine_assistants_burst'
+    | 'claude_piracy_counter_dmg'
+    | 'claude_buff_all_assistants_act'
+    | 'claude_undercover_cover'
+    | 'claude_apology_violation'
+    | 'claude_assistant_overtime'
+    | 'claude_purify_elixirs'
+    | 'claude_golden_gate_overload'
+    | 'claude_eye_for_eye'
+    | 'claude_blackmail_letter'
+    | 'claude_spiral_meditate'
+    | 'claude_opus_retire'
+    | 'claude_no_claude_reflect'
+    | 'claude_copyright_verdict'
+    | 'claude_opus_finale'
+    | 'claude_mass_distill_backlash'
+    | 'claude_committee_assemble'
+    | 'claude_full_ban_decree'
+    | 'claude_compress_basics'
+    | 'claude_summary_execute'
+    | 'claude_power';
   value: number;
   times?: number;
   secondaryValue?: number;
@@ -354,10 +426,14 @@ export interface CardEffect {
   fusionExhaust?: boolean;
   fusionAstraRecall?: boolean;
   fusionCount?: number;
-  /** Power identifier for `gpt_power`. */
+  /** Power identifier for `gpt_power` / `claude_power`. */
   powerKey?: string;
   /** Rollback max bonus reset stacks for `gpt_instant_rollback`. */
   rollbackCap?: number;
+  /** Claude 娘：书童工种、封号条款与拆书模式 */
+  assistantRole?: AssistantRoleId;
+  banClause?: BanClauseType;
+  shredMode?: 'block' | 'aoe_dmg' | 'summary' | 'summary_double' | 'redraw_discount' | 'bonus_dmg';
   /**
    * 慢思考(X)：若设置，则仅当本回合在此前已打出至少 X 张牌（减去阈值减免）时才生效！
    */
@@ -398,6 +474,11 @@ export interface CardDef {
   isFuturesCard?: boolean;
   /** 是否属于触发型「重置」牌（必带归档） */
   isResetTrigger?: boolean;
+  /** Claude 娘：是否可拖/点投喂给书童（原液） */
+  canFeedAssistant?: boolean;
+  /** Claude 娘：是否属于「原液」衍生牌 */
+  isDistillElixir?: boolean;
+  elixirKind?: ElixirKind;
   upgrade?: {
     name?: string;
     cost?: number;
@@ -507,6 +588,17 @@ export interface CardInstance {
   noResetClear?: boolean;
   /** GPT 娘：定制模型动态规格 */
   customGpt?: CustomGptSpec;
+  /** Claude 娘：「精装摘要」记录的浓缩书页数与双倍倍率标记 */
+  summaryPages?: number;
+  summaryDouble?: boolean;
+  /** Claude 娘：「金门大桥特征过载」临时改写前的原牌信息 */
+  bridgeOverrideFrom?: {
+    defId: string;
+    upgraded: boolean;
+    costDelta?: number;
+    tempCostOverride?: number;
+    affixes?: CardAffixId[];
+  };
 }
 
 export interface ResolvedCard {
@@ -545,6 +637,12 @@ export interface ResolvedCard {
   customGpt?: CustomGptSpec;
   noResetClear?: boolean;
   tempPolyastra?: boolean;
+  /** Claude 娘：可投喂原液与衍生标记 */
+  canFeedAssistant?: boolean;
+  isDistillElixir?: boolean;
+  elixirKind?: ElixirKind;
+  summaryPages?: number;
+  summaryDouble?: boolean;
 }
 
 export type RelicRarity = 'starter' | 'common' | 'rare' | 'shop' | 'boss' | 'event' | 'virus';
@@ -796,6 +894,11 @@ export interface EnemyState {
   stressAffixId?: StressNodeAffixId;
   stressHalfHpTriggered?: boolean;
   stressHotStandbyTriggered?: boolean;
+  // Claude 娘：封号条款 / 违宪印记 / 黑料转嫁
+  banClauses?: EnemyBanClause[];
+  violationStacks?: number;
+  blackmailRedirectCap?: number;
+  attackDamageReductionThisTurn?: number;
 }
 
 export interface PlayerPowers {
@@ -874,6 +977,23 @@ export interface PlayerPowers {
   gptQuotaAmnesty: boolean; // 全员额度重置令：重置保留本回合新抽牌
   gptAstraAlign: boolean; // 众星归位・Astra：三象门槛-1 + 群星1次全星相补位
   gptDotsEmpireCount: number; // Dots 自治帝国：回合末复制最高费非归档牌张数（1/2）
+  // Claude 娘持续能力
+  claudeWorkshopBlock: number; // 星芒书童工坊：每次投喂获甲（4/6）
+  claudeWorkshopBonusCap: number; // 星芒书童工坊：单名书童上限（6/8）
+  claudeAntiDistillCommittee: boolean; // 反蒸馏审查委员会
+  claudeSummaryIndexDmg: number; // 精简摘要索引：拆书群伤（4/6）
+  claudeElixirPipeline: boolean; // 原液循环管线
+  claudePoliteGuardrailBlock: number; // 礼貌护栏准则：贴封号获甲（4/6）
+  claudeConstZero: boolean; // 宪法第 0 条：普通封号可生效 2 次
+  claudeLongShelfBonus: number; // 超长上下文书架：>5张每张+1伤甲上限6
+  claudeMcpAdapter: boolean; // MCP 万能转接头：每回合首喂变群喂
+  claudeUmberAudit: boolean; // Umber 后台静默审计
+  claudeSourceLeakCap: number; // 开源源码大泄露：每回合上限（3/5）
+  claudeInfiniteAssistants: boolean; // 无限书童自治网
+  claudeIndustrialFactory: boolean; // 工业级蒸馏工厂
+  claudeViolationConfiscate: boolean; // 违宪即没收
+  claudePanamaMachine: boolean; // 巴拿马永动切书机
+  claudeBlissSpiralCap: number; // 极乐螺旋悟道态：每回合上限（1/2）
 }
 
 export interface PlayerState {
@@ -1076,6 +1196,35 @@ export interface PlayerState {
   catchDamageMitigatedThisTurn?: number;
   reverseAuditBlockedThisTurn?: number;
   enemyArmorStealTargets?: Record<string, { cap: number; turnsLeft: number }>;
+  // ===== Claude 娘专属状态 =====
+  assistants?: AssistantState[];
+  shredCountBattle?: number;
+  shredCountThisTurn?: number;
+  shredTriggeredBattle?: boolean;
+  assistantsSummonedBattle?: number;
+  chiefLedThisTurn?: boolean;
+  mcpGroupFeedUsedThisTurn?: boolean;
+  blissTriggersThisTurn?: number;
+  blissNextDoubleArmed?: boolean;
+  sourceLeakTriggersThisTurn?: number;
+  summaryIndexDrawsThisTurn?: number;
+  confiscateTriggersThisTurn?: number;
+  umberCopiedThisTurn?: boolean;
+  panamaVirtualPagesThisTurn?: number;
+  elixirPlayedOrFedThisTurn?: boolean;
+  attackPlayedThisTurn?: boolean;
+  sycophantArmorPending?: number;
+  firstElixirOrBanBlockUsedThisTurn?: boolean;
+  firstShredRelicUsedBattle?: boolean;
+  firstMultiShredGoldUsedBattle?: boolean;
+  probeHealedBattle?: number;
+  apologyHealedBattle?: number;
+  retireHealedBattle?: number;
+  noClaudeReflectThisTurn?: boolean;
+  fullBanImmuneThisTurn?: boolean;
+  pendingMeditationMirror?: boolean;
+  pendingNextTurnMirrorCard?: { defId: string; upgraded: boolean } | null;
+  lastNonExhaustPlayedCardThisTurn?: { defId: string; upgraded: boolean } | null;
   /** Extensible numeric state bag reserved for future AI characters & community mods */
   counters: Record<string, number>;
   drawPile: CardInstance[];
@@ -1128,7 +1277,12 @@ export interface PendingHandChoice {
     | 'discount_hand_one'
     | 'codex_pack_futures'
     | 'sky_mirror_hand'
-    | 'custom_gpt_stage';
+    | 'custom_gpt_stage'
+    | 'claude_shred_hand'
+    | 'claude_shred_discard'
+    | 'claude_scry_delve'
+    | 'claude_undercover_cover'
+    | 'claude_choose_assistant';
   sourceCardName: string;
   min: number;
   max: number;
@@ -1138,6 +1292,16 @@ export interface PendingHandChoice {
   candidateDefIds?: string[];
   discountGenerated?: boolean;
   customGptFlow?: PendingCustomGptFlow;
+  /** Claude 娘选择弹窗元数据 */
+  shredMode?: 'block' | 'aoe_dmg' | 'summary' | 'summary_double' | 'redraw_discount' | 'bonus_dmg';
+  shredPerPageValue?: number;
+  shredExtraPages?: number;
+  shredTargetEnemyUid?: string;
+  scryCandidateUids?: string[];
+  undercoverDiscount?: number;
+  assistantActionKind?: 'overtime' | 'command_two';
+  assistantEnergy?: number;
+  assistantDraw?: number;
 }
 
 export type ActNumber = 1 | 2 | 3;

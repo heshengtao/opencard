@@ -19,6 +19,7 @@ import {
   getUnlockedStressLevel,
   loadIdentityState,
   recordLocalRunStats,
+  setLastSelectedStressLevel,
 } from '../../services/identity';
 import type { CardInstance } from '../types';
 
@@ -307,13 +308,14 @@ describe('Reworked Bosses, VRAM OOM Elite & Stress Difficulty Lv.0–10', () => 
     expect(partial.activeCheckpoint?.degradedChoicePending).toBe(false);
     expect(partial.activeCheckpoint?.resolvedOptionId).toBeUndefined();
 
-    // Unlock persistence in identity
+    // All stress levels unlocked from the start; selection & per-character best still persist
     const id0 = loadIdentityState('zh-CN');
-    expect(getUnlockedStressLevel(id0)).toBe(0);
-    const id1 = recordLocalRunStats(id0, { ...run7, mode: 'standard', stressLevel: 0, phase: 'victory' }, 1000);
-    expect(getUnlockedStressLevel(id1)).toBe(1);
-    const id2 = recordLocalRunStats(id1, { ...run7, mode: 'standard', stressLevel: 1, phase: 'victory' }, 1200);
-    expect(getUnlockedStressLevel(id2)).toBe(2);
+    expect(getUnlockedStressLevel(id0)).toBe(10);
+    const idSelected = setLastSelectedStressLevel(id0, 10);
+    expect(idSelected.localStats.lastSelectedStressLevel).toBe(10);
+    const id1 = recordLocalRunStats(idSelected, { ...run7, mode: 'standard', stressLevel: 3, phase: 'victory' }, 1200);
+    expect(getUnlockedStressLevel(id1)).toBe(10);
+    expect(id1.localStats.stressBestByChar?.deepseek).toBe(3);
   });
 
   it('Alignment Core hotfix recovers compliance (60 Lv.0 / 80 Lv.9) after 2 jailbreak turns, and Stress Lv.4/5/6/8 trigger properly', () => {

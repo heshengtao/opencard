@@ -70,10 +70,10 @@ import {
 import type { RunLeaderboardPayload } from './engine/modes';
 import type { CoopRoomState } from './shared/coopTypes';
 import type { CharacterId, PlayableCharacterId, RunState } from './engine/types';
+import { clampStressLevel } from './engine/data/stress';
 import { useI18n } from './i18n';
 import {
   deleteHistoryCodename,
-  getUnlockedStressLevel,
   loadIdentityState,
   popPendingSubmission,
   recordCodenameUse,
@@ -172,7 +172,7 @@ function GameApp() {
       void (async () => {
         const mode = new URLSearchParams(window.location.search).get('sandbox');
         if (!mode) return;
-        if (mode === 'shop' || mode === 'powers') {
+        if (mode === 'shop' || mode === 'powers' || mode === 'claude') {
           const { buildDevSandboxRun } = await import('./dev/sandboxes');
           const sandbox = buildDevSandboxRun();
           if (active && sandbox) {
@@ -395,8 +395,7 @@ function GameApp() {
 
   const startNewRun = (charId: PlayableCharacterId) => {
     clearSave();
-    const maxUnlocked = getUnlockedStressLevel(identity);
-    const chosenStress = Math.min(maxUnlocked, identity.localStats.lastSelectedStressLevel ?? 0);
+    const chosenStress = clampStressLevel(identity.localStats.lastSelectedStressLevel ?? 0);
     const fresh =
       pendingRunMode === 'endless'
         ? createEndlessRun(charId)
@@ -586,17 +585,12 @@ function GameApp() {
     }
 
     if (phase === 'select' || !run) {
-      const maxUnlockedStress = getUnlockedStressLevel(identity);
-      const selectedStress = Math.min(
-        maxUnlockedStress,
-        identity.localStats.lastSelectedStressLevel ?? 0
-      );
+      const selectedStress = clampStressLevel(identity.localStats.lastSelectedStressLevel ?? 0);
       return (
         <CharacterSelectScreen
           selectedId={selectedChar}
           mode={pendingRunMode}
           stressLevel={selectedStress}
-          maxUnlockedStress={maxUnlockedStress}
           onChangeStress={(lv) => setIdentity((prev) => setLastSelectedStressLevel(prev, lv))}
           onSelect={setSelectedChar}
           onBack={() => setPhase('mode_select')}
@@ -613,8 +607,10 @@ function GameApp() {
           fullDeck={run.deck}
           floor={run.floor}
           gold={run.gold}
-          onPlayCard={(cardUid, targetUid) =>
-            setRun((prev) => (prev ? runPlayCard(prev, cardUid, targetUid, true) : prev))
+          onPlayCard={(cardUid, targetUid, _targetAllySlot, targetAssistantSlot) =>
+            setRun((prev) =>
+              prev ? runPlayCard(prev, cardUid, targetUid, true, targetAssistantSlot) : prev
+            )
           }
           onResolveHandChoice={(uids) =>
             setRun((prev) => (prev ? runResolvePendingHandChoice(prev, uids, true) : prev))
@@ -812,7 +808,7 @@ function GameApp() {
               fullDeck={devCoop4.run.deck}
               floor={devCoop4.room.floor}
               gold={devCoop4.run.gold}
-              onPlayCard={(cardUid, targetEnemyUid, targetAllySlot) => {
+              onPlayCard={(cardUid, targetEnemyUid, targetAllySlot, targetAssistantSlot) => {
                 setDevCoop4((prev) => {
                   if (!prev) return prev;
                   const nextRoom = applyCoopAction(prev.room, prev.myPlayerId, {
@@ -820,6 +816,7 @@ function GameApp() {
                     cardUid,
                     targetEnemyUid,
                     targetAllySlot,
+                    targetAssistantSlot,
                   });
                   return {
                     ...prev,

@@ -11,6 +11,19 @@ import {
   isStarAspectCard,
   isStarAspectCardDef,
 } from './gptMechanics';
+import {
+  ASSISTANT_ROLE_DEFS,
+  BASE_ELIXIR_DEF_IDS,
+  classifyEnemyIntentForDistill,
+  getElixirDefIdByKind,
+  getLongShelfBonus,
+  getMatchingBanClauseForIntent,
+  getMaxAssistantSlots,
+  getShredPageValue,
+  getTungstenBonus,
+  isElixirDefId,
+  SENIOR_ASSISTANT_ROLES,
+} from './claudeMechanics';
 import { getRelicDef } from './data/relics';
 import {
   clampStressLevel,
@@ -29,6 +42,9 @@ import {
 import { nextRand, pickOneDeterministic, shuffleDeterministic } from './rng';
 import type {
   ActNumber,
+  AssistantRoleId,
+  AssistantState,
+  BanClauseType,
   BattleState,
   CardEffect,
   CardInstance,
@@ -42,6 +58,8 @@ import type {
   CustomGptTraitId,
   ElementType,
   ElementMap,
+  ElixirKind,
+  EnemyBanClause,
   EnemyExamMode,
   EnemyIntent,
   EnemyKpiTask,
@@ -246,6 +264,513 @@ function onStatusCardInjectedMut(
   }
 }
 
+// =========================================================================
+// Claude 娘核心引擎助手：书童（ASSISTANT）、蒸馏（DISTILL）、拆书（SHRED）、封号（BAN）
+// =========================================================================
+
+function triggerRightPinMut(battle: BattleState, player: PlayerState): void {
+  if (!hasActiveRelic(player, 'claude_right_pin') || player.firstElixirOrBanBlockUsedThisTurn) return;
+  player.firstElixirOrBanBlockUsedThisTurn = true;
+  addPlayerBlockMut(battle, player, 4, '胸针 +4护甲');
+  addRelicTrigger(battle, player, 'claude_right_pin');
+}
+
+function addViolationMut(
+  battle: BattleState,
+  enemy: EnemyState,
+  stacks: number
+): void {
+  if (!enemy.alive || stacks <= 0) return;
+  enemy.violationStacks = (enemy.violationStacks ?? 0) + stacks;
+  addEvent(battle, enemy.uid, 'debuff', `违宪 +${stacks} (${enemy.violationStacks})`);
+}
+
+function createElixirInHandMut(
+  battle: BattleState,
+  player: PlayerState,
+  kind: ElixirKind
+): CardInstance | null {
+  if (player.hand.length >= getMaxHandSize(player)) return null;
+  const defId = getElixirDefIdByKind(kind, Boolean(player.powers.claudeIndustrialFactory));
+  const inst: CardInstance = {
+    uid: makeUid(battle, 'elx'),
+    defId,
+    upgraded: false,
+  };
+  player.hand.push(inst);
+  addCardTransfer(battle, 'player', 'hand', defId, 'normal');
+  return inst;
+}
+
+function distillEnemyMut(
+  battle: BattleState,
+  player: PlayerState,
+  enemy: EnemyState | undefined,
+  forcePure = false
+): CardInstance | null {
+  if (!enemy) {
+    const alive = battle.enemies.filter((e) => e.alive);
+    if (alive.length === 0) return null;
+    const pick = pickOneDeterministic(alive, battle.rngState);
+    battle.rngState = pick.state;
+    enemy = pick.item;
+  }
+  const kind: ElixirKind = forcePure ? 'pure' : classifyEnemyIntentForDistill(enemy);
+  const created = createElixirInHandMut(battle, player, kind);
+  if (created) {
+    addEvent(battle, enemy.uid, 'spark', `蒸馏「${getCardDef(created.defId).name}」`);
+  }
+  return created;
+}
+
+function applyBanClauseMut(
+  battle: BattleState,
+  player: PlayerState,
+  enemy: EnemyState,
+  clauseType: BanClauseType
+): void {
+  if (!enemy.alive) return;
+  if (!enemy.banClauses) enemy.banClauses = [];
+  const existing = enemy.banClauses.find((c) => c.type === clauseType);
+  if (clauseType === 'ban_all') {
+    if (existing) {
+      existing.charges = 1;
+      existing.penaltyMult = 2;
+    } else {
+      if (enemy.banClauses.length >= 2) enemy.banClauses.shift();
+      enemy.banClauses.push({ type: 'ban_all', charges: 1, penaltyMult: 2 });
+    }
+    addEvent(battle, enemy.uid, 'debuff', '⛔全项封号！');
+  } else {
+    const charges = player.powers.claudeConstZero ? 2 : 1;
+    if (existing) {
+      existing.charges = charges;
+      existing.penaltyMult = Math.min(2, existing.penaltyMult + 1);
+    } else {
+      if (enemy.banClauses.length >= 2) enemy.banClauses.shift();
+      enemy.banClauses.push({ type: clauseType, charges, penaltyMult: 1 });
+    }
+    const label =
+      clauseType === 'ban_attack' ? '禁攻' : clauseType === 'ban_block' ? '禁盾' : '禁术';
+    addEvent(battle, enemy.uid, 'debuff', `🚫封号·${label}`);
+  }
+  if (player.powers.claudePoliteGuardrailBlock > 0) {
+    addPlayerBlockMut(battle, player, player.powers.claudePoliteGuardrailBlock, '礼貌护栏');
+    addViolationMut(battle, enemy, 1);
+  }
+}
+
+function triggerBanPenaltyCommonMut(
+  battle: BattleState,
+  player: PlayerState,
+  enemy: EnemyState,
+  clause: EnemyBanClause
+): void {
+  addViolationMut(battle, enemy, 1);
+  triggerRightPinMut(battle, player);
+  if (hasActiveRelic(player, 'claude_scan_probe')) {
+    const healedSoFar = player.probeHealedBattle ?? 0;
+    if (healedSoFar < 8) {
+      const amt = Math.min(2, 8 - healedSoFar, Math.max(0, player.maxHp - player.hp));
+      if (amt > 0) {
+        player.hp += amt;
+        player.probeHealedBattle = healedSoFar + amt;
+        addRelicTrigger(battle, player, 'claude_scan_probe');
+        addEvent(battle, 'player', 'heal', `探针 +${amt}生命`);
+      }
+    }
+  }
+  if (player.powers.claudeAntiDistillCommittee) {
+    distillEnemyMut(battle, player, enemy);
+  }
+  if (
+    player.powers.claudeViolationConfiscate &&
+    (player.confiscateTriggersThisTurn ?? 0) < 2
+  ) {
+    player.confiscateTriggersThisTurn = (player.confiscateTriggersThisTurn ?? 0) + 1;
+    player.energy += 1;
+    if (enemy.overclock > 0) {
+      const stolen = Math.min(2, enemy.overclock);
+      enemy.overclock -= stolen;
+      player.overclock = (player.overclock ?? 0) + stolen;
+      addEvent(battle, 'player', 'buff', `没收过载+${stolen} +1算力`);
+    } else if (enemy.block > 0) {
+      const stolen = Math.min(8, enemy.block);
+      enemy.block -= stolen;
+      addPlayerBlockMut(battle, player, stolen, '违宪没收甲');
+      addEvent(battle, 'player', 'buff', '违宪没收 +1算力');
+    } else {
+      addEvent(battle, 'player', 'buff', '违宪没收 +1算力');
+    }
+  }
+  void clause;
+}
+
+function consumeEnemyBanClauseMut(
+  enemy: EnemyState,
+  clause: EnemyBanClause
+): void {
+  clause.charges -= 1;
+  if (clause.charges <= 0 && enemy.banClauses) {
+    enemy.banClauses = enemy.banClauses.filter((c) => c !== clause);
+  }
+}
+
+function findMatchingBanClause(
+  enemy: EnemyState,
+  kind: 'ban_attack' | 'ban_block' | 'ban_skill'
+): EnemyBanClause | undefined {
+  if (!enemy.banClauses || enemy.banClauses.length === 0) return undefined;
+  return enemy.banClauses.find((c) => c.type === kind) ?? enemy.banClauses.find((c) => c.type === 'ban_all');
+}
+
+function createHardcoverSummaryInHandMut(
+  battle: BattleState,
+  player: PlayerState,
+  pages: number,
+  doubled = false
+): void {
+  const clamped = Math.max(1, Math.min(8, pages));
+  if (player.hand.length >= getMaxHandSize(player)) return;
+  const card: CardInstance = {
+    uid: makeUid(battle, 'sum'),
+    defId: 'claude_hardcover_summary',
+    upgraded: false,
+    summaryPages: clamped,
+    summaryDouble: doubled || undefined,
+  };
+  player.hand.push(card);
+  addCardTransfer(battle, 'player', 'hand', 'claude_hardcover_summary', 'normal');
+  addEvent(battle, 'player', 'spark', `浓缩摘要 ${clamped}页${doubled ? '×2' : ''}`);
+}
+
+function executeAssistantRetireMut(
+  battle: BattleState,
+  player: PlayerState,
+  assistant: AssistantState
+): number {
+  let dmg = 0;
+  const targetKey = `assistant:${assistant.uid}`;
+  switch (assistant.role) {
+    case 'editor': {
+      addEvent(battle, targetKey, 'spark', '退场·群伤6');
+      for (const e of battle.enemies) {
+        if (!e.alive) continue;
+        dmg += dealDamageToEnemyMut(battle, e, 6).hpLoss;
+      }
+      break;
+    }
+    case 'proofreader': {
+      addPlayerBlockMut(battle, player, 6, '审校退场 +6甲');
+      const alive = battle.enemies.filter((e) => e.alive);
+      if (alive.length > 0) {
+        alive.sort((a, b) => b.hp - a.hp);
+        alive[0].exposeBonus = (alive[0].exposeBonus ?? 0) + 1;
+        addEvent(battle, alive[0].uid, 'debuff', '暴露 +1');
+      }
+      break;
+    }
+    case 'scribe': {
+      const pick = pickOneDeterministic([...BASE_ELIXIR_DEF_IDS], battle.rngState);
+      battle.rngState = pick.state;
+      if (player.hand.length < getMaxHandSize(player)) {
+        player.hand.push({ uid: makeUid(battle, 'elx'), defId: pick.item, upgraded: false });
+        addCardTransfer(battle, 'player', 'hand', pick.item, 'normal');
+      }
+      addEvent(battle, targetKey, 'spark', '退场·产原液');
+      break;
+    }
+    case 'chief': {
+      addEvent(battle, targetKey, 'spark', '退场·督稿全队');
+      const others = (player.assistants ?? []).filter((a) => a.uid !== assistant.uid);
+      for (const other of others) {
+        other.durability = Math.min(6, other.durability + 1);
+        dmg += executeAssistantActionMut(battle, player, other, true);
+      }
+      break;
+    }
+    case 'binder': {
+      const pages = Math.max(1, Math.min(8, assistant.actionsTaken * 2));
+      createHardcoverSummaryInHandMut(battle, player, pages, false);
+      addEvent(battle, targetKey, 'spark', `退场·摘要${pages}页`);
+      break;
+    }
+    case 'enforcer': {
+      addEvent(battle, targetKey, 'spark', '退场·违宪清算');
+      for (const e of battle.enemies) {
+        if (!e.alive) continue;
+        const viol = e.violationStacks ?? 0;
+        if (viol > 0) {
+          const pd = Math.min(25, viol * 5);
+          dmg += dealDamageToEnemyMut(battle, e, pd, { ignoreBlock: true }).hpLoss;
+        } else {
+          applyBanClauseMut(battle, player, e, getMatchingBanClauseForIntent(e));
+        }
+      }
+      break;
+    }
+  }
+  return dmg;
+}
+
+function executeAssistantActionMut(
+  battle: BattleState,
+  player: PlayerState,
+  assistant: AssistantState,
+  isBonusAction = false
+): number {
+  let dmg = 0;
+  const tb = getTungstenBonus(player);
+  const totalBonus = assistant.bonusValue + tb;
+  const targetKey = `assistant:${assistant.uid}`;
+  assistant.actionsTaken += 1;
+
+  switch (assistant.role) {
+    case 'editor': {
+      const hit = 4 + totalBonus;
+      dmg += dealDamageToRandomEnemyMut(battle, hit, { label: '改稿童' });
+      addEvent(battle, targetKey, 'spark', `改稿 -${hit}`);
+      break;
+    }
+    case 'proofreader': {
+      const blk = 4 + totalBonus;
+      addPlayerBlockMut(battle, player, blk, `审校童 +${blk}甲`);
+      addEvent(battle, targetKey, 'block', `+${blk}甲`);
+      break;
+    }
+    case 'scribe': {
+      distillEnemyMut(battle, player, undefined);
+      if (totalBonus > 0) {
+        addPlayerBlockMut(battle, player, totalBonus, `抄书童 +${totalBonus}甲`);
+      }
+      addEvent(battle, targetKey, 'spark', '抄书·蒸馏');
+      break;
+    }
+    case 'chief': {
+      if (!player.chiefLedThisTurn) {
+        player.chiefLedThisTurn = true;
+        addEvent(battle, targetKey, 'spark', '总编督稿！');
+        const others = (player.assistants ?? []).filter(
+          (a) => a.uid !== assistant.uid && a.role !== 'chief'
+        );
+        for (const other of others) {
+          other.bonusValue = Math.min(12, other.bonusValue + 2);
+          dmg += executeAssistantActionMut(battle, player, other, true);
+        }
+      } else {
+        addEvent(battle, targetKey, 'system', '督稿限1次');
+      }
+      if (totalBonus > 0) {
+        addPlayerBlockMut(battle, player, totalBonus, `总编 +${totalBonus}甲`);
+      }
+      break;
+    }
+    case 'binder': {
+      const elixirIdx = player.hand.findIndex((c) => isElixirDefId(c.defId));
+      if (elixirIdx >= 0) {
+        const [consumed] = player.hand.splice(elixirIdx, 1);
+        player.exhaustPile.push({ ...consumed, tempCostOverride: undefined });
+        dmg += triggerArchiveEchoMut(battle, player, consumed.defId);
+        for (const a of player.assistants ?? []) {
+          a.bonusValue = Math.min(12, a.bonusValue + 2);
+        }
+        const blk = 5 + totalBonus;
+        addPlayerBlockMut(battle, player, blk, `装订童 +${blk}甲`);
+        addEvent(battle, targetKey, 'spark', '炼液强队！');
+      } else {
+        const aoe = 6 + totalBonus;
+        for (const e of battle.enemies) {
+          if (!e.alive) continue;
+          dmg += dealDamageToEnemyMut(battle, e, aoe).hpLoss;
+        }
+        addEvent(battle, targetKey, 'spark', `装订 -${aoe}`);
+      }
+      break;
+    }
+    case 'enforcer': {
+      const otherCount = Math.max(0, (player.assistants?.length ?? 1) - 1);
+      const blk = 5 + totalBonus + otherCount * 2;
+      addPlayerBlockMut(battle, player, blk, `风纪童 +${blk}甲`);
+      const alive = battle.enemies.filter((e) => e.alive);
+      if (alive.length > 0) {
+        alive.sort((a, b) => b.hp - a.hp);
+        applyBanClauseMut(battle, player, alive[0], getMatchingBanClauseForIntent(alive[0]));
+      }
+      addEvent(battle, targetKey, 'buff', '巡查贴条');
+      break;
+    }
+  }
+  void isBonusAction;
+  return dmg;
+}
+
+function summonAssistantMut(
+  battle: BattleState,
+  player: PlayerState,
+  role: AssistantRoleId,
+  durability: number,
+  immediateActs = 0
+): { assistant: AssistantState; dmgDealt: number } {
+  if (!player.assistants) player.assistants = [];
+  player.assistantsSummonedBattle = (player.assistantsSummonedBattle ?? 0) + 1;
+  let actualRole: AssistantRoleId = role;
+  let actualDur = Math.min(6, Math.max(1, durability));
+  if (
+    hasActiveRelic(player, 'claude_shiny_pet') &&
+    player.assistantsSummonedBattle === 3
+  ) {
+    const pick = pickOneDeterministic(SENIOR_ASSISTANT_ROLES, battle.rngState);
+    battle.rngState = pick.state;
+    actualRole = pick.item;
+    actualDur = 3;
+    addRelicTrigger(battle, player, 'claude_shiny_pet');
+    addEvent(battle, 'player', 'spark', `终端宠：${ASSISTANT_ROLE_DEFS[actualRole].zhName}！`);
+  }
+
+  let dmgDealt = 0;
+  const maxSlots = getMaxAssistantSlots(player);
+  if (player.assistants.length >= maxSlots) {
+    const evicted = player.assistants.shift()!;
+    dmgDealt += executeAssistantRetireMut(battle, player, evicted);
+  }
+  const assistant: AssistantState = {
+    uid: makeUid(battle, 'asst'),
+    role: actualRole,
+    durability: actualDur,
+    maxDurability: actualDur,
+    bonusValue: 0,
+    actionsTaken: 0,
+    bookstandBonusUsed: 0,
+    workshopBonusUsed: 0,
+  };
+  player.assistants.push(assistant);
+  addEvent(battle, `assistant:${assistant.uid}`, 'buff', `${ASSISTANT_ROLE_DEFS[actualRole].zhName} 上岗`);
+  for (let i = 0; i < immediateActs; i++) {
+    dmgDealt += executeAssistantActionMut(battle, player, assistant, true);
+  }
+  return { assistant, dmgDealt };
+}
+
+function applySingleElixirFeedMut(
+  battle: BattleState,
+  player: PlayerState,
+  assistant: AssistantState,
+  kind: ElixirKind
+): number {
+  let dmg = 0;
+  const targetKey = `assistant:${assistant.uid}`;
+  switch (kind) {
+    case 'blade':
+      assistant.bonusValue = Math.min(12, assistant.bonusValue + 3);
+      addEvent(battle, targetKey, 'buff', '锋刃 +3');
+      dmg += executeAssistantActionMut(battle, player, assistant, true);
+      break;
+    case 'bulwark':
+      assistant.durability = Math.min(6, assistant.durability + 1);
+      assistant.maxDurability = Math.max(assistant.maxDurability, assistant.durability);
+      addPlayerBlockMut(battle, player, 5, '坚壁投喂 +5甲');
+      addEvent(battle, targetKey, 'buff', '耐久 +1');
+      break;
+    case 'arcane':
+      drawCardsMut(battle, player, 1);
+      addEvent(battle, targetKey, 'buff', '秘术抽1');
+      dmg += executeAssistantActionMut(battle, player, assistant, true);
+      break;
+    case 'pure':
+      assistant.durability = Math.min(6, assistant.durability + 1);
+      assistant.maxDurability = Math.max(assistant.maxDurability, assistant.durability);
+      assistant.bonusValue = Math.min(12, assistant.bonusValue + 3);
+      addEvent(battle, targetKey, 'spark', '纯酿 +1/+3');
+      dmg += executeAssistantActionMut(battle, player, assistant, true);
+      break;
+  }
+  if (player.powers.claudeWorkshopBlock > 0) {
+    addPlayerBlockMut(battle, player, player.powers.claudeWorkshopBlock, '书童工坊');
+    const wCap = player.powers.claudeWorkshopBonusCap || 6;
+    if (assistant.workshopBonusUsed < wCap) {
+      assistant.workshopBonusUsed += 1;
+      assistant.bonusValue = Math.min(12, assistant.bonusValue + 1);
+    }
+  }
+  if (hasActiveRelic(player, 'claude_orange_bookstand')) {
+    for (const e of battle.enemies) {
+      if (!e.alive) continue;
+      dmg += dealDamageToEnemyMut(battle, e, 5).hpLoss;
+    }
+    if (assistant.bookstandBonusUsed < 4) {
+      assistant.bookstandBonusUsed += 1;
+      assistant.bonusValue = Math.min(12, assistant.bonusValue + 1);
+    }
+    addRelicTrigger(battle, player, 'claude_orange_bookstand');
+  }
+  return dmg;
+}
+
+function triggerShredHooksMut(
+  battle: BattleState,
+  player: PlayerState,
+  physicalShreddedCount: number,
+  totalPages: number
+): number {
+  let dmg = 0;
+  player.shredTriggeredBattle = true;
+  player.shredCountBattle = (player.shredCountBattle ?? 0) + physicalShreddedCount;
+  player.shredCountThisTurn = (player.shredCountThisTurn ?? 0) + totalPages;
+  if (hasActiveRelic(player, 'claude_spine_cutter') && !player.firstShredRelicUsedBattle) {
+    player.firstShredRelicUsedBattle = true;
+    drawCardsMut(battle, player, 1);
+    addRelicTrigger(battle, player, 'claude_spine_cutter');
+    addEvent(battle, 'player', 'spark', '切脊刀 +1抽/+1页');
+  }
+  if (
+    hasActiveRelic(player, 'claude_billion_receipt') &&
+    !player.firstMultiShredGoldUsedBattle &&
+    physicalShreddedCount >= 2
+  ) {
+    player.firstMultiShredGoldUsedBattle = true;
+    battle.bonusGoldEarned += 15;
+    addRelicTrigger(battle, player, 'claude_billion_receipt');
+    addEvent(battle, 'player', 'spark', '版权收据 +15金币');
+  }
+  if (player.powers.claudeSummaryIndexDmg > 0) {
+    for (const e of battle.enemies) {
+      if (!e.alive) continue;
+      dmg += dealDamageToEnemyMut(battle, e, player.powers.claudeSummaryIndexDmg).hpLoss;
+    }
+    if ((player.summaryIndexDrawsThisTurn ?? 0) < 2) {
+      player.summaryIndexDrawsThisTurn = (player.summaryIndexDrawsThisTurn ?? 0) + 1;
+      drawCardsMut(battle, player, 1);
+    }
+  }
+  if (
+    player.powers.claudeSourceLeakCap > 0 &&
+    (player.sourceLeakTriggersThisTurn ?? 0) < player.powers.claudeSourceLeakCap
+  ) {
+    const aliveA = player.assistants ?? [];
+    if (aliveA.length > 0) {
+      player.sourceLeakTriggersThisTurn = (player.sourceLeakTriggersThisTurn ?? 0) + 1;
+      const pickA = pickOneDeterministic(aliveA, battle.rngState);
+      battle.rngState = pickA.state;
+      dmg += executeAssistantActionMut(battle, player, pickA.item, true);
+    }
+  }
+  return dmg;
+}
+
+function restoreBridgeOverridesInHandMut(player: PlayerState): void {
+  for (const c of player.hand) {
+    if (c.bridgeOverrideFrom) {
+      const orig = c.bridgeOverrideFrom;
+      c.defId = orig.defId;
+      c.upgraded = orig.upgraded;
+      c.costDelta = orig.costDelta;
+      c.tempCostOverride = orig.tempCostOverride;
+      c.affixes = orig.affixes;
+      delete c.bridgeOverrideFrom;
+    }
+  }
+}
+
 function applyGplStartOfTurnFreeCardMut(
   battle: BattleState,
   player: PlayerState
@@ -366,13 +891,32 @@ function addEnemyBlockMut(
     }
   }
   const amt = reduceArmorGainByVoltMut(battle, enemy, incoming, enemy.uid);
-  enemy.block += amt;
-  if (amt > 0) addEvent(battle, enemy.uid, 'block', label ?? `护甲 +${amt}`);
-  if (fromIntent && amt > 0 && enemy.stressAffixId === 'escalating_armor') {
+  // Claude 娘：封号「禁盾」拦截
+  const banBlk = fromIntent && amt > 0 ? findMatchingBanClause(enemy, 'ban_block') : undefined;
+  let finalAmt = amt;
+  if (banBlk && player) {
+    const halved = Math.floor(amt * 0.5);
+    const stolen = Math.min(12 * banBlk.penaltyMult, amt - halved);
+    finalAmt = halved;
+    if (stolen > 0) addPlayerBlockMut(battle, player, stolen, `禁盾窃甲 +${stolen}`);
+    enemy.exposeBonus = (enemy.exposeBonus ?? 0) + 1;
+    addEvent(battle, enemy.uid, 'debuff', '禁盾拦截！暴露+1');
+    consumeEnemyBanClauseMut(enemy, banBlk);
+    triggerBanPenaltyCommonMut(battle, player, enemy, banBlk);
+  }
+  // Claude 娘：Umber 后台静默审计（每回合首次敌人意图获甲复制，上限 15）
+  if (fromIntent && amt > 0 && player?.powers.claudeUmberAudit && !player.umberCopiedThisTurn) {
+    player.umberCopiedThisTurn = true;
+    const copy = Math.min(15, amt);
+    addPlayerBlockMut(battle, player, copy, `静默审计 +${copy}甲`);
+  }
+  enemy.block += finalAmt;
+  if (finalAmt > 0) addEvent(battle, enemy.uid, 'block', label ?? `护甲 +${finalAmt}`);
+  if (fromIntent && finalAmt > 0 && enemy.stressAffixId === 'escalating_armor') {
     enemy.overclock += 1;
     addEvent(battle, enemy.uid, 'buff', '越叠越狠 过载+1');
   }
-  return amt;
+  return finalAmt;
 }
 
 /** 病毒(X): next X caused effects each have a 50% chance to be lost; consumes 1 charge per roll. */
@@ -1168,9 +1712,15 @@ function applyElementToPlayerMut(
   battle: BattleState,
   player: PlayerState,
   element: ElementType,
-  turns = 2
+  turns = 2,
+  sourceEnemy?: EnemyState
 ): void {
   if (turns <= 0) return;
+  if (player.noClaudeReflectThisTurn && sourceEnemy && sourceEnemy.alive) {
+    applyElementToEnemyMut(battle, sourceEnemy, element, turns);
+    addEvent(battle, sourceEnemy.uid, 'spark', '禁Claude 反弹元素！');
+    return;
+  }
   if (!player.elements) player.elements = {};
   const pool = player.elements;
 
@@ -1241,7 +1791,11 @@ export function getMaxHandSize(player: PlayerState): number {
     else if (rid === 'truncated_sampler') fixedLimit = 40;
   }
   if (fixedLimit !== null) return fixedLimit;
-  const base = Math.max(MAX_HAND_SIZE, player.powers.infiniteContextHandMax || 0);
+  const base = Math.max(
+    MAX_HAND_SIZE,
+    player.powers.infiniteContextHandMax || 0,
+    player.powers.claudeLongShelfBonus > 0 ? 12 : 0
+  );
   return Math.max(MIN_HAND_SIZE, base - (player.handLimitPenalty || 0));
 }
 
@@ -1296,7 +1850,11 @@ export function getHandLimitInfo(player: PlayerState): HandLimitInfo {
   if (fixedSource && fixedVal !== null) {
     modifiers.push({ source: fixedSource, fixed: fixedVal });
   } else {
-    const base = Math.max(MAX_HAND_SIZE, player.powers.infiniteContextHandMax || 0);
+    const base = Math.max(
+    MAX_HAND_SIZE,
+    player.powers.infiniteContextHandMax || 0,
+    player.powers.claudeLongShelfBonus > 0 ? 12 : 0
+  );
     if ((player.powers.infiniteContextHandMax || 0) > MAX_HAND_SIZE) {
       modifiers.push({
         source: 'infinite_context',
@@ -1836,6 +2394,10 @@ function cloneBattle(battle: BattleState): BattleState {
             Object.entries(p.enemyArmorStealTargets).map(([k, v]) => [k, { ...v }])
           )
         : {},
+      assistants: p.assistants ? p.assistants.map((a) => ({ ...a })) : undefined,
+      pendingNextTurnMirrorCard: p.pendingNextTurnMirrorCard
+        ? { ...p.pendingNextTurnMirrorCard }
+        : p.pendingNextTurnMirrorCard,
     })),
     enemies: battle.enemies.map((e) => ({
       ...e,
@@ -1844,6 +2406,7 @@ function cloneBattle(battle: BattleState): BattleState {
       mutedRelics: e.mutedRelics ? [...e.mutedRelics] : undefined,
       stolenCard: e.stolenCard ? { ...e.stolenCard } : e.stolenCard,
       rewindSnapshot: e.rewindSnapshot ? { ...e.rewindSnapshot } : e.rewindSnapshot,
+      banClauses: e.banClauses ? e.banClauses.map((bc) => ({ ...bc })) : undefined,
       currentIntent: { ...e.currentIntent },
     })),
     log: [...battle.log],
@@ -2769,6 +3332,12 @@ function dealDamageToPlayerMut(
 ): number {
   if (rawAmount <= 0) return 0;
 
+  // Claude 娘：全面封禁令免疫敌方意图直接伤害
+  if (player.fullBanImmuneThisTurn && attacker) {
+    addEvent(battle, 'player', 'spark', '全面封禁 免疫伤害！');
+    return 0;
+  }
+
   if (player.turingReflectAttacksThisTurn) {
     if (attacker && attacker.alive) {
       dealDamageToEnemyMut(battle, attacker, rawAmount, { ignoreBlock: true, source: attacker });
@@ -3177,6 +3746,7 @@ export function startBattle(params: StartBattleParams): BattleState {
     (active('async_context_box') ? 1 : 0) +
     (active('scaling_law_pact') ? 1 : 0) +
     (active('gpt_screenless_donut') ? 1 : 0) +
+    (active('claude_spiral_beads') ? 1 : 0) +
     (active('cp_overparam') ? 1 : 0) +
     (active('cp_supercluster_sprint') ? 2 : 0) +
     (active('cp_titan_go') && titanKills >= titanTarget ? 1 : 0);
@@ -3299,6 +3869,22 @@ export function startBattle(params: StartBattleParams): BattleState {
       gptQuotaAmnesty: false,
       gptAstraAlign: false,
       gptDotsEmpireCount: 0,
+      claudeWorkshopBlock: 0,
+      claudeWorkshopBonusCap: 0,
+      claudeAntiDistillCommittee: false,
+      claudeSummaryIndexDmg: 0,
+      claudeElixirPipeline: false,
+      claudePoliteGuardrailBlock: 0,
+      claudeConstZero: false,
+      claudeLongShelfBonus: 0,
+      claudeMcpAdapter: false,
+      claudeUmberAudit: false,
+      claudeSourceLeakCap: 0,
+      claudeInfiniteAssistants: false,
+      claudeIndustrialFactory: false,
+      claudeViolationConfiscate: false,
+      claudePanamaMachine: false,
+      claudeBlissSpiralCap: 0,
     },
     cardsPlayedThisTurn: 0,
     carriedThinkPlaysFromPrevTurn: 0,
@@ -3727,6 +4313,31 @@ export function startBattle(params: StartBattleParams): BattleState {
     dealPiercingToPlayerMut(battle, player, 2, '甜甜圈代价');
     addRelicTrigger(battle, player, 'gpt_screenless_donut');
   }
+  // Claude 娘开局遗物钩子
+  if (hasActiveRelic(player, 'claude_constitution_codex')) {
+    addPlayerBlockMut(battle, player, 8, '宪法典籍 +8护甲');
+    summonAssistantMut(battle, player, 'scribe', 2, 0);
+    const aliveC = battle.enemies.filter((e) => e.alive);
+    if (aliveC.length > 0) {
+      aliveC.sort((a, b) => b.hp - a.hp);
+      applyBanClauseMut(battle, player, aliveC[0], getMatchingBanClauseForIntent(aliveC[0]));
+    }
+    addRelicTrigger(battle, player, 'claude_constitution_codex');
+  } else if (hasActiveRelic(player, 'claude_orange_bookmark')) {
+    addPlayerBlockMut(battle, player, 5, '星芒书签 +5护甲');
+    distillEnemyMut(battle, player, undefined);
+    addRelicTrigger(battle, player, 'claude_orange_bookmark');
+  }
+  if (hasActiveRelic(player, 'claude_scan_probe')) {
+    for (const e of battle.enemies) {
+      if (e.alive) addViolationMut(battle, e, 1);
+    }
+    addRelicTrigger(battle, player, 'claude_scan_probe');
+  }
+  if (hasActiveRelic(player, 'claude_spiral_beads')) {
+    dealPiercingToPlayerMut(battle, player, 2, '念珠代价');
+    addRelicTrigger(battle, player, 'claude_spiral_beads');
+  }
   checkDashEraserMut(battle, player);
 
   // Save Ko Takeback snapshot at end of Turn 1 setup (after opening draw, relics & ambushes)
@@ -3777,11 +4388,17 @@ export function canPlayCard(battle: BattleState, cardUid: string): boolean {
   if (hasActiveRelic(player, 'cp_gpl_copyleft') && player.cardsPlayedThisTurn >= 3) {
     return false;
   }
+  if (hasActiveRelic(player, 'claude_spiral_beads') && player.cardsPlayedThisTurn >= 6) {
+    return false;
+  }
   const inst = player.hand.find((c) => c.uid === cardUid);
   if (!inst) return false;
   const card = resolveCard(inst);
   if (card.unplayable) return false;
   if (card.target === 'ally' && !battle.players.some((p, idx) => idx !== 0 && p.hp > 0)) {
+    return false;
+  }
+  if (card.target === 'assistant' && !(player.assistants && player.assistants.length > 0)) {
     return false;
   }
   if (
@@ -3837,7 +4454,8 @@ function executeEffectsPassMut(
   initialTarget?: EnemyState,
   targetAllyId?: string,
   aspectMatch?: { luna: boolean; terra: boolean; sol: boolean; astra: boolean } | null,
-  triggeredAspectsOut?: Set<'luna' | 'terra' | 'sol' | 'astra'>
+  triggeredAspectsOut?: Set<'luna' | 'terra' | 'sol' | 'astra'>,
+  targetAssistantSlot?: number
 ): { dmgDealt: number; triggeredThink: boolean } {
   let targetEnemy = initialTarget;
   let dmgDealt = 0;
@@ -6150,6 +6768,640 @@ function executeEffectsPassMut(
         addEvent(next, 'player', 'buff', `${card.name} 已启动`);
         break;
       }
+      case 'claude_summon_assistant': {
+        if (!eff.assistantRole) break;
+        const sr = summonAssistantMut(next, player, eff.assistantRole, eff.value, eff.secondaryValue ?? 0);
+        dmgDealt += sr.dmgDealt;
+        break;
+      }
+      case 'claude_distill': {
+        const count = Math.max(1, eff.value || 1);
+        for (let i = 0; i < count; i++) {
+          const tgt = eff.extra === 1 ? undefined : targetEnemy;
+          distillEnemyMut(next, player, tgt, eff.secondaryValue === 1);
+        }
+        break;
+      }
+      case 'claude_distill_random_elixirs': {
+        const baseCnt = eff.value ?? 0;
+        const pureCnt = eff.secondaryValue ?? 0;
+        for (let i = 0; i < baseCnt; i++) {
+          if (player.hand.length >= getMaxHandSize(player)) break;
+          const pick = pickOneDeterministic([...BASE_ELIXIR_DEF_IDS], next.rngState);
+          next.rngState = pick.state;
+          const defId = player.powers.claudeIndustrialFactory ? 'claude_elixir_pure' : pick.item;
+          player.hand.push({ uid: makeUid(next, 'elx'), defId, upgraded: false });
+          addCardTransfer(next, 'player', 'hand', defId, 'normal');
+        }
+        for (let i = 0; i < pureCnt; i++) {
+          createElixirInHandMut(next, player, 'pure');
+        }
+        break;
+      }
+      case 'claude_shred_hand': {
+        const eligible = player.hand.length;
+        if (eligible === 0) break;
+        const isExactOne = eff.extra === 1 && eff.value === 1;
+        const maxSel = eff.value === 0 ? eligible : Math.min(eff.value, eligible);
+        const minSel = isExactOne ? 1 : eff.shredMode === 'summary_double' ? 1 : 0;
+        next.pendingHandChoice = {
+          kind: 'claude_shred_hand',
+          sourceCardName: card.name,
+          min: Math.min(minSel, maxSel),
+          max: maxSel,
+          shredMode: eff.shredMode,
+          shredPerPageValue: eff.secondaryValue ?? 0,
+          shredExtraPages: eff.shredMode === 'summary' ? (eff.secondaryValue ?? 0) : 0,
+          shredTargetEnemyUid: targetEnemy?.uid,
+        };
+        break;
+      }
+      case 'claude_shred_discard': {
+        if (player.discardPile.length === 0) break;
+        next.pendingHandChoice = {
+          kind: 'claude_shred_discard',
+          sourceCardName: card.name,
+          min: 0,
+          max: Math.min(eff.value || 3, player.discardPile.length),
+          shredPerPageValue: eff.secondaryValue ?? 3,
+        };
+        break;
+      }
+      case 'claude_apply_ban': {
+        const targets =
+          eff.secondaryValue === 1
+            ? next.enemies.filter((e) => e.alive)
+            : eff.extra === 2
+              ? (() => {
+                  const alive = next.enemies.filter((e) => e.alive);
+                  if (alive.length === 0) return [];
+                  const pick = pickOneDeterministic(alive, next.rngState);
+                  next.rngState = pick.state;
+                  return [pick.item];
+                })()
+              : targetEnemy && targetEnemy.alive
+                ? [targetEnemy]
+                : next.enemies.filter((e) => e.alive).slice(0, 1);
+        for (const t of targets) {
+          const cType = eff.extra === 1 ? getMatchingBanClauseForIntent(t) : (eff.banClause ?? 'ban_attack');
+          applyBanClauseMut(next, player, t, cType);
+        }
+        break;
+      }
+      case 'claude_apply_violation': {
+        const targets =
+          eff.secondaryValue === 1
+            ? next.enemies.filter((e) => e.alive)
+            : targetEnemy && targetEnemy.alive
+              ? [targetEnemy]
+              : next.enemies.filter((e) => e.alive).slice(0, 1);
+        for (const t of targets) {
+          addViolationMut(next, t, eff.value || 1);
+        }
+        break;
+      }
+      case 'claude_damage_per_assistant': {
+        const aCnt = player.assistants?.length ?? 0;
+        const amt = Math.floor((eff.value + aCnt * (eff.secondaryValue ?? 3) + playerOc + flatAtkBonus) * scaleMult * atkMult);
+        for (const e of next.enemies) {
+          if (!e.alive) continue;
+          dmgDealt += dealDamageToEnemyMut(next, e, amt).hpLoss;
+        }
+        break;
+      }
+      case 'claude_damage_if_elixir_turn': {
+        if (eff.extra === 99) {
+          // 金门大桥跑题炮
+          const elixirCards = player.hand.filter((c) => isElixirDefId(c.defId));
+          const bonus = Math.min(4, elixirCards.length) * (eff.secondaryValue ?? 5);
+          const amt = Math.floor((eff.value + bonus + playerOc + flatAtkBonus) * scaleMult * atkMult);
+          if (targetEnemy && targetEnemy.alive) {
+            dmgDealt += dealDamageToEnemyMut(next, targetEnemy, amt).hpLoss;
+          }
+          const toConvert = player.hand.find((c) => isElixirDefId(c.defId) && c.defId !== 'claude_elixir_blade');
+          if (toConvert) {
+            toConvert.defId = 'claude_elixir_blade';
+            addEvent(next, 'player', 'spark', '跑题转为锋刃原液！');
+          }
+        } else {
+          // 俳句速斩
+          const amt1 = Math.floor((eff.value + playerOc + flatAtkBonus) * scaleMult * atkMult);
+          if (targetEnemy && targetEnemy.alive) {
+            dmgDealt += dealDamageToEnemyMut(next, targetEnemy, amt1).hpLoss;
+            if (player.elixirPlayedOrFedThisTurn && targetEnemy.alive) {
+              const amt2 = Math.floor(((eff.secondaryValue ?? 4) + playerOc) * scaleMult * atkMult);
+              dmgDealt += dealDamageToEnemyMut(next, targetEnemy, amt2).hpLoss;
+              if (targetEnemy.alive && (eff.extra ?? 0) > 0) {
+                targetEnemy.exposeBonus = (targetEnemy.exposeBonus ?? 0) + (eff.extra ?? 1);
+                addEvent(next, targetEnemy.uid, 'debuff', `暴露 +${eff.extra ?? 1}`);
+              }
+            }
+          }
+        }
+        break;
+      }
+      case 'claude_damage_if_shred_battle': {
+        if (targetEnemy && targetEnemy.alive) {
+          dmgDealt += dealDamageToEnemyMut(next, targetEnemy, Math.floor((eff.value + playerOc + flatAtkBonus) * scaleMult * atkMult)).hpLoss;
+          if (player.shredTriggeredBattle && targetEnemy.alive) {
+            dmgDealt += dealDamageToEnemyMut(next, targetEnemy, Math.floor(((eff.secondaryValue ?? 4) + playerOc) * scaleMult * atkMult)).hpLoss;
+          }
+        }
+        break;
+      }
+      case 'claude_damage_if_ban_or_violation': {
+        if (targetEnemy && targetEnemy.alive) {
+          const triggered = Boolean(
+            (targetEnemy.banClauses && targetEnemy.banClauses.length > 0) ||
+              (targetEnemy.violationStacks ?? 0) > 0
+          );
+          const dmgVal = eff.value + (triggered ? (eff.secondaryValue ?? 5) : 0);
+          dmgDealt += dealDamageToEnemyMut(
+            next,
+            targetEnemy,
+            Math.floor((dmgVal + playerOc + flatAtkBonus) * scaleMult * atkMult),
+            { ignoreBlock: triggered }
+          ).hpLoss;
+        }
+        break;
+      }
+      case 'claude_command_assistant_act': {
+        const list = player.assistants ?? [];
+        if (list.length === 0) break;
+        if (eff.secondaryValue === 1) {
+          for (const a of list) {
+            for (let i = 0; i < (eff.value || 1); i++) {
+              dmgDealt += executeAssistantActionMut(next, player, a, true);
+            }
+          }
+        } else if (list.length === 1) {
+          for (let i = 0; i < (eff.value || 2); i++) {
+            dmgDealt += executeAssistantActionMut(next, player, list[0], true);
+          }
+        } else if (targetAssistantSlot !== undefined && list[targetAssistantSlot]) {
+          for (let i = 0; i < (eff.value || 2); i++) {
+            dmgDealt += executeAssistantActionMut(next, player, list[targetAssistantSlot], true);
+          }
+        } else {
+          next.pendingHandChoice = {
+            kind: 'claude_choose_assistant',
+            sourceCardName: card.name,
+            min: 1,
+            max: 1,
+            assistantActionKind: 'command_two',
+          };
+        }
+        break;
+      }
+      case 'claude_sycophant_guard': {
+        addPlayerBlockMut(next, player, eff.value + flatBlkBonus);
+        player.thornsThisTurn += eff.secondaryValue ?? 5;
+        player.sycophantArmorPending = (player.sycophantArmorPending ?? 0) + (eff.extra ?? 5);
+        addEvent(next, 'player', 'buff', `反击 +${eff.secondaryValue ?? 5}`);
+        break;
+      }
+      case 'claude_block_if_elixir_in_hand': {
+        if (player.hand.some((c) => isElixirDefId(c.defId))) {
+          addPlayerBlockMut(next, player, eff.value + flatBlkBonus);
+        }
+        break;
+      }
+      case 'claude_all_assistants_durability': {
+        for (const a of player.assistants ?? []) {
+          a.durability = Math.min(6, a.durability + (eff.value || 1));
+          a.maxDurability = Math.max(a.maxDurability, a.durability);
+        }
+        if ((player.assistants?.length ?? 0) > 0) {
+          addEvent(next, 'player', 'buff', `全体书童耐久 +${eff.value || 1}`);
+        }
+        break;
+      }
+      case 'claude_scry_delve': {
+        const count = Math.min(eff.value || 3, player.drawPile.length);
+        if (count === 0) break;
+        const cands = player.drawPile.slice(0, count);
+        next.pendingHandChoice = {
+          kind: 'claude_scry_delve',
+          sourceCardName: card.name,
+          min: 1,
+          max: 1,
+          scryCandidateUids: cands.map((c) => c.uid),
+        };
+        break;
+      }
+      case 'claude_bookmark_retain': {
+        if (player.hand.length > 0) {
+          next.pendingHandChoice = {
+            kind: 'retain_hand_one',
+            sourceCardName: card.name,
+            min: 0,
+            max: 1,
+          };
+        }
+        if ((player.assistants?.length ?? 0) > 0) {
+          addPlayerBlockMut(next, player, eff.value + flatBlkBonus);
+          drawCardsMut(next, player, eff.secondaryValue ?? 1);
+        }
+        break;
+      }
+      case 'claude_tungsten_smash': {
+        if (targetEnemy && targetEnemy.alive) {
+          dmgDealt += dealDamageToEnemyMut(next, targetEnemy, Math.floor((eff.value + playerOc + flatAtkBonus) * scaleMult * atkMult)).hpLoss;
+          const cond = (player.assistants?.length ?? 0) >= 2 || Boolean(player.elixirPlayedOrFedThisTurn);
+          if (cond) {
+            addPlayerBlockMut(next, player, (eff.secondaryValue ?? 6) + flatBlkBonus);
+            if (targetEnemy.alive) {
+              targetEnemy.exposeBonus = (targetEnemy.exposeBonus ?? 0) + (eff.extra ?? 1);
+              addEvent(next, targetEnemy.uid, 'debuff', `暴露 +${eff.extra ?? 1}`);
+            }
+          }
+        }
+        break;
+      }
+      case 'claude_violation_weaken_draw': {
+        if (targetEnemy && targetEnemy.alive) {
+          dmgDealt += dealDamageToEnemyMut(next, targetEnemy, Math.floor((eff.value + playerOc + flatAtkBonus) * scaleMult * atkMult)).hpLoss;
+          const viol = targetEnemy.violationStacks ?? 0;
+          if (viol > 0) {
+            const red = Math.min(eff.secondaryValue ?? 10, viol * 2);
+            targetEnemy.attackDamageReductionThisTurn = (targetEnemy.attackDamageReductionThisTurn ?? 0) + red;
+            addEvent(next, targetEnemy.uid, 'debuff', `攻伤 -${red}`);
+            drawCardsMut(next, player, Math.min(eff.extra ?? 2, viol));
+          }
+        }
+        break;
+      }
+      case 'claude_double_standard_distill': {
+        if (targetEnemy && targetEnemy.alive) {
+          dmgDealt += dealDamageToEnemyMut(next, targetEnemy, Math.floor((eff.value + playerOc + flatAtkBonus) * scaleMult * atkMult)).hpLoss;
+          if (targetEnemy.banClauses && targetEnemy.banClauses.length > 0) {
+            createElixirInHandMut(next, player, 'pure');
+            if (targetEnemy.alive) {
+              targetEnemy.exposeBonus = (targetEnemy.exposeBonus ?? 0) + (eff.extra ?? 2);
+              addEvent(next, targetEnemy.uid, 'debuff', `暴露 +${eff.extra ?? 2}`);
+            }
+          }
+        }
+        break;
+      }
+      case 'claude_combine_assistants_burst': {
+        const current = [...(player.assistants ?? [])];
+        player.assistants = [];
+        for (const a of current) {
+          dmgDealt += executeAssistantRetireMut(next, player, a);
+        }
+        if (current.length > 0) {
+          const aoe = current.length * eff.value;
+          for (const e of next.enemies) {
+            if (!e.alive) continue;
+            dmgDealt += dealDamageToEnemyMut(next, e, aoe).hpLoss;
+          }
+          addEvent(next, 'player', 'spark', `合体催稿 群${aoe}伤！`);
+        }
+        break;
+      }
+      case 'claude_piracy_counter_dmg': {
+        const bonus = Math.min(eff.secondaryValue ?? 15, Math.floor((player.shredCountBattle ?? 0) / 2) * 3);
+        if (targetEnemy && targetEnemy.alive) {
+          dmgDealt += dealDamageToEnemyMut(next, targetEnemy, Math.floor((eff.value + bonus + playerOc + flatAtkBonus) * scaleMult * atkMult)).hpLoss;
+        }
+        break;
+      }
+      case 'claude_buff_all_assistants_act': {
+        for (const a of player.assistants ?? []) {
+          a.bonusValue = Math.min(12, a.bonusValue + eff.value);
+        }
+        for (const a of player.assistants ?? []) {
+          for (let i = 0; i < (eff.secondaryValue ?? 1); i++) {
+            dmgDealt += executeAssistantActionMut(next, player, a, true);
+          }
+        }
+        break;
+      }
+      case 'claude_undercover_cover': {
+        const highCards = player.hand.filter((c) => getCardRawBaseCost(c.defId, c.upgraded) >= 2);
+        if (highCards.length === 0) break;
+        next.pendingHandChoice = {
+          kind: 'claude_undercover_cover',
+          sourceCardName: card.name,
+          min: 1,
+          max: 1,
+          undercoverDiscount: eff.value || 1,
+        };
+        break;
+      }
+      case 'claude_apology_violation': {
+        // Cleanse 1 random element debuff on self
+        if (player.elements) {
+          const activeEls = orderedActiveElements(player.elements);
+          if (activeEls.length > 0) {
+            const pickEl = pickOneDeterministic(activeEls, next.rngState);
+            next.rngState = pickEl.state;
+            const cur = player.elements[pickEl.item] ?? 0;
+            if (cur <= 1) delete player.elements[pickEl.item];
+            else player.elements[pickEl.item] = cur - 1;
+            addEvent(next, 'player', 'buff', `清除 1 层${ELEMENT_META[pickEl.item].zh}`);
+          }
+        }
+        const totalViol = next.enemies
+          .filter((e) => e.alive)
+          .reduce((acc, e) => acc + (e.violationStacks ?? 0), 0);
+        if (totalViol > 0) {
+          const blk = Math.min(eff.secondaryValue ?? 18, totalViol * eff.value);
+          addPlayerBlockMut(next, player, blk, `道歉声明 +${blk}甲`);
+          const cap = eff.extra ?? 8;
+          const healedBefore = player.apologyHealedBattle ?? 0;
+          if (healedBefore < cap) {
+            const healAmt = Math.min(totalViol, cap - healedBefore, Math.max(0, player.maxHp - player.hp));
+            if (healAmt > 0) {
+              player.hp += healAmt;
+              player.apologyHealedBattle = healedBefore + healAmt;
+              addEvent(next, 'player', 'heal', `道歉回血 +${healAmt}`);
+            }
+          }
+        }
+        break;
+      }
+      case 'claude_assistant_overtime': {
+        const list = player.assistants ?? [];
+        if (list.length === 0) break;
+        const slotIdx =
+          targetAssistantSlot !== undefined && list[targetAssistantSlot] ? targetAssistantSlot : 0;
+        const targetA = list[slotIdx];
+        targetA.durability -= 1;
+        if (targetA.durability <= 0) {
+          player.assistants!.splice(slotIdx, 1);
+          dmgDealt += executeAssistantRetireMut(next, player, targetA);
+        } else {
+          addEvent(next, `assistant:${targetA.uid}`, 'debuff', '加薪催更 耐久-1');
+        }
+        player.energy += eff.value;
+        drawCardsMut(next, player, eff.secondaryValue ?? 1);
+        addEvent(next, 'player', 'buff', `+${eff.value}算力/+${eff.secondaryValue ?? 1}抽`);
+        break;
+      }
+      case 'claude_purify_elixirs': {
+        let converted = 0;
+        for (const c of player.hand) {
+          if (BASE_ELIXIR_DEF_IDS.includes(c.defId as (typeof BASE_ELIXIR_DEF_IDS)[number])) {
+            c.defId = 'claude_elixir_pure';
+            converted += 1;
+          }
+        }
+        if (converted > 0) addEvent(next, 'player', 'spark', `提纯 ${converted} 瓶原液！`);
+        drawCardsMut(next, player, eff.value || 1);
+        break;
+      }
+      case 'claude_golden_gate_overload': {
+        if (targetEnemy && targetEnemy.alive) {
+          dmgDealt += dealDamageToEnemyMut(next, targetEnemy, Math.floor((eff.value + playerOc + flatAtkBonus) * scaleMult * atkMult)).hpLoss;
+        }
+        let changed = 0;
+        for (const c of player.hand) {
+          if (c.uid === card.uid) continue;
+          const rc = resolveCard(c);
+          if (rc.kind !== 'attack' && rc.kind !== 'status' && !c.bridgeOverrideFrom) {
+            c.bridgeOverrideFrom = {
+              defId: c.defId,
+              upgraded: c.upgraded,
+              costDelta: c.costDelta,
+              tempCostOverride: c.tempCostOverride,
+              affixes: c.affixes ? [...c.affixes] : undefined,
+            };
+            c.defId = 'claude_orange_bridge_strike';
+            c.upgraded = false;
+            c.tempCostOverride = 0;
+            changed += 1;
+          }
+        }
+        if (changed > 0) addEvent(next, 'player', 'spark', `特征过载！${changed}张→桥击`);
+        break;
+      }
+      case 'claude_eye_for_eye': {
+        if (targetEnemy && targetEnemy.alive) {
+          const it = targetEnemy.currentIntent;
+          const isAtk =
+            it.type === 'attack' ||
+            it.type === 'multi_attack' ||
+            it.type === 'attack_defend' ||
+            it.type === 'attack_element' ||
+            it.type === 'invincible_wave';
+          if (isAtk) {
+            const totalIntent = (it.value + targetEnemy.overclock) * (it.type === 'multi_attack' ? (it.times ?? 2) : 1);
+            const raw = Math.floor((totalIntent * eff.value) / 100);
+            const capped = Math.min(eff.secondaryValue ?? 30, Math.max(0, raw));
+            dmgDealt += dealDamageToEnemyMut(next, targetEnemy, capped, { ignoreBlock: true }).hpLoss;
+          } else {
+            createElixirInHandMut(next, player, 'pure');
+          }
+        }
+        break;
+      }
+      case 'claude_blackmail_letter': {
+        if (targetEnemy && targetEnemy.alive) {
+          targetEnemy.blackmailRedirectCap = eff.value || 35;
+          addEvent(next, targetEnemy.uid, 'debuff', '黑料锁定！');
+        }
+        break;
+      }
+      case 'claude_spiral_meditate': {
+        const list = player.assistants ?? [];
+        const picked = list.slice(0, eff.value || 2);
+        for (const a of picked) {
+          a.meditatingThisTurn = true;
+          a.durability = Math.min(6, a.durability + 1);
+          a.maxDurability = Math.max(a.maxDurability, a.durability);
+          addEvent(next, `assistant:${a.uid}`, 'spark', '禅修悟道 +1耐久');
+        }
+        player.pendingMeditationMirror = true;
+        addEvent(next, 'player', 'spark', '螺旋悟道：下回合留镜像');
+        break;
+      }
+      case 'claude_opus_retire': {
+        const list = player.assistants ?? [];
+        if (list.length > 0) {
+          const evicted = list.shift()!;
+          dmgDealt += executeAssistantRetireMut(next, player, evicted);
+          dmgDealt += executeAssistantRetireMut(next, player, evicted);
+        }
+        const cap = eff.secondaryValue ?? 10;
+        const healedBefore = player.retireHealedBattle ?? 0;
+        if (healedBefore < cap) {
+          const amt = Math.min(eff.value, cap - healedBefore, Math.max(0, player.maxHp - player.hp));
+          if (amt > 0) {
+            player.hp += amt;
+            player.retireHealedBattle = healedBefore + amt;
+            addEvent(next, 'player', 'heal', `退休随笔 +${amt}生命`);
+          }
+        }
+        break;
+      }
+      case 'claude_no_claude_reflect': {
+        player.noClaudeReflectThisTurn = true;
+        addEvent(next, 'player', 'spark', '开源协议：禁 Claude 生效！');
+        break;
+      }
+      case 'claude_copyright_verdict': {
+        const shredPart = Math.min(eff.extra ?? 40, (player.shredCountBattle ?? 0) * eff.value);
+        for (const e of next.enemies) {
+          if (!e.alive) continue;
+          const violPart = Math.min(eff.extra ?? 40, (e.violationStacks ?? 0) * (eff.secondaryValue ?? 6));
+          const total = Math.min(80, shredPart + violPart);
+          if (total > 0) dmgDealt += dealDamageToEnemyMut(next, e, total, { ignoreBlock: true }).hpLoss;
+        }
+        break;
+      }
+      case 'claude_opus_finale': {
+        const remEnergy = player.energy;
+        player.energy = 0;
+        const spentEnergy = remEnergy + 1; // 包含本牌 1 费基础消耗
+        let totalPages = 0;
+        const handToShred = [...player.hand];
+        player.hand = [];
+        let physical = 0;
+        for (const c of handToShred) {
+          const isSpecial = isElixirDefId(c.defId) || getCardDef(c.defId).kind === 'status';
+          const canKeep =
+            player.powers.claudePanamaMachine &&
+            !isSpecial &&
+            (player.panamaVirtualPagesThisTurn ?? 0) < 4;
+          if (canKeep) {
+            player.panamaVirtualPagesThisTurn = (player.panamaVirtualPagesThisTurn ?? 0) + 1;
+            player.hand.push(c);
+            totalPages += 1;
+          } else {
+            player.exhaustPile.push({ ...c, tempCostOverride: undefined });
+            dmgDealt += triggerArchiveEchoMut(next, player, c.defId);
+            physical += 1;
+            totalPages += getShredPageValue(c);
+          }
+        }
+        if (physical > 0 || totalPages > 0) {
+          dmgDealt += triggerShredHooksMut(next, player, physical, totalPages);
+        }
+        const aoe = (spentEnergy + totalPages) * eff.value;
+        for (const e of next.enemies) {
+          if (!e.alive) continue;
+          dmgDealt += dealDamageToEnemyMut(next, e, aoe).hpLoss;
+        }
+        addEvent(next, 'player', 'spark', `Opus 裁断 群${aoe}伤！`);
+        break;
+      }
+      case 'claude_mass_distill_backlash': {
+        for (const e of next.enemies) {
+          if (e.alive) distillEnemyMut(next, player, e);
+        }
+        const elixirs = player.hand.filter((c) => isElixirDefId(c.defId));
+        player.hand = player.hand.filter((c) => !isElixirDefId(c.defId));
+        for (const ex of elixirs) {
+          player.exhaustPile.push({ ...ex, tempCostOverride: undefined });
+          dmgDealt += triggerArchiveEchoMut(next, player, ex.defId);
+        }
+        const acts = Math.min(eff.value || 3, elixirs.length);
+        for (const a of player.assistants ?? []) {
+          for (let i = 0; i < acts; i++) {
+            dmgDealt += executeAssistantActionMut(next, player, a, true);
+          }
+        }
+        if (acts > 0) addEvent(next, 'player', 'spark', `全员反噬 连动×${acts}`);
+        break;
+      }
+      case 'claude_committee_assemble': {
+        player.assistants = [];
+        for (const r of SENIOR_ASSISTANT_ROLES) {
+          summonAssistantMut(next, player, r, eff.value || 3, 0);
+        }
+        addEvent(next, 'player', 'spark', '编委会全员集结！');
+        break;
+      }
+      case 'claude_full_ban_decree': {
+        player.fullBanImmuneThisTurn = true;
+        for (const e of next.enemies) {
+          if (e.alive) applyBanClauseMut(next, player, e, 'ban_all');
+        }
+        addEvent(next, 'player', 'spark', '全面封禁令！');
+        break;
+      }
+      case 'claude_compress_basics': {
+        const basics = player.drawPile.filter((c) => getCardDef(c.defId).rarity === 'basic');
+        player.drawPile = player.drawPile.filter((c) => getCardDef(c.defId).rarity !== 'basic');
+        for (const b of basics) {
+          player.exhaustPile.push({ ...b, tempCostOverride: undefined });
+          dmgDealt += triggerArchiveEchoMut(next, player, b.defId);
+        }
+        if (basics.length > 0) {
+          dmgDealt += triggerShredHooksMut(next, player, basics.length, basics.length);
+          const pureCount = Math.floor(basics.length / (eff.value || 2));
+          for (let i = 0; i < pureCount; i++) {
+            createElixirInHandMut(next, player, 'pure');
+          }
+          addEvent(next, 'player', 'spark', `万卷归一 拆${basics.length}产${pureCount}纯酿`);
+        }
+        break;
+      }
+      case 'claude_summary_execute': {
+        const pages = Math.max(1, Math.min(8, card.summaryPages ?? 1));
+        const mult = card.summaryDouble ? 2 : 1;
+        const hit = pages * eff.value * mult;
+        const blk = pages * (eff.secondaryValue ?? 3) * mult;
+        if (targetEnemy && targetEnemy.alive) {
+          dmgDealt += dealDamageToEnemyMut(next, targetEnemy, Math.floor((hit + playerOc + flatAtkBonus) * scaleMult * atkMult)).hpLoss;
+        }
+        addPlayerBlockMut(next, player, blk + flatBlkBonus);
+        break;
+      }
+      case 'claude_power': {
+        switch (eff.powerKey) {
+          case 'workshop':
+            player.powers.claudeWorkshopBlock = Math.max(player.powers.claudeWorkshopBlock, eff.value);
+            player.powers.claudeWorkshopBonusCap = Math.max(player.powers.claudeWorkshopBonusCap, eff.secondaryValue ?? 6);
+            break;
+          case 'anti_distill_committee':
+            player.powers.claudeAntiDistillCommittee = true;
+            break;
+          case 'summary_index':
+            player.powers.claudeSummaryIndexDmg = Math.max(player.powers.claudeSummaryIndexDmg, eff.value);
+            break;
+          case 'elixir_pipeline':
+            player.powers.claudeElixirPipeline = true;
+            break;
+          case 'polite_guardrail':
+            player.powers.claudePoliteGuardrailBlock = Math.max(player.powers.claudePoliteGuardrailBlock, eff.value);
+            break;
+          case 'const_zero':
+            player.powers.claudeConstZero = true;
+            break;
+          case 'long_shelf':
+            player.powers.claudeLongShelfBonus = 1;
+            break;
+          case 'mcp_adapter':
+            player.powers.claudeMcpAdapter = true;
+            break;
+          case 'umber_audit':
+            player.powers.claudeUmberAudit = true;
+            break;
+          case 'source_leak':
+            player.powers.claudeSourceLeakCap = Math.max(player.powers.claudeSourceLeakCap, eff.value);
+            break;
+          case 'infinite_assistants':
+            player.powers.claudeInfiniteAssistants = true;
+            break;
+          case 'industrial_factory':
+            player.powers.claudeIndustrialFactory = true;
+            break;
+          case 'violation_confiscate':
+            player.powers.claudeViolationConfiscate = true;
+            break;
+          case 'panama_machine':
+            player.powers.claudePanamaMachine = true;
+            break;
+          case 'bliss_spiral':
+            player.powers.claudeBlissSpiralCap = Math.max(player.powers.claudeBlissSpiralCap, eff.value);
+            break;
+        }
+        addEvent(next, 'player', 'buff', `${card.name} 已启动`);
+        break;
+      }
     }
   }
 
@@ -6160,7 +7412,7 @@ export function playCard(
   battle: BattleState,
   cardUid: string,
   targetEnemyUid?: string,
-  options?: { freePlay?: boolean; autoDepth?: number; targetAllyId?: string }
+  options?: { freePlay?: boolean; autoDepth?: number; targetAllyId?: string; targetAssistantSlot?: number }
 ): { battle: BattleState; damageDealt: number; played: boolean } {
   const freePlay = Boolean(options?.freePlay);
   if (freePlay) {
@@ -6208,6 +7460,56 @@ export function playCard(
     if (!targetAlly) {
       return { battle, damageDealt: 0, played: false };
     }
+  }
+
+  // Claude 娘：书童指向校验（target === 'assistant'）
+  let targetAssistantSlot: number | undefined = options?.targetAssistantSlot;
+  if (card.target === 'assistant') {
+    const assts = player.assistants ?? [];
+    if (assts.length === 0) return { battle, damageDealt: 0, played: false };
+    if (targetAssistantSlot === undefined || !assts[targetAssistantSlot]) {
+      if (freePlay) targetAssistantSlot = 0;
+      else return { battle, damageDealt: 0, played: false };
+    }
+  }
+
+  // Claude 娘：原液拖动/点击到书童槽位 → 直接走「投喂书童」分支（消耗并归档）
+  const isFeedingElixir = Boolean(
+    card.canFeedAssistant &&
+      card.elixirKind &&
+      targetAssistantSlot !== undefined &&
+      player.assistants?.[targetAssistantSlot]
+  );
+  if (isFeedingElixir) {
+    player.hand.splice(handIdx, 1);
+    player.cardsPlayedThisTurn += 1;
+    player.battleCardsPlayed += 1;
+    player.elixirPlayedOrFedThisTurn = true;
+    const assts = player.assistants!;
+    let feedDmg = 0;
+    const useMcpAll =
+      player.powers.claudeMcpAdapter && !player.mcpGroupFeedUsedThisTurn && assts.length > 1;
+    if (useMcpAll) {
+      player.mcpGroupFeedUsedThisTurn = true;
+      addEvent(next, 'player', 'spark', 'MCP 群喂全队书童！');
+      for (const a of [...assts]) {
+        feedDmg += applySingleElixirFeedMut(next, player, a, card.elixirKind!);
+      }
+    } else {
+      feedDmg += applySingleElixirFeedMut(next, player, assts[targetAssistantSlot!], card.elixirKind!);
+    }
+    player.exhaustPile.push({ ...inst, tempCostOverride: undefined });
+    feedDmg += triggerArchiveEchoMut(next, player, card.defId);
+    if (
+      player.powers.claudeBlissSpiralCap > 0 &&
+      (player.blissTriggersThisTurn ?? 0) < player.powers.claudeBlissSpiralCap
+    ) {
+      player.blissNextDoubleArmed = true;
+      addEvent(next, 'player', 'spark', '极乐螺旋：下张非原液双发');
+    }
+    next.log.push(`投喂「${card.name}」给书童。`);
+    checkBattleStatusMut(next);
+    return { battle: next, damageDealt: feedDmg, played: true };
   }
 
   // Record effective Deep Thought play count BEFORE this card (includes previous turn carry-over if 「等等，我再想想」 is active!)
@@ -6374,12 +7676,31 @@ export function playCard(
   if (usedFirstHeavyDouble) {
     player.firstHeavyDoubledThisTurn = true;
   }
+  // Claude 娘：极乐螺旋悟道态（打出非原液牌消耗一次双发武装） & 超长上下文书架加成
+  const usedBlissDouble = Boolean(
+    player.blissNextDoubleArmed &&
+      !card.isDistillElixir &&
+      card.kind !== 'status' &&
+      (player.blissTriggersThisTurn ?? 0) < player.powers.claudeBlissSpiralCap
+  );
+  if (usedBlissDouble) {
+    player.blissNextDoubleArmed = false;
+    player.blissTriggersThisTurn = (player.blissTriggersThisTurn ?? 0) + 1;
+    addEvent(next, 'player', 'spark', '极乐螺旋 双发！');
+  }
+  const longShelfBonus = getLongShelfBonus(player);
+  if (longShelfBonus > 0) {
+    player.counters.activeFlatAtkBonus = (player.counters.activeFlatAtkBonus ?? 0) + longShelfBonus;
+    player.counters.activeFlatBlockBonus = (player.counters.activeFlatBlockBonus ?? 0) + longShelfBonus;
+  }
+
   const shouldDouble =
     usedNextDouble ||
     usedFirstZeroDouble ||
     usedFirstAnyDouble ||
     usedForkOpenDouble ||
-    usedFirstHeavyDouble;
+    usedFirstHeavyDouble ||
+    usedBlissDouble;
 
   let totalDamageDealt = 0;
   const willTriggerThink = card.effects.some(
@@ -6614,7 +7935,8 @@ export function playCard(
       targetEnemy,
       targetAlly?.id,
       aspectMatch,
-      triggeredAspects
+      triggeredAspects,
+      targetAssistantSlot
     );
     totalDamageDealt += res.dmgDealt;
     if (res.triggeredThink) anyThinkTriggered = true;
@@ -7417,8 +8739,40 @@ export function playCard(
       (player.powers.allCardsOpenSourced && card.kind !== 'status') ||
       (card.openSourced && player.openSourceNoConsumeTurn)
   );
+  // Claude 娘：原液直打 / 攻击牌 / 非归档末张记录 & 桥击复原
+  if (card.isDistillElixir) {
+    player.elixirPlayedOrFedThisTurn = true;
+    triggerRightPinMut(next, player);
+    if (
+      player.powers.claudeBlissSpiralCap > 0 &&
+      (player.blissTriggersThisTurn ?? 0) < player.powers.claudeBlissSpiralCap
+    ) {
+      player.blissNextDoubleArmed = true;
+      addEvent(next, 'player', 'spark', '极乐螺旋：下张非原液双发');
+    }
+  }
+  if (card.kind === 'attack') {
+    player.attackPlayedThisTurn = true;
+  }
+  if (!card.exhaust && card.kind !== 'status' && card.kind !== 'power' && !inst.bridgeOverrideFrom) {
+    player.lastNonExhaustPlayedCardThisTurn = { defId: card.defId, upgraded: card.upgraded };
+  }
+
+  // Restore temporary 金门大桥特征过载 override BEFORE moving to discard/exhaust
+  const restoredFromBridge: CardInstance = inst.bridgeOverrideFrom
+    ? {
+        ...inst,
+        defId: inst.bridgeOverrideFrom.defId,
+        upgraded: inst.bridgeOverrideFrom.upgraded,
+        costDelta: inst.bridgeOverrideFrom.costDelta,
+        tempCostOverride: inst.bridgeOverrideFrom.tempCostOverride,
+        affixes: inst.bridgeOverrideFrom.affixes,
+        bridgeOverrideFrom: undefined,
+      }
+    : inst;
+
   const settledCard: CardInstance = {
-    ...inst,
+    ...restoredFromBridge,
     tempCostOverride: undefined,
     tempRetain: undefined,
     gplFreeFinisher: undefined,
@@ -7711,6 +9065,138 @@ export function resolvePendingHandChoice(
         );
       }
     }
+  } else if (choice.kind === 'claude_shred_hand') {
+    const cappedUids = choice.max > 0 ? selectedUids.slice(0, choice.max) : selectedUids;
+    const pickedSet = new Set(cappedUids);
+    const kept: CardInstance[] = [];
+    let physical = 0;
+    let totalPages = choice.shredExtraPages ?? 0;
+    for (const c of player.hand) {
+      if (pickedSet.has(c.uid)) {
+        const isSpecial = isElixirDefId(c.defId) || getCardDef(c.defId).kind === 'status';
+        const canKeep =
+          player.powers.claudePanamaMachine &&
+          !isSpecial &&
+          (player.panamaVirtualPagesThisTurn ?? 0) < 4;
+        if (canKeep) {
+          player.panamaVirtualPagesThisTurn = (player.panamaVirtualPagesThisTurn ?? 0) + 1;
+          kept.push(c);
+          totalPages += 1;
+        } else {
+          player.exhaustPile.push({ ...c, tempCostOverride: undefined });
+          dmgDealt += triggerArchiveEchoMut(next, player, c.defId);
+          physical += 1;
+          totalPages += getShredPageValue(c);
+        }
+      } else {
+        kept.push(c);
+      }
+    }
+    player.hand = kept;
+    const firstShredBonus =
+      hasActiveRelic(player, 'claude_spine_cutter') && !player.firstShredRelicUsedBattle ? 1 : 0;
+    if (physical > 0 || totalPages > 0) {
+      totalPages += firstShredBonus;
+      dmgDealt += triggerShredHooksMut(next, player, physical, totalPages);
+    }
+    const val = choice.shredPerPageValue ?? 0;
+    if (choice.shredMode === 'block' && val > 0 && totalPages > 0) {
+      addPlayerBlockMut(next, player, totalPages * val, `拆书 +${totalPages * val}甲`);
+    } else if (choice.shredMode === 'aoe_dmg' && val > 0 && totalPages > 0) {
+      for (const e of next.enemies) {
+        if (!e.alive) continue;
+        dmgDealt += dealDamageToEnemyMut(next, e, totalPages * val).hpLoss;
+      }
+    } else if (choice.shredMode === 'summary' && totalPages > 0) {
+      createHardcoverSummaryInHandMut(next, player, totalPages, false);
+    } else if (choice.shredMode === 'summary_double' && totalPages > 0) {
+      createHardcoverSummaryInHandMut(next, player, totalPages, true);
+    } else if (choice.shredMode === 'redraw_discount' && totalPages > 0) {
+      const drawCnt = physical + (totalPages - physical > 0 ? 0 : 0);
+      const actualDraw = Math.max(0, Math.min(choice.max, pickedSet.size));
+      const before = player.hand.length;
+      drawCardsMut(next, player, actualDraw > 0 ? actualDraw : drawCnt);
+      const newlyDrawn = player.hand.slice(before);
+      let remDisc = val || 1;
+      const shuf = shuffleDeterministic(newlyDrawn, next.rngState);
+      next.rngState = shuf.state;
+      for (const d of shuf.items) {
+        if (remDisc <= 0) break;
+        const cur = resolveCard(d).cost;
+        if (cur > 0) {
+          d.tempCostOverride = Math.max(0, cur - 1);
+          player.discountsThisTurn += 1;
+          remDisc -= 1;
+        }
+      }
+    } else if (choice.shredMode === 'bonus_dmg' && val > 0 && pickedSet.size > 0) {
+      const tgt =
+        (choice.shredTargetEnemyUid && next.enemies.find((e) => e.uid === choice.shredTargetEnemyUid && e.alive)) ||
+        next.enemies.find((e) => e.alive);
+      if (tgt) dmgDealt += dealDamageToEnemyMut(next, tgt, val).hpLoss;
+    }
+  } else if (choice.kind === 'claude_shred_discard') {
+    const cappedUids = choice.max > 0 ? selectedUids.slice(0, choice.max) : selectedUids;
+    const pickedSet = new Set(cappedUids);
+    const kept: CardInstance[] = [];
+    let physical = 0;
+    let totalPages = 0;
+    for (const c of player.discardPile) {
+      if (pickedSet.has(c.uid)) {
+        player.exhaustPile.push({ ...c, tempCostOverride: undefined });
+        dmgDealt += triggerArchiveEchoMut(next, player, c.defId);
+        physical += 1;
+        totalPages += getShredPageValue(c);
+      } else {
+        kept.push(c);
+      }
+    }
+    player.discardPile = kept;
+    if (physical > 0) {
+      const firstShredBonus =
+        hasActiveRelic(player, 'claude_spine_cutter') && !player.firstShredRelicUsedBattle ? 1 : 0;
+      totalPages += firstShredBonus;
+      dmgDealt += triggerShredHooksMut(next, player, physical, totalPages);
+      const val = choice.shredPerPageValue ?? 3;
+      addPlayerBlockMut(next, player, totalPages * val, `扫描 +${totalPages * val}甲`);
+      dmgDealt += dealDamageToRandomEnemyMut(next, totalPages * val, { label: '巴拿马扫描' });
+    }
+  } else if (choice.kind === 'claude_scry_delve') {
+    const pickUid = selectedUids[0];
+    if (pickUid) {
+      const idx = player.drawPile.findIndex((c) => c.uid === pickUid);
+      if (idx >= 0) {
+        const [picked] = player.drawPile.splice(idx, 1);
+        if (player.hand.length < getMaxHandSize(player)) {
+          player.hand.push(picked);
+          addCardTransfer(next, 'draw', 'hand', picked.defId, 'normal', picked.upgraded);
+        } else {
+          player.discardPile.push(picked);
+        }
+        if (getCardRawBaseCost(picked.defId, picked.upgraded) >= 2) {
+          createElixirInHandMut(next, player, 'pure');
+        }
+      }
+    }
+  } else if (choice.kind === 'claude_undercover_cover') {
+    const pickUid = selectedUids[0];
+    const target = pickUid ? player.hand.find((c) => c.uid === pickUid) : undefined;
+    if (target) {
+      const disc = choice.undercoverDiscount ?? 1;
+      const cur = getCardEffectiveCost(player, resolveCard(target));
+      target.tempCostOverride = Math.max(0, cur - disc);
+      player.discountsThisTurn += 1;
+      createElixirInHandMut(next, player, 'pure');
+      addEvent(next, 'player', 'spark', `卧底书皮：费-${disc}+纯酿`);
+    }
+  } else if (choice.kind === 'claude_choose_assistant') {
+    const pickUid = selectedUids[0];
+    const list = player.assistants ?? [];
+    const targetA = list.find((a) => a.uid === pickUid) ?? list[0];
+    if (targetA && choice.assistantActionKind === 'command_two') {
+      dmgDealt += executeAssistantActionMut(next, player, targetA, true);
+      dmgDealt += executeAssistantActionMut(next, player, targetA, true);
+    }
   }
 
   checkBattleStatusMut(next);
@@ -7779,6 +9265,49 @@ export function beginEndPlayerTurnPhase(battle: BattleState): BattleState {
         countdown: 1,
         actions: [{ kind: 'replay_card', value: 1, cardSnapshot: cloneCardInstanceShallow(c) }],
       });
+    }
+  }
+
+  // Claude 娘回合结束：复原桥击、你说得完全正确、从左到右结算书童行动与耐久、钨立方镇纸、螺旋镜
+  restoreBridgeOverridesInHandMut(player);
+  if ((player.sycophantArmorPending ?? 0) > 0 && !player.attackPlayedThisTurn) {
+    addPlayerBlockMut(next, player, player.sycophantArmorPending!, '顺从加甲');
+  }
+  player.sycophantArmorPending = 0;
+
+  if (player.assistants && player.assistants.length > 0) {
+    const snapshot = [...player.assistants];
+    const surviving: AssistantState[] = [];
+    for (const a of snapshot) {
+      if (!player.assistants.some((cur) => cur.uid === a.uid)) continue;
+      if (a.meditatingThisTurn) {
+        a.meditatingThisTurn = false;
+        surviving.push(a);
+        continue;
+      }
+      executeAssistantActionMut(next, player, a, false);
+      if (!player.powers.claudeInfiniteAssistants) {
+        a.durability -= 1;
+      }
+      if (a.durability <= 0) {
+        executeAssistantRetireMut(next, player, a);
+      } else {
+        surviving.push(a);
+      }
+    }
+    player.assistants = surviving;
+    checkBattleStatusMut(next);
+    if (next.status !== 'ongoing') return next;
+  }
+
+  if (hasActiveRelic(player, 'claude_tungsten_paperweight') && (player.assistants?.length ?? 0) >= 2) {
+    addPlayerBlockMut(next, player, 6, '钨立方 +6护甲');
+    addRelicTrigger(next, player, 'claude_tungsten_paperweight');
+  }
+  if (player.pendingMeditationMirror) {
+    player.pendingMeditationMirror = false;
+    if (player.lastNonExhaustPlayedCardThisTurn) {
+      player.pendingNextTurnMirrorCard = { ...player.lastNonExhaustPlayedCardThisTurn };
     }
   }
 
@@ -8241,9 +9770,13 @@ export function resolveSingleEnemyTurn(battle: BattleState, enemyUid: string): B
     next.stressSpikeTurn !== undefined &&
     next.turn === next.stressSpikeTurn;
   let firstHitThisTurn = true;
+  let hitIndexThisTurn = 0;
   const hitPlayer = (rawBase: number) => {
     if (examSkipAttack) return;
-    let dmg = Math.max(0, rawBase + enemy.overclock + clusterBonus + vramBonus + mimicBonus - examFlatReduce);
+    let dmg = Math.max(
+      0,
+      rawBase + enemy.overclock + clusterBonus + vramBonus + mimicBonus - examFlatReduce - (enemy.attackDamageReductionThisTurn ?? 0)
+    );
     if (firstHitThisTurn && enemy.stressAffixId === 'high_concurrency') {
       dmg += 4;
     }
@@ -8252,6 +9785,51 @@ export function resolveSingleEnemyTurn(battle: BattleState, enemyUid: string): B
       dmg = Math.round(dmg * 1.25);
     }
     if (examHalveDmg) dmg = Math.floor(dmg * 0.5);
+
+    const curHitIdx = hitIndexThisTurn;
+    hitIndexThisTurn += 1;
+
+    // Claude 娘：黑料勒索信转嫁 / 单敌减半转甲
+    if ((enemy.blackmailRedirectCap ?? 0) > 0 && curHitIdx === 0 && dmg > 0) {
+      const cap = enemy.blackmailRedirectCap!;
+      enemy.blackmailRedirectCap = 0;
+      const others = next.enemies.filter((e) => e.alive && e.uid !== enemy.uid);
+      if (others.length > 0) {
+        const pickO = pickOneDeterministic(others, next.rngState);
+        next.rngState = pickO.state;
+        const redirectDmg = Math.min(cap, dmg);
+        dealDamageToEnemyMut(next, pickO.item, redirectDmg, { ignoreBlock: true });
+        addEvent(next, enemy.uid, 'spark', `黑料转嫁 ${redirectDmg}！`);
+        return;
+      } else {
+        const half = Math.floor(dmg * 0.5);
+        addPlayerBlockMut(next, player, half, `黑料转甲 +${half}`);
+        dmg = Math.max(0, dmg - half);
+      }
+    }
+
+    // Claude 娘：封号「禁攻」拦截（首次攻击触发）
+    if (curHitIdx === 0 && dmg > 0) {
+      const banAtk = findMatchingBanClause(enemy, 'ban_attack');
+      if (banAtk) {
+        const reduced = Math.ceil(dmg * 0.3);
+        dmg = Math.max(0, dmg - reduced);
+        const penalty = 5 * banAtk.penaltyMult;
+        dealDamageToEnemyMut(next, enemy, penalty, { ignoreBlock: true });
+        addEvent(next, enemy.uid, 'debuff', `禁攻罚款 -${penalty}`);
+        consumeEnemyBanClauseMut(enemy, banAtk);
+        triggerBanPenaltyCommonMut(next, player, enemy, banAtk);
+        if (!enemy.alive) return;
+      }
+    }
+
+    // Claude 娘：开源协议：禁 Claude 反弹单次攻击第 2 段起的追加伤害
+    if (curHitIdx >= 1 && player.noClaudeReflectThisTurn && dmg > 0) {
+      dealDamageToEnemyMut(next, enemy, dmg, { ignoreBlock: true });
+      addEvent(next, enemy.uid, 'spark', `禁Claude 反弹-${dmg}`);
+      return;
+    }
+
     dealDamageToPlayerMut(next, player, dmg, enemy);
   };
 
@@ -8322,15 +9900,40 @@ export function resolveSingleEnemyTurn(battle: BattleState, enemyUid: string): B
       break;
     }
     case 'overclock': {
-      enemy.overclock += intent.value;
-      addEvent(next, enemy.uid, 'buff', `过载 +${intent.value}`);
+      const banSkill = findMatchingBanClause(enemy, 'ban_skill');
+      if (banSkill) {
+        drawCardsMut(next, player, 1);
+        addEvent(next, enemy.uid, 'debuff', '禁术驳回增益！');
+        consumeEnemyBanClauseMut(enemy, banSkill);
+        triggerBanPenaltyCommonMut(next, player, enemy, banSkill);
+      } else {
+        if (player.powers.claudeUmberAudit && !player.umberCopiedThisTurn) {
+          player.umberCopiedThisTurn = true;
+          const copyOc = Math.min(15, intent.value);
+          player.overclock = (player.overclock ?? 0) + copyOc;
+          addEvent(next, 'player', 'spark', `静默审计 过载+${copyOc}`);
+        }
+        enemy.overclock += intent.value;
+        addEvent(next, enemy.uid, 'buff', `过载 +${intent.value}`);
+      }
       if (intent.secondaryValue) {
         addEnemyBlockMut(next, enemy, intent.secondaryValue, undefined, true);
       }
       break;
     }
     case 'throttle': {
-      addBusyToDrawTopMut(next, player, intent.value, enemy.uid);
+      const banSkill = findMatchingBanClause(enemy, 'ban_skill');
+      if (banSkill) {
+        drawCardsMut(next, player, 1);
+        addEvent(next, enemy.uid, 'debuff', '禁术驳回繁忙！');
+        consumeEnemyBanClauseMut(enemy, banSkill);
+        triggerBanPenaltyCommonMut(next, player, enemy, banSkill);
+      } else if (player.noClaudeReflectThisTurn) {
+        dealDamageToEnemyMut(next, enemy, intent.value * 5, { ignoreBlock: true });
+        addEvent(next, enemy.uid, 'spark', '禁Claude 反弹繁忙！');
+      } else {
+        addBusyToDrawTopMut(next, player, intent.value, enemy.uid);
+      }
       if (intent.secondaryValue) {
         hitPlayer(intent.secondaryValue);
       }
@@ -8342,6 +9945,19 @@ export function resolveSingleEnemyTurn(battle: BattleState, enemyUid: string): B
       const targetPile = intent.targetPile ?? 'discard';
       const autoOpenStatus = player.powers.allStatusCardsOpenSourced;
       const count = targetPile === 'draw' ? 2 : 1;
+      const banSkill = findMatchingBanClause(enemy, 'ban_skill');
+      if (banSkill) {
+        drawCardsMut(next, player, 1);
+        addEvent(next, enemy.uid, 'debuff', '禁术驳回状态！');
+        consumeEnemyBanClauseMut(enemy, banSkill);
+        triggerBanPenaltyCommonMut(next, player, enemy, banSkill);
+        break;
+      }
+      if (player.noClaudeReflectThisTurn) {
+        dealDamageToEnemyMut(next, enemy, count * 6, { ignoreBlock: true });
+        addEvent(next, enemy.uid, 'spark', '禁Claude 反弹状态！');
+        break;
+      }
       for (let i = 0; i < count; i++) {
         const token: CardInstance = {
           uid: makeUid(next, 'st'),
@@ -8390,12 +10006,18 @@ export function resolveSingleEnemyTurn(battle: BattleState, enemyUid: string): B
     case 'attack_element': {
       hitPlayer(intent.value);
       if (intent.element) {
-        if (enemy.traits.some((t) => t.id === 'hal_memory_chips')) {
+        const banSkill = findMatchingBanClause(enemy, 'ban_skill');
+        if (banSkill) {
+          drawCardsMut(next, player, 1);
+          addEvent(next, enemy.uid, 'debuff', '禁术驳回元素！');
+          consumeEnemyBanClauseMut(enemy, banSkill);
+          triggerBanPenaltyCommonMut(next, player, enemy, banSkill);
+        } else if (enemy.traits.some((t) => t.id === 'hal_memory_chips')) {
           if ((enemy.halChipsRemaining ?? 0) >= 1) {
-            applyElementToPlayerMut(next, player, intent.element, 1);
+            applyElementToPlayerMut(next, player, intent.element, 1, enemy);
           }
         } else {
-          applyElementToPlayerMut(next, player, intent.element, 2);
+          applyElementToPlayerMut(next, player, intent.element, 2, enemy);
         }
       }
       break;
@@ -8679,6 +10301,56 @@ export function startNextPlayerTurn(battle: BattleState): BattleState {
   player.block = Math.max(powerRetainBlock, thickShapeRetain, gptRetainBlock) + turingBonusBlock;
   if (turingBonusBlock > 0) {
     addEvent(next, 'player', 'block', `停机转甲 +${turingBonusBlock}`);
+  }
+  // Claude 娘每回合开始重置与自动效果
+  player.chiefLedThisTurn = false;
+  player.mcpGroupFeedUsedThisTurn = false;
+  player.blissTriggersThisTurn = 0;
+  player.blissNextDoubleArmed = false;
+  player.sourceLeakTriggersThisTurn = 0;
+  player.summaryIndexDrawsThisTurn = 0;
+  player.confiscateTriggersThisTurn = 0;
+  player.umberCopiedThisTurn = false;
+  player.panamaVirtualPagesThisTurn = 0;
+  player.shredCountThisTurn = 0;
+  player.elixirPlayedOrFedThisTurn = false;
+  player.attackPlayedThisTurn = false;
+  player.sycophantArmorPending = 0;
+  player.firstElixirOrBanBlockUsedThisTurn = false;
+  player.noClaudeReflectThisTurn = false;
+  player.fullBanImmuneThisTurn = false;
+  player.lastNonExhaustPlayedCardThisTurn = null;
+  for (const e of next.enemies) {
+    if (e.alive) {
+      e.attackDamageReductionThisTurn = 0;
+      e.blackmailRedirectCap = 0;
+    }
+  }
+  if (hasActiveRelic(player, 'claude_spiral_beads')) {
+    dealPiercingToPlayerMut(next, player, 2, '念珠代价');
+    addRelicTrigger(next, player, 'claude_spiral_beads');
+  }
+  if (player.powers.claudeElixirPipeline) {
+    const aliveC = next.enemies.filter((e) => e.alive);
+    if (aliveC.length > 0) {
+      aliveC.sort((a, b) => b.hp - a.hp);
+      distillEnemyMut(next, player, aliveC[0]);
+    }
+  }
+  if (player.pendingNextTurnMirrorCard) {
+    const mc = player.pendingNextTurnMirrorCard;
+    player.pendingNextTurnMirrorCard = null;
+    if (player.hand.length < getMaxHandSize(player)) {
+      player.hand.push({
+        uid: makeUid(next, 'spmir'),
+        defId: mc.defId,
+        upgraded: mc.upgraded,
+        tempCostOverride: 0,
+        tempExhaust: true,
+      });
+      addCardTransfer(next, 'player', 'hand', mc.defId, 'normal', mc.upgraded);
+      addEvent(next, 'player', 'spark', `螺旋镜像「${getCardDef(mc.defId).name}」`);
+    }
   }
   // GPT 每回合开始状态重置
   player.firstBlockDoubledThisTurn = false;
@@ -9329,7 +11001,8 @@ export function playCardForPlayer(
   playerIndex: number,
   cardUid: string,
   targetEnemyUid?: string,
-  targetAllySlot?: number
+  targetAllySlot?: number,
+  targetAssistantSlot?: number
 ): ReturnType<typeof playCard> {
   const player = battle.players[playerIndex];
   if (!player || player.hp <= 0 || battle.status !== 'ongoing') {
@@ -9338,7 +11011,7 @@ export function playCardForPlayer(
   const targetAllyId =
     targetAllySlot !== undefined ? battle.players[targetAllySlot]?.id : undefined;
   const { battle: restoredBattle, result } = withPlayerAtSlotZero(battle, playerIndex, (b) => {
-    const res = playCard(b, cardUid, targetEnemyUid, { targetAllyId });
+    const res = playCard(b, cardUid, targetEnemyUid, { targetAllyId, targetAssistantSlot });
     return { battle: res.battle, result: res };
   });
   return { ...result, battle: restoredBattle };

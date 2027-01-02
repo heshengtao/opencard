@@ -1,7 +1,7 @@
 import { CARD_BASE_H, CARD_BASE_W } from './cardGeometry';
 
 export type LayoutMode = 'desktop' | 'compact-portrait' | 'compact-landscape';
-export type CardTargetKind = 'enemy' | 'all_enemies' | 'self' | 'ally' | 'allies';
+export type CardTargetKind = 'enemy' | 'all_enemies' | 'self' | 'ally' | 'allies' | 'assistant';
 
 export interface HandFanInput {
   count: number;
@@ -512,8 +512,22 @@ export function resolveCardRelease(input: {
   inCastZone: boolean;
   targetEnemyUid: string | null;
   targetAllySlot?: number | null;
-}): { play: boolean; targetEnemyUid?: string; targetAllySlot?: number } {
+  targetAssistantSlot?: number | null;
+  canFeedAssistant?: boolean;
+}): { play: boolean; targetEnemyUid?: string; targetAllySlot?: number; targetAssistantSlot?: number } {
   if (!input.playable) return { play: false };
+  if (input.target === 'assistant') {
+    return input.targetAssistantSlot !== null && input.targetAssistantSlot !== undefined
+      ? { play: true, targetAssistantSlot: input.targetAssistantSlot }
+      : { play: false };
+  }
+  if (
+    input.canFeedAssistant &&
+    input.targetAssistantSlot !== null &&
+    input.targetAssistantSlot !== undefined
+  ) {
+    return { play: true, targetAssistantSlot: input.targetAssistantSlot };
+  }
   if (input.target === 'enemy') {
     return input.targetEnemyUid ? { play: true, targetEnemyUid: input.targetEnemyUid } : { play: false };
   }

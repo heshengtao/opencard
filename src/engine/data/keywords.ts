@@ -127,6 +127,62 @@ export const KEYWORDS: KeywordDef[] = [
     description: '带月亮、地球、太阳、群星、全星相或星象标记的牌统称星象牌。',
   },
 
+  // ===== Claude 娘（书童 · 蒸馏 · 拆书 · 封号）=====
+  {
+    id: 'assistant',
+    term: '书童',
+    en: 'ASSISTANT',
+    owner: 'claude',
+    colorLight: '#C2410C',
+    colorDark: '#FDBA74',
+    description: '站场分身（默认上限 3 槽，满槽挤退最左侧并触发退场汇报）；回合末按序行动且耐久 -1。',
+  },
+  {
+    id: 'distill',
+    term: '蒸馏',
+    en: 'DISTILL',
+    owner: 'claude',
+    colorLight: '#15803D',
+    colorDark: '#86EFAC',
+    description: '扫描敌人意图生成 0 费归档常驻的「原液」，可直打或拖动/点击投喂给在场「书童」。',
+  },
+  {
+    id: 'shred',
+    term: '拆书',
+    en: 'SHRED',
+    owner: 'claude',
+    colorLight: '#B45309',
+    colorDark: '#FCD34D',
+    description: '永久移出选中的牌（进入归档堆）；常规牌计 1 份书页，「原液」计 2 份书页。',
+  },
+  {
+    id: 'ban',
+    term: '封号',
+    en: 'BAN',
+    owner: 'claude',
+    colorLight: '#DC2626',
+    colorDark: '#FCA5A5',
+    description: '向敌人挂载禁攻/禁盾/禁术或全项封号条款；敌人越界时拦截并罚款，叠加 1 层「违宪」。',
+  },
+  {
+    id: 'violation',
+    term: '违宪',
+    en: 'VIOLATION',
+    owner: 'claude',
+    colorLight: '#991B1B',
+    colorDark: '#FCA5A5',
+    description: '敌方触发封号罚款或被施加时累积的永久计数印记，用于终审爆发与控制联动。',
+  },
+  {
+    id: 'elixir',
+    term: '原液',
+    en: 'ELIXIR',
+    owner: 'claude',
+    colorLight: '#047857',
+    colorDark: '#6EE7B7',
+    description: '蒸馏产出的 0 费归档常驻衍生牌（锋刃/坚壁/秘术/纯酿），可直打或投喂「书童」，拆书时计 2 份书页。',
+  },
+
   // ===== 通用 AI 防御与规则关键词 =====
   {
     id: 'guardrail',

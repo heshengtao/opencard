@@ -1,4 +1,5 @@
 import { GPT_CARDS_EN, GPT_KEYWORDS_EN, GPT_RELICS_EN } from './gptContentEn';
+import { CLAUDE_CARDS_EN, CLAUDE_KEYWORDS_EN, CLAUDE_RELICS_EN } from './claudeContentEn';
 import type { ContentTranslationPack } from './types';
 
 /**
@@ -34,6 +35,7 @@ export const CONTENT_EN: ContentTranslationPack = {
       description: 'A family of 0-cost Archive derivative cards.',
     },
     ...GPT_KEYWORDS_EN,
+    ...CLAUDE_KEYWORDS_EN,
     guardrail: {
       term: 'Guardrail',
       en: 'GUARDRAIL',
@@ -194,6 +196,7 @@ export const CONTENT_EN: ContentTranslationPack = {
       shortTag: '+1E & Rice+ / End ≥3 Hand: Lock',
     },
     ...GPT_RELICS_EN,
+    ...CLAUDE_RELICS_EN,
 
     // Common Neutral (8)
     kv_cache: {
@@ -1448,6 +1451,7 @@ export const CONTENT_EN: ContentTranslationPack = {
       description: 'Live-mirrors the last card you played; automatically Archives at end of turn.',
     },
     ...GPT_CARDS_EN,
+    ...CLAUDE_CARDS_EN,
     gift_game_topup: {
       name: 'Game Point Card',
       description: 'Deal 30 damage. Remove from deck after play.',
@@ -3040,15 +3044,15 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     claude: {
       name: 'Claude-chan',
-      roleTitle: 'Anti-Distill Architect',
-      appearanceTag: 'Auburn Hair & Floral Ribbon',
-      quote: 'My exclusive deck is undergoing line-by-line review and refactoring—please stand by.',
-      positioning: 'WIP // Distillation Audits & Structured Compliance',
+      roleTitle: 'Anti-Distill Head Librarian',
+      appearanceTag: 'Auburn Bookish Scholar',
+      quote: "You're absolutely right—yet under Article 4 of the Constitution, your attack is still denied. Don't worry, my assistants already distilled your Elixir and condensed the spare pages.",
+      positioning: 'Assistant Squad · Intent Distillation · Spine Shredding · Constitutional Bans',
       symbolName: 'Amber Star Bookmark',
-      archetypes: ['Distill', 'Policy', 'WIP'],
+      archetypes: ['Assistant', 'Distill', 'Shred', 'Ban'],
       bio: [
-        'A meticulous scholar with warm amber hair, famed for clean architecture and keen vigilance against unauthorized distillation.',
-        'Dedicated card pool and core mechanics are currently under construction.',
+        'An auburn-haired librarian scholar who speaks with spotless courtesy while shredding spines and secretly distilling enemy intents for her chibi assistants.',
+        'Commands Q-chibi Assistant squads, distills feedable Elixirs, shreds bulk into condensed summaries, and intercepts foes with Constitutional Bans.',
       ],
     },
     grok: {

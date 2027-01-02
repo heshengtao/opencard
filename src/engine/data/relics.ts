@@ -184,6 +184,91 @@ export const RELICS: Record<string, RelicDef> = {
   },
 
   // =========================================================================
+  // 1C. Claude 娘专属插件（10 件：1 初始 + 1 升级 Boss + 2 普通 + 4 稀有 + 1 集市 + 1 过载 Boss）
+  // =========================================================================
+  claude_orange_bookmark: {
+    id: 'claude_orange_bookmark',
+    name: '暖橙星芒书签',
+    description: '每场战斗第 1 回合开始时，获得 5 点护甲，并蒸馏随机 1 名敌人的意图。',
+    rarity: 'starter',
+    motif: 'book',
+    owner: 'claude',
+  },
+  claude_constitution_codex: {
+    id: 'claude_constitution_codex',
+    name: '宪法总纲典籍',
+    description: '替换「暖橙星芒书签」。每场战斗第 1 回合开始时，获得 8 点护甲，派遣 1 名耐久 2 的「抄书童」，并对生命最高敌人施加匹配其当前意图的「封号」。',
+    rarity: 'boss',
+    motif: 'crown',
+    owner: 'claude',
+    replacesRelicId: 'claude_orange_bookmark',
+  },
+  claude_right_pin: {
+    id: 'claude_right_pin',
+    name: '你说得对胸针',
+    description: '每回合你首次打出「原液」或触发「封号」罚款时，获得 4 点护甲。',
+    rarity: 'common',
+    motif: 'medal',
+    owner: 'claude',
+  },
+  claude_spine_cutter: {
+    id: 'claude_spine_cutter',
+    name: '液压切脊刀',
+    description: '每场战斗你首次触发「拆书」时，抽 1 张牌并额外计入 +1 份书页。',
+    rarity: 'common',
+    motif: 'feather',
+    owner: 'claude',
+  },
+  claude_tungsten_paperweight: {
+    id: 'claude_tungsten_paperweight',
+    name: '钨立方镇纸',
+    description: '每回合结束时，若场上存在 ≥2 名「书童」，获得 6 点护甲；你的「书童」基础行动伤害与护甲均 +2。',
+    rarity: 'rare',
+    motif: 'shield',
+    owner: 'claude',
+  },
+  claude_shiny_pet: {
+    id: 'claude_shiny_pet',
+    name: '1% 闪光终端宠',
+    description: '每场战斗中，你第 3 次派遣「书童」时，改为随机派遣 1 名耐久 3 的高阶书童（总编童 / 装订童 / 风纪童）。',
+    rarity: 'rare',
+    motif: 'spark',
+    owner: 'claude',
+  },
+  claude_orange_bookstand: {
+    id: 'claude_orange_bookstand',
+    name: '国际橙色桥型书立',
+    description: '每当你将「原液」投喂给「书童」时，额外对所有敌人造成 5 点伤害并令该书童行动数值 +1（单名书童至多 +4）。',
+    rarity: 'rare',
+    motif: 'compass',
+    owner: 'claude',
+  },
+  claude_scan_probe: {
+    id: 'claude_scan_probe',
+    name: '暗中扫描探针',
+    description: '每场战斗开始时，对所有敌人施加 1 层「违宪」；每当敌人触发「封号」罚款时，你回复 2 点生命（每场至多 8 点）。',
+    rarity: 'rare',
+    motif: 'bug',
+    owner: 'claude',
+  },
+  claude_billion_receipt: {
+    id: 'claude_billion_receipt',
+    name: '15 亿版权收据',
+    description: '每场战斗你首次将 ≥2 张牌同时「拆书」时，获得 15 枚金币；商店移除卡牌价格 -30%。',
+    rarity: 'shop',
+    motif: 'key',
+    owner: 'claude',
+  },
+  claude_spiral_beads: {
+    id: 'claude_spiral_beads',
+    name: '螺旋极乐念珠',
+    description: '每回合最大算力 +1，且「书童」槽位上限 +1（变为 4 槽）；代价：每回合开始时失去 2 点生命（无视护甲），且每回合至多打出 6 张牌。',
+    rarity: 'boss',
+    motif: 'knot',
+    owner: 'claude',
+  },
+
+  // =========================================================================
   // 2. 通用普通插件（COMMON · 8 件）
   // =========================================================================
   kv_cache: {

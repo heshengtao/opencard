@@ -74,8 +74,8 @@ export const STRESS_TIERS: readonly StressTierDef[] = [
     level: 0,
     nameZh: '标准模式',
     nameEn: 'Standard',
-    descZh: '默认公平难度，全部首领按新基准调平；通关解锁 Lv.1。',
-    descEn: 'Balanced baseline with reworked bosses. Clear to unlock Lv.1.',
+    descZh: '默认公平难度，全部首领按新基准调平；压测等级 Lv.0–Lv.10 可随时自由选择。',
+    descEn: 'Balanced baseline with reworked bosses. Stress levels Lv.0–Lv.10 are all freely selectable.',
   },
   {
     level: 1,

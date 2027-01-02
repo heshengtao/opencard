@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { Infinity as InfinityIcon, Trophy } from 'lucide-react';
 import { getActDef, getGlobalActNumber, TOTAL_ACTS } from '../engine/data/acts';
-import { clampStressLevel, getStressTierDef, MAX_STRESS_LEVEL } from '../engine/data/stress';
+import { clampStressLevel, getStressTierDef } from '../engine/data/stress';
 import { buildRunLeaderboardPayload, computeRunScore, type RunLeaderboardPayload } from '../engine/modes';
 import { TOTAL_FLOORS } from '../engine/map';
 import type { RunState } from '../engine/types';
@@ -54,10 +54,7 @@ export function RunEndScreen({
   const isRankedMode = mode === 'daily' || mode === 'endless';
   const canContinueEndless = mode === 'standard' && victory && Boolean(onContinueEndless);
   const clearedStress = clampStressLevel(run.stressLevel);
-  const nextStressUnlock =
-    mode === 'standard' && victory && clearedStress < MAX_STRESS_LEVEL
-      ? clearedStress + 1
-      : null;
+  const showClearedStress = mode === 'standard' && victory && clearedStress > 0;
 
   const backgroundDecor = (
     <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
@@ -251,16 +248,16 @@ export function RunEndScreen({
 
   const renderButtons = (btnHeight: string) => (
     <div className="flex w-full flex-col gap-2.5 border-t-[1.5px] border-[#181A1F] pt-4">
-      {nextStressUnlock !== null && (
+      {showClearedStress && (
         <div
-          data-stress-unlock-banner="true"
+          data-stress-cleared-banner="true"
           className="flex items-center justify-between border-[1.8px] border-[#181A1F] bg-[#181A1F] px-3 py-2 text-[#FFFDF8]"
         >
           <span className="font-mono-ui text-[11px] font-black tracking-[0.08em] text-[#F0BE00]">
-            解锁下一层压测难度 · Lv.{nextStressUnlock}
+            压测通关 · Lv.{clearedStress}
           </span>
           <span className="text-[11px] font-bold text-[#FFFDF8]">
-            {getStressTierDef(nextStressUnlock).nameZh}
+            {getStressTierDef(clearedStress).nameZh}
           </span>
         </div>
       )}

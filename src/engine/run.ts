@@ -802,7 +802,13 @@ function generateShop(run: RunState): { shop: ShopState; state: number } {
       cards,
       giftCards,
       relics,
-      purgePrice: run.freeShopPurgeAvailable ? 0 : applyPrice(purgeBase),
+      purgePrice: run.freeShopPurgeAvailable
+        ? 0
+        : applyPrice(
+            run.relics.includes('claude_billion_receipt') && !run.exhaustedRelics.includes('claude_billion_receipt')
+              ? Math.floor(purgeBase * 0.7)
+              : purgeBase
+          ),
       purgeUsed: false,
       purchasesThisVisit: 0,
       affixOffer,
@@ -1567,10 +1573,11 @@ export function runPlayCard(
   run: RunState,
   cardUid: string,
   targetEnemyUid?: string,
-  deferEndScreen = false
+  deferEndScreen = false,
+  targetAssistantSlot?: number
 ): RunState {
   if (run.phase !== 'battle' || !run.battle) return run;
-  const res = playCard(run.battle, cardUid, targetEnemyUid);
+  const res = playCard(run.battle, cardUid, targetEnemyUid, { targetAssistantSlot });
   if (!res.played) return run;
   const next: RunState = {
     ...run,

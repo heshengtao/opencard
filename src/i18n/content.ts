@@ -1,6 +1,7 @@
 import { formatCardDescriptionWithAffixes } from '../engine/data/affixes';
 import { CARDS, getCardDef } from '../engine/data/cards';
 import { buildCustomGptCardText } from '../engine/data/gptCards';
+import { buildHardcoverSummaryMeta } from '../engine/claudeMechanics';
 import { getAncientPioneerDef, getCheckpointOptionDef } from '../engine/data/checkpoints';
 import { ENEMIES, SUMMON_ENEMIES } from '../engine/data/enemies';
 import { getEventDef } from '../engine/data/events';
@@ -38,6 +39,22 @@ export function localizeResolvedCard(card: ResolvedCard, locale: Locale): Resolv
       ...card,
       name: customText.name,
       description: formatCardDescriptionWithAffixes(customText.description, {
+        affixes: card.affixes,
+        effects: card.effects,
+        locale,
+      }),
+    };
+  }
+  if (card.defId === 'claude_hardcover_summary' && (card.summaryPages ?? 0) > 0) {
+    const meta = buildHardcoverSummaryMeta(
+      card.summaryPages ?? 1,
+      Boolean(card.summaryDouble),
+      locale === 'en' ? 'en' : 'zh-CN'
+    );
+    return {
+      ...card,
+      name: meta.name,
+      description: formatCardDescriptionWithAffixes(meta.description, {
         affixes: card.affixes,
         effects: card.effects,
         locale,

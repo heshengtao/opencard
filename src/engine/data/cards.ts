@@ -5,7 +5,9 @@ import {
   GLIMMER_TOKEN_IDS,
   GPT_CARDS,
 } from './gptCards';
-export { GLIMMER_TOKEN_IDS };
+import { buildHardcoverSummaryMeta } from '../claudeMechanics';
+import { CLAUDE_CARDS, CLAUDE_ELIXIR_IDS } from './claudeCards';
+export { GLIMMER_TOKEN_IDS, CLAUDE_ELIXIR_IDS };
 import type {
   AncientPioneerId,
   CardDef,
@@ -3293,6 +3295,7 @@ export const CARDS: Record<string, CardDef> = {
     isToken: true,
   },
   ...GPT_CARDS,
+  ...CLAUDE_CARDS,
   ...GIFT_CARD_DEFS,
 };
 
@@ -3422,6 +3425,10 @@ export function resolveCard(inst: CardInstance): ResolvedCard {
 
   const rawDesc = up?.description ?? def.description;
   const effects = up?.effects ?? def.effects;
+  const isHardcoverSummary = def.id === 'claude_hardcover_summary' && (inst.summaryPages ?? 0) > 0;
+  const summaryMeta = isHardcoverSummary
+    ? buildHardcoverSummaryMeta(inst.summaryPages ?? 1, Boolean(inst.summaryDouble), 'zh-CN')
+    : null;
   const baseStarTags = def.starTags ? [...def.starTags] : [];
   if (inst.tempPolyastra && !baseStarTags.includes('polyastra')) {
     baseStarTags.push('polyastra');
@@ -3430,7 +3437,7 @@ export function resolveCard(inst: CardInstance): ResolvedCard {
   return {
     uid: inst.uid,
     defId: def.id,
-    name: up?.name ?? (inst.upgraded ? `${def.name}+` : def.name),
+    name: summaryMeta ? summaryMeta.name : (up?.name ?? (inst.upgraded ? `${def.name}+` : def.name)),
     cost: Math.max(0, cost),
     baseCost,
     kind: def.kind,
@@ -3438,7 +3445,7 @@ export function resolveCard(inst: CardInstance): ResolvedCard {
     target: def.target,
     owner: def.owner,
     artMotif: def.artMotif,
-    description: formatCardDescriptionWithAffixes(rawDesc, {
+    description: formatCardDescriptionWithAffixes(summaryMeta ? summaryMeta.description : rawDesc, {
       affixes,
       effects,
       locale: 'zh-CN',
@@ -3464,6 +3471,11 @@ export function resolveCard(inst: CardInstance): ResolvedCard {
     starTags: baseStarTags.length > 0 ? baseStarTags : undefined,
     noResetClear: inst.noResetClear,
     tempPolyastra: inst.tempPolyastra,
+    canFeedAssistant: Boolean(def.canFeedAssistant),
+    isDistillElixir: Boolean(def.isDistillElixir),
+    elixirKind: def.elixirKind,
+    summaryPages: inst.summaryPages,
+    summaryDouble: inst.summaryDouble,
   };
 }
 

@@ -29,6 +29,7 @@ import { RELIC_RARITY_COLOR } from '../engine/data/relics';
 import { STRESS_NODE_AFFIXES } from '../engine/data/stress';
 import type { ArtMotif, EnemyState, PlayerState } from '../engine/types';
 import { useI18n } from '../i18n';
+import { formatBanClauseBadge } from '../engine/claudeMechanics';
 import { assetUrl } from '../ui/assetUrl';
 import { isFinePointer } from '../ui/pointerEnv';
 import type { Locale } from '../i18n';
@@ -2886,6 +2887,46 @@ export function EnemyTraitBadges({
       strokeColor: '#16A34A',
       artCardId: 'ds_open_slash',
       artMotif: 'counter_prism',
+    });
+  }
+  if (enemy.banClauses && enemy.banClauses.length > 0) {
+    enemy.banClauses.forEach((clause, cIdx) => {
+      const info = formatBanClauseBadge(clause, isEn ? 'en' : 'zh-CN');
+      items.push({
+        key: `claude_ban_${cIdx}_${clause.type}`,
+        value:
+          clause.type === 'ban_attack'
+            ? (isEn ? 'ATK' : '禁攻')
+            : clause.type === 'ban_block'
+              ? (isEn ? 'ARM' : '禁盾')
+              : clause.type === 'ban_skill'
+                ? (isEn ? 'SKL' : '禁术')
+                : (isEn ? 'ALL' : '全封'),
+        cornerTag: clause.charges > 1 ? `×${clause.charges}` : (isEn ? 'B' : '封'),
+        title: info.label,
+        category: isEn ? 'BAN' : '封号',
+        description: info.desc,
+        accentColor: info.color,
+        strokeColor: info.color,
+        artCardId: 'claude_full_ban_order',
+        artMotif: 'guardrail_wall',
+      });
+    });
+  }
+  if ((enemy.violationStacks ?? 0) > 0) {
+    items.push({
+      key: 'claude_violation',
+      value: `${enemy.violationStacks}`,
+      cornerTag: isEn ? 'VL' : '违',
+      title: isEn ? 'Violation' : '违宪',
+      category: catDebuff,
+      description: isEn
+        ? `Accumulated Violation stacks (${enemy.violationStacks}). Powers Verdict & Apology cards.`
+        : `已累计违宪印记 ${enemy.violationStacks} 层，用于强化终审与道歉联动。`,
+      accentColor: '#991B1B',
+      strokeColor: '#991B1B',
+      artCardId: 'claude_violation_ticket',
+      artMotif: 'guardrail_wall',
     });
   }
   if (enemy.attentionStacks > 0) {
