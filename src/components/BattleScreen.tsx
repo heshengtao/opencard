@@ -874,36 +874,210 @@ export function BattleScreen({
             : [];
 
   // Build active turn/defense status counters (compact chamfered card-art squares with white-on-black numbers!)
+  const isEn = locale === 'en';
   const counterSources = player.counterCardSources ?? {};
   const mechanicBadges: {
     key: string;
     value: string;
+    cornerTag?: string;
     title: string;
     category?: string;
     description: string;
+    liveNote?: string;
     accentColor: string;
+    strokeColor?: string;
     artCardId?: string;
     artMotif: ArtMotif;
+    dimmed?: boolean;
   }[] = [];
   const carriedThink = player.carriedThinkPlaysFromPrevTurn ?? 0;
   const effectiveThinkPlays = getEffectiveThinkPlayCount(player);
-  mechanicBadges.push({
-    key: 'played',
-    value:
-      carriedThink > 0
-        ? `${player.cardsPlayedThisTurn}+${carriedThink}`
-        : `${player.cardsPlayedThisTurn}`,
-    title: ui.battle.playedTitle,
-    category: kwDeepThought,
-    description:
-      carriedThink > 0
-        ? ui.battle.playedCarriedDesc(player.cardsPlayedThisTurn, carriedThink)
-        : ui.battle.playedDesc(player.cardsPlayedThisTurn),
-    accentColor: effectiveThinkPlays >= 2 ? '#3B82F6' : '#94A3B8',
-    artCardId: 'ds_r1_think',
-    artMotif: 'hourglass',
+  const isDeepSeek = player.characterId === 'deepseek';
+  const hasThinkSynergy =
+    isDeepSeek ||
+    carriedThink > 0 ||
+    player.powers.thinkThresholdReduce > 0 ||
+    player.powers.thinkEndTurnAllDmg > 0;
+  const hasZeroSynergy =
+    isDeepSeek ||
+    player.powers.zeroCostDmg > 0 ||
+    player.powers.zeroCostBlock > 0 ||
+    player.powers.zeroCostDrawEvery2 > 0 ||
+    player.powers.zeroCostDrawEvery3 > 0 ||
+    player.powers.firstZeroDouble > 0;
+
+  // GPT-chan real-time Star Aspects & Futures queue (evaluated cleanly on current hand)
+  const handAspectStatus = evaluateHandAspects(player, getCardEffectiveCost);
+  const futuresQueue = player.futuresQueue ?? [];
+
+  if (player.characterId === 'gpt') {
+    const aspectTiles: Array<{
+      key: string;
+      tag: string;
+      value: string;
+      ready: boolean;
+      color: string;
+      title: string;
+      description: string;
+      artCardId: string;
+      artMotif: ArtMotif;
+    }> = [
+      {
+        key: 'gpt_aspect_luna',
+        tag: isEn ? 'L' : '月',
+        value: `${handAspectStatus.distinctRarities}/${handAspectStatus.threshold}`,
+        ready: handAspectStatus.lunaReady,
+        color: '#4338CA',
+        title: isEn ? 'Luna (Distinct Rarities)' : '月相 · 稀有度',
+        description: isEn
+          ? `Hand has ${handAspectStatus.distinctRarities} distinct rarities (need ${handAspectStatus.threshold}).`
+          : `当前手牌包含 ${handAspectStatus.distinctRarities} 种不同稀有度（门槛 ${handAspectStatus.threshold} 种）。`,
+        artCardId: 'gpt_glimmer_luna',
+        artMotif: 'shield',
+      },
+      {
+        key: 'gpt_aspect_terra',
+        tag: isEn ? 'T' : '地',
+        value: `${handAspectStatus.distinctKinds}/${handAspectStatus.threshold}`,
+        ready: handAspectStatus.terraReady,
+        color: '#15803D',
+        title: isEn ? 'Terra (Distinct Types)' : '地相 · 卡牌类型',
+        description: isEn
+          ? `Hand has ${handAspectStatus.distinctKinds} distinct card types (need ${handAspectStatus.threshold}).`
+          : `当前手牌包含 ${handAspectStatus.distinctKinds} 种不同卡牌类型（门槛 ${handAspectStatus.threshold} 种）。`,
+        artCardId: 'gpt_glimmer_terra',
+        artMotif: 'compass',
+      },
+      {
+        key: 'gpt_aspect_sol',
+        tag: isEn ? 'S' : '日',
+        value: `${handAspectStatus.distinctCosts}/${handAspectStatus.threshold}`,
+        ready: handAspectStatus.solReady,
+        color: '#D97706',
+        title: isEn ? 'Sol (Distinct Costs)' : '日相 · 费用',
+        description: isEn
+          ? `Hand has ${handAspectStatus.distinctCosts} distinct effective costs (need ${handAspectStatus.threshold}).`
+          : `当前手牌包含 ${handAspectStatus.distinctCosts} 种不同当前费用（门槛 ${handAspectStatus.threshold} 种）。`,
+        artCardId: 'gpt_glimmer_sol',
+        artMotif: 'spark',
+      },
+      {
+        key: 'gpt_aspect_astra',
+        tag: isEn ? 'A' : '星',
+        value: handAspectStatus.astraReady ? '★' : `${handAspectStatus.litCount}/3`,
+        ready: handAspectStatus.astraReady,
+        color: '#7C3AED',
+        title: isEn ? 'Astra (All Aspects)' : '群星 · 全象共鸣',
+        description: isEn
+          ? `Luna / Terra / Sol lit: ${handAspectStatus.litCount}/3 (Polyastra fills at most 1 missing aspect).`
+          : `当前已点亮月/地/日：${handAspectStatus.litCount}/3（全星相至多补足 1 种缺口）。`,
+        artCardId: 'gpt_astra_align',
+        artMotif: 'prism',
+      },
+    ];
+    for (const a of aspectTiles) {
+      mechanicBadges.push({
+        key: a.key,
+        value: a.value,
+        cornerTag: a.tag,
+        title: a.title,
+        category: isEn ? 'ASPECT' : '星象',
+        description: a.description,
+        liveNote: a.ready ? (isEn ? 'ACTIVE' : '已点亮') : (isEn ? 'INACTIVE' : '未达成'),
+        accentColor: a.ready ? a.color : '#64748B',
+        strokeColor: a.ready ? a.color : '#181A1F',
+        artCardId: a.artCardId,
+        artMotif: a.artMotif,
+        dimmed: !a.ready,
+      });
+    }
+    if ((player.resetCountBattle ?? 0) > 0) {
+      mechanicBadges.push({
+        key: 'gpt_resets',
+        value: `${player.resetCountBattle}`,
+        cornerTag: isEn ? 'RS' : '重',
+        title: isEn ? 'Resets This Battle' : '本场重置次数',
+        category: isEn ? 'GPT' : '重置',
+        description: isEn
+          ? `Triggered Reset ${player.resetCountBattle} time(s) this battle.`
+          : `本场战斗已触发 ${player.resetCountBattle} 次「重置」。`,
+        accentColor: '#EA580C',
+        strokeColor: '#181A1F',
+        artCardId: 'gpt_quick_reset_btn',
+        artMotif: 'hourglass',
+      });
+    }
+    if (player.retainBlockThisTurn && !player.powers.gptBarricade) {
+      mechanicBadges.push({
+        key: 'gpt_retain_block',
+        value: '1T',
+        cornerTag: isEn ? 'BK' : '留甲',
+        title: isEn ? 'Armor Retained' : '护甲保留',
+        category: isEn ? 'DEF' : '防御',
+        description: isEn
+          ? 'Your Armor will not reset at the end of this turn.'
+          : '本回合结束时你的护甲不会清空。',
+        accentColor: '#4338CA',
+        strokeColor: '#4338CA',
+        artCardId: 'gpt_scale_buffer',
+        artMotif: 'shield',
+      });
+    }
+    if (player.catchDamageActiveThisTurn) {
+      mechanicBadges.push({
+        key: 'gpt_catch',
+        value: '½',
+        cornerTag: isEn ? 'CT' : '接',
+        title: isEn ? 'Catch You Firmly' : '稳稳接住',
+        category: isEn ? 'DEF' : '防御',
+        description: isEn
+          ? 'Incoming attack damage is halved this turn; mitigated damage becomes Futures (1) Armor.'
+          : '本回合敌方攻击伤害减半，减免伤害将在下回合通过「期货 (1)」转化为护甲。',
+        accentColor: '#0D9488',
+        strokeColor: '#0D9488',
+        artCardId: 'gpt_catch_you_firmly',
+        artMotif: 'guardrail_wall',
+      });
+    }
+  }
+
+  futuresQueue.forEach((fc, idx) => {
+    mechanicBadges.push({
+      key: `fut_${fc.id}`,
+      value: `${fc.countdown}T`,
+      cornerTag: fc.resolveTwice ? (isEn ? 'F×2' : '期×2') : (isEn ? 'FUT' : '期'),
+      title: fc.sourceName,
+      category: isEn ? `FUTURE ${idx + 1}/6` : `期货 ${idx + 1}/6`,
+      description: formatFutureSummary(fc, isEn ? 'en' : 'zh-CN'),
+      liveNote: isEn
+        ? `Resolves in ${fc.countdown} turn(s)${fc.resolveTwice ? ' · Triggers ×2' : ''}`
+        : `${fc.countdown} 回合后兑现${fc.resolveTwice ? ' · 触发 ×2' : ''}`,
+      accentColor: fc.countdown <= 1 ? '#F59E0B' : '#D97706',
+      strokeColor: '#F0BE00',
+      artCardId: fc.sourceDefId ?? 'gpt_coming_weeks',
+      artMotif: 'hourglass',
+    });
   });
-  if (player.zeroCostPlayedThisTurn > 0) {
+
+  if (hasThinkSynergy) {
+    mechanicBadges.push({
+      key: 'played',
+      value:
+        carriedThink > 0
+          ? `${player.cardsPlayedThisTurn}+${carriedThink}`
+          : `${player.cardsPlayedThisTurn}`,
+      title: ui.battle.playedTitle,
+      category: kwDeepThought,
+      description:
+        carriedThink > 0
+          ? ui.battle.playedCarriedDesc(player.cardsPlayedThisTurn, carriedThink)
+          : ui.battle.playedDesc(player.cardsPlayedThisTurn),
+      accentColor: effectiveThinkPlays >= 2 ? '#3B82F6' : '#94A3B8',
+      artCardId: 'ds_r1_think',
+      artMotif: 'hourglass',
+    });
+  }
+  if (player.zeroCostPlayedThisTurn > 0 && hasZeroSynergy) {
     mechanicBadges.push({
       key: 'zturn',
       value: `${player.zeroCostPlayedThisTurn}`,
@@ -1071,21 +1245,91 @@ export function BattleScreen({
     mechanicBadges.push({
       key: 'oc',
       value: `+${player.overclock}`,
-      title: locale === 'en' ? 'Overclock' : '过载',
-      category: locale === 'en' ? 'Offense' : '攻击增益',
-      description:
-        locale === 'en'
-          ? `All attacks deal +${player.overclock} damage.`
-          : `所有攻击牌伤害固定 +${player.overclock}。`,
+      cornerTag: isEn ? 'OC' : '过',
+      title: isEn ? 'Overclock' : '过载',
+      category: isEn ? 'Offense' : '攻击增益',
+      description: isEn
+        ? `All attacks deal +${player.overclock} damage.`
+        : `所有攻击牌伤害固定 +${player.overclock}。`,
       accentColor: '#EA580C',
+      artCardId: 'neu_benchmark_spike',
       artMotif: 'spark',
     });
   }
 
-  // GPT-chan real-time Star Aspects & Futures queue (evaluated cleanly on current hand)
-  const handAspectStatus = evaluateHandAspects(player, getCardEffectiveCost);
-  const futuresQueue = player.futuresQueue ?? [];
-  const showGptHud = player.characterId === 'gpt' || futuresQueue.length > 0;
+  // Fold player debuffs / elemental stacks into the unified chamfered counter rail
+  if ((player.dotStacks ?? 0) > 0) {
+    mechanicBadges.push({
+      key: 'p_dot',
+      value: `${player.dotStacks}`,
+      cornerTag: isEn ? 'LK' : '漏',
+      title: isEn ? 'Memory Leak' : '泄漏',
+      category: isEn ? 'DEBUFF' : '异常',
+      description: isEn
+        ? `Takes ${player.dotStacks} damage at turn end.`
+        : `回合结束时受到 ${player.dotStacks} 点泄漏伤害。`,
+      accentColor: '#9A3412',
+      strokeColor: '#E04832',
+      artCardId: 'neu_gpu_overheat',
+      artMotif: 'glitch',
+    });
+  }
+  if ((player.tempMaxHpLoss ?? 0) > 0) {
+    mechanicBadges.push({
+      key: 'p_maxhp',
+      value: `-${player.tempMaxHpLoss}`,
+      cornerTag: isEn ? 'MH' : '血',
+      title: isEn ? 'Max HP Reduced' : '血上限削减',
+      category: isEn ? 'DEBUFF' : '异常',
+      description: isEn
+        ? `Temporary Max HP loss: -${player.tempMaxHpLoss}.`
+        : `临时最大生命值降低 ${player.tempMaxHpLoss}。`,
+      accentColor: '#475569',
+      strokeColor: '#E04832',
+      artCardId: 'blackwall_shard_token',
+      artMotif: 'shield',
+    });
+  }
+  if ((player.mutedRelics?.length ?? 0) > 0) {
+    mechanicBadges.push({
+      key: 'p_muted',
+      value: `×${player.mutedRelics!.length}`,
+      cornerTag: isEn ? 'MT' : '静',
+      title: isEn ? 'Muted Plugins' : '静音插件',
+      category: isEn ? 'DEBUFF' : '异常',
+      description: isEn
+        ? `${player.mutedRelics!.length} plugin(s) temporarily disabled.`
+        : `当前有 ${player.mutedRelics!.length} 件插件被暂时静音。`,
+      accentColor: '#475569',
+      strokeColor: '#E04832',
+      artCardId: 'rate_limit_block',
+      artMotif: 'knot',
+    });
+  }
+  (['thermal', 'cryo', 'volt', 'entropy'] as const).forEach((el) => {
+    const t = player.elements?.[el] ?? 0;
+    if (t <= 0) return;
+    const meta =
+      el === 'thermal'
+        ? { ic: '🔥', lbl: isEn ? 'Overheat' : '过热', bg: '#DC2626', stroke: '#DC2626', card: 'neu_gpu_overheat', d: isEn ? 'Next X hits taken +50%' : '下X次受到的伤害 +50%' }
+        : el === 'cryo'
+          ? { ic: '❄️', lbl: isEn ? 'Freeze' : '冰冻', bg: '#0284C7', stroke: '#0284C7', card: 'neu_liquid_nitrogen', d: isEn ? 'Next X hits dealt -50%' : '下X次造成的伤害 -50%' }
+          : el === 'volt'
+            ? { ic: '⚡', lbl: isEn ? 'Shock' : '触电', bg: '#FACC15', stroke: '#CA8A04', card: 'neu_high_volt_arc', d: isEn ? 'Next X armor gains -50%' : '下X次获得的护甲 -50%' }
+            : { ic: '☣️', lbl: isEn ? 'Virus' : '病毒', bg: '#15803D', stroke: '#15803D', card: 'neu_prompt_virus', d: isEn ? 'Next X effects: 50% chance to fizzle' : '下X次效果有 50% 概率丢失' };
+    mechanicBadges.push({
+      key: `p_el_${el}`,
+      value: t >= 50 ? '∞' : `${t}`,
+      cornerTag: meta.ic,
+      title: meta.lbl,
+      category: isEn ? 'DEBUFF' : '异常',
+      description: meta.d,
+      accentColor: meta.bg,
+      strokeColor: meta.stroke,
+      artCardId: meta.card,
+      artMotif: 'spark',
+    });
+  });
 
   // Collect ALL active Power cards currently running on the ally for iconic hoverable badges
   const activePowers = getActivePlayerPowers(player, locale);
@@ -2098,7 +2342,6 @@ export function BattleScreen({
                     {enemy.alive && isBoss && <span className="border border-[#181A1F] bg-[#E04832] px-1.5 py-0.5 font-mono-ui text-[9.5px] font-black text-[#FFFDF8]">BOSS</span>}
                     {enemy.alive && enemy.tier === 'elite' && <span className="border border-[#181A1F] bg-[#D97706] px-1.5 py-0.5 font-mono-ui text-[9.5px] font-black text-[#FFFDF8]">ELITE</span>}
                     <span className="border-l-[3px] border-[#181A1F] bg-[#FFFDF8]/95 px-2.5 py-0.5 text-[11.5px] font-black text-[#181A1F] shadow-xs">{enemyDisplayName}</span>
-                    {enemy.alive && enemy.overclock > 0 && <span className="bg-[#F0BE00] px-1.5 py-0.5 font-mono-ui text-[10px] font-bold text-[#181A1F]">{ui.battle.overclockBadge(enemy.overclock)}</span>}
                   </div>
                   {enemy.alive && <EnemyTraitBadges enemy={enemy} player={player} />}
                 </div>
@@ -2121,9 +2364,6 @@ export function BattleScreen({
                     <span className="max-w-full truncate border-l-[3px] border-[#181A1F] bg-[#FFFDF8]/95 px-1.5 py-[1px] text-[10.5px] font-black text-[#181A1F] shadow-xs">
                       {enemyDisplayName}
                     </span>
-                    {enemy.alive && enemy.overclock > 0 && (
-                      <span className="bg-[#F0BE00] px-1 font-mono-ui text-[8px] font-bold text-[#181A1F]">{enemy.overclock}</span>
-                    )}
                     {previewHitDmg !== null && (
                       <span className="border border-[#181A1F] bg-[#E04832] px-1.5 py-[1px] font-display text-[11px] font-bold leading-tight text-[#FFFDF8] shadow-md">
                         -{previewHitDmg}
@@ -2131,8 +2371,8 @@ export function BattleScreen({
                     )}
                   </div>
                   {enemy.alive && (
-                    <div className="mt-0.5 flex max-h-[20px] max-w-full items-center justify-center overflow-hidden">
-                      <EnemyTraitBadges enemy={enemy} player={player} />
+                    <div className="mt-0.5 flex max-w-full items-center justify-center">
+                      <EnemyTraitBadges enemy={enemy} player={player} compact />
                     </div>
                   )}
                 </div>
@@ -2213,55 +2453,6 @@ export function BattleScreen({
           );
         })}
       </div>
-
-      {/* Player elemental / DoT / temp-max-HP / muted-plugin alert strip */}
-      {((player.dotStacks ?? 0) > 0 ||
-        (player.tempMaxHpLoss ?? 0) > 0 ||
-        (player.mutedRelics?.length ?? 0) > 0 ||
-        (['thermal', 'cryo', 'volt', 'entropy'] as const).some((el) => (player.elements?.[el] ?? 0) > 0)) && (
-        <div
-          data-player-status-effects
-          className="pointer-events-none absolute left-4 z-30 flex flex-wrap items-center gap-1"
-          style={{ bottom: compactLandscape ? handBoxCssHeight + 10 : handBoxCssHeight + 68 }}
-        >
-          {(player.dotStacks ?? 0) > 0 && (
-            <span className="border border-[#181A1F] bg-[#7C2D12] px-2 py-0.5 text-[10px] font-black text-[#FDE047]">
-              {`泄漏 ${player.dotStacks}`}
-            </span>
-          )}
-          {(player.tempMaxHpLoss ?? 0) > 0 && (
-            <span className="border border-[#181A1F] bg-[#334155] px-2 py-0.5 text-[10px] font-black text-[#FCA5A5]">
-              {`血上限 -${player.tempMaxHpLoss}`}
-            </span>
-          )}
-          {(player.mutedRelics?.length ?? 0) > 0 && (
-            <span className="border border-[#181A1F] bg-[#475569] px-2 py-0.5 text-[10px] font-black text-[#FDE047]">
-              {`静音插件 ×${player.mutedRelics?.length}`}
-            </span>
-          )}
-          {(['thermal', 'cryo', 'volt', 'entropy'] as const).map((el) => {
-            const t = player.elements?.[el] ?? 0;
-            if (t <= 0) return null;
-            const meta =
-              el === 'thermal'
-                ? { ic: '🔥', lbl: '过热', bg: '#DC2626', fg: '#FFFFFF' }
-                : el === 'cryo'
-                  ? { ic: '❄️', lbl: '冰冻', bg: '#0284C7', fg: '#FFFFFF' }
-                  : el === 'volt'
-                    ? { ic: '⚡', lbl: '触电', bg: '#FACC15', fg: '#181A1F' }
-                    : { ic: '☣️', lbl: '病毒', bg: '#15803D', fg: '#FFFFFF' };
-            return (
-              <span
-                key={el}
-                className="border border-[#181A1F] px-2 py-0.5 text-[10px] font-black"
-                style={{ backgroundColor: meta.bg, color: meta.fg }}
-              >
-                {`${meta.ic}${meta.lbl}(${t})`}
-              </span>
-            );
-          })}
-        </div>
-      )}
 
       {/* Invisible cast-zone geometry marker (geometry checks also read handZoneRef directly). */}
       <div
@@ -2365,13 +2556,18 @@ export function BattleScreen({
                   <StatusCounterBadge
                     key={item.b.key}
                     value={item.b.value}
+                    cornerTag={item.b.cornerTag}
                     title={item.b.title}
                     category={item.b.category}
                     description={item.b.description}
+                    liveNote={item.b.liveNote}
                     artCardId={item.b.artCardId}
                     artMotif={item.b.artMotif}
                     accentColor={item.b.accentColor}
+                    strokeColor={item.b.strokeColor}
                     size={desktopCounterSize}
+                    dimmed={item.b.dimmed}
+                    dataAttr={{ 'data-counter-badge': item.b.key }}
                   />
                 ) : (
                   <ActivePowerBadge key={item.pw.id} power={item.pw} size={desktopCounterSize} />
@@ -2503,13 +2699,18 @@ export function BattleScreen({
                     <StatusCounterBadge
                       key={item.b.key}
                       value={item.b.value}
+                      cornerTag={item.b.cornerTag}
                       title={item.b.title}
                       category={item.b.category}
                       description={item.b.description}
+                      liveNote={item.b.liveNote}
                       artCardId={item.b.artCardId}
                       artMotif={item.b.artMotif}
                       accentColor={item.b.accentColor}
+                      strokeColor={item.b.strokeColor}
                       size={mobileCounterSize}
+                      dimmed={item.b.dimmed}
+                      dataAttr={{ 'data-counter-badge': item.b.key }}
                     />
                   ) : (
                     <ActivePowerBadge key={item.pw.id} power={item.pw} size={mobileCounterSize} />
@@ -3192,55 +3393,6 @@ export function BattleScreen({
             }}
             onClosePreview={() => setShowMapPreview(false)}
           />
-        </div>
-      )}
-
-      {/* GPT-chan compact live Star Aspects & Futures Queue strip */}
-      {showGptHud && (
-        <div
-          data-gpt-hud="true"
-          className="pointer-events-auto fixed left-1/2 z-[28] flex max-w-[92vw] -translate-x-1/2 flex-wrap items-center justify-center gap-1.5"
-          style={{
-            top: isCompact
-              ? `calc(${compactLandscape ? 42 : 48}px + env(safe-area-inset-top, 0px))`
-              : `${isShortDesktop ? 44 : 54}px`,
-          }}
-        >
-          <div className="flex items-center gap-1 border border-[#181A1F]/40 bg-[#FFFDF8]/92 px-2 py-0.5 font-mono-ui text-[10px] font-black shadow-sm backdrop-blur-sm">
-            {[
-              { id: 'luna', label: locale === 'en' ? 'L' : '月', count: `${handAspectStatus.distinctRarities}/${handAspectStatus.threshold}`, active: handAspectStatus.lunaReady, color: '#4338CA' },
-              { id: 'terra', label: locale === 'en' ? 'T' : '地', count: `${handAspectStatus.distinctKinds}/${handAspectStatus.threshold}`, active: handAspectStatus.terraReady, color: '#15803D' },
-              { id: 'sol', label: locale === 'en' ? 'S' : '日', count: `${handAspectStatus.distinctCosts}/${handAspectStatus.threshold}`, active: handAspectStatus.solReady, color: '#D97706' },
-              { id: 'astra', label: locale === 'en' ? 'A' : '星', count: handAspectStatus.astraReady ? '✓' : '·', active: handAspectStatus.astraReady, color: '#7C3AED' },
-            ].map((item) => (
-              <span
-                key={item.id}
-                className="flex items-center gap-0.5 px-1.5 py-[1px]"
-                style={{
-                  backgroundColor: item.active ? item.color : 'rgba(24,26,31,0.08)',
-                  color: item.active ? '#FFFDF8' : '#475569',
-                }}
-              >
-                <span>{item.label}</span>
-                <span className="text-[9px] opacity-90">{item.count}</span>
-              </span>
-            ))}
-          </div>
-          {futuresQueue.length > 0 && (
-            <div className="flex items-center gap-1 border border-[#B45309]/50 bg-[#FEF3C7]/94 px-2 py-0.5 font-mono-ui text-[10px] font-black text-[#92400E] shadow-sm backdrop-blur-sm">
-              <span>{locale === 'en' ? `FUT ${futuresQueue.length}/6` : `期货 ${futuresQueue.length}/6`}</span>
-              {futuresQueue.map((fc) => (
-                <span
-                  key={fc.id}
-                  title={`${fc.sourceName} · ${formatFutureSummary(fc, locale === 'en' ? 'en' : 'zh-CN')}`}
-                  className="bg-[#92400E] px-1 py-[1px] text-[9px] text-[#FEF3C7]"
-                >
-                  T-{fc.countdown}
-                  {fc.resolveTwice ? '×2' : ''}
-                </span>
-              ))}
-            </div>
-          )}
         </div>
       )}
 

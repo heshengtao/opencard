@@ -722,6 +722,18 @@ export function getAdaptiveCounterSize(count: number, compact: boolean): number 
   return 22;
 }
 
+/** Adaptive square tile sizing for enemy buffs, debuffs, elements, and traits. */
+export function getEnemyCounterSize(count: number, compact: boolean): number {
+  if (compact) {
+    if (count <= 4) return 22;
+    if (count <= 8) return 19;
+    return 17;
+  }
+  if (count <= 5) return 28;
+  if (count <= 9) return 24;
+  return 20;
+}
+
 /**
  * Redesigned compact interlocking -18° slanted dual-bar Player HUD:
  * Row 1: HP bar (vermilion fill + white heart + hp/maxHp) + flush-docked Armor shield cap
@@ -1473,20 +1485,37 @@ const COUNTER_ART_MOTIF_MAP: Record<ArtMotif, string> = {
 export function getCounterArtUrl(
   artCardId?: string,
   artMotif: ArtMotif = 'circuit'
-): { primary: string; fallback: string } {
+): { primary: string; fallback: string; isRelic: boolean } {
   const motifFile = COUNTER_ART_MOTIF_MAP[artMotif] ?? 'circuit';
   const fallback = assetUrl(`/assets/cards/${motifFile}.webp`);
-  const primary =
-    artCardId && CUSTOM_CARD_ART_IDS.has(artCardId)
-      ? assetUrl(`/assets/cards/art/${artCardId}.webp`)
-      : fallback;
-  return { primary, fallback };
+  if (artCardId && CUSTOM_CARD_ART_IDS.has(artCardId)) {
+    return {
+      primary: assetUrl(`/assets/cards/art/${artCardId}.webp`),
+      fallback,
+      isRelic: false,
+    };
+  }
+  if (artCardId && PAINTED_RELIC_IDS.has(artCardId)) {
+    return {
+      primary: assetUrl(`/assets/relics/${artCardId}.webp`),
+      fallback,
+      isRelic: true,
+    };
+  }
+  return { primary: fallback, fallback, isRelic: false };
+}
+
+function getCornerTagTextColor(accentColor: string): string {
+  const hex = accentColor.trim().toLowerCase();
+  return hex === '#f0be00' || hex === '#facc15' || hex === '#f59e0b' || hex === '#ca8a04' || hex === '#fde047'
+    ? '#181A1F'
+    : '#FFFDF8';
 }
 
 /**
  * Compact chamfered square status/power counter tile:
- * displays the triggering card's illustration (or motif fallback) inside a chamfered frame
- * with a bold white number outlined in black (`paint-order: stroke fill`).
+ * displays the triggering card or relic illustration (or motif fallback) inside a chamfered frame
+ * with an optional top-left micro cornerTag and bold white number outlined in black (`paint-order: stroke fill`).
  */
 export function StatusCounterBadge({
   value,
@@ -1495,6 +1524,7 @@ export function StatusCounterBadge({
   description,
   liveNote,
   enNote,
+  cornerTag,
   artCardId,
   artMotif = 'circuit',
   accentColor = '#F0BE00',
@@ -1509,6 +1539,7 @@ export function StatusCounterBadge({
   description: string;
   liveNote?: string;
   enNote?: string;
+  cornerTag?: string;
   artCardId?: string;
   artMotif?: ArtMotif;
   accentColor?: string;
@@ -1525,8 +1556,9 @@ export function StatusCounterBadge({
     setImgFailed(false);
   }, [artCardId, artMotif]);
 
-  const { primary, fallback } = getCounterArtUrl(artCardId, artMotif);
+  const { primary, fallback, isRelic } = getCounterArtUrl(artCardId, artMotif);
   const imgSrc = imgFailed ? fallback : primary;
+  const showRelicContain = isRelic && !imgFailed;
 
   const openTip = () => {
     if (!ref.current) return;
@@ -1592,14 +1624,17 @@ export function StatusCounterBadge({
           shadow="drop-shadow(0 2px 5px rgba(24,26,31,0.28))"
           className="h-full w-full"
         >
-          <div className="relative h-full w-full overflow-hidden bg-[#1D2026]" style={{ clipPath: clipPoly }}>
+          <div
+            className={`relative h-full w-full overflow-hidden ${showRelicContain ? 'bg-[#252830]' : 'bg-[#1D2026]'}`}
+            style={{ clipPath: clipPoly }}
+          >
             <img
               src={imgSrc}
               alt={title}
               draggable={false}
               decoding="async"
               onError={() => setImgFailed(true)}
-              className="h-full w-full object-cover"
+              className={showRelicContain ? 'h-full w-full object-contain p-[2px]' : 'h-full w-full object-cover'}
             />
             <span
               aria-hidden="true"
@@ -1609,6 +1644,19 @@ export function StatusCounterBadge({
                   'linear-gradient(to top, rgba(24,26,31,0.62) 0%, rgba(24,26,31,0.16) 55%, rgba(24,26,31,0.08) 100%)',
               }}
             />
+            {cornerTag && (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute left-0 top-0 z-10 px-[2.5px] py-[0.5px] font-mono-ui font-black leading-none tracking-[-0.02em]"
+                style={{
+                  fontSize: `${isTiny ? 6 : isSmall ? 6.5 : 7.5}px`,
+                  backgroundColor: accentColor,
+                  color: getCornerTagTextColor(accentColor),
+                }}
+              >
+                {cornerTag}
+              </span>
+            )}
             <span
               aria-hidden="true"
               className="pointer-events-none absolute right-0 top-0"
@@ -1627,7 +1675,7 @@ export function StatusCounterBadge({
             <span
               className={`pointer-events-none absolute inset-0 flex items-center justify-center font-display font-black leading-none tracking-[-0.02em] ${
                 isSmall ? 'status-counter-num-sm' : 'status-counter-num'
-              }`}
+              } ${cornerTag ? 'pt-[3px]' : ''}`}
               style={{ fontSize: `${fontSize}px` }}
             >
               {value}
@@ -1661,7 +1709,7 @@ export function StatusCounterBadge({
               </div>
               <div className="flex items-start gap-2.5 bg-[#FFFDF8] px-3 py-2.5">
                 <div
-                  className="h-10 w-10 shrink-0 overflow-hidden border-[1.4px] border-[#181A1F] bg-[#1D2026]"
+                  className={`h-10 w-10 shrink-0 overflow-hidden border-[1.4px] border-[#181A1F] ${showRelicContain ? 'bg-[#252830]' : 'bg-[#1D2026]'}`}
                   style={{
                     clipPath:
                       'polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px)',
@@ -1671,7 +1719,7 @@ export function StatusCounterBadge({
                     src={imgSrc}
                     alt=""
                     draggable={false}
-                    className="h-full w-full object-cover"
+                    className={showRelicContain ? 'h-full w-full object-contain p-0.5' : 'h-full w-full object-cover'}
                   />
                 </div>
                 <div className="min-w-0 flex-1 space-y-1">
@@ -2760,393 +2808,548 @@ export function getActivePlayerPowers(
 }
 
 /**
- * Compact hoverable Enemy Trait badges rendered below each enemy's nameplate,
- * exposing passive mechanics, live QPS / zero-cost counters, Boss Phases & SOTA-0 dynamic exams.
+ * Unified chamfered square Enemy Counter & Trait badges rendered below each enemy's nameplate,
+ * matching the player's `StatusCounterBadge` visual grammar so many effects fit cleanly.
  */
 export function EnemyTraitBadges({
   enemy,
   player,
+  compact = false,
 }: {
   enemy: EnemyState;
   player: PlayerState;
+  compact?: boolean;
 }) {
   const { locale } = useI18n();
   const isEn = locale === 'en';
-  const chips: Array<{
+  const items: Array<{
     key: string;
-    label: string;
+    value: string;
+    cornerTag?: string;
     title: string;
+    category: string;
     description: string;
-    bg: string;
-    color: string;
+    liveNote?: string;
+    accentColor: string;
+    strokeColor: string;
+    artCardId?: string;
+    artMotif: ArtMotif;
+    dimmed?: boolean;
   }> = [];
 
-  if (enemy.attentionStacks > 0) {
-    chips.push({
-      key: 'attn',
-      label: isEn ? `ATTN ${enemy.attentionStacks}` : `注意力 ${enemy.attentionStacks}`,
-      title: isEn ? 'Attention' : '注意力',
+  const catBuff = isEn ? 'BUFF' : '增益';
+  const catDebuff = isEn ? 'DEBUFF' : '异常';
+  const catStatus = isEn ? 'STATUS' : '状态';
+  const catTrait = isEn ? 'TRAIT' : '特质';
+
+  if (enemy.overclock > 0) {
+    items.push({
+      key: 'overclock',
+      value: `+${enemy.overclock}`,
+      cornerTag: isEn ? 'OC' : '过',
+      title: isEn ? 'Overclock' : '过载',
+      category: catBuff,
       description: isEn
-        ? `Takes +${enemy.attentionStacks} bonus damage every time you play a card this turn.`
-        : `本回合你每打出 1 张牌，对该目标额外造成 ${enemy.attentionStacks} 点伤害。`,
-      bg: '#D97706',
-      color: '#FFFFFF',
+        ? `All attacks deal +${enemy.overclock} damage.`
+        : `所有攻击伤害固定 +${enemy.overclock}。`,
+      accentColor: '#F0BE00',
+      strokeColor: '#181A1F',
+      artCardId: 'neu_benchmark_spike',
+      artMotif: 'spark',
+    });
+  }
+  if (enemy.stunned) {
+    items.push({
+      key: 'stunned',
+      value: isEn ? 'STN' : '晕',
+      cornerTag: isEn ? 'STN' : '晕',
+      title: isEn ? 'Stunned' : '眩晕',
+      category: catDebuff,
+      description: isEn ? 'Skips its next action.' : '本回合跳过行动。',
+      accentColor: '#0284C7',
+      strokeColor: '#0284C7',
+      artCardId: 'neu_short_circuit_surge',
+      artMotif: 'glitch',
     });
   }
   if (enemy.exposeBonus > 0) {
-    chips.push({
+    items.push({
       key: 'expose',
-      label: isEn ? `EXPOSED +${enemy.exposeBonus}` : `暴露 +${enemy.exposeBonus}`,
+      value: `+${enemy.exposeBonus}`,
+      cornerTag: isEn ? 'EX' : '暴',
       title: isEn ? 'Exposed' : '暴露',
+      category: catDebuff,
       description: isEn
         ? `Takes +${enemy.exposeBonus} flat bonus damage per hit.`
         : `每次受到的伤害固定 +${enemy.exposeBonus}。`,
-      bg: '#16A34A',
-      color: '#FFFFFF',
+      accentColor: '#16A34A',
+      strokeColor: '#16A34A',
+      artCardId: 'ds_open_slash',
+      artMotif: 'counter_prism',
     });
   }
-  if ((enemy.hpBarsTotal ?? 1) > 1) {
-    chips.push({
-      key: 'hpbars',
-      label: isEn
-        ? `BAR ${enemy.hpBarsRemaining ?? 1}/${enemy.hpBarsTotal}`
-        : `血条 ${enemy.hpBarsRemaining ?? 1}/${enemy.hpBarsTotal}`,
-      title: isEn ? 'Segmented HP' : '多段血条',
+  if (enemy.attentionStacks > 0) {
+    items.push({
+      key: 'attn',
+      value: `${enemy.attentionStacks}`,
+      cornerTag: isEn ? 'AT' : '注',
+      title: isEn ? 'Attention' : '注意力',
+      category: catDebuff,
       description: isEn
-        ? 'Excess damage does not carry over when a HP bar breaks; switches phase immediately.'
-        : '打空当前血条时溢出伤害归零，立刻切换下一阶段形态！',
-      bg: '#991B1B',
-      color: '#FDE047',
-    });
-  }
-  if (enemy.taunt) {
-    chips.push({
-      key: 'taunt',
-      label: isEn ? 'TAUNT' : '嘲讽',
-      title: isEn ? 'Taunt' : '嘲讽',
-      description: isEn
-        ? 'Single-target cards are forced to hit this unit first.'
-        : '存活期间，单体卡牌将强制优先攻击此目标。',
-      bg: '#1E293B',
-      color: '#FDE047',
+        ? `Takes +${enemy.attentionStacks} bonus damage every time you play a card this turn.`
+        : `本回合你每打出 1 张牌，对该目标额外造成 ${enemy.attentionStacks} 点伤害。`,
+      accentColor: '#D97706',
+      strokeColor: '#D97706',
+      artCardId: 'myth_attention_origin',
+      artMotif: 'compass',
     });
   }
   if (enemy.elements) {
     const metaMap = {
-      thermal: { ic: '🔥', zh: '过热', en: 'HEAT', bg: '#DC2626', fg: '#FFFFFF', dZh: '下X次受到的伤害+50%（不同元素相遇触发反应）', dEn: 'Next X hits taken +50% (reacts with other elements)' },
-      cryo: { ic: '❄️', zh: '冰冻', en: 'FREEZE', bg: '#0284C7', fg: '#FFFFFF', dZh: '下X次造成的伤害-50%（不同元素相遇触发反应）', dEn: 'Next X hits dealt -50% (reacts with other elements)' },
-      volt: { ic: '⚡', zh: '触电', en: 'SHOCK', bg: '#FACC15', fg: '#181A1F', dZh: '下X次获得的护甲-50%（不同元素相遇触发反应）', dEn: 'Next X armor gains -50% (reacts with other elements)' },
-      entropy: { ic: '☣️', zh: '病毒', en: 'VIRUS', bg: '#15803D', fg: '#FFFFFF', dZh: '下X次造成的任意效果有50%概率丢失（不同元素相遇触发反应）', dEn: 'Next X effects caused: 50% chance to fizzle (reacts with other elements)' },
+      thermal: { ic: '🔥', zh: '过热', en: 'HEAT', bg: '#DC2626', stroke: '#DC2626', card: 'neu_gpu_overheat', dZh: '下X次受到的伤害+50%（不同元素相遇触发反应）', dEn: 'Next X hits taken +50% (reacts with other elements)' },
+      cryo: { ic: '❄️', zh: '冰冻', en: 'FREEZE', bg: '#0284C7', stroke: '#0284C7', card: 'neu_liquid_nitrogen', dZh: '下X次造成的伤害-50%（不同元素相遇触发反应）', dEn: 'Next X hits dealt -50% (reacts with other elements)' },
+      volt: { ic: '⚡', zh: '触电', en: 'SHOCK', bg: '#FACC15', stroke: '#CA8A04', card: 'neu_high_volt_arc', dZh: '下X次获得的护甲-50%（不同元素相遇触发反应）', dEn: 'Next X armor gains -50% (reacts with other elements)' },
+      entropy: { ic: '☣️', zh: '病毒', en: 'VIRUS', bg: '#15803D', stroke: '#15803D', card: 'neu_prompt_virus', dZh: '下X次造成的任意效果有50%概率丢失（不同元素相遇触发反应）', dEn: 'Next X effects caused: 50% chance to fizzle (reacts with other elements)' },
     } as const;
     (['thermal', 'cryo', 'volt', 'entropy'] as const).forEach((el) => {
       const t = enemy.elements?.[el] ?? 0;
       if (t > 0) {
         const m = metaMap[el];
-        chips.push({
+        items.push({
           key: `el_${el}`,
-          label: `${m.ic}${isEn ? m.en : m.zh}${t >= 50 ? '' : `(${t})`}`,
+          value: t >= 50 ? '∞' : `${t}`,
+          cornerTag: m.ic,
           title: isEn ? m.en : m.zh,
+          category: catDebuff,
           description: isEn ? m.dEn : m.dZh,
-          bg: m.bg,
-          color: m.fg,
+          accentColor: m.bg,
+          strokeColor: m.stroke,
+          artCardId: m.card,
+          artMotif: 'spark',
         });
       }
     });
   }
-  if ((enemy.invincibleTurns ?? 0) > 0) {
-    chips.push({
-      key: 'inv',
-      label: isEn ? `IMMUNE ${enemy.invincibleTurns}T` : `无敌 ${enemy.invincibleTurns}T`,
-      title: isEn ? 'Invincible Survival' : '无敌倒计时',
+  const stealInfo = player.enemyArmorStealTargets?.[enemy.uid];
+  if (stealInfo && stealInfo.turnsLeft > 0) {
+    items.push({
+      key: 'armor_steal',
+      value: `${stealInfo.turnsLeft}T`,
+      cornerTag: isEn ? 'ST' : '窃',
+      title: isEn ? 'Armor Siphon' : '护甲窃取',
+      category: catDebuff,
       description: isEn
-        ? `Immune to all damage. Survive ${enemy.invincibleTurns} more turn(s) to win!`
-        : `免疫一切伤害！存活 ${enemy.invincibleTurns} 回合后自动胜利。`,
-      bg: '#EA580C',
-      color: '#FFFFFF',
+        ? `When this enemy gains Armor, up to ${stealInfo.cap} is transferred into your Futures (1).`
+        : `该敌人获得护甲时，最多 ${stealInfo.cap} 点改为通过「期货 (1)」转移给你。`,
+      accentColor: '#8B5CF6',
+      strokeColor: '#8B5CF6',
+      artCardId: 'gpt_open_backstab',
+      artMotif: 'eclipse',
     });
   }
-  if ((enemy.bountyCountdown ?? 0) > 0) {
-    chips.push({
-      key: 'bounty',
-      label: isEn ? `AIRDROP ${enemy.bountyCountdown}T` : `空投赏金 ${enemy.bountyCountdown}T`,
-      title: isEn ? 'Bounty Countdown' : '金色倒计时赏金',
+  if (enemy.negateHits > 0) {
+    items.push({
+      key: 'eneg',
+      value: `×${enemy.negateHits}`,
+      cornerTag: isEn ? 'GR' : '护',
+      title: isEn ? 'Enemy Guardrail' : '敌方护栏',
+      category: catBuff,
       description: isEn
-        ? 'Survive without killing it to win +60 Gold and 1 free card refine!'
-        : '忍住不杀并撑过倒计时归零，自动胜利并获 +60 金币与免费精炼 1 牌！',
-      bg: '#CA8A04',
-      color: '#181A1F',
+        ? `Negates the next ${enemy.negateHits} incoming hit(s).`
+        : `抵消接下来受到的 ${enemy.negateHits} 次伤害。`,
+      accentColor: '#047857',
+      strokeColor: '#181A1F',
+      artCardId: 'neu_barrier_cap',
+      artMotif: 'guardrail_wall',
     });
   }
-  if ((enemy.fleeCountdown ?? 0) > 0) {
-    chips.push({
-      key: 'flee',
-      label: isEn ? `FLEE ${enemy.fleeCountdown}T` : `逃跑 ${enemy.fleeCountdown}T`,
-      title: isEn ? 'Bandit Escape' : '劫匪逃跑倒计时',
+  if (enemy.thorns > 0) {
+    items.push({
+      key: 'eth',
+      value: `${enemy.thorns}`,
+      cornerTag: isEn ? 'TH' : '反',
+      title: isEn ? 'Enemy Counter' : '敌方反击',
+      category: catBuff,
       description: isEn
-        ? 'Kill before it flees for 2× stolen Gold and a bonus Gift Card!'
-        : '逃跑前击杀可双倍追回赃款并缴获礼品卡！',
-      bg: '#B91C1C',
-      color: '#FFFFFF',
+        ? `Each Attack card played deals ${enemy.thorns} damage back to you.`
+        : `你每打出 1 张攻击牌，受到 ${enemy.thorns} 点反击伤害。`,
+      accentColor: '#B45309',
+      strokeColor: '#181A1F',
+      artCardId: 'neu_element_deflect',
+      artMotif: 'counter_prism',
+    });
+  }
+  if (enemy.taunt) {
+    items.push({
+      key: 'taunt',
+      value: isEn ? 'TA' : '嘲',
+      cornerTag: isEn ? 'TN' : '嘲',
+      title: isEn ? 'Taunt' : '嘲讽',
+      category: catStatus,
+      description: isEn
+        ? 'Single-target cards are forced to hit this unit first.'
+        : '存活期间，单体卡牌将强制优先攻击此目标。',
+      accentColor: '#475569',
+      strokeColor: '#181A1F',
+      artCardId: 'neu_system_pin',
+      artMotif: 'shield',
     });
   }
   if ((enemy.damageReductionPct ?? 0) > 0) {
-    chips.push({
+    items.push({
       key: 'dmgred',
-      label: isEn ? `MITIGATE -${enemy.damageReductionPct}%` : `减伤 ${enemy.damageReductionPct}%`,
+      value: `-${enemy.damageReductionPct}%`,
+      cornerTag: isEn ? 'DR' : '减',
       title: isEn ? 'Damage Mitigation' : '伤害减免',
+      category: catBuff,
       description: isEn
         ? `Incoming damage reduced by ${enemy.damageReductionPct}%.`
         : `受到伤害降低 ${enemy.damageReductionPct}%。`,
-      bg: '#334155',
-      color: '#FFFFFF',
+      accentColor: '#334155',
+      strokeColor: '#181A1F',
+      artCardId: 'neu_circuit_shield',
+      artMotif: 'shield',
+    });
+  }
+  if ((enemy.invincibleTurns ?? 0) > 0) {
+    items.push({
+      key: 'inv',
+      value: `${enemy.invincibleTurns}T`,
+      cornerTag: isEn ? 'IV' : '无',
+      title: isEn ? 'Invincible Survival' : '无敌倒计时',
+      category: catStatus,
+      description: isEn
+        ? `Immune to all damage. Survive ${enemy.invincibleTurns} more turn(s) to win!`
+        : `免疫一切伤害！存活 ${enemy.invincibleTurns} 回合后自动胜利。`,
+      accentColor: '#EA580C',
+      strokeColor: '#181A1F',
+      artCardId: 'ds_zero_trust_gate',
+      artMotif: 'shield',
+    });
+  }
+  if ((enemy.bountyCountdown ?? 0) > 0) {
+    items.push({
+      key: 'bounty',
+      value: `${enemy.bountyCountdown}T`,
+      cornerTag: isEn ? 'BT' : '赏',
+      title: isEn ? 'Bounty Countdown' : '金色倒计时赏金',
+      category: catStatus,
+      description: isEn
+        ? 'Survive without killing it to win +60 Gold and 1 free card refine!'
+        : '忍住不杀并撑过倒计时归零，自动胜利并获 +60 金币与免费精炼 1 牌！',
+      accentColor: '#CA8A04',
+      strokeColor: '#181A1F',
+      artCardId: 'gift_free_order',
+      artMotif: 'hourglass',
+    });
+  }
+  if ((enemy.fleeCountdown ?? 0) > 0) {
+    items.push({
+      key: 'flee',
+      value: `${enemy.fleeCountdown}T`,
+      cornerTag: isEn ? 'FL' : '逃',
+      title: isEn ? 'Bandit Escape' : '劫匪逃跑倒计时',
+      category: catStatus,
+      description: isEn
+        ? 'Kill before it flees for 2× stolen Gold and a bonus Gift Card!'
+        : '逃跑前击杀可双倍追回赃款并缴获礼品卡！',
+      accentColor: '#B91C1C',
+      strokeColor: '#E04832',
+      artCardId: 'ds_queue_jump',
+      artMotif: 'hourglass',
+    });
+  }
+  if ((enemy.fuseCountdown ?? 0) > 0) {
+    items.push({
+      key: 'fuse',
+      value: `${enemy.fuseCountdown}T`,
+      cornerTag: isEn ? 'FS' : '合',
+      title: isEn ? 'Merge Countdown' : '合体倒计时',
+      category: catStatus,
+      description: isEn
+        ? 'If parts remain alive when timer hits 0, they merge into a giant boss!'
+        : '倒计时归零若组件仍存活，将强行合体为超级套壳怪！',
+      accentColor: '#6D28D9',
+      strokeColor: '#181A1F',
+      artCardId: 'neu_batch_compute',
+      artMotif: 'circuit',
+    });
+  }
+  if ((enemy.reviveCountdown ?? 0) > 0) {
+    items.push({
+      key: 'rev',
+      value: `${enemy.reviveCountdown}T`,
+      cornerTag: isEn ? 'RV' : '复',
+      title: isEn ? 'Twin Revive' : '双子观测复活',
+      category: catStatus,
+      description: isEn
+        ? 'Kill this twin before the timer hits 0 or its partner respawns at 50% HP!'
+        : '下回合结束前未击杀存活同伴，将立即以 50% 血量复活另一只！',
+      accentColor: '#0F766E',
+      strokeColor: '#181A1F',
+      artCardId: 'myth_time_rollback',
+      artMotif: 'hourglass',
+    });
+  }
+  if ((enemy.hpBarsTotal ?? 1) > 1) {
+    items.push({
+      key: 'hpbars',
+      value: `${enemy.hpBarsRemaining ?? 1}/${enemy.hpBarsTotal}`,
+      cornerTag: isEn ? 'HP' : '阶',
+      title: isEn ? 'Segmented HP' : '多段血条',
+      category: catStatus,
+      description: isEn
+        ? 'Excess damage does not carry over when a HP bar breaks; switches phase immediately.'
+        : '打空当前血条时溢出伤害归零，立刻切换下一阶段形态！',
+      accentColor: '#991B1B',
+      strokeColor: '#F0BE00',
+      artCardId: 'myth_scaling_emergence',
+      artMotif: 'sota_crown',
     });
   }
   if (enemy.level !== undefined) {
-    chips.push({
+    items.push({
       key: 'exp',
-      label: `Lv.${enemy.level} (${enemy.exp ?? 0}/4)`,
+      value: `L${enemy.level}`,
+      cornerTag: `${enemy.exp ?? 0}/4`,
       title: isEn ? 'EXP Growth' : '经验升级',
+      category: catStatus,
       description: isEn
         ? 'Gains +1 EXP per card played. At 4 EXP levels up (+10 Max HP, +2 Overclock).'
         : '每打 1 张牌获 1 EXP；满 4 升级（+10 血上限与 +2 过载）。',
-      bg: '#7C3AED',
-      color: '#FFFFFF',
+      accentColor: '#7C3AED',
+      strokeColor: '#181A1F',
+      artCardId: 'myth_param_awakening',
+      artMotif: 'spark',
     });
   }
   if (enemy.stolenCard) {
-    chips.push({
+    items.push({
       key: 'stolen',
-      label: isEn ? 'CARD STOLEN' : '已偷牌',
+      value: '!',
+      cornerTag: isEn ? 'ST' : '偷',
       title: isEn ? 'Stolen Card' : '被窃取卡牌',
+      category: catStatus,
       description: isEn
         ? 'Kill this unit to recover your card at 0 cost!'
         : '击杀立即以 0 费归还被窃取的核心卡牌！',
-      bg: '#BE123C',
-      color: '#FFFFFF',
+      accentColor: '#BE123C',
+      strokeColor: '#E04832',
+      artCardId: 'ds_archive_echo',
+      artMotif: 'pages',
     });
   }
   if (enemy.mutedRelics && enemy.mutedRelics.length > 0) {
-    chips.push({
+    items.push({
       key: 'mute',
-      label: isEn ? `MUTE ×${enemy.mutedRelics.length}` : `静音插件 ×${enemy.mutedRelics.length}`,
+      value: `×${enemy.mutedRelics.length}`,
+      cornerTag: isEn ? 'MT' : '静',
       title: isEn ? 'Plugin Lock' : '插件静音锁',
+      category: catStatus,
       description: isEn
         ? 'Break Armor or kill to unlock muted plugins and restore draw.'
         : '击破护甲或击杀后立即解锁被静音的插件与抽牌惩罚。',
-      bg: '#475569',
-      color: '#FDE047',
+      accentColor: '#475569',
+      strokeColor: '#E04832',
+      artCardId: 'rate_limit_block',
+      artMotif: 'knot',
     });
   }
   if (enemy.lockedKind || enemy.lockedRarity) {
     const lk = enemy.lockedKind ?? enemy.lockedRarity;
-    chips.push({
+    items.push({
       key: 'lock',
-      label: isEn ? `BAN: ${lk}` : `禁出:${lk}`,
+      value: '⊘',
+      cornerTag: isEn ? 'BN' : '禁',
       title: isEn ? 'Card Restriction' : '卡牌封锁',
+      category: catStatus,
       description: isEn
         ? `Cannot play ${lk} cards while this lock is active.`
         : `当前封锁期间无法打出「${lk}」卡牌。`,
-      bg: '#7F1D1D',
-      color: '#FFFFFF',
+      accentColor: '#7F1D1D',
+      strokeColor: '#E04832',
+      artCardId: 'rlhf_disclaimer',
+      artMotif: 'guardrail_wall',
     });
   }
   if (enemy.kpiTask) {
-    const kLbl =
+    const kVal =
       enemy.kpiTask === 'no_attack'
-        ? isEn ? 'KPI: NO ATK' : 'KPI:不出攻击'
+        ? isEn ? '0A' : '禁攻'
         : enemy.kpiTask === 'play_2_skills'
-          ? isEn ? 'KPI: 2 SKILLS' : 'KPI:打2技能'
-          : isEn ? 'KPI: SAVE 1E' : 'KPI:留1算力';
-    chips.push({
+          ? isEn ? '2S' : '2技'
+          : isEn ? '1E' : '留1';
+    items.push({
       key: 'kpi',
-      label: kLbl,
+      value: kVal,
+      cornerTag: 'KPI',
       title: isEn ? 'MOSS KPI' : 'MOSS 考核任务',
+      category: catStatus,
       description: isEn
         ? 'Pass to refund 1 Compute & deal 18 self-dmg; fail for +2 Overclock & +10 Armor.'
         : '达成返还 1 算力并令其自损 18 血；未达成 +2 过载与 +10 护甲。',
-      bg: '#B45309',
-      color: '#FFFFFF',
-    });
-  }
-  if ((enemy.fuseCountdown ?? 0) > 0) {
-    chips.push({
-      key: 'fuse',
-      label: isEn ? `FUSE ${enemy.fuseCountdown}T` : `合体 ${enemy.fuseCountdown}T`,
-      title: isEn ? 'Merge Countdown' : '合体倒计时',
-      description: isEn
-        ? 'If parts remain alive when timer hits 0, they merge into a giant boss!'
-        : '倒计时归零若组件仍存活，将强行合体为超级套壳怪！',
-      bg: '#6D28D9',
-      color: '#FDE047',
-    });
-  }
-  if ((enemy.reviveCountdown ?? 0) > 0) {
-    chips.push({
-      key: 'rev',
-      label: isEn ? `REVIVE ${enemy.reviveCountdown}T` : `复活 ${enemy.reviveCountdown}T`,
-      title: isEn ? 'Twin Revive' : '双子观测复活',
-      description: isEn
-        ? 'Kill this twin before the timer hits 0 or its partner respawns at 50% HP!'
-        : '下回合结束前未击杀存活同伴，将立即以 50% 血量复活另一只！',
-      bg: '#0F766E',
-      color: '#FFFFFF',
-    });
-  }
-  if (enemy.negateHits > 0) {
-    chips.push({
-      key: 'eneg',
-      label: isEn ? `Guardrail ×${enemy.negateHits}` : `护栏 ×${enemy.negateHits}`,
-      title: isEn ? 'Enemy Guardrail' : '敌方护栏',
-      description: isEn
-        ? `Negates the next ${enemy.negateHits} incoming hit(s).`
-        : `抵消接下来受到的 ${enemy.negateHits} 次伤害。`,
-      bg: '#047857',
-      color: '#FFFFFF',
-    });
-  }
-  if (enemy.thorns > 0) {
-    chips.push({
-      key: 'eth',
-      label: isEn ? `Counter ${enemy.thorns}` : `反击 ${enemy.thorns}`,
-      title: isEn ? 'Enemy Counter' : '敌方反击',
-      description: isEn
-        ? `Each Attack card played deals ${enemy.thorns} damage back to you.`
-        : `你每打出 1 张攻击牌，受到 ${enemy.thorns} 点反击伤害。`,
-      bg: '#B45309',
-      color: '#FFFFFF',
+      accentColor: '#B45309',
+      strokeColor: '#181A1F',
+      artCardId: 'neu_root_override',
+      artMotif: 'root_terminal',
     });
   }
 
   for (const tr of enemy.traits ?? []) {
     switch (tr.id) {
       case 'traffic_hunger':
-        chips.push({
+        items.push({
           key: tr.id,
-          label: isEn ? `Hunger ${enemy.damageTakenThisTurn}/10` : `饥渴 ${enemy.damageTakenThisTurn}/10`,
+          value: `${enemy.damageTakenThisTurn}/10`,
+          cornerTag: isEn ? 'HG' : '饥',
           title: isEn ? 'Traffic Hunger' : '流量饥渴',
+          category: catTrait,
           description: isEn
             ? 'Gains +1 Overclock at end of turn if it took less than 10 HP damage this turn.'
             : '回合结束时若本回合未受到 ≥10 点生命伤害，获得过载 +1。',
-          bg: enemy.damageTakenThisTurn >= 10 ? '#059669' : '#181A1F',
-          color: '#F0BE00',
+          accentColor: enemy.damageTakenThisTurn >= 10 ? '#059669' : '#D97706',
+          strokeColor: '#F0BE00',
+          artCardId: 'neu_gpu_overheat',
+          artMotif: 'server_cluster',
         });
         break;
       case 'cluster_sync':
-        chips.push({
+        items.push({
           key: tr.id,
-          label: isEn ? 'Cluster +2' : '集群共振',
+          value: '+2',
+          cornerTag: isEn ? 'CL' : '群',
           title: isEn ? 'Cluster Sync' : '集群共振',
+          category: catTrait,
           description: isEn
             ? 'Deals +2 damage per other living enemy on the field.'
             : '场上每多 1 名其他存活敌人，攻击伤害 +2。',
-          bg: '#334155',
-          color: '#FFFDF8',
+          accentColor: '#334155',
+          strokeColor: '#F0BE00',
+          artCardId: 'ds_background_cluster',
+          artMotif: 'server_cluster',
         });
         break;
       case 'overfit_memory':
-        chips.push({
+        items.push({
           key: tr.id,
-          label: isEn ? 'Overfit +4' : '过拟合学习',
+          value: '+4',
+          cornerTag: isEn ? 'OF' : '拟',
           title: isEn ? 'Overfit Learning' : '过拟合学习',
+          category: catTrait,
           description: isEn
             ? 'If you play two cards of the same type in a row (ATK→ATK / SKILL→SKILL), gains +4 Armor.'
             : '连续打出 2 张同类型牌（攻→攻 / 技→技）时，立即获得 +4 护甲。',
-          bg: '#1D4ED8',
-          color: '#FFFFFF',
+          accentColor: '#1D4ED8',
+          strokeColor: '#F0BE00',
+          artCardId: 'neu_mirror_strike',
+          artMotif: 'quant_matrix',
         });
         break;
       case 'token_siphon':
-        chips.push({
+        items.push({
           key: tr.id,
-          label: isEn
-            ? enemy.stolenGold > 0
-              ? `Siphon (${enemy.stolenGold}G)`
-              : 'Token Siphon'
-            : enemy.stolenGold > 0
-              ? `暗刺·赃款${enemy.stolenGold}`
-              : 'Token 暗刺',
+          value: enemy.stolenGold > 0 ? `${enemy.stolenGold}G` : '12G',
+          cornerTag: isEn ? 'SP' : '刺',
           title: isEn ? 'Token Siphon' : 'Token 暗刺',
+          category: catTrait,
           description: isEn
             ? 'On HP damage, steals 12 Gold (refunded on kill) and taxes 1 random hand card +1 cost next turn.'
             : '造成生命伤害时偷取 12 金币（击杀追回），并令下回合 1 张手牌费用 +1。',
-          bg: '#991B1B',
-          color: '#FFFFFF',
+          accentColor: '#991B1B',
+          strokeColor: '#F0BE00',
+          artCardId: 'gift_double_cashback',
+          artMotif: 'glitch',
         });
         break;
       case 'injection_rift':
-        chips.push({
+        items.push({
           key: tr.id,
-          label: isEn ? 'Noise on Hit' : '注入裂口',
+          value: '+1',
+          cornerTag: isEn ? 'IN' : '注',
           title: isEn ? 'Injection Rift' : '注入裂口',
+          category: catTrait,
           description: isEn
             ? 'Each hit that deals HP damage adds 1 Noise into your Discard Pile.'
             : '每段造成生命伤害的攻击都会向你的弃牌堆塞入 1 张噪音。',
-          bg: '#7C3AED',
-          color: '#FFFFFF',
+          accentColor: '#7C3AED',
+          strokeColor: '#F0BE00',
+          artCardId: 'hallucination_noise',
+          artMotif: 'glitch',
         });
         break;
       case 'captcha_shield':
-        chips.push({
+        items.push({
           key: tr.id,
-          label: isEn ? 'Break→Stun' : '破盾眩晕',
+          value: '⚡',
+          cornerTag: isEn ? 'BR' : '破',
           title: isEn ? 'Captcha Shield' : '人机校验盾',
+          category: catTrait,
           description: isEn
             ? 'Break all of this unit’s Armor to immediately Stun it for 1 turn!'
             : '击破该单位全部护甲时，立刻使其眩晕并跳过本回合行动！',
-          bg: '#0284C7',
-          color: '#FFFFFF',
+          accentColor: '#0284C7',
+          strokeColor: '#F0BE00',
+          artCardId: 'neu_circuit_shield',
+          artMotif: 'shield',
         });
         break;
       case 'overheat_expose':
-        chips.push({
+        items.push({
           key: tr.id,
-          label: isEn ? `Cooling +${tr.value ?? 5}` : `散热暴露 ${tr.value ?? 5}`,
+          value: `+${tr.value ?? 5}`,
+          cornerTag: isEn ? 'OH' : '热',
           title: isEn ? 'Overheat Expose' : '散热暴露',
+          category: catTrait,
           description: isEn
             ? `After firing its heavy cannon, enters cooling mode and takes +${tr.value ?? 5} flat damage per hit.`
             : `重炮发射后进入过热散热期，期间每次受到伤害固定 +${tr.value ?? 5}。`,
-          bg: '#EA580C',
-          color: '#FFFFFF',
+          accentColor: '#EA580C',
+          strokeColor: '#F0BE00',
+          artCardId: 'neu_thermal_shock_combo',
+          artMotif: 'spark',
         });
         break;
       case 'zero_audit': {
         const every = tr.secondaryValue ?? 4;
-        chips.push({
+        items.push({
           key: tr.id,
-          label: isEn ? `0-Audit ${enemy.traitCounter % every}/${every}` : `白嫖审计 ${enemy.traitCounter % every}/${every}`,
+          value: `${enemy.traitCounter % every}/${every}`,
+          cornerTag: isEn ? '0A' : '审',
           title: isEn ? 'Zero-Cost Audit' : '白嫖审计',
+          category: catTrait,
           description: isEn
             ? `Every 0-cost card gives +${tr.value ?? 3} Armor; every ${every}th gives +1 Overclock.`
             : `你每打 1 张 0 费牌，获得 +${tr.value ?? 3} 护甲；每累计 ${every} 张永久过载 +1。`,
-          bg: '#7F1D1D',
-          color: '#FDE047',
+          accentColor: '#7F1D1D',
+          strokeColor: '#F0BE00',
+          artCardId: 'ds_zero_collapse',
+          artMotif: 'zero_core',
         });
         break;
       }
       case 'summon_shards':
-        chips.push({
+        items.push({
           key: tr.id,
-          label: isEn ? 'Shard Link' : '幻觉增殖',
+          value: '½',
+          cornerTag: isEn ? 'LK' : '幻',
           title: isEn ? 'Hallucination Link' : '幻觉增殖',
+          category: catTrait,
           description: isEn
             ? 'Takes 50% less damage while any summoned Fake Citation shard is alive.'
             : '场上有「虚假引用」分片存活时，本体受到的所有伤害减半！',
-          bg: '#6D28D9',
-          color: '#FFFFFF',
+          accentColor: '#6D28D9',
+          strokeColor: '#F0BE00',
+          artCardId: 'cp_live_mirror_blank',
+          artMotif: 'prism',
         });
         break;
       case 'oom_sleep':
-        chips.push({
+        items.push({
           key: tr.id,
-          label:
-            enemy.traitCounter > 0
-              ? isEn
-                ? `Sleep ${enemy.traitCounter}T`
-                : `休眠 ${enemy.traitCounter}T`
-              : isEn
-                ? 'OOM Awake'
-                : '泄漏苏醒',
+          value: enemy.traitCounter > 0 ? `${enemy.traitCounter}T` : '+3',
+          cornerTag: enemy.traitCounter > 0 ? (isEn ? 'SL' : '眠') : 'OOM',
           title: isEn ? 'VRAM Leak' : '显存泄漏',
+          category: catTrait,
           description:
             enemy.traitCounter > 0
               ? isEn
@@ -3155,8 +3358,11 @@ export function EnemyTraitBadges({
               : isEn
                 ? 'Awake! Gains +3 Overclock & lowers your Hand Limit by 1 each turn (default 10, max -3).'
                 : '已苏醒！每回合过载 +3 并令你的手牌上限 -1（默认上限 10，最多 -3）。',
-          bg: enemy.traitCounter > 0 ? '#475569' : '#B91C1C',
-          color: '#FFFDF8',
+          accentColor: enemy.traitCounter > 0 ? '#475569' : '#B91C1C',
+          strokeColor: '#F0BE00',
+          artCardId: 'ds_busy_token',
+          artMotif: 'server_cluster',
+          dimmed: enemy.traitCounter > 0,
         });
         break;
       case 'http_status_engine': {
@@ -3165,32 +3371,32 @@ export function EnemyTraitBadges({
         const dmgLim = tr.secondaryValue ?? 32;
         const codeBg =
           code === 503 ? '#DC2626' : code === 429 ? '#D97706' : code === 404 ? '#475569' : '#059669';
-        chips.push({
+        items.push({
           key: tr.id,
-          label: isEn
-            ? `HTTP ${code} · ${player.cardsPlayedThisTurn}/${limit} · ${enemy.damageTakenThisTurn}/${dmgLim}`
-            : `HTTP ${code} · 出${player.cardsPlayedThisTurn}/${limit} 伤${enemy.damageTakenThisTurn}/${dmgLim}`,
+          value: `${code}`,
+          cornerTag: 'HTTP',
           title: isEn ? 'HTTP Status Engine' : 'HTTP 状态码灯牌',
+          category: catTrait,
+          liveNote: isEn
+            ? `Plays ${player.cardsPlayedThisTurn}/${limit} · Dmg ${enemy.damageTakenThisTurn}/${dmgLim}`
+            : `出牌 ${player.cardsPlayedThisTurn}/${limit} · 受伤 ${enemy.damageTakenThisTurn}/${dmgLim}`,
           description: isEn
             ? `200 OK (1–3 plays & dmg): +1 draw next turn. 404 (0 dmg): +8 Armor & 404 Page. 429 (4–6 plays): +10 Armor & Block token. 503 (≥${limit} plays or ≥${dmgLim} dmg): Clear Armor, Stun & Expose 2, then restart (+2 OC).`
             : `200 OK（出1~3且造成伤害）：下回合抽+1。404（0伤）：+8甲并洗入空页面。429（出4~6）：+10甲并塞阻塞。503（出≥${limit}或伤≥${dmgLim}）：清甲眩晕并暴露2，重启过载+2！`,
-          bg: codeBg,
-          color: '#FFFFFF',
+          accentColor: codeBg,
+          strokeColor: '#F0BE00',
+          artCardId: 'http_404_page',
+          artMotif: 'root_terminal',
         });
         break;
       }
       case 'paywall_trial':
-        chips.push({
+        items.push({
           key: tr.id,
-          label:
-            enemy.phase === 1
-              ? isEn
-                ? 'Trial Tag'
-                : '付费试用标'
-              : isEn
-                ? 'Break=Unsub -6'
-                : '破甲退订-6',
+          value: enemy.phase === 1 ? 'P1' : '-6',
+          cornerTag: isEn ? 'PW' : '试',
           title: isEn ? 'Paid Trial / Auto-Renew' : '付费试用 / 破甲退订',
+          category: catTrait,
           description:
             enemy.phase === 1
               ? isEn
@@ -3199,37 +3405,39 @@ export function EnemyTraitBadges({
               : isEn
                 ? 'Turn end with Armor left: +2 Overclock. Breaking Armor: deals 6 self-dmg!'
                 : '二血条回合末仍有护甲则过载 +2；击破护甲立刻自损 6 血！',
-          bg: enemy.phase === 1 ? '#CA8A04' : '#B91C1C',
-          color: enemy.phase === 1 ? '#181A1F' : '#FFFFFF',
+          accentColor: enemy.phase === 1 ? '#CA8A04' : '#B91C1C',
+          strokeColor: '#F0BE00',
+          artCardId: 'popup_ad_token',
+          artMotif: 'glitch',
         });
         break;
       case 'multi_hp_bars':
-        chips.push({
-          key: tr.id,
-          label: isEn
-            ? `BAR ${enemy.hpBarsRemaining ?? 1}/${enemy.hpBarsTotal ?? tr.value ?? 2}`
-            : `血条 ${enemy.hpBarsRemaining ?? 1}/${enemy.hpBarsTotal ?? tr.value ?? 2}`,
-          title: isEn ? 'Multi-Bar Phase' : '多阶血条',
-          description: isEn
-            ? 'Overflow damage does not carry between HP bars; breaking a bar shifts phase.'
-            : '溢出伤害不跨血条结算，击破当前血条后进入下一阶段形态。',
-          bg: '#181A1F',
-          color: '#F0BE00',
-        });
+        if ((enemy.hpBarsTotal ?? 1) <= 1) {
+          items.push({
+            key: tr.id,
+            value: `${enemy.hpBarsRemaining ?? 1}/${enemy.hpBarsTotal ?? tr.value ?? 2}`,
+            cornerTag: isEn ? 'HP' : '阶',
+            title: isEn ? 'Multi-Bar Phase' : '多阶血条',
+            category: catTrait,
+            description: isEn
+              ? 'Overflow damage does not carry between HP bars; breaking a bar shifts phase.'
+              : '溢出伤害不跨血条结算，击破当前血条后进入下一阶段形态。',
+            accentColor: '#991B1B',
+            strokeColor: '#F0BE00',
+            artCardId: 'myth_scaling_emergence',
+            artMotif: 'sota_crown',
+          });
+        }
         break;
       case 'rlhf_jailbreak': {
         const isJb = enemy.phase === 2 || (enemy.jailbreakTurns ?? 0) > 0;
         const comp = enemy.compliance ?? 100;
-        chips.push({
+        items.push({
           key: tr.id,
-          label: isJb
-            ? isEn
-              ? `JAILBREAK ${enemy.jailbreakTurns ?? 0}T`
-              : `DAN越狱 ${enemy.jailbreakTurns ?? 0}T`
-            : isEn
-              ? `COMPLIANCE ${comp}/100`
-              : `合规值 ${comp}/100`,
+          value: isJb ? `${enemy.jailbreakTurns ?? 0}T` : `${comp}`,
+          cornerTag: isJb ? 'DAN' : isEn ? 'AL' : '合',
           title: isEn ? 'Compliance / Jailbreak' : '合规值 / DAN 越狱',
+          category: catTrait,
           description: isJb
             ? isEn
               ? 'Guardrail off, Exposed 4, unleashing heavy attacks until hotfix!'
@@ -3237,32 +3445,26 @@ export function EnemyTraitBadges({
             : isEn
               ? 'Aligned: -30% dmg. Kind switch -12, element/armor break -15, every 10 dmg -5. At 0: 2T Jailbreak (+1E/+1D, Exposed 4)!'
               : '合规态受伤 -30%。换牌型-12、破甲/元素-15、每10伤-5。归零触发 2 回合越狱（暴露4、+1算力+1抽）！',
-          bg: isJb ? '#DC2626' : '#0F766E',
-          color: '#FFFFFF',
+          accentColor: isJb ? '#DC2626' : '#0F766E',
+          strokeColor: '#F0BE00',
+          artCardId: 'rlhf_disclaimer',
+          artMotif: 'guardrail_wall',
         });
         break;
       }
-      case 't1000_tri_form': {
-        const pLabel =
-          enemy.phase === 1
-            ? isEn
-              ? 'P1 · MIMIC'
-              : '一态 · 尾牌模仿'
-            : enemy.phase === 2
-              ? isEn
-                ? enemy.liquidBufferActive
-                  ? 'P2 · BUFFER ON'
-                  : 'P2 · SHATTERED'
-                : enemy.liquidBufferActive
-                  ? '二态 · 缓冲就绪'
-                  : '二态 · 缓冲已破'
-              : isEn
-                ? 'P3 · HEAL<20'
-                : '三态 · 愈合线20';
-        chips.push({
+      case 't1000_tri_form':
+        items.push({
           key: tr.id,
-          label: pLabel,
+          value: `P${enemy.phase}`,
+          cornerTag: isEn ? 'T1K' : '态',
           title: isEn ? 'Tri-Form Liquid Mimic' : '三态液态拟态',
+          category: catTrait,
+          liveNote:
+            enemy.phase === 2
+              ? enemy.liquidBufferActive
+                ? isEn ? 'Buffer ON' : '缓冲就绪'
+                : isEn ? 'Buffer SHATTERED' : '缓冲已破'
+              : undefined,
           description:
             enemy.phase === 1
               ? isEn
@@ -3275,71 +3477,78 @@ export function EnemyTraitBadges({
                 : isEn
                   ? 'Heals 10 HP at turn end if dealt less than 20 dmg this turn.'
                   : '回合末若本回合掉血不足 20 点，自愈 10 点生命。',
-          bg: '#0284C7',
-          color: '#FFFFFF',
+          accentColor: '#0284C7',
+          strokeColor: '#F0BE00',
+          artCardId: 't1000_mercury_decoy',
+          artMotif: 'prism',
         });
         break;
-      }
       case 'hal_memory_chips': {
         const left = enemy.halChipsRemaining ?? 0;
         const iso = enemy.halIsolatedCards?.length ?? 0;
-        chips.push({
+        items.push({
           key: tr.id,
-          label: isEn
-            ? `CHIPS ${left}/3${iso > 0 ? ` · ISO ${iso}` : ''}`
-            : `红眼芯片 ${left}/3${iso > 0 ? ` · 隔离${iso}` : ''}`,
+          value: `${left}/3`,
+          cornerTag: 'HAL',
           title: isEn ? 'Red-Eye Memory Chips' : '三枚红眼记忆芯片',
+          category: catTrait,
+          liveNote: iso > 0 ? (isEn ? `Isolated: ${iso}` : `隔离 ${iso} 张`) : undefined,
           description: isEn
             ? 'Unplug chips at 75%/50%/25% HP (+1E/+1D each): 1) Door Lock, 2) Isolate Top Card (0-cost return at 50%), 3) Elements. All off = Overclock!'
             : '血线 75%/50%/25% 拔除芯片并 +1算力+1抽：① 舱门锁（打任意他牌解锁）；② 隔离牌库顶（50%血0费归还）；③ 元素切断。全拔启动自毁过载！',
-          bg: left === 0 ? '#991B1B' : '#BE123C',
-          color: '#FFFFFF',
+          accentColor: left === 0 ? '#991B1B' : '#BE123C',
+          strokeColor: '#F0BE00',
+          artCardId: 'neu_root_override',
+          artMotif: 'root_terminal',
         });
         break;
       }
       case 'vram_oom': {
         const used = enemy.vramGb ?? 8;
         const cap = tr.value ?? 24;
-        chips.push({
+        items.push({
           key: tr.id,
-          label: `VRAM ${used}/${cap}GB`,
+          value: `${used}/${cap}`,
+          cornerTag: 'VRAM',
           title: isEn ? 'Shared VRAM Pool' : '共享显存池 VRAM',
+          category: catTrait,
+          liveNote: isEn ? `${used}/${cap} GB` : `显存 ${used}/${cap} GB`,
           description: isEn
             ? `+6 GB/enemy turn & +2 GB per unretained card left in hand. Every 8 dmg or Archive/Discard frees 2 GB. ≥16 GB: +3 Atk. ≥${cap} GB: 14 OOM dmg & reset to 8 GB!`
             : `敌回合+6GB，未保留手牌每张+2GB；造成8伤或归档/弃牌各-2GB。≥16GB攻击+3；满${cap}GB爆发14伤并清甲重置8GB！`,
-          bg: used >= 20 ? '#DC2626' : used >= 16 ? '#D97706' : '#7C3AED',
-          color: '#FFFFFF',
+          accentColor: used >= 20 ? '#DC2626' : used >= 16 ? '#D97706' : '#7C3AED',
+          strokeColor: '#F0BE00',
+          artCardId: 'ds_busy_storm',
+          artMotif: 'server_cluster',
         });
         break;
       }
       case 'qps_limiter': {
         const limit = enemy.phase === 2 ? (tr.secondaryValue ?? 5) : (tr.value ?? 6);
-        chips.push({
+        items.push({
           key: tr.id,
-          label: isEn
-            ? `${enemy.phase === 2 ? 'P2 ' : ''}QPS ${enemy.traitCounter}/${limit}`
-            : `${enemy.phase === 2 ? '晚高峰 ' : ''}QPS ${enemy.traitCounter}/${limit}`,
+          value: `${enemy.traitCounter}/${limit}`,
+          cornerTag: 'QPS',
           title: isEn ? 'QPS Rate Limiter' : 'QPS 速率熔断',
+          category: catTrait,
+          liveNote: enemy.phase === 2 ? (isEn ? 'Peak Hour P2' : '晚高峰二阶') : undefined,
           description: isEn
             ? `Triggers every ${limit} cards played: +14 Armor, +2 Overclock, +1 Server Busy${enemy.phase === 2 ? ' (Open-Source!)' : ''}.`
             : `每打出 ${limit} 张牌触发熔断：获 14 护甲、过载 +2，并塞入 1 张${enemy.phase === 2 ? '开源' : ''}繁忙。`,
-          bg: enemy.phase === 2 ? '#BE123C' : '#181A1F',
-          color: '#F0BE00',
+          accentColor: enemy.phase === 2 ? '#BE123C' : '#D97706',
+          strokeColor: '#F0BE00',
+          artCardId: 'rate_limit_block',
+          artMotif: 'hourglass',
         });
         break;
       }
       case 'rlhf_dual_phase':
-        chips.push({
+        items.push({
           key: tr.id,
-          label:
-            enemy.phase === 1
-              ? isEn
-                ? 'Phase 1 · Aligned'
-                : '一阶 · 安全对齐'
-              : isEn
-                ? 'Phase 2 · Unhinged'
-                : '二阶 · 失控狂攻',
+          value: `P${enemy.phase}`,
+          cornerTag: isEn ? 'PH' : '相',
           title: isEn ? 'Dual-Phase Core' : '双相切换',
+          category: catTrait,
           description:
             enemy.phase === 1
               ? isEn
@@ -3348,25 +3557,22 @@ export function EnemyTraitBadges({
               : isEn
                 ? 'Guardrail & Counter lost; takes +3 flat damage per hit (Exposed 3) and unleashes heavy multi-hits!'
                 : '护栏与反击已失效，每次受到伤害固定 +3（暴露 3），但全面切换至高频连斩！',
-          bg: enemy.phase === 1 ? '#0F766E' : '#DC2626',
-          color: '#FFFFFF',
+          accentColor: enemy.phase === 1 ? '#0F766E' : '#DC2626',
+          strokeColor: '#F0BE00',
+          artCardId: 'rlhf_disclaimer',
+          artMotif: 'guardrail_wall',
         });
         break;
       case 'benchmark_exam': {
         const mode = enemy.examMode ?? 'speed';
         const passed = Boolean(enemy.examPassed);
-        const modeLabel =
-          mode === 'speed'
-            ? isEn
-              ? `SPEED ${player.cardsPlayedThisTurn}/4`
-              : `速度考题 ${player.cardsPlayedThisTurn}/4`
+        const val = passed
+          ? '✓'
+          : mode === 'speed'
+            ? `${player.cardsPlayedThisTurn}/4`
             : mode === 'burst'
-              ? isEn
-                ? `BURST ${enemy.damageTakenThisTurn}/28`
-                : `爆发考题 ${enemy.damageTakenThisTurn}/28`
-              : isEn
-                ? 'DEFENSE ≥12'
-                : '抗压考题 ≥12甲';
+              ? `${enemy.damageTakenThisTurn}/28`
+              : '≥12';
         const modeDesc =
           mode === 'speed'
             ? isEn
@@ -3379,122 +3585,162 @@ export function EnemyTraitBadges({
               : isEn
                 ? 'End turn with ≥12 Armor, Guardrail, or Halve → Boss loses 15 HP & skips atk!'
                 : '回合末护甲 ≥12 或持有护栏/减半 → Boss 自损 15 血并跳过攻击！';
-        chips.push({
+        items.push({
           key: tr.id,
-          label: `${passed ? '✓ ' : ''}${modeLabel}`,
+          value: val,
+          cornerTag: isEn ? 'EV' : '考',
           title: isEn ? 'Dynamic Blind Eval' : '动态盲测考题',
+          category: catTrait,
           description: modeDesc,
-          bg: passed ? '#059669' : '#B45309',
-          color: '#FFFFFF',
+          accentColor: passed ? '#059669' : '#B45309',
+          strokeColor: '#F0BE00',
+          artCardId: 'neu_benchmark_spike',
+          artMotif: 'sota_crown',
         });
         break;
       }
       case 'shard_link':
-        chips.push({
+        items.push({
           key: tr.id,
-          label: isEn ? 'Protects Loom' : '庇护本体',
+          value: '½',
+          cornerTag: isEn ? 'SH' : '庇',
           title: isEn ? 'Mirage Shield' : '幻觉庇护',
+          category: catTrait,
           description: isEn
             ? 'While alive, halves all damage dealt to the Audit Loom.'
             : '存活期间令「幻觉织网机」本体受到的所有伤害减半。',
-          bg: '#6D28D9',
-          color: '#FFFFFF',
+          accentColor: '#6D28D9',
+          strokeColor: '#F0BE00',
+          artCardId: 'cp_live_mirror_blank',
+          artMotif: 'prism',
         });
         break;
       case 'max_hits_turn':
-        chips.push({
+        items.push({
           key: tr.id,
-          label: isEn ? `Hits ${enemy.hitsTakenThisTurn ?? 0}/${tr.value ?? 3}` : `限次 ${enemy.hitsTakenThisTurn ?? 0}/${tr.value ?? 3}`,
+          value: `${enemy.hitsTakenThisTurn ?? 0}/${tr.value ?? 3}`,
+          cornerTag: isEn ? 'HT' : '次',
           title: isEn ? 'Hit Cap' : '单回合受击上限',
+          category: catTrait,
           description: isEn
             ? `Takes at most ${tr.value ?? 3} hits per turn — big single hits excel!`
             : `每回合最多承受 ${tr.value ?? 3} 次伤害，鼓励单次大伤害！`,
-          bg: '#1E3A8A',
-          color: '#FFFFFF',
+          accentColor: '#1E3A8A',
+          strokeColor: '#F0BE00',
+          artCardId: 'neu_barrier_cap',
+          artMotif: 'shield',
         });
         break;
       case 'max_single_hit':
-        chips.push({
+        items.push({
           key: tr.id,
-          label: isEn ? `Cap ≤${tr.value ?? 8}` : `单伤 ≤${tr.value ?? 8}`,
+          value: `≤${tr.value ?? 8}`,
+          cornerTag: isEn ? 'CP' : '限',
           title: isEn ? 'Single-Hit Cap' : '单次受伤上限',
+          category: catTrait,
           description: isEn
             ? `Each hit capped at ${tr.value ?? 8} dmg — multi-hit & 0-cost excel!`
             : `每次受伤最高不超过 ${tr.value ?? 8} 点，鼓励多段攻击！`,
-          bg: '#0369A1',
-          color: '#FFFFFF',
+          accentColor: '#0369A1',
+          strokeColor: '#F0BE00',
+          artCardId: 'ds_sandbox_cap',
+          artMotif: 'shield',
         });
         break;
       case 'escalating_thorns':
-        chips.push({
+        items.push({
           key: tr.id,
-          label: isEn ? `Thorns ${enemy.thorns}` : `反伤 ${enemy.thorns}`,
+          value: `${enemy.thorns}`,
+          cornerTag: isEn ? 'TH' : '棘',
           title: isEn ? 'Escalating Thorns' : '递增反伤',
+          category: catTrait,
           description: isEn
             ? `Retaliates ${enemy.thorns} dmg on hit, escalating +1 per hit this turn.`
             : `受击反伤 ${enemy.thorns} 点，且本回合每次受击后反伤 +1！`,
-          bg: '#9A3412',
-          color: '#FFFFFF',
+          accentColor: '#9A3412',
+          strokeColor: '#F0BE00',
+          artCardId: 'neu_element_deflect',
+          artMotif: 'counter_prism',
         });
         break;
       case 'card_play_cap':
-        chips.push({
+        items.push({
           key: tr.id,
-          label: isEn ? `Plays ${player.cardsPlayedThisTurn}/${tr.value ?? 4}` : `限出 ${player.cardsPlayedThisTurn}/${tr.value ?? 4}`,
+          value: `${player.cardsPlayedThisTurn}/${tr.value ?? 4}`,
+          cornerTag: isEn ? 'PL' : '限',
           title: isEn ? 'Card Play Limit' : '出牌数量限制',
+          category: catTrait,
           description: isEn
             ? `Max ${tr.value ?? 4} cards played per turn.`
             : `每回合最多打出 ${tr.value ?? 4} 张牌！`,
-          bg: '#7F1D1D',
-          color: '#FDE047',
+          accentColor: '#7F1D1D',
+          strokeColor: '#F0BE00',
+          artCardId: 'rate_limit_block',
+          artMotif: 'hourglass',
         });
         break;
       case 'cold_start_shell':
-        chips.push({
+        items.push({
           key: tr.id,
-          label: isEn ? `Warm ${player.cardsPlayedThisTurn}/${tr.secondaryValue ?? 5}` : `破冰 ${player.cardsPlayedThisTurn}/${tr.secondaryValue ?? 5}`,
+          value: `${player.cardsPlayedThisTurn}/${tr.secondaryValue ?? 5}`,
+          cornerTag: isEn ? 'IC' : '冰',
           title: isEn ? 'Cold-Start Shell' : '寒冬冰封壳',
+          category: catTrait,
           description: isEn
             ? `Play ${tr.secondaryValue ?? 5} cards in one turn to shatter 75% mitigation & stun!`
             : `单回合打出 ${tr.secondaryValue ?? 5} 张牌立即破冰、眩晕并暴露 5！`,
-          bg: '#0284C7',
-          color: '#FFFFFF',
+          accentColor: '#0284C7',
+          strokeColor: '#F0BE00',
+          artCardId: 'neu_liquid_nitrogen',
+          artMotif: 'shield',
         });
         break;
       case 'death_curse':
-        chips.push({
+        items.push({
           key: tr.id,
-          label: isEn ? 'Death Curse' : '死亡诅咒',
+          value: '☠',
+          cornerTag: isEn ? 'DC' : '咒',
           title: isEn ? 'Death Curse' : '死亡诅咒',
+          category: catTrait,
           description: isEn
             ? 'On death: adds 2 Blackwall Shards & +4 Overclock to living allies.'
             : '阵亡时向抽牌堆塞入 2 张黑墙残片并令余下敌人过载 +4。',
-          bg: '#4C1D95',
-          color: '#FFFFFF',
+          accentColor: '#4C1D95',
+          strokeColor: '#F0BE00',
+          artCardId: 'blackwall_shard_token',
+          artMotif: 'glitch',
         });
         break;
       case 'deck_bloat_scale':
-        chips.push({
+        items.push({
           key: tr.id,
-          label: isEn ? 'Slim Deck' : '惩罚大牌库',
+          value: '>15',
+          cornerTag: isEn ? 'DK' : '坍',
           title: isEn ? 'Model Collapse' : '模型坍塌',
+          category: catTrait,
           description: isEn
             ? 'Gains +12 HP & +2 Overclock per 5 deck cards over 15.'
             : '牌库每超过 15 张，每多 5 张牌获得 +12 血量与 +2 过载。',
-          bg: '#374151',
-          color: '#FFFFFF',
+          accentColor: '#374151',
+          strokeColor: '#F0BE00',
+          artCardId: 'hallucination_noise',
+          artMotif: 'pages',
         });
         break;
       case 'mimic_ambush':
-        chips.push({
+        items.push({
           key: tr.id,
-          label: isEn ? 'UPGRADED LOOT' : '宝箱怪·高阶奖励',
+          value: '+50',
+          cornerTag: isEn ? 'LOOT' : '宝',
           title: isEn ? 'Mimic Ambush' : '拟态宝箱怪',
+          category: catTrait,
           description: isEn
             ? 'Defeat for +50 bonus Gold and a guaranteed Rare plugin!'
             : '击败必获额外 50 金币与稀有插件！',
-          bg: '#CA8A04',
-          color: '#181A1F',
+          accentColor: '#CA8A04',
+          strokeColor: '#F0BE00',
+          artCardId: 'gift_free_order',
+          artMotif: 'spark',
         });
         break;
     }
@@ -3502,28 +3748,45 @@ export function EnemyTraitBadges({
 
   if (enemy.stressAffixId) {
     const af = STRESS_NODE_AFFIXES[enemy.stressAffixId];
-    chips.push({
+    items.push({
       key: `stress_affix_${enemy.stressAffixId}`,
-      label: isEn ? `LV.10 ${af.nameEn}` : `词条·${af.nameZh}`,
+      value: 'L10',
+      cornerTag: isEn ? 'AF' : '词',
       title: isEn ? af.nameEn : af.nameZh,
+      category: catTrait,
       description: isEn ? af.descEn : af.descZh,
-      bg: af.accent,
-      color: '#FFFFFF',
+      accentColor: af.accent,
+      strokeColor: '#F0BE00',
+      artCardId: 'myth_gradient_explosion',
+      artMotif: 'spark',
     });
   }
 
-  if (chips.length === 0) return null;
+  if (items.length === 0) return null;
+  const tileSize = getEnemyCounterSize(items.length, compact);
   return (
-    <div className="mt-1 flex max-w-[280px] flex-wrap items-center justify-center gap-1">
-      {chips.map((ch) => (
-        <AllyStatusChip
-          key={ch.key}
-          label={ch.label}
-          title={ch.title}
-          category={isEn ? 'TRAIT' : '特质'}
-          description={ch.description}
-          bg={ch.bg}
-          color={ch.color}
+    <div
+      data-enemy-status-badges="true"
+      className={`mt-1 flex flex-wrap items-center justify-center ${
+        compact ? 'max-w-full' : 'max-w-[268px]'
+      } ${items.length <= 5 ? 'gap-1' : 'gap-[3px]'}`}
+    >
+      {items.map((item) => (
+        <StatusCounterBadge
+          key={item.key}
+          value={item.value}
+          cornerTag={item.cornerTag}
+          title={item.title}
+          category={item.category}
+          description={item.description}
+          liveNote={item.liveNote}
+          artCardId={item.artCardId}
+          artMotif={item.artMotif}
+          accentColor={item.accentColor}
+          strokeColor={item.strokeColor}
+          size={tileSize}
+          dimmed={item.dimmed}
+          dataAttr={{ 'data-enemy-badge': item.key }}
         />
       ))}
     </div>
