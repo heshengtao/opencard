@@ -1213,11 +1213,13 @@ export function CheckpointScreen({
         ? (MYTHIC_CARDS_BY_PIONEER[cp.pioneerId] ?? []).map((mid) => ({
             uid: mid,
             defId: mid,
-            upgraded: activePickerOptionId === 'f3_open_mythic',
+            upgraded:
+              activePickerOptionId === 'f3_open_mythic' ||
+              activePickerOptionId === 'b3_overfit_zero',
             costDelta: activePickerOptionId === 'b3_overfit_zero' ? -1 : undefined,
             forceInnate: activePickerOptionId === 's3_pretrain_lock',
           }))
-        : spec.kind === 'deck_fork'
+        : spec.kind === 'deck_fork' || spec.kind === 'deck_spirit_stone'
           ? run.deck.filter((c) => getCardDef(c.defId).rarity !== 'mythic')
           : run.deck;
       const clampedMax = Math.min(spec.max, Math.max(1, cards.length));

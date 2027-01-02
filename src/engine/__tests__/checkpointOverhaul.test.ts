@@ -15,6 +15,7 @@ import {
 } from '../run';
 import {
   canPlayCard,
+  canTriggerTenuki,
   endPlayerTurn,
   getCardEffectiveCost,
   getMaxHandSize,
@@ -109,18 +110,22 @@ describe('Checkpoint Overhaul v2.1 — full spec & mechanics suite', () => {
     expect(next.deck.map((c) => c.uid).sort()).toEqual(['s1', 's2']);
   });
 
-  it('f2_merge_conflict never deletes its own granted card & t3_incompleteness locks shop purge + camp prune', () => {
-    const rMerge = chooseCheckpointOption(makeCpRun('f2_merge_conflict'), 'f2_merge_conflict');
+  it('f2_merge_conflict costs Max HP + 60G without deleting cards & t3_incompleteness costs -10 Max HP + locks shop purge + camp prune', () => {
+    const baseMerge = makeCpRun('f2_merge_conflict');
+    const rMerge = chooseCheckpointOption(baseMerge, 'f2_merge_conflict');
     expect(rMerge.deck.some((c) => c.defId === 'ds_local_deploy' && c.upgraded)).toBe(true);
-    expect(rMerge.deck.length).toBe(10 - 2 + 1);
-    expect(rMerge.gold).toBe(45);
+    expect(rMerge.deck.length).toBe(10 + 1);
+    expect(rMerge.maxHp).toBe(baseMerge.maxHp - 6);
+    expect(rMerge.gold).toBe(35);
 
-    const rInc = chooseCheckpointOption(makeCpRun('t3_incompleteness'), 't3_incompleteness', {
+    const baseInc = makeCpRun('t3_incompleteness');
+    const rInc = chooseCheckpointOption(baseInc, 't3_incompleteness', {
       selectedMythicIds: ['myth_zero_shot_god'],
     });
     expect(rInc.deck.some((c) => c.defId === 'myth_zero_shot_god')).toBe(true);
     expect(rInc.relics).toContain('virus_purge_ban');
-    expect(rInc.deck.length).toBe(10 - 2 + 1);
+    expect(rInc.maxHp).toBe(baseInc.maxHp - 10);
+    expect(rInc.deck.length).toBe(10 + 1);
 
     const campRun = { ...rInc, phase: 'camp' as const, campDone: false, hp: 50 };
     expect(campPruneCard(campRun, campRun.deck[0].uid)).toBe(campRun);
@@ -134,7 +139,7 @@ describe('Checkpoint Overhaul v2.1 — full spec & mechanics suite', () => {
     expect(purgeShopCard(shopRun, shopRun.deck[0].uid)).toBe(shopRun);
   });
 
-  it('Turing & Attention hooks: recursive axiom, tape order, full attention cap 3, autoregressive leftover, thread lock cap 4, bounded decode', () => {
+  it('Turing & Attention hooks: recursive axiom, tape order, full attention cap 2, autoregressive leftover, thread lock cap 4, bounded decode', () => {
     let bRec = startBattle({
       seed: 10, rngState: 10, nodeType: 'battle', characterId: 'deepseek',
       hp: 76, maxHp: 76, baseEnergy: 20,
@@ -153,22 +158,23 @@ describe('Checkpoint Overhaul v2.1 — full spec & mechanics suite', () => {
     expect(bRec.players[0].sameCostRefundsThisTurn).toBe(0);
     expect(bRec.players[0].recursiveAxiomCosts).toEqual([1]);
     expect(bRec.players[0].energy).toBe(18);
-    // 2nd distinct cost (0) does not trigger yet
+    // 2nd distinct cost (0) refunds +1 Compute and resets tracker!
     bRec = playCard(bRec, 'r_c0a', bRec.enemies[0].uid).battle;
-    expect(bRec.players[0].sameCostRefundsThisTurn).toBe(0);
-    expect(bRec.players[0].recursiveAxiomCosts).toEqual([1, 0]);
-    // 3rd distinct cost (2) refunds +1 Compute and resets tracker
-    bRec = playCard(bRec, 'r_c2a', bRec.enemies[0].uid).battle;
     expect(bRec.players[0].sameCostRefundsThisTurn).toBe(1);
     expect(bRec.players[0].recursiveAxiomCosts).toEqual([]);
-    expect(bRec.players[0].energy).toBe(17); // 18 - 0 - 2 + 1 refund
+    expect(bRec.players[0].energy).toBe(19);
+    // 1 more cost (2) starts the next pair
+    bRec = playCard(bRec, 'r_c2a', bRec.enemies[0].uid).battle;
+    expect(bRec.players[0].sameCostRefundsThisTurn).toBe(1);
+    expect(bRec.players[0].recursiveAxiomCosts).toEqual([2]);
+    expect(bRec.players[0].energy).toBe(17);
 
-    // Unlimited triggers per turn + carries across turns
-    const recCards = ['u0a', 'u1a', 'u2a', 'u0b', 'u1b', 'u2b', 'u0c', 'u1c', 'u2c'].map((uid) => ({
+    // Max 2 triggers per turn
+    const recCards = ['u0a', 'u1a', 'u0b', 'u1b', 'u0c', 'u1c'].map((uid) => ({
       uid,
       defId: 'ds_whale_leap',
       upgraded: false,
-      costDelta: uid.startsWith('u0') ? -1 : uid.startsWith('u2') ? 1 : 0,
+      costDelta: uid.startsWith('u0') ? -1 : 0,
     }));
     let bRec2 = startBattle({
       seed: 10, rngState: 10, nodeType: 'battle', characterId: 'deepseek',
@@ -182,11 +188,11 @@ describe('Checkpoint Overhaul v2.1 — full spec & mechanics suite', () => {
       enemies: [{ ...bRec2.enemies[0], hp: 999, maxHp: 999, traits: [] }],
       players: [{ ...bRec2.players[0], hand: recCards, drawPile: [], discardPile: [] }],
     };
-    for (const uid of ['u0a', 'u1a', 'u2a', 'u0b', 'u1b', 'u2b', 'u0c', 'u1c', 'u2c']) {
+    for (const uid of ['u0a', 'u1a', 'u0b', 'u1b', 'u0c', 'u1c']) {
       bRec2 = playCard(bRec2, uid, bRec2.enemies[0].uid).battle;
     }
-    expect(bRec2.players[0].sameCostRefundsThisTurn).toBe(3); // no 2/turn cap!
-    expect(bRec2.players[0].recursiveAxiomCosts).toEqual([]);
+    expect(bRec2.players[0].sameCostRefundsThisTurn).toBe(2); // capped at 2/turn!
+    expect(bRec2.players[0].recursiveAxiomCosts).toEqual([0, 1]); // waits for next turn
 
     // Carries across turns
     let bRecCross = startBattle({
@@ -194,7 +200,6 @@ describe('Checkpoint Overhaul v2.1 — full spec & mechanics suite', () => {
       hp: 76, maxHp: 76, baseEnergy: 10,
       deck: [
         { uid: 'x1', defId: 'ds_whale_leap', upgraded: false },
-        { uid: 'x2', defId: 'ds_whale_leap', upgraded: false, costDelta: 1 },
         { uid: 'x0', defId: 'ds_whale_leap', upgraded: false, costDelta: -1 },
       ],
       relics: ['cp_recursive_axiom'],
@@ -205,16 +210,15 @@ describe('Checkpoint Overhaul v2.1 — full spec & mechanics suite', () => {
       enemies: [{ ...bRecCross.enemies[0], hp: 999, maxHp: 999, traits: [], currentIntent: { type: 'defend', value: 0, label: 'idle' } }],
     };
     bRecCross = playCard(bRecCross, 'x1', bRecCross.enemies[0].uid).battle;
-    bRecCross = playCard(bRecCross, 'x2', bRecCross.enemies[0].uid).battle;
-    expect(bRecCross.players[0].recursiveAxiomCosts).toEqual([1, 2]);
+    expect(bRecCross.players[0].recursiveAxiomCosts).toEqual([1]);
     bRecCross = endPlayerTurn(bRecCross);
-    expect(bRecCross.players[0].recursiveAxiomCosts).toEqual([1, 2]); // preserved into Turn 2
+    expect(bRecCross.players[0].recursiveAxiomCosts).toEqual([1]); // preserved into Turn 2
     const eBefore = bRecCross.players[0].energy;
     bRecCross = playCard(bRecCross, 'x0', bRecCross.enemies[0].uid).battle;
     expect(bRecCross.players[0].sameCostRefundsThisTurn).toBe(1);
     expect(bRecCross.players[0].energy).toBe(eBefore + 1);
 
-    // Full attention caps at 3 per turn
+    // Full attention caps at 2 per turn
     let bAttn = startBattle({
       seed: 11, rngState: 11, nodeType: 'battle', characterId: 'deepseek',
       hp: 76, maxHp: 76, baseEnergy: 10,
@@ -225,7 +229,7 @@ describe('Checkpoint Overhaul v2.1 — full spec & mechanics suite', () => {
     for (let i = 0; i < 4; i++) {
       bAttn = playCard(bAttn, bAttn.players[0].hand[0].uid, bAttn.enemies[0].uid).battle;
     }
-    expect(bAttn.players[0].attentionOnPlayCountThisTurn).toBe(3);
+    expect(bAttn.players[0].attentionOnPlayCountThisTurn).toBe(2);
 
     // Autoregressive decoder reads leftover hand BEFORE discard
     let bAuto = startBattle({
@@ -240,18 +244,25 @@ describe('Checkpoint Overhaul v2.1 — full spec & mechanics suite', () => {
     expect(bAuto.players[0].prevTurnRemainingHandCount).toBe(1);
     expect(bAuto.players[0].hand.length).toBe(7); // 5 base + 2 bonus
 
-    // Bounded decode: hand limit 6 & 3rd card costs 0 and doubles
+    // Bounded decode: hand limit 6 & ONLY 3rd card costs 0 and doubles (6th does not)
     let bBound = startBattle({
       seed: 13, rngState: 13, nodeType: 'battle', characterId: 'deepseek',
-      hp: 76, maxHp: 76, baseEnergy: 5,
+      hp: 76, maxHp: 76, baseEnergy: 10,
       deck: makeDeck(Array(10).fill('ds_whale_leap')),
       relics: ['cp_bounded_decode'],
       enemyDefIds: ['overfit_sentinel'],
     });
     expect(getMaxHandSize(bBound.players[0])).toBe(6);
-    bBound = playCard(bBound, bBound.players[0].hand[0].uid, bBound.enemies[0].uid).battle;
-    bBound = playCard(bBound, bBound.players[0].hand[0].uid, bBound.enemies[0].uid).battle;
-    expect(getCardEffectiveCost(bBound.players[0], resolveCard(bBound.players[0].hand[0]))).toBe(0);
+    bBound = { ...bBound, enemies: [{ ...bBound.enemies[0], hp: 999, maxHp: 999, traits: [] }], players: [{ ...bBound.players[0], hand: makeDeck(Array(6).fill('ds_whale_leap')) }] };
+    bBound = playCard(bBound, bBound.players[0].hand[0].uid, bBound.enemies[0].uid).battle; // 1st
+    bBound = playCard(bBound, bBound.players[0].hand[0].uid, bBound.enemies[0].uid).battle; // 2nd
+    expect(getCardEffectiveCost(bBound.players[0], resolveCard(bBound.players[0].hand[0]))).toBe(0); // 3rd is 0-cost!
+    const hpBefore3 = bBound.enemies[0].hp;
+    bBound = playCard(bBound, bBound.players[0].hand[0].uid, bBound.enemies[0].uid).battle; // 3rd doubles
+    expect(bBound.enemies[0].hp).toBe(hpBefore3 - 12);
+    bBound = playCard(bBound, bBound.players[0].hand[0].uid, bBound.enemies[0].uid).battle; // 4th
+    bBound = playCard(bBound, bBound.players[0].hand[0].uid, bBound.enemies[0].uid).battle; // 5th
+    expect(getCardEffectiveCost(bBound.players[0], resolveCard(bBound.players[0].hand[0]))).toBe(1); // 6th NOT free!
 
     // Thread lock: exact-0 Finale double & leftover Compute penalty next turn
     let bLock = startBattle({
@@ -270,11 +281,11 @@ describe('Checkpoint Overhaul v2.1 — full spec & mechanics suite', () => {
     bLock = endPlayerTurn(bLock);
     expect(bLock.players[0].energy).toBe(2); // no unspent penalty
 
-    // Momentum Optimizer (C8): strictly 3rd card/turn -1 cost; 4th card NOT discounted
+    // Momentum Optimizer: 3rd card/turn -1 cost AND draws 1 card; 4th card NOT discounted
     let bMom = startBattle({
       seed: 15, rngState: 15, nodeType: 'battle', characterId: 'deepseek',
       hp: 76, maxHp: 76, baseEnergy: 5,
-      deck: makeDeck(['ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap']),
+      deck: makeDeck(Array(8).fill('ds_whale_leap')),
       relics: ['cp_momentum'],
       enemyDefIds: ['overfit_sentinel'],
     });
@@ -283,7 +294,9 @@ describe('Checkpoint Overhaul v2.1 — full spec & mechanics suite', () => {
     expect(getCardEffectiveCost(bMom.players[0], resolveCard(bMom.players[0].hand[0]))).toBe(1);
     bMom = playCard(bMom, bMom.players[0].hand[0].uid, bMom.enemies[0].uid).battle; // 2nd: cost 1
     expect(getCardEffectiveCost(bMom.players[0], resolveCard(bMom.players[0].hand[0]))).toBe(0); // 3rd: -1 cost!
-    bMom = playCard(bMom, bMom.players[0].hand[0].uid, bMom.enemies[0].uid).battle; // 3rd played
+    const handBefore3rd = bMom.players[0].hand.length;
+    bMom = playCard(bMom, bMom.players[0].hand[0].uid, bMom.enemies[0].uid).battle; // 3rd played -> draws 1!
+    expect(bMom.players[0].hand.length).toBe(handBefore3rd); // -1 played +1 drawn
     expect(getCardEffectiveCost(bMom.players[0], resolveCard(bMom.players[0].hand[0]))).toBe(1); // 4th: NOT discounted!
 
     // Streaming Cache (C5): Turn 1 spawns blank live mirror that updates to played card & auto-archives at end of turn
@@ -305,7 +318,7 @@ describe('Checkpoint Overhaul v2.1 — full spec & mechanics suite', () => {
     const t2Mirror = bStr.players[0].hand.find((c) => c.isLiveMirror)!;
     expect(t2Mirror.defId).toBe('ds_whale_leap');
 
-    // Thick Shape (C9): Turn 1 Armor persists across turns until end of battle
+    // Thick Shape: Turn 1 starts with +6 Armor & retains up to 8 Armor at end of every turn
     let bThick = startBattle({
       seed: 17, rngState: 17, nodeType: 'battle', characterId: 'deepseek',
       hp: 76, maxHp: 76, baseEnergy: 4,
@@ -313,28 +326,33 @@ describe('Checkpoint Overhaul v2.1 — full spec & mechanics suite', () => {
       relics: ['cp_thick_shape'],
       enemyDefIds: ['overfit_sentinel'],
     });
+    expect(bThick.players[0].block).toBe(6);
     bThick = { ...bThick, enemies: [{ ...bThick.enemies[0], traits: [], currentIntent: { type: 'defend', value: 0, label: 'idle' } }] };
-    bThick = playCard(bThick, bThick.players[0].hand[0].uid).battle; // +5 Armor on Turn 1
-    bThick = playCard(bThick, bThick.players[0].hand[0].uid).battle; // +5 Armor = 10 on Turn 1
-    expect(bThick.players[0].block).toBe(10);
+    bThick = playCard(bThick, bThick.players[0].hand[0].uid).battle; // 6 + 5 = 11 Armor
+    expect(bThick.players[0].block).toBe(11);
     bThick = endPlayerTurn(bThick);
-    expect(bThick.players[0].block).toBe(10); // Turn 1 Armor persists!
+    expect(bThick.players[0].block).toBe(8); // retains up to 8 Armor
 
-    // Spirit Stone (C10): chosen card gets upgraded: true & doubleEffect: true, triggering twice
-    const rStone = chooseCheckpointOption(makeCpRun('g1_spirit_stone'), 'g1_spirit_stone');
+    // Spirit Stone: chosen non-Mythic card gets upgraded: true & affix_mirror (no longer affix_double)
+    const rStoneBase = makeCpRun('g1_spirit_stone');
+    const rStone = chooseCheckpointOption(rStoneBase, 'g1_spirit_stone');
     expect(rStone.deck[0].upgraded).toBe(true);
-    expect(rStone.deck[0].doubleEffect).toBe(true);
-    let bStone = startBattle({
-      seed: 18, rngState: 18, nodeType: 'battle', characterId: 'deepseek',
-      hp: 76, maxHp: 76, baseEnergy: 3,
-      deck: [{ uid: 'st_0', defId: 'ds_whale_leap', upgraded: true, doubleEffect: true }],
-      relics: [],
-      enemyDefIds: ['overfit_sentinel'],
-    });
-    const stHp0 = bStone.enemies[0].hp;
-    bStone = playCard(bStone, 'st_0', bStone.enemies[0].uid).battle;
-    // ds_whale_leap+ deals 9 dmg; doubleEffect triggers twice -> 18 dmg
-    expect(bStone.enemies[0].hp).toBe(stHp0 - resolveCard(bStone.players[0].discardPile[0]).effects[0].value * 2);
+    expect(rStone.deck[0].affixes).toContain('affix_mirror');
+    expect(rStone.deck[0].affixes).not.toContain('affix_double');
+    // Skips mythic cards when selecting fallback
+    const rStoneWithMythic = chooseCheckpointOption(
+      {
+        ...rStoneBase,
+        deck: [
+          { uid: 'my_1', defId: 'myth_turing_pass', upgraded: false },
+          { uid: 'st_1', defId: 'ds_whale_leap', upgraded: false },
+        ],
+      },
+      'g1_spirit_stone',
+      { selectedCardUids: ['my_1'] }
+    );
+    expect(rStoneWithMythic.deck.find((c) => c.uid === 'my_1')?.affixes ?? []).not.toContain('affix_mirror');
+    expect(rStoneWithMythic.deck.find((c) => c.uid === 'st_1')?.affixes).toContain('affix_mirror');
   });
 
   it('Backprop, AlphaGo & Scaling hooks: overflow nuke multi-draw mill, handicap steal-before-hit & T1 lock, tenuki, ko takeback, fp4 blood, emergence 12th, titan 8 kills, retry snapshot', () => {
@@ -372,7 +390,7 @@ describe('Checkpoint Overhaul v2.1 — full spec & mechanics suite', () => {
     bHand = playCard(bHand, atk.uid, bHand.enemies[0].uid).battle;
     expect(bHand.players[0].block).toBe(blockBefore > 0 ? Math.min(6, blockBefore) : 4);
 
-    // Tenuki & Ko Takeback
+    // Tenuki (0 cards played guard!) & Ko Takeback (+1 Compute on undo!)
     let bTen = startBattle({
       seed: 22, rngState: 22, nodeType: 'battle', characterId: 'deepseek',
       hp: 76, maxHp: 76, baseEnergy: 3,
@@ -380,11 +398,15 @@ describe('Checkpoint Overhaul v2.1 — full spec & mechanics suite', () => {
       relics: ['cp_tenuki', 'cp_ko_takeback'],
       enemyDefIds: ['overfit_sentinel'],
     });
+    expect(canTriggerTenuki(bTen)).toBe(true);
     const playedOnce = playCard(bTen, bTen.players[0].hand[0].uid).battle;
     expect(playedOnce.players[0].energy).toBe(2);
+    expect(canTriggerTenuki(playedOnce)).toBe(false);
+    expect(triggerTenuki(playedOnce)).toBe(playedOnce); // blocked after playing a card!
     const undone = triggerKoTakeback(playedOnce);
-    expect(undone.players[0].energy).toBe(3);
+    expect(undone.players[0].energy).toBe(4); // 3 base + 1 Undo bonus!
     expect(undone.players[0].koTakebackUsed).toBe(true);
+    expect(canTriggerTenuki(undone)).toBe(true);
     const afterTen = triggerTenuki(undone);
     expect(afterTen.players[0].energy).toBe(5);
     expect(afterTen.players[0].nextCardDouble).toBe(1);
@@ -425,13 +447,141 @@ describe('Checkpoint Overhaul v2.1 — full spec & mechanics suite', () => {
     const wonRetry = finalizeBattleIfEnded({ ...retried, battle: { ...retried.battle!, status: 'victory' as const } });
     expect(wonRetry.maxHp).toBe(rRetry.maxHp - 6);
 
-    // Map MCTS reroll decrements charge & boosts stacks
-    let rMap = chooseCheckpointOption(makeCpRun('g2_map_mcts'), 'g2_map_mcts');
-    expect(rMap.runCounters?.mapMctsStacks).toBe(1);
-    rMap = { ...rMap, phase: 'map' };
+    // Map MCTS grants +40G without forcing an instant reroll; manual reroll consumes charge & keeps stress affix
+    const baseMap = makeCpRun('g2_map_mcts');
+    let rMap = chooseCheckpointOption(baseMap, 'g2_map_mcts');
+    expect(rMap.runCounters?.mapMctsStacks ?? 0).toBe(0);
+    expect(rMap.gold).toBe(baseMap.gold + 40);
+    expect(rMap.relicCharges.cp_map_mcts).toBe(2);
+    rMap = { ...rMap, phase: 'map', stressLevel: 10 };
     rMap = rerollActMap(rMap);
-    expect(rMap.runCounters?.mapMctsStacks).toBe(2);
+    expect(rMap.runCounters?.mapMctsStacks).toBe(1);
     expect(rMap.relicCharges.cp_map_mcts).toBe(1);
+    expect(rMap.map.some((n) => n.type === 'elite' && Boolean(n.stressAffixId))).toBe(true);
+
+    // Balance regression: enemy-turn Error Backprop & Loss Inversion carry cleanly into next player turn
+    let bErr = startBattle({
+      seed: 201, rngState: 201, nodeType: 'battle', characterId: 'deepseek',
+      hp: 76, maxHp: 76, baseEnergy: 3,
+      deck: makeDeck(Array(10).fill('ds_deep_dive')),
+      relics: ['cp_error_backprop', 'cp_loss_inversion'],
+      enemyDefIds: ['overfit_sentinel'],
+    });
+    // Battle-start HP tax leaves 71/76 (>70% = 53)
+    expect(bErr.players[0].hp).toBe(71);
+    bErr = {
+      ...bErr,
+      enemies: [{ ...bErr.enemies[0], traits: [], currentIntent: { type: 'attack', value: 20, label: 'Hit' } }],
+    };
+    bErr = endPlayerTurn(bErr);
+    expect(bErr.players[0].hp).toBe(51); // <= 70% triggers Loss Inversion during enemy turn!
+    expect(bErr.players[0].energy).toBe(5); // 3 base + 2 from Error Backprop (20 HP lost -> 2 triggers)!
+    expect(bErr.players[0].hand.length).toBe(7); // 5 base + 2 bonus draw!
+    expect(bErr.players[0].allCardsZeroThisTurn).toBe(true); // carried into player's next turn!
+    expect(bErr.enemies[0].elements?.cryo).toBe(2);
+
+    // Balance regression: +1 maxEnergy relics ALWAYS carry downsides (cp_overparam, cp_titan_go) & a3_streaming_cache has cost
+    const rStr = chooseCheckpointOption(makeCpRun('a3_streaming_cache'), 'a3_streaming_cache');
+    expect(rStr.maxHp).toBe(68);
+    expect(rStr.relics).toContain('virus_t1_lag');
+
+    const rOver = chooseCheckpointOption(makeCpRun('s2_overparam'), 's2_overparam');
+    expect(rOver.maxHp).toBe(66);
+    const bOverP = startBattle({
+      seed: 202, rngState: 202, nodeType: 'battle', characterId: 'deepseek',
+      hp: 66, maxHp: 66, baseEnergy: 3,
+      deck: makeDeck(Array(10).fill('ds_deep_dive')),
+      relics: ['cp_overparam'],
+      enemyDefIds: ['overfit_sentinel'],
+    });
+    expect(bOverP.players[0].maxEnergy).toBe(4); // +1 max Compute (not +2)
+    expect(bOverP.players[0].hand.length).toBe(4); // T1 draw -1 permanent downside
+
+    // Dragon Slayer: Act-scaled target (Act 3 -> 4), keeps +6 enemy start Armor permanently after unlock
+    const baseTitan = { ...makeCpRun('g3_titan_go'), act: 3 as const };
+    const rTitan = chooseCheckpointOption(baseTitan, 'g3_titan_go');
+    expect(rTitan.runCounters?.titanTargetKills).toBe(4);
+    const bTitanUnlocked = startBattle({
+      seed: 203, rngState: 203, nodeType: 'battle', characterId: 'deepseek',
+      hp: 76, maxHp: 76, baseEnergy: 3,
+      deck: makeDeck(Array(10).fill('ds_deep_dive')),
+      relics: ['cp_titan_go'],
+      runCounters: { titanKills: 4, titanTargetKills: 4 },
+      enemyDefIds: ['overfit_sentinel'],
+    });
+    expect(bTitanUnlocked.players[0].maxEnergy).toBe(4); // +1 max Compute unlocked
+    expect(bTitanUnlocked.players[0].hand.length).toBe(5); // T1 draw penalty lifted
+    expect(bTitanUnlocked.enemies[0].block).toBe(6); // +6 enemy start Armor stays permanent!
+
+    // Biphasic LR: odd +1E/+25% atk, even -1E & retain Armor only (does NOT retain hand)
+    let bBi = startBattle({
+      seed: 204, rngState: 204, nodeType: 'battle', characterId: 'deepseek',
+      hp: 76, maxHp: 76, baseEnergy: 3,
+      deck: makeDeck(Array(12).fill('ds_deep_dive')),
+      relics: ['cp_biphasic_lr'],
+      enemyDefIds: ['overfit_sentinel'],
+    });
+    expect(bBi.players[0].energy).toBe(4); // odd T1: +1
+    bBi = { ...bBi, enemies: [{ ...bBi.enemies[0], traits: [], currentIntent: { type: 'defend', value: 0, label: 'idle' } }] };
+    bBi = endPlayerTurn(bBi); // enter even T2
+    expect(bBi.players[0].energy).toBe(2); // even T2: -1
+    bBi = { ...bBi, enemies: [{ ...bBi.enemies[0], currentIntent: { type: 'defend', value: 0, label: 'idle' } }] };
+    bBi = playCard(bBi, bBi.players[0].hand[0].uid).battle; // +5 Armor
+    bBi = endPlayerTurn(bBi); // enter odd T3
+    expect(bBi.players[0].block).toBe(5); // even turn retained Armor
+    expect(bBi.players[0].hand.length).toBe(5); // even turn did NOT retain extra hand!
+    expect(bBi.players[0].energy).toBe(4); // odd T3: +1
+
+    // INT4 Blood Quant costs 3 HP per original >=2 cost card
+    let bFp4 = startBattle({
+      seed: 205, rngState: 205, nodeType: 'battle', characterId: 'deepseek',
+      hp: 76, maxHp: 76, baseEnergy: 3,
+      deck: makeDeck(['ds_local_deploy']),
+      relics: ['cp_fp4_blood'],
+      enemyDefIds: ['overfit_sentinel'],
+    });
+    bFp4 = playCard(bFp4, bFp4.players[0].hand[0].uid).battle;
+    expect(bFp4.players[0].hp).toBe(73);
+
+    // Zero-Shot Overfit grants Refined+ discounted mythic; Overfit Shackle only penalizes Turns 1 & 2
+    const rOv = chooseCheckpointOption(makeCpRun('b3_overfit_zero'), 'b3_overfit_zero', {
+      selectedMythicIds: ['myth_gradient_explosion'],
+    });
+    expect(rOv.deck.some((c) => c.defId === 'myth_gradient_explosion' && c.upgraded && c.costDelta === -1)).toBe(true);
+    let bSh = startBattle({
+      seed: 206, rngState: 206, nodeType: 'battle', characterId: 'deepseek',
+      hp: 76, maxHp: 76, baseEnergy: 3,
+      deck: makeDeck(Array(16).fill('ds_deep_dive')),
+      relics: ['virus_overfit_shackle'],
+      enemyDefIds: ['overfit_sentinel'],
+    });
+    bSh = { ...bSh, enemies: [{ ...bSh.enemies[0], traits: [], currentIntent: { type: 'defend', value: 0, label: 'idle' } }] };
+    expect(bSh.players[0].hand.length).toBe(4); // T1: -1
+    bSh = endPlayerTurn(bSh);
+    expect(bSh.players[0].hand.length).toBe(4); // T2: -1
+    bSh = endPlayerTurn(bSh);
+    expect(bSh.players[0].hand.length).toBe(5); // T3: normal 5 draw!
+
+    // Retry Snapshot grants +1 T1 Guardrail & cuts gold by 15% (not 35%)
+    const bRetryP = startBattle({
+      seed: 207, rngState: 207, nodeType: 'battle', characterId: 'deepseek',
+      hp: 76, maxHp: 76, baseEnergy: 3,
+      deck: makeDeck(Array(6).fill('ds_deep_dive')),
+      relics: ['cp_checkpoint_restore'],
+      enemyDefIds: ['overfit_sentinel'],
+    });
+    expect(bRetryP.players[0].negateHits).toBe(1);
+
+    // Elite +6% per manual MCTS map reroll
+    const bEliteMcts = startBattle({
+      seed: 208, rngState: 208, nodeType: 'elite', characterId: 'deepseek',
+      hp: 76, maxHp: 76, baseEnergy: 3,
+      deck: makeDeck(Array(6).fill('ds_deep_dive')),
+      relics: ['cp_map_mcts'],
+      runCounters: { mapMctsStacks: 1 },
+      enemyDefIds: ['redteam_arbiter'],
+    });
+    expect(bEliteMcts.enemies[0].maxHp).toBe(Math.round(96 * 1.06));
 
     // Compute Tithe forbids skip & gives free reroll
     let rTithe = chooseCheckpointOption(makeCpRun('f3_compute_tithe'), 'f3_compute_tithe');

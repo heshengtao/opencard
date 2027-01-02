@@ -924,7 +924,7 @@ function buildReward(
   const speedrunGold = opts?.speedrunBonus ? 35 : 0;
   let goldMult = 1;
   if (hasActiveRunRelic(run, 'virus_half_gold')) goldMult *= 0.5;
-  if (hasActiveRunRelic(run, 'cp_checkpoint_restore')) goldMult *= 0.65;
+  if (hasActiveRunRelic(run, 'cp_checkpoint_restore')) goldMult *= 0.85;
   const rawGold = goldRoll.value + bountyBonus + crowdfundBonus + speedrunGold;
   const finalGold = Math.max(0, Math.round(rawGold * goldMult));
 
@@ -2939,7 +2939,9 @@ function rerollUnexploredMap(run: RunState): RunState {
   const curFloor = curNode?.floor ?? 0;
   const rerollSeed = ((run.rngState ^ 0x5bd1e995 ^ Math.imul(curFloor + 1, 0x9e3779b1)) >>> 0) || 1337;
   const nextRng = nextRand(rerollSeed).state;
-  const freshMap = generateActMap(rerollSeed, run.act);
+  const stressLv =
+    (run.mode ?? 'standard') === 'standard' ? clampStressLevel(run.stressLevel) : 0;
+  const freshMap = generateActMap(rerollSeed, run.act, stressLv);
 
   const kept = run.map
     .filter((n) => n.floor <= curFloor)
@@ -3132,23 +3134,12 @@ export function chooseCheckpointOption(
       break;
     }
     case 't2_rewrite_basics': {
-      const pool = getRewardPoolForCharacter(next.characterId);
-      const newDeck: CardInstance[] = [];
-      for (let i = 0; i < 10 && pool.length > 0; i++) {
-        const picked = pickOneDeterministic(pool, next.rngState);
-        next.rngState = picked.state;
-        newDeck.push({
-          uid: `d_${next.nextUid++}`,
-          defId: picked.item,
-          upgraded: false,
-        });
-      }
-      if (newDeck.length > 0) next.deck = newDeck;
-      next.gold = Math.max(0, next.gold - 10);
+      next.gold = Math.max(0, next.gold - 50);
+      next.hp = Math.max(1, next.hp - 8);
       break;
     }
     case 't3_incompleteness': {
-      next = removeRandomCardsPreferringNonBasic(next, 2, true);
+      reduceMaxHp(10);
       for (const mid of resolveMythicPicks(1)) {
         next = addCardToRunDeck(next, mid, false);
       }
@@ -3162,9 +3153,13 @@ export function chooseCheckpointOption(
     case 'a1_autoregressive':
     case 'a2_thread_lock':
     case 'a2_multimodal_fusion':
-    case 'a3_bounded_decode':
+    case 'a3_bounded_decode': {
+      grantOptionPlugins();
+      break;
+    }
     case 'a3_streaming_cache': {
       grantOptionPlugins();
+      reduceMaxHp(8);
       break;
     }
     case 'a2_scatter_matrix': {
@@ -3220,11 +3215,11 @@ export function chooseCheckpointOption(
       break;
     }
     case 'f2_merge_conflict': {
-      next = removeRandomCardsPreferringNonBasic(next, 2, true);
+      reduceMaxHp(6);
       if (roll.cardIds?.[0]) {
         next = addCardToRunDeck(next, roll.cardIds[0], true);
       }
-      next.gold = Math.max(0, next.gold - 50);
+      next.gold = Math.max(0, next.gold - 60);
       break;
     }
     case 'f3_crowdfund': {
@@ -3259,7 +3254,7 @@ export function chooseCheckpointOption(
         const card: CardInstance = {
           uid: `d_${next.nextUid++}`,
           defId: mid,
-          upgraded: false,
+          upgraded: true,
           costDelta: -1,
         };
         next.deck.push(card);
@@ -3273,19 +3268,28 @@ export function chooseCheckpointOption(
     case 'g1_atari':
     case 'g2_handicap':
     case 'g2_tenuki':
-    case 'g3_ko_takeback':
+    case 'g3_ko_takeback': {
+      grantOptionPlugins();
+      break;
+    }
     case 'g3_titan_go': {
+      const titanTarget = next.act === 1 ? 8 : next.act === 2 ? 6 : 4;
+      next.runCounters = {
+        ...(next.runCounters ?? {}),
+        titanTargetKills: titanTarget,
+      };
       grantOptionPlugins();
       break;
     }
     case 'g1_spirit_stone': {
       const targetUid = payload?.selectedCardUids?.[0];
+      const candidates = next.deck.filter((c) => getCardDef(c.defId).rarity !== 'mythic');
       const chosen =
-        (targetUid ? next.deck.find((c) => c.uid === targetUid) : undefined) ?? next.deck[0];
+        (targetUid ? candidates.find((c) => c.uid === targetUid) : undefined) ?? candidates[0];
       if (chosen) {
         next.deck = next.deck.map((c) =>
           c.uid === chosen.uid
-            ? attachAffixToCard({ ...c, upgraded: true }, 'affix_double')
+            ? attachAffixToCard({ ...c, upgraded: true }, 'affix_mirror')
             : c
         );
       }
@@ -3293,7 +3297,8 @@ export function chooseCheckpointOption(
     }
     case 'g2_map_mcts': {
       grantOptionPlugins();
-      next = rerollUnexploredMap(next);
+      next.gold += 40;
+      next.stats = { ...next.stats, goldEarned: (next.stats.goldEarned ?? 0) + 40 };
       break;
     }
     case 'g3_shusaku_scroll': {
@@ -3338,7 +3343,7 @@ export function chooseCheckpointOption(
       }
       next.deck.push(...copies);
       grantOptionPlugins();
-      reduceMaxHp(8);
+      reduceMaxHp(10);
       break;
     }
     case 's3_pretrain_lock': {

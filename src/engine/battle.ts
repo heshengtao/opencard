@@ -115,13 +115,19 @@ function checkLossInversionMut(battle: BattleState, player: PlayerState): void {
   }
   if (player.hp <= Math.floor(player.maxHp * 0.7)) {
     player.counters.lossInversionTriggered = 1;
-    player.allCardsZeroThisTurn = true;
     for (const e of battle.enemies) {
       if (e.alive) applyElementToEnemyMut(battle, e, 'cryo', 2);
     }
     addRelicTrigger(battle, player, 'cp_loss_inversion');
-    addEvent(battle, 'player', 'spark', '损失反转！手牌0费+全体冰冻(2)');
-    battle.log.push('【损失函数反转】生命 ≤70%！本回合所有手牌变为 0 费，并对所有敌人施加冰冻(2)！');
+    if (player.counters.inEnemyPhase) {
+      player.counters.lossInversionZeroNextTurn = 1;
+      addEvent(battle, 'player', 'spark', '损失反转！下回合手牌0费+全体冰冻(2)');
+      battle.log.push('【损失函数反转】生命 ≤70%！下回合所有手牌变为 0 费，并对所有敌人施加冰冻(2)！');
+    } else {
+      player.allCardsZeroThisTurn = true;
+      addEvent(battle, 'player', 'spark', '损失反转！手牌0费+全体冰冻(2)');
+      battle.log.push('【损失函数反转】生命 ≤70%！本回合所有手牌变为 0 费，并对所有敌人施加冰冻(2)！');
+    }
   }
 }
 
@@ -131,10 +137,17 @@ function triggerErrorBackpropMut(battle: BattleState, player: PlayerState, hpLos
   while (player.errorHpLossPool >= 5 && player.errorBackpropTriggersThisTurn < 2) {
     player.errorHpLossPool -= 5;
     player.errorBackpropTriggersThisTurn += 1;
-    player.energy += 1;
-    drawCardsMut(battle, player, 1);
     addRelicTrigger(battle, player, 'cp_error_backprop');
-    addEvent(battle, 'player', 'spark', '误差回传 +1算力/+1抽');
+    if (player.counters.inEnemyPhase) {
+      player.counters.pendingErrorBackpropEnergy =
+        (player.counters.pendingErrorBackpropEnergy ?? 0) + 1;
+      player.pendingNextTurnDrawBonus = (player.pendingNextTurnDrawBonus ?? 0) + 1;
+      addEvent(battle, 'player', 'spark', '误差回传 下回合+1算力/+1抽');
+    } else {
+      player.energy += 1;
+      drawCardsMut(battle, player, 1);
+      addEvent(battle, 'player', 'spark', '误差回传 +1算力/+1抽');
+    }
   }
 }
 
@@ -1375,7 +1388,7 @@ export function getCardEffectiveCost(player: PlayerState, card: ResolvedCard): n
   if (card.unplayable) return card.cost;
   if (player.nextCardFree || player.allCardsZeroThisTurn) return 0;
   if (hasActiveRelic(player, 'warmup_script') && player.battleCardsPlayed === 0) return 0;
-  if (hasActiveRelic(player, 'cp_bounded_decode') && (player.cardsPlayedThisTurn + 1) % 3 === 0) {
+  if (hasActiveRelic(player, 'cp_bounded_decode') && player.cardsPlayedThisTurn === 2) {
     return 0;
   }
   const rawBaseCost = getCardRawBaseCost(card.defId, card.upgraded);
@@ -2462,6 +2475,16 @@ function triggerArchiveEchoMut(
   player.archiveCountBattle += 1;
   freeVramByCardRecycleMut(battle, 2);
   if (
+    !player.counters.inEnemyPhase &&
+    hasActiveRelic(player, 'cp_last_relay') &&
+    !player.counters.lastRelayArchiveDrawUsedThisTurn
+  ) {
+    player.counters.lastRelayArchiveDrawUsedThisTurn = 1;
+    drawCardsMut(battle, player, 1);
+    addRelicTrigger(battle, player, 'cp_last_relay');
+    addEvent(battle, 'player', 'spark', '缓存回放 +1抽');
+  }
+  if (
     archivedDefId &&
     getCardDef(archivedDefId).kind === 'status' &&
     player.relics.includes('error_debugger') &&
@@ -3146,6 +3169,7 @@ export function startBattle(params: StartBattleParams): BattleState {
   const exhaustedSet = new Set(params.exhaustedRelics ?? []);
   const active = (id: string) => params.relics.includes(id) && !exhaustedSet.has(id);
   const titanKills = params.runCounters?.titanKills ?? 0;
+  const titanTarget = params.runCounters?.titanTargetKills ?? 8;
   const mapMctsStacks = params.runCounters?.mapMctsStacks ?? 0;
   const energyBonus =
     (active('quant_core') ? 1 : 0) +
@@ -3153,13 +3177,14 @@ export function startBattle(params: StartBattleParams): BattleState {
     (active('async_context_box') ? 1 : 0) +
     (active('scaling_law_pact') ? 1 : 0) +
     (active('gpt_screenless_donut') ? 1 : 0) +
-    (active('cp_overparam') ? 2 : 0) +
+    (active('cp_overparam') ? 1 : 0) +
     (active('cp_supercluster_sprint') ? 2 : 0) +
-    (active('cp_titan_go') && titanKills >= 8 ? 1 : 0);
+    (active('cp_titan_go') && titanKills >= titanTarget ? 1 : 0);
   const maxEnergy = params.baseEnergy + energyBonus;
-  const t1Energy = maxEnergy + (active('cp_biphasic_lr') ? 2 : 0);
-  const initGuardrail = active('cp_handicap') ? 1 : 0;
-  const turingAxiomActive = active('turing_axiom_draft') && params.deck.length < 10;
+  const t1Energy = maxEnergy + (active('cp_biphasic_lr') ? 1 : 0);
+  const initGuardrail =
+    (active('cp_handicap') ? 1 : 0) + (active('cp_checkpoint_restore') ? 1 : 0);
+  const turingAxiomActive = active('turing_axiom_draft') && params.deck.length <= 12;
   const deckCopies: CardInstance[] = params.deck.map((c) => ({
     ...c,
     upgraded: turingAxiomActive ? Boolean(c.upgraded || getCardDef(c.defId).upgrade) : c.upgraded,
@@ -3445,7 +3470,7 @@ export function startBattle(params: StartBattleParams): BattleState {
 
   // Declarative battle-start enemy overclock / block from active plugins
   let extraEnemyOverclock = 0;
-  let extraEnemyBlock = active('cp_titan_go') && titanKills < 8 ? 6 : 0;
+  let extraEnemyBlock = active('cp_titan_go') ? 6 : 0;
   let battleStartHpLoss = 0;
   for (const rid of player.relics) {
     if (exhaustedSet.has(rid)) continue;
@@ -3466,7 +3491,7 @@ export function startBattle(params: StartBattleParams): BattleState {
   const enemies = params.enemyDefIds.map((id) => {
     const e = createEnemyInstance(id, `e_${nextUid++}`, act, loop, stressLevel, params.stressAffixId);
     if (params.nodeType === 'elite' && mapMctsStacks > 0) {
-      const mult = 1 + 0.08 * mapMctsStacks;
+      const mult = 1 + 0.06 * mapMctsStacks;
       e.maxHp = Math.round(e.maxHp * mult);
       e.hp = Math.round(e.hp * mult);
     }
@@ -3578,7 +3603,17 @@ export function startBattle(params: StartBattleParams): BattleState {
     addRelicTrigger(battle, player, 'virus_t1_lag');
     battle.log.push('病毒插件【首帧延迟蠕虫】生效：首回合少抽 1 张牌。');
   }
-  if (active('cp_titan_go') && titanKills < 8) {
+  if (active('virus_overfit_shackle')) {
+    drawCount -= 1;
+    addRelicTrigger(battle, player, 'virus_overfit_shackle');
+    battle.log.push('病毒插件【过拟合枷锁】生效：前 2 回合各少抽 1 张牌。');
+  }
+  if (active('cp_overparam')) {
+    drawCount -= 1;
+    addRelicTrigger(battle, player, 'cp_overparam');
+    battle.log.push('过载插件【过参数化扩容核】生效：最大算力 +1，第 1 回合少抽 1 张牌。');
+  }
+  if (active('cp_titan_go') && titanKills < titanTarget) {
     drawCount -= 1;
     addRelicTrigger(battle, player, 'cp_titan_go');
   }
@@ -3597,8 +3632,12 @@ export function startBattle(params: StartBattleParams): BattleState {
     addEvent(battle, 'player', 'spark', '冷启动：全员首回合击晕');
     battle.log.push('插件【停机冷启动器】生效：所有敌人第 1 回合处于击晕状态（本场金币减半）。');
   }
-  if (active('turing_axiom_draft') && params.deck.length < 10) {
+  if (active('turing_axiom_draft') && params.deck.length <= 12) {
     addRelicTrigger(battle, player, 'turing_axiom_draft');
+  }
+  if (active('cp_thick_shape')) {
+    gainPlayerBlockMut(battle, player, 6);
+    addRelicTrigger(battle, player, 'cp_thick_shape');
   }
   if (player.block > 0) {
     addEvent(battle, 'player', 'block', `护甲 +${player.block}`);
@@ -3735,6 +3774,9 @@ export function canPlayCard(battle: BattleState, cardUid: string): boolean {
   if (battle.status !== 'ongoing' || battle.pendingHandChoice) return false;
   const player = battle.players[0];
   if (player.turnPlayLocked) return false;
+  if (hasActiveRelic(player, 'cp_gpl_copyleft') && player.cardsPlayedThisTurn >= 3) {
+    return false;
+  }
   const inst = player.hand.find((c) => c.uid === cardUid);
   if (!inst) return false;
   const card = resolveCard(inst);
@@ -6190,26 +6232,30 @@ export function playCard(
     if (wasDiscountedAtPlay) player.discountsThisTurn += 1;
   }
 
-  // Recursive Axiom (`cp_recursive_axiom`): every 3 distinct paid-cost cards played, refund 1 Compute (no turn/trigger cap; carries across turns)
+  // Recursive Axiom (`cp_recursive_axiom`): every 2 distinct paid-cost cards played, refund 1 Compute (max 2 triggers/turn; carries across turns)
   if (hasActiveRelic(player, 'cp_recursive_axiom')) {
     const seen = player.recursiveAxiomCosts ?? [];
     if (!seen.includes(actualPaidCost)) {
       const nextSeen = [...seen, actualPaidCost];
-      if (nextSeen.length >= 3) {
-        player.recursiveAxiomCosts = [];
-        player.sameCostRefundsThisTurn += 1;
-        player.energy += 1;
-        addRelicTrigger(next, player, 'cp_recursive_axiom');
-        addEvent(next, 'player', 'buff', '递归公理 +1算力');
+      if (nextSeen.length >= 2) {
+        if (player.sameCostRefundsThisTurn < 2) {
+          player.recursiveAxiomCosts = [];
+          player.sameCostRefundsThisTurn += 1;
+          player.energy += 1;
+          addRelicTrigger(next, player, 'cp_recursive_axiom');
+          addEvent(next, 'player', 'buff', '递归公理 +1算力');
+        } else {
+          player.recursiveAxiomCosts = nextSeen;
+        }
       } else {
         player.recursiveAxiomCosts = nextSeen;
       }
     }
   }
 
-  // INT4 Blood Quant (`cp_fp4_blood`): playing original base cost >= 2 costs 2 HP (min 1)
+  // INT4 Blood Quant (`cp_fp4_blood`): playing original base cost >= 2 costs 3 HP (min 1)
   if (rawBaseCost >= 2 && hasActiveRelic(player, 'cp_fp4_blood')) {
-    const loss = Math.min(Math.max(0, player.hp - 1), 2);
+    const loss = Math.min(Math.max(0, player.hp - 1), 3);
     if (loss > 0) {
       player.hp -= loss;
       player.totalHpLostBattle += loss;
@@ -6240,6 +6286,13 @@ export function playCard(
   player.hand.splice(handIdx, 1);
   player.cardsPlayedThisTurn += 1;
   player.battleCardsPlayed += 1;
+
+  // Momentum Optimizer (`cp_momentum`): playing the 3rd card each turn draws 1 card (paired with -1 cost)
+  if (hasActiveRelic(player, 'cp_momentum') && player.cardsPlayedThisTurn === 3) {
+    drawCardsMut(next, player, 1);
+    addRelicTrigger(next, player, 'cp_momentum');
+    addEvent(next, 'player', 'spark', '动量优化 +1抽');
+  }
 
   // Self-Attention Loop (`cp_self_attention`): 1st card pulls 1 same-name copy from draw pile
   if (
@@ -6370,7 +6423,7 @@ export function playCard(
   }
   const usedBoundedDouble =
     hasActiveRelic(player, 'cp_bounded_decode') &&
-    player.cardsPlayedThisTurn % 3 === 0 &&
+    player.cardsPlayedThisTurn === 3 &&
     card.kind !== 'status';
   if (usedBoundedDouble) {
     addRelicTrigger(next, player, 'cp_bounded_decode');
@@ -6771,11 +6824,9 @@ export function playCard(
     }
   }
 
-  // C6 Copyleft Protocol (`cp_gpl_copyleft`): playing the 0-cost finisher locks further plays this turn
+  // C6 Copyleft Protocol (`cp_gpl_copyleft`): enforced as hard 3 cards/turn cap in canPlayCard
   if (inst.gplFreeFinisher) {
-    player.turnPlayLocked = true;
     addRelicTrigger(next, player, 'cp_gpl_copyleft');
-    addEvent(next, 'player', 'debuff', 'Copyleft 锁定：本回合无法再出牌');
   }
 
   // HAL-9000 Chip 1 door lock: playing ANY card immediately unlocks remaining locked hand cards!
@@ -6850,9 +6901,9 @@ export function playCard(
     }
   }
 
-  // Full-Connect Attention (`cp_full_attention`): first 3 cards played apply Attention(1) AoE
+  // Full-Connect Attention (`cp_full_attention`): first 2 cards played apply Attention(1) AoE
   if (
-    player.attentionOnPlayCountThisTurn < 3 &&
+    player.attentionOnPlayCountThisTurn < 2 &&
     hasActiveRelic(player, 'cp_full_attention')
   ) {
     player.attentionOnPlayCountThisTurn += 1;
@@ -7505,18 +7556,27 @@ export function resolvePendingHandChoice(
       );
       if (idx >= 0) {
         const [recovered] = player.exhaustPile.splice(idx, 1);
-        player.drawPile.push({
+        const discountedCost = Math.max(0, resolveCard(recovered).cost - 1);
+        const restoredCard: CardInstance = {
           ...recovered,
-          tempCostOverride: undefined,
+          tempCostOverride: discountedCost,
           gplFreeFinisher: undefined,
           drawnMidTurn: undefined,
-        });
-        const reshuf = shuffleDeterministic(player.drawPile, next.rngState);
-        next.rngState = reshuf.state;
-        player.drawPile = reshuf.items;
-        addCardTransfer(next, 'exhaust', 'draw', recovered.defId, 'shuffle', recovered.upgraded);
-        addEvent(next, 'player', 'buff', `回收「${getCardDef(recovered.defId).name}」入抽牌堆`);
-        next.log.push(`【${choice.sourceCardName}】从归档区回收了「${getCardDef(recovered.defId).name}」并洗入抽牌堆。`);
+        };
+        if (player.hand.length < getMaxHandSize(player)) {
+          player.hand.push(restoredCard);
+          addCardTransfer(next, 'exhaust', 'hand', recovered.defId, 'normal', recovered.upgraded);
+          addEvent(next, 'player', 'buff', `回收「${getCardDef(recovered.defId).name}」入手(-1费)`);
+          next.log.push(`【${choice.sourceCardName}】从归档区回收了「${getCardDef(recovered.defId).name}」加入手牌（本回合费用 -1）。`);
+        } else {
+          player.drawPile.push({ ...restoredCard, tempCostOverride: undefined });
+          const reshuf = shuffleDeterministic(player.drawPile, next.rngState);
+          next.rngState = reshuf.state;
+          player.drawPile = reshuf.items;
+          addCardTransfer(next, 'exhaust', 'draw', recovered.defId, 'shuffle', recovered.upgraded);
+          addEvent(next, 'player', 'buff', `回收「${getCardDef(recovered.defId).name}」入抽牌堆`);
+          next.log.push(`【${choice.sourceCardName}】手牌已满，从归档区回收的「${getCardDef(recovered.defId).name}」已洗入抽牌堆。`);
+        }
       }
     }
   } else if (choice.kind === 'discover_glimmer') {
@@ -7665,6 +7725,7 @@ export function beginEndPlayerTurnPhase(battle: BattleState): BattleState {
   if (battle.status !== 'ongoing' || battle.pendingHandChoice) return battle;
   const next = cloneBattle(battle);
   const player = next.players[0];
+  player.counters.inEnemyPhase = 1;
 
   // Power: 深夜偷跑算力 — sustained AoE damage at end of turn per 深思 trigger!
   if (player.powers.thinkEndTurnAllDmg > 0 && player.thinkTriggersTurn > 0) {
@@ -7724,12 +7785,10 @@ export function beginEndPlayerTurnPhase(battle: BattleState): BattleState {
   // Record leftover hand count BEFORE discarding (used by Autoregressive Decoder `cp_autoregressive`)
   player.prevTurnRemainingHandCount = player.hand.length;
 
-  // Discard non-pinned hand cards (unless 百万上下文记忆, retainHandThisTurn, or biphasic even turn!)
-  const biphasicHold = hasActiveRelic(player, 'cp_biphasic_lr') && next.turn % 2 === 0;
+  // Discard non-pinned hand cards (unless 百万上下文记忆 or retainHandThisTurn)
   const retainAllHand =
     player.retainHandThisTurn ||
-    player.powers.infiniteContextHandMax > 0 ||
-    biphasicHold;
+    player.powers.infiniteContextHandMax > 0;
   // Hand end-of-turn status checks (`popup_ad_token`, `rlhf_disclaimer`, `t1000_mercury_decoy`, `glue_pizza_token`, live mirror)
   const lvEnd = clampStressLevel(next.stressLevel);
   const closeAiAlive = next.enemies.some((e) => e.alive && e.defId === 'boss_closeai_paywall');
@@ -7967,6 +8026,7 @@ export function resolveSingleEnemyTurn(battle: BattleState, enemyUid: string): B
   if (battle.status !== 'ongoing') return battle;
   const next = cloneBattle(battle);
   const player = next.players[0];
+  player.counters.inEnemyPhase = 1;
   const enemy = next.enemies.find((e) => e.uid === enemyUid);
   if (!enemy || !enemy.alive) return next;
 
@@ -8537,6 +8597,7 @@ export function startNextPlayerTurn(battle: BattleState): BattleState {
   if (battle.status !== 'ongoing') return battle;
   const next = cloneBattle(battle);
   const player = next.players[0];
+  player.counters.inEnemyPhase = 1;
 
   // 蒙特卡洛推演：敌方回合结束时（敌人全部攻击完毕、护甲尚未清空前），以剩余护甲轰击随机敌人，不影响正常护甲留存！
   if (player.powers.endTurnBlockToRandomDmg && player.block > 0) {
@@ -8613,7 +8674,7 @@ export function startNextPlayerTurn(battle: BattleState): BattleState {
     player.powers.gptBarricade || player.retainBlockThisTurn ? player.block : nestRetain;
   const turingBonusBlock = player.turingAbsorbedDmg;
   const thickShapeRetain = hasActiveRelic(player, 'cp_thick_shape')
-    ? Math.min(player.block, player.persistentTurn1Block ?? 0)
+    ? Math.min(player.block, 8)
     : 0;
   player.block = Math.max(powerRetainBlock, thickShapeRetain, gptRetainBlock) + turingBonusBlock;
   if (turingBonusBlock > 0) {
@@ -8647,12 +8708,18 @@ export function startNextPlayerTurn(battle: BattleState): BattleState {
 
   const biphasicEnergyDelta = hasActiveRelic(player, 'cp_biphasic_lr')
     ? next.turn % 2 === 1
-      ? 2
+      ? 1
       : -1
     : 0;
+  const pendingBackpropEnergy = player.counters.pendingErrorBackpropEnergy ?? 0;
+  player.counters.pendingErrorBackpropEnergy = 0;
   player.energy = Math.max(
     1,
-    player.maxEnergy + player.powers.turnStartEnergyBonus + biphasicEnergyDelta + player.upsPendingEnergy
+    player.maxEnergy +
+      player.powers.turnStartEnergyBonus +
+      biphasicEnergyDelta +
+      player.upsPendingEnergy +
+      pendingBackpropEnergy
   );
   player.upsPendingEnergy = 0;
   player.damageCapThisTurn = null;
@@ -8704,6 +8771,10 @@ export function startNextPlayerTurn(battle: BattleState): BattleState {
   player.busyConsumedThisTurn = 0;
   player.zeroCostOnesThisTurn = false;
   player.allCardsZeroThisTurn = false;
+  if (player.counters.lossInversionZeroNextTurn) {
+    player.counters.lossInversionZeroNextTurn = 0;
+    player.allCardsZeroThisTurn = true;
+  }
   player.drawCostReduceThisTurn = 0;
   player.hotReloadDrawThisTurn = 0;
   if (player.nextCardDoubleTurnScoped === undefined) {
@@ -8773,6 +8844,7 @@ export function startNextPlayerTurn(battle: BattleState): BattleState {
   player.counters.mitScrollUsedTurn = 0;
   player.counters.reviewerFirstAtkTurn = 0;
   player.counters.errorDebuggerUsedTurn = 0;
+  player.counters.lastRelayArchiveDrawUsedThisTurn = 0;
   if (player.counterCardSources) {
     for (const k of ['cap', 'th', 'z1', 'zall', 'dc', 'hr', 'dbl', 'prom']) {
       delete player.counterCardSources[k];
@@ -8841,6 +8913,10 @@ export function startNextPlayerTurn(battle: BattleState): BattleState {
     player.nextTurnEnergyPenalty = 0;
   }
 
+  if (next.turn === 2 && hasActiveRelic(player, 'virus_overfit_shackle')) {
+    drawPenalty += 1;
+    addRelicTrigger(next, player, 'virus_overfit_shackle');
+  }
   const autoRegDelta =
     hasActiveRelic(player, 'cp_autoregressive') && player.prevTurnRemainingHandCount !== null
       ? player.prevTurnRemainingHandCount <= 1
@@ -9024,6 +9100,7 @@ export function startNextPlayerTurn(battle: BattleState): BattleState {
     openSourceHandMut(next, player, player.powers.turnStartOpenSource);
   }
 
+  player.counters.inEnemyPhase = 0;
   next.log.push(`—— 第 ${next.turn} 回合：算力恢复至 ${player.energy}/${player.maxEnergy} ——`);
   return next;
 }
@@ -9452,11 +9529,15 @@ export function resolveCoopEnemyPhase(battle: BattleState): BattleState {
   return cur;
 }
 
-/** Tenuki (`cp_tenuki`): 1/battle end turn immediately for +2 Compute, +2 draw, 1st card double next turn. */
-export function triggerTenuki(battle: BattleState): BattleState {
-  if (battle.status !== 'ongoing' || battle.pendingHandChoice) return battle;
+export function canTriggerTenuki(battle: BattleState): boolean {
+  if (battle.status !== 'ongoing' || battle.pendingHandChoice) return false;
   const p = battle.players[0];
-  if (!hasActiveRelic(p, 'cp_tenuki') || p.tenukiUsed) return battle;
+  return hasActiveRelic(p, 'cp_tenuki') && !p.tenukiUsed && p.cardsPlayedThisTurn === 0;
+}
+
+/** Tenuki (`cp_tenuki`): 1/battle (before playing any card this turn) end turn immediately for +2 Compute, +2 draw, 1st card double next turn. */
+export function triggerTenuki(battle: BattleState): BattleState {
+  if (!canTriggerTenuki(battle)) return battle;
   const marked = cloneBattle(battle);
   marked.players[0].tenukiUsed = true;
   marked.players[0].tenukiPendingNextTurn = true;
@@ -9466,16 +9547,17 @@ export function triggerTenuki(battle: BattleState): BattleState {
   return endPlayerTurn(marked);
 }
 
-/** Ko Takeback (`cp_ko_takeback`): 1/battle roll back entire battle to start of current turn. */
+/** Ko Takeback (`cp_ko_takeback`): 1/battle roll back entire battle to start of current turn and gain +1 Compute this turn. */
 export function triggerKoTakeback(battle: BattleState): BattleState {
   if (battle.status !== 'ongoing' || !battle.koTakebackSnapshot) return battle;
   const p = battle.players[0];
   if (!hasActiveRelic(p, 'cp_ko_takeback') || p.koTakebackUsed) return battle;
   const restored = cloneBattleWithoutSnapshots(battle.koTakebackSnapshot);
   restored.players[0].koTakebackUsed = true;
+  restored.players[0].energy += 1;
   restored.koTakebackSnapshot = null;
   addRelicTrigger(restored, restored.players[0], 'cp_ko_takeback');
-  addEvent(restored, 'player', 'spark', '悔棋！已回滚至本回合开始');
-  restored.log.push('发动【悔棋】：战场已完整回滚至本回合开始时！');
+  addEvent(restored, 'player', 'spark', '悔棋！已回滚至本回合开始 (+1算力)');
+  restored.log.push('发动【悔棋】：战场已完整回滚至本回合开始时，本回合额外获得 +1 算力！');
   return restored;
 }

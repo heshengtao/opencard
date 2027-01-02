@@ -415,7 +415,7 @@ export const RELICS: Record<string, RelicDef> = {
   turing_axiom_draft: {
     id: 'turing_axiom_draft',
     name: '极简公理核心',
-    description: '当你的牌库张数小于 10 张时，战斗中所有牌均为精炼（+）版本。',
+    description: '当你的牌库张数不超过 12 张时，战斗中所有牌均为精炼（+）版本。',
     rarity: 'boss',
     motif: 'crown',
     checkpointOnly: true,
@@ -440,7 +440,7 @@ export const RELICS: Record<string, RelicDef> = {
   cp_recursive_axiom: {
     id: 'cp_recursive_axiom',
     name: '递归公理仪',
-    description: '每累计打出 3 种不同算力消耗的牌，返还 1 点算力（不限回合与触发次数）。',
+    description: '每累计打出 2 种不同算力消耗的牌，返还 1 点算力（每回合最多 2 次，可跨回合累计）。',
     rarity: 'boss',
     motif: 'hourglass',
     checkpointOnly: true,
@@ -484,7 +484,7 @@ export const RELICS: Record<string, RelicDef> = {
   cp_full_attention: {
     id: 'cp_full_attention',
     name: '全连接注意力',
-    description: '每回合你打出的前 3 张牌，都会对所有敌人施加 1 层注意力。',
+    description: '每回合你打出的前 2 张牌，都会对所有敌人施加 1 层注意力。',
     rarity: 'boss',
     motif: 'spark',
     checkpointOnly: true,
@@ -524,7 +524,7 @@ export const RELICS: Record<string, RelicDef> = {
   cp_bounded_decode: {
     id: 'cp_bounded_decode',
     name: '受限解码窗口',
-    description: '每回合打出的每第 3 张牌（第 3、6、9… 张）费用变为 0 并触发两次。代价：手牌上限固定为 6（默认 10），每回合最多抽 5 张牌。',
+    description: '每回合打出的第 3 张牌费用变为 0 并触发两次（每回合限 1 次）。代价：手牌上限固定为 6（默认 10），每回合最多抽 5 张牌。',
     rarity: 'boss',
     motif: 'knot',
     checkpointOnly: true,
@@ -567,7 +567,7 @@ export const RELICS: Record<string, RelicDef> = {
   cp_gpl_copyleft: {
     id: 'cp_gpl_copyleft',
     name: 'Copyleft 协议',
-    description: '每回合开始时，随机将 1 张手牌本回合算力消耗降至 0。代价：打出该 0 费牌后，本回合无法再打出任何牌。',
+    description: '每回合开始时，随机将 1 张手牌本回合算力消耗降至 0。代价：每回合最多打出 3 张牌。',
     rarity: 'boss',
     motif: 'book',
     checkpointOnly: true,
@@ -584,7 +584,7 @@ export const RELICS: Record<string, RelicDef> = {
   cp_error_backprop: {
     id: 'cp_error_backprop',
     name: '误差回传引擎',
-    description: '战斗中每实际失去 5 点生命，获得 1 点算力并抽 1 张牌（每回合最多触发 2 次）。',
+    description: '战斗中每实际失去 5 点生命，获得 1 点算力并抽 1 张牌（敌方回合触发则于下回合生效；每回合最多触发 2 次）。',
     rarity: 'boss',
     motif: 'circuit',
     checkpointOnly: true,
@@ -592,7 +592,7 @@ export const RELICS: Record<string, RelicDef> = {
   cp_last_relay: {
     id: 'cp_last_relay',
     name: '反向缓存回放',
-    description: '每当弃牌堆重洗回抽牌堆时，可从归档区选择最多 1 张牌洗回抽牌堆。',
+    description: '每回合首次有牌归档时抽 1 张牌；弃牌堆重洗时，可从归档区选 1 张牌加入手牌并本回合费用 -1。',
     rarity: 'boss',
     motif: 'hourglass',
     checkpointOnly: true,
@@ -600,7 +600,7 @@ export const RELICS: Record<string, RelicDef> = {
   cp_momentum: {
     id: 'cp_momentum',
     name: '动量优化器',
-    description: '每回合打出的第 3 张牌算力消耗 -1（最低为 0；第 4 张及之后不减费）。',
+    description: '每回合打出的第 3 张牌算力消耗 -1（最低为 0）并额外抽 1 张牌。',
     rarity: 'boss',
     motif: 'fan',
     checkpointOnly: true,
@@ -616,7 +616,7 @@ export const RELICS: Record<string, RelicDef> = {
   cp_loss_inversion: {
     id: 'cp_loss_inversion',
     name: '损失函数反转',
-    description: '在接下来的 5 场战斗胜利前：每场开局失去 5 点生命（无视护甲）；首次生命降至 70% 或以下时，本回合手牌变为 0 费并对所有敌人施加 2 层冰冻。',
+    description: '在接下来的 5 场战斗胜利前：每场开局失去 5 点生命（无视护甲）；首次生命降至 70% 或以下时，手牌变为 0 费（敌方回合触发则下回合生效）并对所有敌人施加 2 层冰冻。',
     rarity: 'boss',
     motif: 'battery',
     defaultCharges: 5,
@@ -635,7 +635,7 @@ export const RELICS: Record<string, RelicDef> = {
   cp_checkpoint_restore: {
     id: 'cp_checkpoint_restore',
     name: '训练断点重训',
-    description: '本局可免死重来 1 次：战斗阵亡时恢复至进战前状态并重打该节点。尚未触发时胜利金币 -35%；触发重打并获胜后永久最大生命 -6。',
+    description: '未触发时每场开局 +1 护栏，战斗阵亡时恢复至进战前状态并重打该节点（限 1 次）。未触发时胜利金币 -15%；触发重打并获胜后永久最大生命 -6。',
     rarity: 'boss',
     motif: 'key',
     defaultCharges: 1,
@@ -644,7 +644,7 @@ export const RELICS: Record<string, RelicDef> = {
   cp_biphasic_lr: {
     id: 'cp_biphasic_lr',
     name: '双相学习率',
-    description: '奇数回合最大算力 +2、攻击伤害 +25%；偶数回合不弃置手牌、保留全部护甲，但最大算力 -1（最低为 1）。',
+    description: '奇数回合最大算力 +1、攻击伤害 +25%；偶数回合保留全部护甲，但最大算力 -1（最低为 1）。',
     rarity: 'boss',
     motif: 'compass',
     checkpointOnly: true,
@@ -653,7 +653,7 @@ export const RELICS: Record<string, RelicDef> = {
   cp_thick_shape: {
     id: 'cp_thick_shape',
     name: '棋形厚势',
-    description: '第 1 回合获得的护甲将持续保留至战斗结束（不会被回合末清空）。',
+    description: '每场第 1 回合获得 6 点护甲；每回合结束时保留最多 8 点护甲。',
     rarity: 'boss',
     motif: 'shield',
     checkpointOnly: true,
@@ -669,7 +669,7 @@ export const RELICS: Record<string, RelicDef> = {
   cp_map_mcts: {
     id: 'cp_map_mcts',
     name: '星阵重算仪',
-    description: '可在地图页手动「重算星图」（剩余 2 次）；每重算 1 次（含获得时），本局精英敌人最大生命永久 +8%。',
+    description: '可在地图页手动「重算星图」（剩余 2 次）；每次重算使本局精英敌人最大生命永久 +6%。',
     rarity: 'boss',
     motif: 'compass',
     defaultCharges: 2,
@@ -686,7 +686,7 @@ export const RELICS: Record<string, RelicDef> = {
   cp_tenuki: {
     id: 'cp_tenuki',
     name: '脱先开关',
-    description: '每场战斗可使用 1 次「脱先」：立即结束本回合，下回合算力 +2、多抽 2 张牌，且首张牌触发两次。',
+    description: '每场战斗可使用 1 次「脱先」（仅本回合尚未出牌时）：立即结束本回合，下回合算力 +2、多抽 2 张牌，且首张牌触发两次。',
     rarity: 'boss',
     motif: 'feather',
     checkpointOnly: true,
@@ -694,16 +694,16 @@ export const RELICS: Record<string, RelicDef> = {
   cp_ko_takeback: {
     id: 'cp_ko_takeback',
     name: '劫争回提镜',
-    description: '每场战斗可使用 1 次「悔棋」回滚至本回合开始时的状态。代价：开源集市所有商品价格永久 +25%。',
+    description: '每场战斗可使用 1 次「悔棋」回滚至本回合开始时的状态，并本回合额外获得 +1 算力。代价：开源集市所有商品价格永久 +15%。',
     rarity: 'boss',
     motif: 'mirror',
-    shopPriceMult: 1.25,
+    shopPriceMult: 1.15,
     checkpointOnly: true,
   },
   cp_titan_go: {
     id: 'cp_titan_go',
     name: '提子屠龙令',
-    description: '每击杀 1 名敌人永久最大生命 +2 且当前生命 +2；获得后再击杀 8 名永久最大算力 +1。达标前敌人开局 +6 护甲、己方第 1 回合少抽 1 张牌。',
+    description: '每击杀 1 名敌人永久最大生命 +2 且当前生命 +2；击杀达标（第 1/2/3 章为 8/6/4 名）后永久最大算力 +1。常驻代价：所有敌人开局 +6 护甲（达标前额外第 1 回合少抽 1 张牌）。',
     rarity: 'boss',
     motif: 'crown',
     checkpointOnly: true,
@@ -737,7 +737,7 @@ export const RELICS: Record<string, RelicDef> = {
   cp_overparam: {
     id: 'cp_overparam',
     name: '过参数化扩容核',
-    description: '每回合最大算力 +2（获得时已复制牌库中所有常规牌）。',
+    description: '每回合最大算力 +1（获得时已复制牌库中所有常规牌）。代价：每场战斗第 1 回合少抽 1 张牌。',
     rarity: 'boss',
     motif: 'terminal',
     checkpointOnly: true,
@@ -745,7 +745,7 @@ export const RELICS: Record<string, RelicDef> = {
   cp_fp4_blood: {
     id: 'cp_fp4_blood',
     name: 'INT4 极限量化',
-    description: '本局所有原费 ≥2 的牌费用统一降为 1。代价：每打出 1 张原费 ≥2 的牌失去 2 点生命（无视护甲，最低留 1）。',
+    description: '本局所有原费 ≥2 的牌费用统一降为 1。代价：每打出 1 张原费 ≥2 的牌失去 3 点生命（无视护甲，最低留 1）。',
     rarity: 'boss',
     motif: 'circuit',
     powers: { heavyBaseCostToOne: true },
@@ -834,10 +834,9 @@ export const RELICS: Record<string, RelicDef> = {
   virus_overfit_shackle: {
     id: 'virus_overfit_shackle',
     name: '过拟合枷锁',
-    description: '常驻病毒：每回合少抽 1 张牌（5→4）。',
+    description: '常驻病毒：每场战斗前 2 回合各少抽 1 张牌（5→4）。',
     rarity: 'virus',
     motif: 'virus',
-    powers: { baseDrawDelta: -1 },
     checkpointOnly: true,
   },
 };

@@ -3349,8 +3349,20 @@ export function BattleScreen({
                 <button
                   type="button"
                   data-battle-action="tenuki"
+                  disabled={player.cardsPlayedThisTurn > 0}
+                  title={
+                    player.cardsPlayedThisTurn > 0
+                      ? locale === 'en'
+                        ? 'Only usable before playing any card this turn'
+                        : '仅本回合未出牌时可用'
+                      : undefined
+                  }
                   onClick={onTenuki}
-                  className="touch-safe-button cursor-pointer border-[1.5px] border-[#181A1F] bg-[#0D9488] px-2.5 py-1 text-[11px] font-black tracking-[0.06em] text-[#FFFDF8] shadow-sm transition-transform hover:-translate-y-0.5"
+                  className={`touch-safe-button border-[1.5px] border-[#181A1F] px-2.5 py-1 text-[11px] font-black tracking-[0.06em] shadow-sm transition-transform ${
+                    player.cardsPlayedThisTurn > 0
+                      ? 'cursor-not-allowed bg-[#CBD5E1] text-[#64748B] opacity-70'
+                      : 'cursor-pointer bg-[#0D9488] text-[#FFFDF8] hover:-translate-y-0.5'
+                  }`}
                 >
                   {locale === 'en' ? 'Tenuki' : '脱先'}
                 </button>

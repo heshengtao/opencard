@@ -133,7 +133,7 @@ describe('CardView cost modifier stickers & cost badge', () => {
       tempCostOverride: 0,
     });
     expect(gpl).toContain('data-card-status="gpl_finisher"');
-    expect(gpl).toContain('0费·终结');
+    expect(gpl).toContain('0费·限3');
     expect(gpl).not.toContain('data-card-status="discounted"');
 
     const mir = renderCard({

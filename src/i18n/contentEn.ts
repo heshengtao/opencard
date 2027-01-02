@@ -352,8 +352,8 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     turing_axiom_draft: {
       name: 'Axiom Draft Core',
-      description: 'While your deck has fewer than 10 cards, all your cards are Refined (+) in battle.',
-      shortTag: '<10 Deck: All Refined+',
+      description: 'While your deck has 12 or fewer cards, all your cards are Refined (+) in battle.',
+      shortTag: '≤12 Deck: All Refined+',
     },
     open_crowdfund: {
       name: 'Crowdfund Engine',
@@ -367,8 +367,8 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     cp_recursive_axiom: {
       name: 'Recursive Axiom',
-      description: 'Every 3 cards played with distinct Compute costs, refund 1 Compute (no per-turn limit; carries across turns).',
-      shortTag: '3 Distinct Costs: +1E',
+      description: 'Every 2 cards played with distinct Compute costs, refund 1 Compute (max 2/turn; carries across turns).',
+      shortTag: '2 Distinct Costs: +1E',
     },
     cp_tape_order: {
       name: 'Deterministic Tape',
@@ -392,8 +392,8 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     cp_full_attention: {
       name: 'Full-Connect Attn',
-      description: 'Your first 3 cards played each turn apply Attention(1) to all enemies (max 3/turn).',
-      shortTag: 'First 3: All Attn(1)',
+      description: 'Your first 2 cards played each turn apply Attention(1) to all enemies.',
+      shortTag: 'First 2: All Attn(1)',
     },
     cp_autoregressive: {
       name: 'Autoregressive Decoder',
@@ -417,7 +417,7 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     cp_bounded_decode: {
       name: 'Bounded Decode',
-      description: 'Every 3rd card played each turn costs 0 and triggers twice. Downside: Hand Limit fixed at 6 (default 10); max 5 draws/turn.',
+      description: 'The 3rd card played each turn costs 0 and triggers twice (max 1/turn). Downside: Hand Limit fixed at 6 (default 10); max 5 draws/turn.',
       shortTag: '3rd 0-Cost x2 / Cap 6',
     },
     cp_streaming_cache: {
@@ -442,8 +442,8 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     cp_gpl_copyleft: {
       name: 'Copyleft Protocol',
-      description: 'Start of turn: randomly set 1 hand card to 0 cost this turn. Downside: playing it locks further card plays for the rest of the turn.',
-      shortTag: '1 Card 0E / Ends Turn',
+      description: 'Start of turn: randomly set 1 hand card to 0 cost this turn. Downside: max 3 cards played per turn.',
+      shortTag: '1 Card 0E / Max 3/Turn',
     },
     cp_compute_tithe: {
       name: 'Compute Tithe',
@@ -452,18 +452,18 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     cp_error_backprop: {
       name: 'Error Backprop',
-      description: 'Every 5 actual HP lost in combat grants +1 Compute and draws 1 card (max 2/turn).',
+      description: 'Every 5 actual HP lost in combat grants +1 Compute and draws 1 card (if enemy turn, next turn; max 2/turn).',
       shortTag: '-5 HP → +1E & +1D',
     },
     cp_last_relay: {
       name: 'Cache Replay',
-      description: 'Whenever your discard pile is reshuffled into your draw pile, choose up to 1 card from Archive to shuffle back in.',
-      shortTag: 'Shuffle: Recover 1 Archive',
+      description: 'First card Archived each turn draws 1 card; on reshuffle, recover 1 card from Archive to hand (-1 cost this turn).',
+      shortTag: 'Archive+1D & Recover',
     },
     cp_momentum: {
       name: 'Momentum Optimizer',
-      description: 'The 3rd card you play each turn costs -1 Compute (min 0; 4th and later are unaffected).',
-      shortTag: '3rd Card/Turn: -1 Cost',
+      description: 'The 3rd card you play each turn costs -1 Compute (min 0) and draws 1 extra card.',
+      shortTag: '3rd Card: -1E & +1D',
     },
     cp_overflow_nuke: {
       name: 'Overflow Matrix',
@@ -472,7 +472,7 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     cp_loss_inversion: {
       name: 'Loss Inversion',
-      description: 'Until you win 5 battles: lose 5 HP at battle start (ignores Armor, min 1); first time ≤70% HP, hand costs 0 this turn & Freeze(2) all enemies.',
+      description: 'Until you win 5 battles: lose 5 HP at battle start (ignores Armor, min 1); first time ≤70% HP, hand costs 0 (next turn if enemy turn) & Freeze(2) all enemies.',
       shortTag: '≤70% HP: 0-Cost & Cryo',
     },
     cp_gradient_revenge: {
@@ -482,18 +482,18 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     cp_checkpoint_restore: {
       name: 'Retry Snapshot',
-      description: 'Once per run: on defeat, restore to before entry and retry that node. While unused, win Gold -35%; winning a retry costs -6 Max HP.',
-      shortTag: '1x Node Retry',
+      description: 'Start each battle with +1 Guardrail while unused; once per run on defeat, retry that node. While unused, win Gold -15%; winning a retry costs -6 Max HP.',
+      shortTag: '1x Retry & T1 Ward',
     },
     cp_biphasic_lr: {
       name: 'Biphasic LR',
-      description: 'Odd turns: +2 max Compute & +25% Attack dmg. Even turns: retain hand & 100% Armor, -1 max Compute (min 1).',
-      shortTag: 'Odd Burst / Even Hold',
+      description: 'Odd turns: +1 max Compute & +25% Attack dmg. Even turns: retain 100% Armor, -1 max Compute (min 1).',
+      shortTag: 'Odd +1E / Even Armor',
     },
     cp_thick_shape: {
       name: 'Thick Shape',
-      description: 'Armor gained during Turn 1 persists until the end of the battle (not cleared at end of turn).',
-      shortTag: 'Keep Turn 1 Armor',
+      description: 'Start Turn 1 with +6 Armor; retain up to 8 Armor at end of every turn.',
+      shortTag: 'T1 +6A / Keep ≤8A',
     },
     cp_atari: {
       name: 'Atari',
@@ -502,8 +502,8 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     cp_map_mcts: {
       name: 'Star Map MCTS',
-      description: 'Unlock 2 manual Map Rerolls. Each reroll (including pickup) permanently boosts Elite max HP by +8%.',
-      shortTag: 'Reroll Map / Elite +8%',
+      description: 'Unlock 2 manual Map Rerolls. Each reroll permanently boosts Elite max HP by +6%.',
+      shortTag: 'Reroll Map / Elite +6%',
     },
     cp_handicap: {
       name: 'Handicap Capture',
@@ -512,18 +512,18 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     cp_tenuki: {
       name: 'Tenuki Switch',
-      description: '1/battle button "Tenuki": end turn immediately; next turn +2 Compute, +2 draw, 1st card triggers twice.',
-      shortTag: '1/Fight End→Burst',
+      description: '1/battle button "Tenuki" (before playing any card this turn): end turn immediately; next turn +2 Compute, +2 draw, 1st card triggers twice.',
+      shortTag: '0-Play End→Burst',
     },
     cp_ko_takeback: {
       name: 'Ko Takeback Mirror',
-      description: '1/battle button "Undo Turn": roll back battle to start of turn. Downside: Market prices +25% permanently.',
-      shortTag: '1/Fight Undo / Shop +25%',
+      description: '1/battle button "Undo Turn": roll back battle to start of turn and gain +1 Compute this turn. Downside: Market prices +15% permanently.',
+      shortTag: 'Undo +1E / Shop +15%',
     },
     cp_titan_go: {
       name: 'Dragon Slayer Seal',
-      description: 'Each kill grants +2 Max HP & +2 HP; after 8 kills gain +1 max Compute. Before 8 kills: enemies start with +6 Armor & T1 draw -1.',
-      shortTag: 'Kill +2HP / 8K +1E',
+      description: 'Each kill grants +2 Max HP & +2 HP; reach target kills (Act 1/2/3: 8/6/4) for +1 max Compute. Permanent downside: enemies start with +6 Armor (and T1 draw -1 until target).',
+      shortTag: 'Kill +2HP / +1E Goal',
     },
     cp_scale_shift: {
       name: 'Scale Gain Rig',
@@ -542,13 +542,13 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     cp_overparam: {
       name: 'Overparam Core',
-      description: '+2 max Compute per turn (deck already doubled on pickup).',
-      shortTag: '+2 Max Compute',
+      description: '+1 max Compute per turn (deck already doubled on pickup). Downside: draw -1 card on Turn 1.',
+      shortTag: '+1E / T1 Draw -1',
     },
     cp_fp4_blood: {
       name: 'INT4 Blood Quant',
-      description: 'All cards with original base cost ≥2 have base cost compressed to 1; playing one costs 2 HP (min 1).',
-      shortTag: 'Cost ≥2→1 / -2 HP',
+      description: 'All cards with original base cost ≥2 have base cost compressed to 1; playing one costs 3 HP (min 1).',
+      shortTag: 'Cost ≥2→1 / -3 HP',
     },
     cp_supercluster_sprint: {
       name: 'Cluster Sprint',
@@ -598,8 +598,8 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     virus_overfit_shackle: {
       name: 'Overfit Shackle',
-      description: 'Virus Plugin: Base draw per turn -1 (5→4).',
-      shortTag: 'Base Draw -1',
+      description: 'Virus Plugin: Draw -1 card on Turns 1 and 2 of every battle (5→4).',
+      shortTag: 'T1-T2 Draw -1',
     },
   },
 
@@ -3250,7 +3250,7 @@ export const CONTENT_EN: ContentTranslationPack = {
     // 1. TURING-0 (9)
     t1_recursive_axiom: {
       name: 'Recursive Axiom',
-      benefitTemplate: 'Every 3 cards played with distinct Compute costs, refund 1 Compute (no per-turn limit; carries across turns).',
+      benefitTemplate: 'Every 2 cards played with distinct Compute costs, refund 1 Compute (max 2/turn; carries across turns).',
       outcomeTemplate: 'Equipped "Recursive Axiom"!',
     },
     t1_tape_order: {
@@ -3271,9 +3271,9 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     t2_rewrite_basics: {
       name: 'Rewrite Axioms',
-      benefitTemplate: 'Replace your entire deck with 10 random class or neutral cards.',
-      tradeoffText: 'Lose 10 Gold',
-      outcomeTemplate: 'Deck rewritten into 10 random cards (-10 Gold)!',
+      benefitTemplate: 'Transform all starter cards in place into random Rare or Epic class cards (preserving Refines).',
+      tradeoffText: 'Lose 50 Gold and 8 current HP (min 1)',
+      outcomeTemplate: 'All starter cards transformed into Rare/Epic class cards (-50 Gold, -8 HP)!',
     },
     t2_zero_fixed_point: {
       name: 'Zero Fixed Point',
@@ -3283,15 +3283,15 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     t3_axiom_draft: {
       name: 'Axiom Draft Core',
-      benefitTemplate: 'While your deck has fewer than 10 cards, all your cards are Refined (+) in battle.',
+      benefitTemplate: 'While your deck has 12 or fewer cards, all your cards are Refined (+) in battle.',
       tradeoffText: 'Infect Virus "Market Ban Worm" (Open Market cards locked)',
       outcomeTemplate: 'Equipped "Axiom Draft Core" and infected "Market Ban Worm".',
     },
     t3_incompleteness: {
       name: 'Incompleteness Proof',
       benefitTemplate: 'Choose 1 of 3 Turing Mythic cards to add to your deck.',
-      tradeoffText: 'Randomly remove 2 non-Mythic cards (preferring non-starter/Refined); infect Virus "Axiom Gap Worm" (no deck purge)',
-      outcomeTemplate: 'Mythic added, 2 non-Mythic cards randomly erased, and infected "Axiom Gap Worm".',
+      tradeoffText: 'Lose 10 Max HP; infect Virus "Axiom Gap Worm" (no deck purge)',
+      outcomeTemplate: 'Mythic added, -10 Max HP, and infected "Axiom Gap Worm".',
     },
     t3_turn_limit_oath: {
       name: 'Halting Time Oath',
@@ -3307,7 +3307,7 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     a1_full_attention: {
       name: 'Full-Connect Attn',
-      benefitTemplate: 'Your first 3 cards played each turn apply Attention(1) to all enemies.',
+      benefitTemplate: 'Your first 2 cards played each turn apply Attention(1) to all enemies.',
       outcomeTemplate: 'Equipped "Full-Connect Attn"!',
     },
     a1_autoregressive: {
@@ -3335,7 +3335,7 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     a3_bounded_decode: {
       name: 'Bounded Decode',
-      benefitTemplate: 'Every 3rd card played each turn (3rd, 6th, 9th...) costs 0 and triggers twice.',
+      benefitTemplate: 'The 3rd card played each turn costs 0 and triggers twice (max 1/turn).',
       tradeoffText: 'Hand Limit fixed at 6 (default 10); max 5 cards drawn per turn',
       outcomeTemplate: 'Equipped "Bounded Decode"!',
     },
@@ -3348,7 +3348,8 @@ export const CONTENT_EN: ContentTranslationPack = {
     a3_streaming_cache: {
       name: 'Streaming Cache',
       benefitTemplate: 'Start of turn: add a live Mirror card copying the last card you played; it Archives automatically at end of turn.',
-      outcomeTemplate: 'Equipped "Streaming Cache"!',
+      tradeoffText: 'Lose 8 Max HP; infect Virus "First-Frame Lag Worm" (T1 draw -1)',
+      outcomeTemplate: 'Equipped "Streaming Cache" (-8 Max HP) & infected "First-Frame Lag Worm".',
     },
     // 3. FOSS-89 (9)
     f1_hackathon: {
@@ -3375,14 +3376,14 @@ export const CONTENT_EN: ContentTranslationPack = {
     f2_gpl_copyleft: {
       name: 'GPL Copyleft',
       benefitTemplate: 'Start of turn: randomly set 1 hand card to 0 cost this turn.',
-      tradeoffText: 'Playing that 0-cost card locks further plays for the rest of the turn',
+      tradeoffText: 'Max 3 cards played per turn',
       outcomeTemplate: 'Equipped "Copyleft Protocol"!',
     },
     f2_merge_conflict: {
       name: 'Merge Conflict',
       benefitTemplate: 'Immediately gain pre-Refined (+) Epic/Legendary class card "{card}".',
-      tradeoffText: 'Randomly remove 2 non-Mythic cards (preferring non-starter/Refined) and lose 50 Gold',
-      outcomeTemplate: 'Force-merged "{card}"! 2 non-Mythic cards randomly overwritten and -50 Gold.',
+      tradeoffText: 'Lose 6 Max HP and 60 Gold',
+      outcomeTemplate: 'Force-merged "{card}"! -6 Max HP and -60 Gold.',
     },
     f3_crowdfund: {
       name: 'Crowdfund Engine',
@@ -3405,17 +3406,17 @@ export const CONTENT_EN: ContentTranslationPack = {
     // 4. BACKPROP-86 (9)
     b1_error_backprop: {
       name: 'Error Backprop',
-      benefitTemplate: 'Every 5 actual HP lost in combat grants +1 Compute and draws 1 card (max 2/turn).',
+      benefitTemplate: 'Every 5 actual HP lost in combat grants +1 Compute and draws 1 card (next turn if enemy turn; max 2/turn).',
       outcomeTemplate: 'Equipped "Error Backprop"!',
     },
     b1_last_relay: {
       name: 'Cache Replay',
-      benefitTemplate: 'Whenever your discard pile is reshuffled into your draw pile, choose up to 1 card from Archive to shuffle back in.',
+      benefitTemplate: 'First card Archived each turn draws 1 card; on reshuffle, recover 1 card from Archive to hand (-1 cost this turn).',
       outcomeTemplate: 'Equipped "Cache Replay"!',
     },
     b1_momentum: {
       name: 'Momentum Optimizer',
-      benefitTemplate: 'The 3rd card you play each turn costs -1 Compute (min 0; 4th and later are unaffected).',
+      benefitTemplate: 'The 3rd card you play each turn costs -1 Compute (min 0) and draws 1 extra card.',
       outcomeTemplate: 'Equipped "Momentum Optimizer"!',
     },
     b2_overflow_nuke: {
@@ -3426,7 +3427,7 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     b2_loss_inversion: {
       name: 'Loss Inversion',
-      benefitTemplate: 'Until you win 5 battles: first time HP ≤70% each fight, hand costs 0 this turn & Freeze(2) all enemies.',
+      benefitTemplate: 'Until you win 5 battles: first time HP ≤70% each fight, hand costs 0 (next turn if enemy turn) & Freeze(2) all enemies.',
       tradeoffText: 'While active: lose 5 HP at battle start (ignores Armor, min 1)',
       outcomeTemplate: 'Equipped "Loss Inversion" (5 wins remaining).',
     },
@@ -3438,26 +3439,26 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     b3_checkpoint_restore: {
       name: 'Retry Snapshot',
-      benefitTemplate: 'Once per run: on defeat, restore to before entry and retry that node.',
-      tradeoffText: 'Win Gold -35% while unused; winning a retry permanently costs -6 Max HP',
-      outcomeTemplate: 'Retry Snapshot armed!',
+      benefitTemplate: 'Start each battle with +1 Guardrail while unused; once per run on defeat, restore to before entry and retry that node.',
+      tradeoffText: 'Win Gold -15% while unused; winning a retry permanently costs -6 Max HP',
+      outcomeTemplate: 'Retry Snapshot armed (+1 Turn 1 Guardrail)!',
     },
     b3_biphasic_lr: {
       name: 'Biphasic LR',
-      benefitTemplate: 'Odd turns: +2 max Compute & +25% Attack dmg. Even turns: retain hand & 100% Armor.',
+      benefitTemplate: 'Odd turns: +1 max Compute & +25% Attack dmg. Even turns: retain 100% Armor.',
       tradeoffText: 'Even turns: -1 max Compute (min 1)',
       outcomeTemplate: 'Equipped "Biphasic LR"!',
     },
     b3_overfit_zero: {
       name: 'Zero-Shot Overfit',
-      benefitTemplate: 'Choose 1 of 2 Backprop Mythic cards with permanent -1 cost (min 0).',
-      tradeoffText: 'Infect Virus "Overfit Shackle" (base draw -1)',
-      outcomeTemplate: 'Discounted Mythic added & infected "Overfit Shackle".',
+      benefitTemplate: 'Choose 1 of 2 Backprop Mythic cards (auto-Refined+) with permanent -1 cost (min 0).',
+      tradeoffText: 'Infect Virus "Overfit Shackle" (draw -1 on Turns 1 & 2)',
+      outcomeTemplate: 'Refined discounted Mythic added & infected "Overfit Shackle".',
     },
     // 5. ALPHAGO-16 (9)
     g1_thick_shape: {
       name: 'Thick Shape',
-      benefitTemplate: 'Armor gained during Turn 1 persists until the end of the battle (not cleared at end of turn).',
+      benefitTemplate: 'Start Turn 1 with +6 Armor; retain up to 8 Armor at end of every turn.',
       outcomeTemplate: 'Equipped "Thick Shape"!',
     },
     g1_atari: {
@@ -3467,14 +3468,14 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     g1_spirit_stone: {
       name: 'Spirit Stone',
-      benefitTemplate: 'Choose any 1 card in your deck to permanently Refine (+) and grant Double Effect (×2).',
-      outcomeTemplate: 'Chosen card Refined (+) and granted Double Effect (×2)!',
+      benefitTemplate: 'Choose 1 non-Mythic card in your deck to permanently Refine (+) and attach Mirror Spawn (1st play spawns a 0-cost Archive mirror).',
+      outcomeTemplate: 'Chosen card Refined (+) and stamped with Mirror Spawn!',
     },
     g2_map_mcts: {
       name: 'MCTS Map Reroll',
-      benefitTemplate: 'Immediately reroll unexplored act map nodes; unlock 2 manual "Reroll Map" charges.',
-      tradeoffText: 'Each reroll (incl. now) permanently boosts Elite max HP +8%',
-      outcomeTemplate: 'Map recalculated with 2 manual rerolls unlocked!',
+      benefitTemplate: 'Gain +40 Gold immediately and unlock 2 manual "Reroll Map" charges.',
+      tradeoffText: 'Each manual reroll permanently boosts Elite max HP +6%',
+      outcomeTemplate: 'Gained +40 Gold and unlocked 2 manual map rerolls!',
     },
     g2_handicap: {
       name: 'Handicap Capture',
@@ -3484,21 +3485,21 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     g2_tenuki: {
       name: 'Tenuki',
-      benefitTemplate: '1/battle button "Tenuki": end turn immediately; next turn +2 Compute, +2 draw & 1st card triggers twice.',
-      tradeoffText: 'Forfeit remaining actions; enemies act normally',
+      benefitTemplate: '1/battle button "Tenuki" (before playing any card this turn): end turn immediately; next turn +2 Compute, +2 draw & 1st card triggers twice.',
+      tradeoffText: 'Only usable with 0 cards played this turn; enemies act normally',
       outcomeTemplate: 'Equipped "Tenuki Switch"!',
     },
     g3_ko_takeback: {
       name: 'Ko Takeback',
-      benefitTemplate: '1/battle button "Undo Turn": roll back battle to the start of the current turn.',
-      tradeoffText: 'All Open Market prices permanently +25%',
-      outcomeTemplate: 'Equipped "Ko Takeback Mirror" (+25% Market prices).',
+      benefitTemplate: '1/battle button "Undo Turn": roll back battle to the start of the current turn and gain +1 Compute this turn.',
+      tradeoffText: 'All Open Market prices permanently +15%',
+      outcomeTemplate: 'Equipped "Ko Takeback Mirror" (+15% Market prices).',
     },
     g3_titan_go: {
       name: 'Dragon Slayer',
-      benefitTemplate: 'Each kill grants +2 Max HP & +2 HP; after 8 kills gain +1 permanent max Compute.',
-      tradeoffText: 'Before 8 kills: enemies start with +6 Armor & T1 draw -1',
-      outcomeTemplate: 'Equipped "Dragon Slayer Seal"!',
+      benefitTemplate: 'Each kill grants +2 Max HP & +2 HP; reach target kills (Act 1/2/3: 8/6/4) for +1 permanent max Compute.',
+      tradeoffText: 'Permanent: enemies start with +6 Armor (and T1 draw -1 until target)',
+      outcomeTemplate: 'Equipped "Dragon Slayer Seal" (+6 enemy start Armor remains permanent)!',
     },
     g3_shusaku_scroll: {
       name: 'Shusaku Scroll',
@@ -3524,14 +3525,14 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     s2_overparam: {
       name: 'Overparameterize',
-      benefitTemplate: 'Duplicate every non-token, non-status, non-gift card in deck (keeping Refines) & +2 max Compute.',
-      tradeoffText: 'Lose 8 Max HP; larger deck dilutes draws',
-      outcomeTemplate: 'Deck doubled and "Overparam Core" equipped (-8 Max HP).',
+      benefitTemplate: 'Duplicate every non-token, non-status, non-gift card in deck (keeping Refines) & +1 max Compute.',
+      tradeoffText: 'Lose 10 Max HP; draw -1 card on Turn 1 & larger deck dilutes draws',
+      outcomeTemplate: 'Deck doubled and "Overparam Core" equipped (-10 Max HP, T1 draw -1).',
     },
     s2_fp4_blood: {
       name: 'INT4 Blood Quant',
       benefitTemplate: 'All cards with original base cost ≥2 (incl. future gains) have base cost compressed to 1.',
-      tradeoffText: 'Playing an original base cost ≥2 card costs 2 HP (min 1)',
+      tradeoffText: 'Playing an original base cost ≥2 card costs 3 HP (min 1)',
       outcomeTemplate: 'Equipped "INT4 Blood Quant"!',
     },
     s2_supercluster_sprint: {

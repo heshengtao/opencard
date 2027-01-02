@@ -369,7 +369,7 @@ describe('User-specified P1-P16 & C1-C10 redesign suite', () => {
     expect(b16.players[0].hand.some((c) => c.tempExhaust)).toBe(true);
   });
 
-  it('C1 one_hp_opener stuns enemies T1 & halves gold, C3 turing_axiom_draft upgrades all in <10 deck, C6 cp_gpl_copyleft locks turn, C7 cp_last_relay recovers from Archive', () => {
+  it('C1 one_hp_opener stuns enemies T1 & halves gold, C3 turing_axiom_draft upgrades all in <=12 deck, C6 cp_gpl_copyleft caps 3/turn, C7 cp_last_relay draws & recovers to hand', () => {
     const bC1 = startBattle({
       seed: 201, rngState: 201, nodeType: 'battle', characterId: 'deepseek',
       hp: 76, maxHp: 76, baseEnergy: 3, deck: makeDeck(['ds_whale_leap']),
@@ -388,23 +388,25 @@ describe('User-specified P1-P16 & C1-C10 redesign suite', () => {
     expect(rC3.relics).toContain('turing_axiom_draft');
     const bC3 = startBattle({
       seed: 203, rngState: 203, nodeType: 'battle', characterId: 'deepseek',
-      hp: 76, maxHp: 76, baseEnergy: 3, deck: makeDeck(Array(9).fill('ds_whale_leap')),
+      hp: 76, maxHp: 76, baseEnergy: 3, deck: makeDeck(Array(12).fill('ds_whale_leap')),
       relics: ['turing_axiom_draft'], enemyDefIds: ['overfit_sentinel'],
     });
     expect(bC3.players[0].hand.every((c) => c.upgraded)).toBe(true);
 
     let bC6 = startBattle({
       seed: 206, rngState: 206, nodeType: 'battle', characterId: 'deepseek',
-      hp: 76, maxHp: 76, baseEnergy: 3, deck: makeDeck(['ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap']),
+      hp: 76, maxHp: 76, baseEnergy: 5, deck: makeDeck(['ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap', 'ds_whale_leap']),
       relics: ['cp_gpl_copyleft'], enemyDefIds: ['overfit_sentinel'],
     });
     const freeCard = bC6.players[0].hand.find((c) => c.gplFreeFinisher)!;
     expect(resolveCard(freeCard).cost).toBe(0);
-    bC6 = playCard(bC6, freeCard.uid, bC6.enemies[0].uid).battle;
-    expect(bC6.players[0].turnPlayLocked).toBe(true);
-    expect(canPlayCard(bC6, bC6.players[0].hand[0].uid)).toBe(false);
+    bC6 = playCard(bC6, freeCard.uid, bC6.enemies[0].uid).battle; // 1st card (free)
+    expect(canPlayCard(bC6, bC6.players[0].hand[0].uid)).toBe(true);
+    bC6 = playCard(bC6, bC6.players[0].hand[0].uid, bC6.enemies[0].uid).battle; // 2nd
+    bC6 = playCard(bC6, bC6.players[0].hand[0].uid, bC6.enemies[0].uid).battle; // 3rd
+    expect(canPlayCard(bC6, bC6.players[0].hand[0].uid)).toBe(false); // capped at 3/turn!
 
-    // C7 cp_last_relay triggers archive choice when discard reshuffles into draw
+    // C7 cp_last_relay triggers archive choice when discard reshuffles into draw & recovers directly to hand at -1 cost
     let bC7 = startBattle({
       seed: 207, rngState: 207, nodeType: 'battle', characterId: 'deepseek',
       hp: 76, maxHp: 76, baseEnergy: 3, deck: makeDeck(['ds_whale_leap']),
@@ -426,7 +428,9 @@ describe('User-specified P1-P16 & C1-C10 redesign suite', () => {
     expect(bC7.pendingHandChoice?.kind).toBe('retrieve_exhaust_to_draw');
     bC7 = resolvePendingHandChoice(bC7, ['ex_1']).battle;
     expect(bC7.players[0].exhaustPile.some((c) => c.uid === 'ex_1')).toBe(false);
-    expect(bC7.players[0].drawPile.some((c) => c.uid === 'ex_1')).toBe(true);
+    const recoveredInHand = bC7.players[0].hand.find((c) => c.uid === 'ex_1')!;
+    expect(recoveredInHand).toBeDefined();
+    expect(recoveredInHand.tempCostOverride).toBe(Math.max(0, resolveCard({ uid: 'tmp', defId: 'ds_local_deploy', upgraded: false }).cost - 1));
   });
 
   it('Token Match arcade has 4 pre-peeked hints, 4 attempts, trap scorch, streak bonus, and early cashout', () => {

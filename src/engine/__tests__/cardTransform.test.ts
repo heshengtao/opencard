@@ -102,24 +102,28 @@ describe('deck card transform abstraction (transformDeckCards)', () => {
 });
 
 describe('checkpoint & event transform integration', () => {
-  it('checkpoint t2_rewrite_basics replaces entire deck with 10 random cards and deducts 10 gold', () => {
+  it('checkpoint t2_rewrite_basics transforms starter cards in place and deducts 50 gold and 8 HP', () => {
     const base = createInitialRun('deepseek', 909);
-    const cpRun = enterCheckpointWithOption({ ...base, gold: 50 }, 't2_rewrite_basics');
+    const cpRun = enterCheckpointWithOption({ ...base, gold: 80, hp: 50 }, 't2_rewrite_basics');
+    const starterCount = cpRun.deck.filter((c) => getCardDef(c.defId).starter).length;
     const next = chooseCheckpointOption(cpRun, 't2_rewrite_basics');
 
-    expect(next.deck).toHaveLength(10);
-    for (const c of next.deck) {
-      const def = getCardDef(c.defId);
-      expect(def.isToken).toBeFalsy();
-      expect(def.kind === 'status').toBe(false);
-    }
-    expect(next.gold).toBe(40);
-    expect(next.hp).toBe(cpRun.hp);
+    expect(next.deck).toHaveLength(cpRun.deck.length);
+    expect(next.deck.map((c) => c.uid)).toEqual(cpRun.deck.map((c) => c.uid));
+    expect(next.deck.filter((c) => getCardDef(c.defId).starter)).toHaveLength(0);
+    expect(starterCount).toBeGreaterThan(0);
+    expect(next.gold).toBe(30);
+    expect(next.hp).toBe(42);
     expect(next.quests ?? []).toHaveLength(0);
   });
 
-  it('t2_rewrite_basics no longer uses transformCards spec', () => {
-    expect(CHECKPOINT_OPTIONS.t2_rewrite_basics.transformCards).toBeUndefined();
+  it('t2_rewrite_basics uses declarative transformCards spec', () => {
+    expect(CHECKPOINT_OPTIONS.t2_rewrite_basics.transformCards).toMatchObject({
+      target: 'starter',
+      count: 'all',
+      pool: 'rare_epic_class',
+      preserveUpgraded: true,
+    });
   });
 
   it('event mutate_starter (transformRandomBasicCard) transforms 1 starter in place (no remove+gain uids, no arch_seal proc)', () => {

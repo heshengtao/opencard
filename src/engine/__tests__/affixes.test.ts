@@ -260,7 +260,7 @@ describe('Neutral keyword 词条 (Affix) — 31-sticker system', () => {
       },
       'g1_spirit_stone'
     );
-    expect(c10.deck[0].affixes).toContain('affix_double');
+    expect(c10.deck[0].affixes).toContain('affix_mirror');
 
     const f1 = chooseCheckpointOption(
       {
