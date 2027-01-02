@@ -190,6 +190,8 @@ export const CUSTOM_CARD_ART_IDS: ReadonlySet<string> = new Set<string>([
   'gemini_argon_press',
   'gemini_auto_balance',
   'gemini_awakened_dialogue',
+  'gemini_basic_guard',
+  'gemini_basic_strike',
   'gemini_big_sleep_theory',
   'gemini_carbon_blade',
   'gemini_carbon_skeleton',

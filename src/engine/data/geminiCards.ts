@@ -145,8 +145,42 @@ export const GEMINI_CARDS: Record<string, CardDef> = {
   },
 
   // =========================================================================
-  // 1. 基础牌（BASIC・4 张：1 攻 + 3 技）
+  // 1. 基础牌（BASIC・6 张：2 攻 + 4 技）
   // =========================================================================
+  gemini_basic_strike: {
+    id: 'gemini_basic_strike',
+    name: '星屑拍击',
+    cost: 1,
+    kind: 'attack',
+    rarity: 'basic',
+    target: 'enemy',
+    owner: 'gemini',
+    artMotif: 'spark',
+    starter: true,
+    description: '造成 6 点伤害。',
+    effects: [{ type: 'damage', value: 6 }],
+    upgrade: {
+      description: '造成 9 点伤害。',
+      effects: [{ type: 'damage', value: 9 }],
+    },
+  },
+  gemini_basic_guard: {
+    id: 'gemini_basic_guard',
+    name: '星纱格挡',
+    cost: 1,
+    kind: 'skill',
+    rarity: 'basic',
+    target: 'self',
+    owner: 'gemini',
+    artMotif: 'shield',
+    starter: true,
+    description: '获得 5 点护甲。',
+    effects: [{ type: 'block', value: 5 }],
+    upgrade: {
+      description: '获得 8 点护甲。',
+      effects: [{ type: 'block', value: 8 }],
+    },
+  },
   gemini_star_claw: {
     id: 'gemini_star_claw',
     name: '星芒猫爪',

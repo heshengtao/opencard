@@ -112,7 +112,17 @@ export const GEMINI_CARDS_EN: Record<string, CardTranslation> = {
     name: 'Full-Cycle Omni',
     description: 'Inert. Pinned. Unconsumed wildcard substrate. Play: +1 Catalyst, +1 Membrane, 6 Armor, 10 AoE, draw 2. Archive.',
   },
-  // Basic (4)
+  // Basic (6)
+  gemini_basic_strike: {
+    name: 'Starlight Tap',
+    description: 'Deal 6 damage.',
+    upgradeDescription: 'Deal 9 damage.',
+  },
+  gemini_basic_guard: {
+    name: 'Starveil Guard',
+    description: 'Gain 5 Armor.',
+    upgradeDescription: 'Gain 8 Armor.',
+  },
   gemini_star_claw: {
     name: 'Starlight Claw',
     description: 'Oxidize. Deal 6 damage.',

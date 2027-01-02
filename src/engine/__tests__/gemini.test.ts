@@ -63,7 +63,7 @@ function makeGeminiBattle(opts?: {
 }
 
 describe('Gemini-chan pool integrity (v2.0)', () => {
-  it('places gemini immediately before grok with the exact 6-card starting deck', () => {
+  it('places gemini immediately before grok with the exact 10-card starting deck (2 ox, 2 red, 1 inert, 1 ignite, 4 plain basic)', () => {
     const gemIdx = CHARACTER_ORDER.indexOf('gemini');
     const grokIdx = CHARACTER_ORDER.indexOf('grok');
     expect(gemIdx).toBeGreaterThanOrEqual(0);
@@ -82,11 +82,21 @@ describe('Gemini-chan pool integrity (v2.0)', () => {
       'gemini_honey_tail_shield',
       'gemini_neon_cat_ears',
       'gemini_twin_spark',
+      'gemini_basic_strike',
+      'gemini_basic_strike',
+      'gemini_basic_guard',
+      'gemini_basic_guard',
     ]);
+    const deckDefs = def.startingDeck.map((id) => GEMINI_CARDS[id]);
+    expect(deckDefs.filter((c) => c.chemTag === 'oxidize')).toHaveLength(2);
+    expect(deckDefs.filter((c) => c.chemTag === 'reduce')).toHaveLength(2);
+    expect(deckDefs.filter((c) => c.chemTag === 'inert')).toHaveLength(1);
+    expect(deckDefs.filter((c) => c.chemTag === 'ignite')).toHaveLength(1);
+    expect(deckDefs.filter((c) => !c.chemTag)).toHaveLength(4);
     expect(def.sprite).toBe('/assets/characters/gemini.webp');
   });
 
-  it('has 10 relics, 75 main cards, 6 derivatives, formal chem_excite keyword, and zero legacy wording', () => {
+  it('has 10 relics, 77 main cards (incl. 2 plain basics), 6 derivatives, formal chem_excite keyword, and zero legacy wording', () => {
     const gemRelics = Object.values(RELICS).filter((r) => r.owner === 'gemini');
     expect(gemRelics).toHaveLength(10);
     expect(gemRelics.filter((r) => r.rarity === 'starter')).toHaveLength(1);
@@ -98,12 +108,12 @@ describe('Gemini-chan pool integrity (v2.0)', () => {
     const allCards = Object.values(GEMINI_CARDS);
     const mainCards = allCards.filter((c) => !c.isToken);
     const tokens = allCards.filter((c) => c.isToken);
-    expect(mainCards).toHaveLength(75);
+    expect(mainCards).toHaveLength(77);
     expect(tokens).toHaveLength(6);
     expect(GEMINI_BASE_REAGENT_IDS).toHaveLength(4);
 
     // Rarity split
-    expect(mainCards.filter((c) => c.rarity === 'basic')).toHaveLength(4);
+    expect(mainCards.filter((c) => c.rarity === 'basic')).toHaveLength(6);
     expect(mainCards.filter((c) => c.rarity === 'common')).toHaveLength(22);
     expect(mainCards.filter((c) => c.rarity === 'rare')).toHaveLength(22);
     expect(mainCards.filter((c) => c.rarity === 'epic')).toHaveLength(16);
