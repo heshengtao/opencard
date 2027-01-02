@@ -414,8 +414,8 @@ export function formatChemTagBadge(
       title: isEn ? 'Inert' : '惰性免疫',
       accent: '#4F46E5',
       description: isEn
-        ? 'Immune to all hand-level reaction costs; counts & triggers Excitation.'
-        : '不受化学反应代价影响，照常计入区间并可触发「激发」。',
+        ? 'Immune to reaction discard & Archive; stays in hand to Excite.'
+        : '不受化学反应弃置与归档影响，可留在手牌触发「激发」。',
     };
   }
   return null;

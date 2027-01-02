@@ -22,14 +22,9 @@ export type ChemTag = 'oxidize' | 'reduce' | 'inert' | 'ignite';
 export type ReagentKind = 'catalyst' | 'stabilizer' | 'amphoteric' | 'inert_crystal';
 
 export type GeminiIgniteCostKind =
-  | 'default_interval'
-  | 'interval_archive'
-  | 'interval_surcharge_rest'
-  | 'interval_brittle_rest'
-  | 'interval_archive_surcharge_rest'
-  | 'archive_rest'
-  | 'archive_all'
-  | 'shuffle_all';
+  | 'default_discard'
+  | 'archive_reaction'
+  | 'archive_all';
 
 export interface GeminiOnReactSpec {
   kind:

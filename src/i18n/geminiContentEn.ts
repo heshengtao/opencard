@@ -14,7 +14,7 @@ export const GEMINI_KEYWORDS_EN: Record<string, KeywordTranslation> = {
   chem_inert: {
     term: 'Inert',
     en: 'INERT',
-    description: 'Immune to hand reaction costs; counts in interval & Excites.',
+    description: 'Immune to reaction discard & Archive; stays in hand to Excite.',
   },
   chem_ignite: {
     term: 'Ignite',
@@ -140,8 +140,8 @@ export const GEMINI_CARDS_EN: Record<string, CardTranslation> = {
   },
   gemini_twin_spark: {
     name: 'Twin Spark',
-    description: 'Gain 3 Armor. Ignite: Deal 4 AoE per card in interval, add 1 Stabilizer.',
-    upgradeDescription: 'Gain 5 Armor. Ignite: Deal 5 AoE per card in interval, add 1 Stabilizer.',
+    description: 'Gain 3 Armor. Ignite: Deal 10 AoE, add Stabilizer.',
+    upgradeDescription: 'Gain 5 Armor. Ignite: Deal 14 AoE, add Stabilizer.',
   },
   // Common (22)
   gemini_airplane_ears: {
@@ -176,13 +176,13 @@ export const GEMINI_CARDS_EN: Record<string, CardTranslation> = {
   },
   gemini_sandwich_blast: {
     name: 'Sandwich Blast',
-    description: 'Deal 5 damage. Ignite: +7 target damage per sandwiched card, add 1 Catalyst.',
-    upgradeDescription: 'Deal 7 damage. Ignite: +9 target damage per sandwiched card, add 1 Catalyst.',
+    description: 'Deal 5 damage. Ignite: Deal 12 more damage, add Catalyst.',
+    upgradeDescription: 'Deal 7 damage. Ignite: Deal 16 more damage, add Catalyst.',
   },
   gemini_peroxide_bolt: {
     name: 'Peroxide Bolt',
-    description: 'Ignite: Outside non-Inert costs +1 until played (max +2). Deal 12 (+4/interval card), add Stabilizer.',
-    upgradeDescription: 'Ignite: Outside non-Inert costs +1 until played (max +2). Deal 16 (+5/interval card), add Stabilizer.',
+    description: 'Ignite: Deal 22 damage & Overheat (2), add Stabilizer.',
+    upgradeDescription: 'Ignite: Deal 28 damage & Overheat (3), add Stabilizer.',
   },
   gemini_daily_pebble: {
     name: 'A Pebble a Day',
@@ -231,23 +231,23 @@ export const GEMINI_CARDS_EN: Record<string, CardTranslation> = {
   },
   gemini_noble_capsule: {
     name: 'Noble Gas Pod',
-    description: 'Inert. Gain 12 Armor. Excite: Next attack +5 damage (+9 if sandwiched).',
-    upgradeDescription: 'Inert. Gain 16 Armor. Excite: Next attack +7 damage (+12 if sandwiched).',
+    description: 'Inert. Gain 12 Armor. Excite: Next attack +8 damage.',
+    upgradeDescription: 'Inert. Gain 16 Armor. Excite: Next attack +11 damage.',
   },
   gemini_shake_tube: {
     name: 'Shake Test Tube',
-    description: 'Draw 1. Ignite: +4 Armor per card in interval, add 1 Stabilizer.',
-    upgradeDescription: 'Draw 1. Ignite: +5 Armor per card in interval, add 1 Stabilizer.',
+    description: 'Draw 1. Ignite: Gain 12 Armor, add Stabilizer.',
+    upgradeDescription: 'Draw 1. Ignite: Gain 16 Armor, add Stabilizer.',
   },
   gemini_rapid_crack_redraw: {
     name: 'Rapid Crack Redraw',
-    description: 'Ignite: Instead shuffle all non-Inert hand into draw pile; draw up to 5 cards matching hand size, add Amphoteric.',
-    upgradeDescription: 'Ignite: Instead shuffle all non-Inert hand into draw pile; draw up to 7 cards matching hand size, add Amphoteric.',
+    description: 'Ignite: Draw 3 cards, add Amphoteric.',
+    upgradeDescription: 'Ignite: Draw 4 cards, add Amphoteric.',
   },
   gemini_precise_balance: {
     name: 'Extremely Balanced',
-    description: 'Gain 8 Armor. Ignite: Add Catalyst & Inert Crystal (+8 Armor if Inert in interval).',
-    upgradeDescription: 'Gain 11 Armor. Ignite: Add Catalyst & Inert Crystal (+10 Armor if Inert in interval).',
+    description: 'Gain 10 Armor. Ignite: Add Catalyst & Inert Crystal.',
+    upgradeDescription: 'Gain 14 Armor. Ignite: Add Catalyst & Inert Crystal.',
   },
   gemini_lucky_mix: {
     name: 'Feeling Lucky Mix',
@@ -267,8 +267,8 @@ export const GEMINI_CARDS_EN: Record<string, CardTranslation> = {
   },
   gemini_full_wine_spill: {
     name: 'Brimming Wine Spill',
-    description: 'Ignite: Outside non-Inert Disabled (Archive if left at end). Deal 12 AoE (+4/interval card), add Catalyst.',
-    upgradeDescription: 'Ignite: Outside non-Inert Disabled (Archive if left at end). Deal 16 AoE (+5/interval card), add Catalyst.',
+    description: 'Ignite: Deal 18 AoE & Exposed (2), add Catalyst.',
+    upgradeDescription: 'Ignite: Deal 24 AoE & Exposed (2), add Catalyst.',
   },
   gemini_grumpy_cat_slap: {
     name: 'Grumpy Cat Double Slap',
@@ -282,8 +282,8 @@ export const GEMINI_CARDS_EN: Record<string, CardTranslation> = {
   },
   gemini_sandwich_detonate: {
     name: 'High-Pressure Sandwich',
-    description: 'Ignite: Instead Archive interval non-Inert. Deal 10 AoE (+8/sandwiched card), add Inert Crystal.',
-    upgradeDescription: 'Ignite: Instead Archive interval non-Inert. Deal 13 AoE (+10/sandwiched card), add Inert Crystal.',
+    description: 'Ignite: Deal 14 piercing AoE, add 2 Inert Crystals.',
+    upgradeDescription: 'Ignite: Deal 19 piercing AoE, add 2 Inert Crystals.',
   },
   gemini_multihead_strike: {
     name: 'Multi-Head Attention Strike',
@@ -322,13 +322,13 @@ export const GEMINI_CARDS_EN: Record<string, CardTranslation> = {
   },
   gemini_graveyard_purge: {
     name: 'Graveyard Purge',
-    description: 'Ignite: Also Archive outside non-Inert; +4 Armor/card (cap 24), add Stabilizer. Archive.',
-    upgradeDescription: 'Ignite: Also Archive outside non-Inert; +5 Armor/card (cap 30), add Stabilizer. Archive.',
+    description: 'Ignite: Gain 18 Armor, heal 4 HP, add Stabilizer. Archive.',
+    upgradeDescription: 'Ignite: Gain 24 Armor, heal 6 HP, add Stabilizer. Archive.',
   },
   gemini_emotional_collapse: {
     name: 'I Am a Failure',
-    description: 'Ignite: Outside non-Inert costs +1 until played (max +2). Per interval card: 6 random dmg & heal 2 HP (cap 8/battle), add Stabilizer.',
-    upgradeDescription: 'Ignite: Outside non-Inert costs +1 until played (max +2). Per interval card: 8 random dmg & heal 2 HP (cap 10/battle), add Stabilizer.',
+    description: 'Ignite: Deal 6 random damage 3 times, add Stabilizer.',
+    upgradeDescription: 'Ignite: Deal 8 random damage 3 times, add Stabilizer.',
   },
   gemini_free_airdrop: {
     name: 'Free Compute Airdrop',
@@ -337,8 +337,8 @@ export const GEMINI_CARDS_EN: Record<string, CardTranslation> = {
   },
   gemini_keynote_hundred_ai: {
     name: 'Keynote: 100x AI',
-    description: 'Ignite: +1 Compute & draw per interval card (max 5); +1 Compute if ≥2 sandwiched, add Catalyst. Archive.',
-    upgradeDescription: 'Ignite: +1 Compute & draw per interval card (max 5); +1 Compute if ≥2 sandwiched, add Catalyst. Archive.',
+    description: 'Ignite: +2 Compute, draw 3, add Catalyst. Archive.',
+    upgradeDescription: 'Ignite: +2 Compute, draw 3, add Catalyst. Archive.',
   },
   gemini_inert_gas_shell: {
     name: 'Inert Gas Shielding',
@@ -347,8 +347,8 @@ export const GEMINI_CARDS_EN: Record<string, CardTranslation> = {
   },
   gemini_exothermic_chain: {
     name: 'Exothermic Chain',
-    description: 'Oxidize. Each successful Ignite deals 5 AoE (+3 per sandwiched card).',
-    upgradeDescription: 'Oxidize. Each successful Ignite deals 7 AoE (+4 per sandwiched card).',
+    description: 'Oxidize. Each successful Ignite deals 8 AoE.',
+    upgradeDescription: 'Oxidize. Each successful Ignite deals 11 AoE.',
   },
   gemini_charity_workshop: {
     name: 'Charity Reagent Lab',
@@ -357,8 +357,8 @@ export const GEMINI_CARDS_EN: Record<string, CardTranslation> = {
   },
   gemini_tpu_catalysis: {
     name: 'TPU Matrix Catalysis',
-    description: 'Reduce. When Ignite has ≥2 sandwiched cards, gain 1 Catalyst & draw 1 (1/turn).',
-    upgradeDescription: 'Reduce. When Ignite has ≥2 sandwiched cards, gain 1 Catalyst & draw 1 (1/turn).',
+    description: 'Reduce. First successful Ignite each turn grants 1 Catalyst & draws 1.',
+    upgradeDescription: 'Reduce. First successful Ignite each turn grants 1 Catalyst & draws 1.',
   },
   gemini_heterochromia_order: {
     name: 'Heterochromia Tutor',
@@ -368,13 +368,13 @@ export const GEMINI_CARDS_EN: Record<string, CardTranslation> = {
   // Epic (16)
   gemini_2m_context_crack: {
     name: '2M Context Cracking',
-    description: 'Ignite: Instead Archive all non-Inert hand; draw 2× hand size & deal 3× hand size AoE. Archive.',
-    upgradeDescription: 'Ignite: Instead Archive all non-Inert hand; draw 2× hand size & deal 5× hand size AoE. Archive.',
+    description: 'Ignite: Instead Archive all non-Inert hand; draw 5 & deal 18 AoE. Archive.',
+    upgradeDescription: 'Ignite: Instead Archive all non-Inert hand; draw 6 & deal 24 AoE. Archive.',
   },
   gemini_telescope_slip: {
     name: 'Telescope Slip',
-    description: 'Ignite: Instead Archive interval non-Inert; strip target Armor & deal (interval cost sum × 8 + stripped, cap 55) piercing. Archive.',
-    upgradeDescription: 'Ignite: Instead Archive interval non-Inert; strip target Armor & deal (interval cost sum × 11 + stripped, cap 75) piercing. Archive.',
+    description: 'Ignite: Strip target Armor, deal 26 piercing damage. Archive.',
+    upgradeDescription: 'Ignite: Strip target Armor, deal 34 piercing damage. Archive.',
   },
   gemini_nano_banana_3d: {
     name: 'Nano Banana 3D Sculpt',
@@ -383,8 +383,8 @@ export const GEMINI_CARDS_EN: Record<string, CardTranslation> = {
   },
   gemini_eight_authors_legacy: {
     name: 'Legacy of Eight',
-    description: 'Ignite: Pull top cards at 0-cost equal to interval size (max 4), add 1 Amphoteric. Archive.',
-    upgradeDescription: 'Ignite: Pull top cards at 0-cost equal to interval size (max 4), add 1 Amphoteric. Archive.',
+    description: 'Ignite: Draw 3 cards at 0-cost this turn, add Amphoteric. Archive.',
+    upgradeDescription: 'Ignite: Draw 3 cards at 0-cost this turn, add Amphoteric. Archive.',
   },
   gemini_nobel_enzyme: {
     name: 'Nobel Enzyme Catalysis',
@@ -408,13 +408,13 @@ export const GEMINI_CARDS_EN: Record<string, CardTranslation> = {
   },
   gemini_quantum_membrane: {
     name: 'Quantum Correction Film',
-    description: 'Inert. +1 Membrane; next Ignite reduces all enemies atk by 3 (cap 18) & grants 4 Armor (cap 24) per card affected. Archive.',
-    upgradeDescription: 'Inert. +1 Membrane; next Ignite reduces all enemies atk by 3 (cap 18) & grants 4 Armor (cap 24) per card affected. Archive.',
+    description: 'Inert. Gain 12 Armor, +1 Membrane; all enemies atk -8 this turn. Archive.',
+    upgradeDescription: 'Inert. Gain 12 Armor, +1 Membrane; all enemies atk -8 this turn. Archive.',
   },
   gemini_speed_edit: {
     name: 'Speed-Up Demo Cut',
-    description: 'Ignite: Instead Archive interval non-Inert; gain 2 Compute & draw 1. Archive.',
-    upgradeDescription: 'Ignite: Instead Archive interval non-Inert; gain 2 Compute & draw 2. Archive.',
+    description: 'Ignite: Instead Archive reacted cards; +2 Compute, draw 2. Archive.',
+    upgradeDescription: 'Ignite: Instead Archive reacted cards; +2 Compute, draw 3. Archive.',
   },
   gemini_absolute_zero: {
     name: 'Full-Shell Absolute Zero',
@@ -449,13 +449,13 @@ export const GEMINI_CARDS_EN: Record<string, CardTranslation> = {
   // Legendary (11)
   gemini_periodic_finale: {
     name: 'Periodic Finale Blast',
-    description: 'Ignite: Instead Archive all non-Inert hand; 10 piercing AoE per interval card + 8 per immune Inert (cap 90). Archive.',
-    upgradeDescription: 'Ignite: Instead Archive all non-Inert hand; 10 piercing AoE per interval card + 8 per immune Inert (cap 90). Archive.',
+    description: 'Ignite: Instead Archive all non-Inert hand; 36 piercing AoE, add all 4 base Reagents. Archive.',
+    upgradeDescription: 'Ignite: Instead Archive all non-Inert hand; 36 piercing AoE, add all 4 base Reagents. Archive.',
   },
   gemini_twin_supernova: {
     name: 'Twin Supernova',
-    description: 'Ignite: Instead Archive interval non-Inert & outside costs +1 (max +2). Deal 16 AoE (+6/interval card); if ≥4 span, Stun (1) all (1/battle each). Archive.',
-    upgradeDescription: 'Ignite: Instead Archive interval non-Inert & outside costs +1 (max +2). Deal 16 AoE (+6/interval card); if ≥4 span, Stun (1) all (1/battle each). Archive.',
+    description: 'Ignite: Instead Archive reacted cards; 24 AoE & Stun (1) all (1/battle each). Archive.',
+    upgradeDescription: 'Ignite: Instead Archive reacted cards; 24 AoE & Stun (1) all (1/battle each). Archive.',
   },
   gemini_hajimi_choir: {
     name: 'Blissful Hachimi Choir',
@@ -474,8 +474,8 @@ export const GEMINI_CARDS_EN: Record<string, CardTranslation> = {
   },
   gemini_infinite_stomach: {
     name: 'Infinite Context Stomach',
-    description: 'Ignite: Also Archive outside non-Inert; Hand Limit 12, stop discarding at end of turn, draw 4. Archive.',
-    upgradeDescription: 'Ignite: Also Archive outside non-Inert; Hand Limit 12, stop discarding at end of turn, draw 6. Archive.',
+    description: 'Ignite: Instead Archive reacted cards; Hand Limit 12, keep hand at end of turn, draw 4. Archive.',
+    upgradeDescription: 'Ignite: Instead Archive reacted cards; Hand Limit 12, keep hand at end of turn, draw 6. Archive.',
   },
   gemini_absolute_inert_domain: {
     name: 'Absolute Inert Domain',
@@ -499,7 +499,7 @@ export const GEMINI_CARDS_EN: Record<string, CardTranslation> = {
   },
   gemini_auto_balance: {
     name: 'Auto-Balance Starlight',
-    description: 'Oxidize. End of turn: if a pair exists in hand, auto Ignite (discard interval, 10 piercing AoE, +1 random base Reagent next turn).',
-    upgradeDescription: 'Oxidize. End of turn: if a pair exists in hand, auto Ignite (discard interval, 10 piercing AoE, +1 random base Reagent next turn).',
+    description: 'Oxidize. End of turn: if ready, auto Ignite (12 piercing AoE, +1 random Reagent next turn).',
+    upgradeDescription: 'Oxidize. End of turn: if ready, auto Ignite (12 piercing AoE, +1 random Reagent next turn).',
   },
 };

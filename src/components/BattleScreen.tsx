@@ -1157,16 +1157,14 @@ export function BattleScreen({
   if (player.characterId === 'gemini') {
     const gemPlan = planGeminiIgnitionPairs(player.hand, player);
     if (gemPlan.pairs.length > 0) {
-      const span = gemPlan.intervalIndices.length;
-      const mid = gemPlan.sandwichIndices.length;
       mechanicBadges.push({
         key: 'gemini_pairs_ready',
-        value: `${span}`,
-        title: isEn ? 'Ignite Ready' : '可引燃区间',
+        value: 'ON',
+        title: isEn ? 'Ignite Ready' : '可引燃',
         category: isEn ? 'IGNITE' : '可引燃',
         description: isEn
-          ? `Closest pair span: ${span} card(s) (${mid} sandwiched).`
-          : `最近可引燃区间 ${span} 张（含夹心区 ${mid} 张，惰性牌不受影响）。`,
+          ? 'Oxidize & Reduce ready in hand—play an Ignite card to react!'
+          : '手牌已有氧化与还原，打出引燃牌即可触发反应。',
         accentColor: '#EA580C',
         strokeColor: '#EA580C',
         artCardId: 'gemini_twin_spark',

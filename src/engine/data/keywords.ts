@@ -209,7 +209,7 @@ export const KEYWORDS: KeywordDef[] = [
     owner: 'gemini',
     colorLight: '#4F46E5',
     colorDark: '#A5B4FC',
-    description: '不受一切手牌级化学反应代价影响，照常计入区间并可触发「激发」。',
+    description: '不受化学反应弃置与归档影响，可留在手牌触发「激发」。',
   },
   {
     id: 'chem_ignite',
@@ -218,7 +218,7 @@ export const KEYWORDS: KeywordDef[] = [
     owner: 'gemini',
     colorLight: '#DC2626',
     colorDark: '#FCA5A5',
-    description: '手牌同时有氧化与还原时可引燃：默认弃置最接近的一对及其间非惰性牌。',
+    description: '手牌有氧化与还原时可引燃：默认弃置最近一对及其间非惰性牌。',
   },
   {
     id: 'chem_excite',

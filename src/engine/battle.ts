@@ -370,7 +370,7 @@ function triggerInertImmuneMut(battle: BattleState, player: PlayerState): void {
 function triggerGeminiObserveMut(
   battle: BattleState,
   player: PlayerState,
-  sandwichUids: Set<string>,
+  _sandwichUids: Set<string>,
   countForDividend = true
 ): number {
   let dmgDealt = 0;
@@ -405,10 +405,7 @@ function triggerGeminiObserveMut(
           break;
         }
         case 'next_atk_sandwich_boost': {
-          const isSandwiched = sandwichUids.has(inst.uid);
-          const bonus = inst.upgraded
-            ? (isSandwiched ? 12 : 7)
-            : (isSandwiched ? (obs.secondaryValue ?? 9) : obs.value);
+          const bonus = inst.upgraded ? 11 : obs.value;
           player.geminiNextAttackBonusThisTurn =
             (player.geminiNextAttackBonusThisTurn ?? 0) + bonus;
           addEvent(battle, 'player', 'buff', `激发增伤 +${bonus}`);
@@ -517,21 +514,9 @@ function executeGeminiIgniteMut(
   }
 
   let dmgDealt = 0;
-  const H = plan.totalHandCount;
-  const S = plan.intervalIndices.length;
-  const W = plan.sandwichIndices.length;
-  const intervalHasInert = plan.intervalInertCount > 0;
-  const costKind = eff.igniteCostKind ?? 'default_interval';
+  const costKind = eff.igniteCostKind ?? 'default_discard';
   const pairedUidSet = new Set(plan.pairedUids);
-  const intervalUidSet = new Set(plan.intervalUids);
   const sandwichUidSet = new Set(plan.sandwichUids);
-
-  // Sum base costs of interval cards [lo..hi] for Telescope Slip
-  let intervalCostSum = 0;
-  for (const uid of intervalUidSet) {
-    const ci = player.hand.find((c) => c.uid === uid);
-    if (ci) intervalCostSum += Math.max(0, getCardDef(ci.defId).cost);
-  }
 
   // Collect paired substrate metadata BEFORE removing them from hand
   const pairedSnapshots: Array<{ inst: CardInstance; idx: number; isLeftmost: boolean }> =
@@ -541,31 +526,17 @@ function executeGeminiIgniteMut(
       isLeftmost: idx === 0,
     }));
 
-  // Step 2: Cost step (closest-pair interval chemistry)
+  // Step 2: Simplified 3-mode cost (default_discard | archive_reaction | archive_all)
   const usedStabilizer = (player.geminiStabilizeStacks ?? 0) > 0;
   const discardedNonInertForGnome: CardInstance[] = [];
   let archivedHandCount = 0;
   let wastedCardCount = 0;
-  let quantumAffectedCount = 0;
-  let inertCountImmunized = 0;
-
-  // Count cards targeted by negative hand-level cost (for Quantum Correction Film)
-  if (costKind === 'default_interval' || costKind === 'interval_archive') {
-    quantumAffectedCount = W;
-  } else if (costKind === 'archive_all' || costKind === 'shuffle_all') {
-    quantumAffectedCount = H;
-  } else {
-    quantumAffectedCount = Math.max(0, H - 2);
-  }
 
   if (usedStabilizer) {
     player.geminiStabilizeStacks = (player.geminiStabilizeStacks ?? 1) - 1;
     addEvent(next, 'player', 'buff', '稳定护膜：免疫代价');
   } else {
-    const archivePairs =
-      costKind === 'interval_archive' ||
-      costKind === 'interval_archive_surcharge_rest' ||
-      costKind === 'archive_all';
+    const archiveMode = costKind === 'archive_reaction' || costKind === 'archive_all';
     const domainActive = Boolean(player.powers.geminiAbsoluteInertDomain);
 
     const nextHand: CardInstance[] = [];
@@ -576,7 +547,6 @@ function executeGeminiIgniteMut(
       const def = getCardDef(c.defId);
       const isPaired = pairedUidSet.has(c.uid);
       const isInSandwich = sandwichUidSet.has(c.uid);
-      const isOutside = !intervalUidSet.has(c.uid);
       const isInert = isCardEffectivelyInert(c, player);
       const isOmni = def.reagentKind === 'omni';
       const isBananaMorph = isPaired && def.geminiOnReact?.kind === 'nano_banana_morph';
@@ -593,17 +563,7 @@ function executeGeminiIgniteMut(
           wastedCardCount += 1;
           continue;
         }
-        if (costKind === 'shuffle_all') {
-          if (isInert) {
-            inertCountImmunized += 1;
-            triggerInertImmuneMut(next, player);
-            nextHand.push(c);
-          } else {
-            player.drawPile.push({ ...c, tempCostOverride: undefined });
-          }
-          continue;
-        }
-        if (archivePairs) {
+        if (archiveMode) {
           player.exhaustPile.push({ ...c, tempCostOverride: undefined });
           dmgDealt += triggerArchiveEchoMut(next, player, c.defId);
           archivedHandCount += 1;
@@ -624,33 +584,13 @@ function executeGeminiIgniteMut(
         continue;
       }
 
-      // Non-paired card: decide what cost (if any) targets it
-      let action: 'none' | 'discard' | 'archive' | 'surcharge' | 'brittle' | 'shuffle' = 'none';
-      if (costKind === 'default_interval') {
-        if (isInSandwich) action = 'discard';
-      } else if (costKind === 'interval_archive') {
-        if (isInSandwich) action = 'archive';
-      } else if (costKind === 'interval_surcharge_rest') {
-        action = isInSandwich ? 'discard' : 'surcharge';
-      } else if (costKind === 'interval_brittle_rest') {
-        action = isInSandwich ? 'discard' : 'brittle';
-      } else if (costKind === 'interval_archive_surcharge_rest') {
-        action = isInSandwich ? 'archive' : 'surcharge';
-      } else if (costKind === 'archive_rest') {
-        action = isInSandwich ? 'discard' : isOutside ? 'archive' : 'none';
-      } else if (costKind === 'archive_all') {
-        action = 'archive';
-      } else if (costKind === 'shuffle_all') {
-        action = 'shuffle';
-      }
-
-      if (action === 'none') {
+      const targeted = costKind === 'archive_all' || isInSandwich;
+      if (!targeted) {
         nextHand.push(c);
         continue;
       }
 
       if (isInert) {
-        inertCountImmunized += 1;
         triggerInertImmuneMut(next, player);
         nextHand.push(c);
         continue;
@@ -661,31 +601,17 @@ function executeGeminiIgniteMut(
         continue;
       }
 
-      if (action === 'discard') {
-        player.discardPile.push({ ...c, tempCostOverride: undefined });
-        player.cardsDiscardedThisTurn += 1;
-        wastedCardCount += 1;
-        discardedNonInertForGnome.push(c);
-      } else if (action === 'archive') {
+      if (archiveMode) {
         player.exhaustPile.push({ ...c, tempCostOverride: undefined });
         dmgDealt += triggerArchiveEchoMut(next, player, c.defId);
         archivedHandCount += 1;
         wastedCardCount += 1;
-      } else if (action === 'surcharge') {
-        c.geminiSurcharge = Math.min(2, (c.geminiSurcharge ?? 0) + 1);
-        nextHand.push(c);
-      } else if (action === 'brittle') {
-        c.geminiBrittleThisTurn = true;
-        nextHand.push(c);
-      } else if (action === 'shuffle') {
-        player.drawPile.push({ ...c, tempCostOverride: undefined });
+      } else {
+        player.discardPile.push({ ...c, tempCostOverride: undefined });
+        player.cardsDiscardedThisTurn += 1;
+        wastedCardCount += 1;
+        discardedNonInertForGnome.push(c);
       }
-    }
-
-    if (costKind === 'shuffle_all' && player.drawPile.length > 1) {
-      const sh = shuffleDeterministic(player.drawPile, next.rngState);
-      player.drawPile = sh.items;
-      next.rngState = sh.state;
     }
 
     player.hand = nextHand;
@@ -696,7 +622,6 @@ function executeGeminiIgniteMut(
       }
     }
 
-    // Relics / powers triggered by hand-level reaction costs
     dmgDealt += recordGeminiArchivedHandCardsMut(next, player, archivedHandCount);
     dmgDealt += recordGeminiWasteHeatMut(next, player, wastedCardCount);
   }
@@ -799,94 +724,83 @@ function executeGeminiIgniteMut(
 
   switch (eff.igniteMode) {
     case 'twin_spark': {
-      dealAoe(S * eff.value * payMult);
+      dealAoe(eff.value * payMult);
       break;
     }
     case 'sandwich_blast': {
       const hitTarget = targetEnemy && targetEnemy.alive ? targetEnemy : next.enemies.find((e) => e.alive);
-      if (hitTarget && W > 0) {
-        dmgDealt += dealDamageToEnemyMut(next, hitTarget, W * eff.value * payMult).hpLoss;
+      if (hitTarget) {
+        dmgDealt += dealDamageToEnemyMut(next, hitTarget, eff.value * payMult).hpLoss;
       }
       break;
     }
     case 'peroxide_bolt': {
       const hitTarget = targetEnemy && targetEnemy.alive ? targetEnemy : next.enemies.find((e) => e.alive);
       if (hitTarget) {
-        const raw = (eff.value + S * (eff.secondaryValue ?? 4)) * payMult;
-        dmgDealt += dealDamageToEnemyMut(next, hitTarget, raw).hpLoss;
+        dmgDealt += dealDamageToEnemyMut(next, hitTarget, eff.value * payMult).hpLoss;
+        applyElementToEnemyMut(next, hitTarget, 'thermal', eff.secondaryValue ?? 2);
       }
       break;
     }
     case 'shake_tube': {
-      addPlayerBlockMut(next, player, S * eff.value * payMult, '试管护甲');
+      addPlayerBlockMut(next, player, eff.value * payMult, '试管护甲');
       break;
     }
     case 'rapid_redraw': {
-      const drawCount = Math.min(eff.value, H) * payMult;
-      drawCardsMut(next, player, drawCount);
+      drawCardsMut(next, player, eff.value * payMult);
       break;
     }
     case 'precise_balance': {
-      if (intervalHasInert) {
-        addPlayerBlockMut(next, player, eff.value * payMult, '区间惰性加甲');
-      }
+      // Spawns Catalyst + Inert Crystal via Step 5
       break;
     }
     case 'wine_spill': {
-      const raw = (eff.value + S * (eff.secondaryValue ?? 4)) * payMult;
-      dealAoe(raw);
+      dealAoe(eff.value * payMult);
+      for (const e of next.enemies) {
+        if (e.alive) e.exposeBonus += eff.secondaryValue ?? 2;
+      }
       break;
     }
     case 'sandwich_detonate': {
-      const raw = (eff.value + W * (eff.secondaryValue ?? 8)) * payMult;
-      dealAoe(raw);
+      dealAoe(eff.value * payMult, true);
       break;
     }
     case 'graveyard_purge': {
-      const cap = (eff.secondaryValue ?? 24) * payMult;
-      addPlayerBlockMut(next, player, Math.min(cap, H * eff.value * payMult), '墓地清洗');
+      addPlayerBlockMut(next, player, eff.value * payMult, '墓地清洗');
+      const healWant = Math.min(eff.secondaryValue ?? 4, player.maxHp - player.hp);
+      if (healWant > 0) {
+        player.hp += healWant;
+        addEvent(next, 'player', 'heal', `清洗 +${healWant}HP`);
+      }
       break;
     }
     case 'emotional_collapse': {
-      for (let i = 0; i < S; i++) {
+      const hits = eff.secondaryValue ?? 3;
+      for (let i = 0; i < hits; i++) {
         dmgDealt += dealDamageToRandomEnemyMut(next, eff.value * payMult);
-      }
-      const healCap = eff.secondaryValue ?? 8;
-      const healedSoFar = player.geminiEmotionalHealedBattle ?? 0;
-      if (healedSoFar < healCap && player.hp < player.maxHp) {
-        const want = Math.min(S * 2, healCap - healedSoFar, player.maxHp - player.hp);
-        if (want > 0) {
-          player.hp += want;
-          player.geminiEmotionalHealedBattle = healedSoFar + want;
-          addEvent(next, 'player', 'heal', `自责 +${want}HP`);
-        }
       }
       break;
     }
     case 'keynote_ai': {
-      player.energy += eff.value + (W >= 2 ? 1 : 0);
-      drawCardsMut(next, player, Math.min(eff.secondaryValue ?? 5, S) * payMult);
+      player.energy += eff.value;
+      drawCardsMut(next, player, (eff.secondaryValue ?? 3) * payMult);
       break;
     }
     case 'context_crack': {
-      drawCardsMut(next, player, H * 2 * payMult);
-      dealAoe(H * eff.value * payMult);
+      drawCardsMut(next, player, (eff.secondaryValue ?? 5) * payMult);
+      dealAoe(eff.value * payMult);
       break;
     }
     case 'telescope_slip': {
       const hitTarget = targetEnemy && targetEnemy.alive ? targetEnemy : next.enemies.find((e) => e.alive);
       if (hitTarget) {
-        const stripped = hitTarget.block;
         hitTarget.block = 0;
-        const cap = eff.secondaryValue ?? 55;
-        const dmg = Math.min(cap, intervalCostSum * eff.value + stripped) * payMult;
-        dmgDealt += dealDamageToEnemyMut(next, hitTarget, dmg, { ignoreBlock: true }).hpLoss;
+        dmgDealt += dealDamageToEnemyMut(next, hitTarget, eff.value * payMult, { ignoreBlock: true }).hpLoss;
       }
       break;
     }
     case 'eight_legacy': {
-      const pullCount = Math.min(eff.value, S);
-      for (let i = 0; i < pullCount; i++) {
+      for (let i = 0; i < eff.value; i++) {
         if (player.hand.length >= getMaxHandSize(player)) break;
         if (player.drawPile.length === 0) {
           if (player.discardPile.length === 0) break;
@@ -906,29 +820,31 @@ function executeGeminiIgniteMut(
     }
     case 'speed_edit': {
       player.energy += eff.value;
-      drawCardsMut(next, player, (eff.secondaryValue ?? 1) * payMult);
+      drawCardsMut(next, player, (eff.secondaryValue ?? 2) * payMult);
       break;
     }
     case 'periodic_finale': {
-      const inertBonus = inertCountImmunized * 8;
-      const cap = eff.secondaryValue ?? 90;
-      dealAoe(Math.min(cap, S * eff.value + inertBonus) * payMult, true);
+      dealAoe(eff.value * payMult, true);
+      for (const rk of ['catalyst', 'stabilizer', 'amphoteric', 'inert_crystal'] as ReagentKind[]) {
+        addGeminiReagentInHandMut(next, player, rk);
+      }
+      if (hasActiveRelic(player, 'gemini_nobel_enzyme_badge')) {
+        addGeminiReagentInHandMut(next, player, 'random_base');
+        addRelicTrigger(next, player, 'gemini_nobel_enzyme_badge');
+      }
       break;
     }
     case 'twin_supernova': {
-      const raw = (eff.value + S * (eff.secondaryValue ?? 6)) * payMult;
-      dealAoe(raw);
-      if (S >= 4) {
-        const stunnedSet = new Set(player.geminiSupernovaStunnedEnemyUids ?? []);
-        for (const e of next.enemies) {
-          if (e.alive && !stunnedSet.has(e.uid)) {
-            e.stunned = true;
-            stunnedSet.add(e.uid);
-            addEvent(next, e.uid, 'debuff', '超新星眩晕！');
-          }
+      dealAoe(eff.value * payMult);
+      const stunnedSet = new Set(player.geminiSupernovaStunnedEnemyUids ?? []);
+      for (const e of next.enemies) {
+        if (e.alive && !stunnedSet.has(e.uid)) {
+          e.stunned = true;
+          stunnedSet.add(e.uid);
+          addEvent(next, e.uid, 'debuff', '超新星眩晕！');
         }
-        player.geminiSupernovaStunnedEnemyUids = Array.from(stunnedSet);
       }
+      player.geminiSupernovaStunnedEnemyUids = Array.from(stunnedSet);
       break;
     }
     case 'infinite_stomach': {
@@ -937,20 +853,6 @@ function executeGeminiIgniteMut(
       addEvent(next, 'player', 'spark', '无限大胃袋：永不弃牌');
       break;
     }
-  }
-
-  // Quantum Correction Film (量子纠错护膜)
-  if (player.geminiQuantumSuppressThisTurn) {
-    player.geminiQuantumSuppressThisTurn = false;
-    const red = Math.min(18, quantumAffectedCount * 3);
-    const blk = Math.min(24, quantumAffectedCount * 4);
-    for (const e of next.enemies) {
-      if (e.alive) {
-        e.attackDamageReductionThisTurn = (e.attackDamageReductionThisTurn ?? 0) + red;
-      }
-    }
-    if (blk > 0) addPlayerBlockMut(next, player, blk, `量子纠错 +${blk}甲`);
-    if (red > 0) addEvent(next, 'player', 'debuff', `全敌攻 -${red}`);
   }
 
   // Step 5: Generate Reagent
@@ -1006,12 +908,9 @@ function executeGeminiIgniteMut(
   }
 
   if (player.powers.geminiExothermicBase > 0) {
-    const exo =
-      player.powers.geminiExothermicBase +
-      W * player.powers.geminiExothermicExtra;
-    dealAoe(exo);
+    dealAoe(player.powers.geminiExothermicBase);
   }
-  if (player.powers.geminiTpuCatalysis && W >= 2 && !player.geminiTpuTriggeredThisTurn) {
+  if (player.powers.geminiTpuCatalysis && !player.geminiTpuTriggeredThisTurn) {
     player.geminiTpuTriggeredThisTurn = true;
     gainGeminiCatalystMut(next, player, 1);
     drawCardsMut(next, player, 1);
@@ -8499,9 +8398,15 @@ function executeEffectsPassMut(
         break;
       }
       case 'gemini_quantum_membrane': {
+        addPlayerBlockMut(next, player, eff.secondaryValue ?? 12, '量子纠错护膜');
         gainGeminiStabilizerMut(next, player, eff.value);
-        player.geminiQuantumSuppressThisTurn = true;
-        addEvent(next, 'player', 'buff', '量子纠错武装');
+        const atkRed = eff.extra ?? 8;
+        for (const e of next.enemies) {
+          if (e.alive) {
+            e.attackDamageReductionThisTurn = (e.attackDamageReductionThisTurn ?? 0) + atkRed;
+          }
+        }
+        addEvent(next, 'player', 'debuff', `全敌攻 -${atkRed}`);
         break;
       }
       case 'gemini_absolute_zero': {
@@ -10601,13 +10506,13 @@ export function beginEndPlayerTurnPhase(battle: BattleState): BattleState {
       }
       player.hand = nextHand;
       for (const e of next.enemies) {
-        if (e.alive) dealDamageToEnemyMut(next, e, 10, { ignoreBlock: true });
+        if (e.alive) dealDamageToEnemyMut(next, e, 12, { ignoreBlock: true });
       }
       const rPick = pickOneDeterministic(['catalyst', 'stabilizer', 'amphoteric', 'inert_crystal'] as ReagentKind[], next.rngState);
       next.rngState = rPick.state;
       player.geminiAutoBalancePendingReagent = rPick.item;
       triggerGeminiObserveMut(next, player, autoSandwichSet, true);
-      addEvent(next, 'player', 'spark', '自动配平 全10伤');
+      addEvent(next, 'player', 'spark', '自动配平 全12伤');
       checkBattleStatusMut(next);
       if (next.status !== 'ongoing') return next;
     }
