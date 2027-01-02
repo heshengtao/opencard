@@ -4313,19 +4313,22 @@ export function startBattle(params: StartBattleParams): BattleState {
     dealPiercingToPlayerMut(battle, player, 2, '甜甜圈代价');
     addRelicTrigger(battle, player, 'gpt_screenless_donut');
   }
-  // Claude 娘开局遗物钩子
+  // Claude 娘开局遗物钩子（纯核心机制：蒸馏 + 封号，无叠甲）
   if (hasActiveRelic(player, 'claude_constitution_codex')) {
-    addPlayerBlockMut(battle, player, 8, '宪法典籍 +8护甲');
-    summonAssistantMut(battle, player, 'scribe', 2, 0);
+    distillEnemyMut(battle, player, undefined, true);
+    for (const e of battle.enemies) {
+      if (e.alive) {
+        applyBanClauseMut(battle, player, e, getMatchingBanClauseForIntent(e));
+      }
+    }
+    addRelicTrigger(battle, player, 'claude_constitution_codex');
+  } else if (hasActiveRelic(player, 'claude_orange_bookmark')) {
+    distillEnemyMut(battle, player, undefined);
     const aliveC = battle.enemies.filter((e) => e.alive);
     if (aliveC.length > 0) {
       aliveC.sort((a, b) => b.hp - a.hp);
       applyBanClauseMut(battle, player, aliveC[0], getMatchingBanClauseForIntent(aliveC[0]));
     }
-    addRelicTrigger(battle, player, 'claude_constitution_codex');
-  } else if (hasActiveRelic(player, 'claude_orange_bookmark')) {
-    addPlayerBlockMut(battle, player, 5, '星芒书签 +5护甲');
-    distillEnemyMut(battle, player, undefined);
     addRelicTrigger(battle, player, 'claude_orange_bookmark');
   }
   if (hasActiveRelic(player, 'claude_scan_probe')) {
@@ -10329,6 +10332,10 @@ export function startNextPlayerTurn(battle: BattleState): BattleState {
   if (hasActiveRelic(player, 'claude_spiral_beads')) {
     dealPiercingToPlayerMut(next, player, 2, '念珠代价');
     addRelicTrigger(next, player, 'claude_spiral_beads');
+  }
+  if (hasActiveRelic(player, 'claude_constitution_codex')) {
+    distillEnemyMut(next, player, undefined);
+    addRelicTrigger(next, player, 'claude_constitution_codex');
   }
   if (player.powers.claudeElixirPipeline) {
     const aliveC = next.enemies.filter((e) => e.alive);

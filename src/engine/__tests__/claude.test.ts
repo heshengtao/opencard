@@ -257,4 +257,31 @@ describe('Claude-chan core mechanisms', () => {
     expect(b.players[0].drawPile.every((c) => getCardDef(c.defId).rarity !== 'basic')).toBe(true);
     expect(b.players[0].hand.some((c) => c.defId === 'claude_elixir_pure')).toBe(true);
   });
+
+  it('triggers core Distill + Ban hooks (zero Armor) on starter and upgraded Boss relics', () => {
+    // Starter: Amber Star Bookmark -> 0 armor, 1 Elixir, matching Ban on highest-HP enemy only
+    const bStarter = makeClaudeBattle({
+      relics: ['claude_orange_bookmark'],
+      enemies: ['prompt_hydra', 'hallucination_crawler'],
+    });
+    expect(bStarter.players[0].block).toBe(0);
+    expect(bStarter.players[0].hand.filter((c) => CLAUDE_ELIXIR_IDS.includes(c.defId))).toHaveLength(1);
+    const bannedStarter = bStarter.enemies.filter((e) => (e.banClauses?.length ?? 0) > 0);
+    expect(bannedStarter).toHaveLength(1);
+    const highestHp = Math.max(...bStarter.enemies.map((e) => e.hp));
+    expect(bannedStarter[0].hp).toBe(highestHp);
+
+    // Upgraded Boss: Constitutional Codex -> 0 armor, 1 Pure Elixir on T1, Ban ALL enemies, +1 Distill each turn
+    let bBoss = makeClaudeBattle({
+      relics: ['claude_constitution_codex'],
+      enemies: ['prompt_hydra', 'hallucination_crawler'],
+    });
+    expect(bBoss.players[0].block).toBe(0);
+    expect(bBoss.players[0].hand.some((c) => c.defId === 'claude_elixir_pure')).toBe(true);
+    expect(bBoss.enemies.every((e) => (e.banClauses?.length ?? 0) > 0)).toBe(true);
+
+    bBoss = endPlayerTurn(bBoss);
+    expect(bBoss.turn).toBe(2);
+    expect(bBoss.players[0].hand.filter((c) => CLAUDE_ELIXIR_IDS.includes(c.defId))).toHaveLength(2);
+  });
 });

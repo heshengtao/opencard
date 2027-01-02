@@ -153,8 +153,6 @@ describe('Co-op support card catalog and discovery', () => {
 
   it('gives every card in the catalog its own registered illustration file', () => {
     for (const def of Object.values(CARDS)) {
-      // Unfinished Claude-chan cards remain deferred until remaining batch generation completes.
-      if (def.owner === 'claude' && !CUSTOM_CARD_ART_IDS.has(def.id)) continue;
       expect(CUSTOM_CARD_ART_IDS.has(def.id), `unregistered card art: ${def.id}`).toBe(true);
       expect(
         fs.existsSync(path.join(process.cwd(), 'public/assets/cards/art', `${def.id}.webp`)),

@@ -189,7 +189,7 @@ export const RELICS: Record<string, RelicDef> = {
   claude_orange_bookmark: {
     id: 'claude_orange_bookmark',
     name: '暖橙星芒书签',
-    description: '每场战斗第 1 回合开始时，获得 5 点护甲，并蒸馏随机 1 名敌人的意图。',
+    description: '每场战斗第 1 回合开始时，蒸馏随机 1 名敌人的意图，并对生命最高的敌人施加匹配其当前意图的「封号」。',
     rarity: 'starter',
     motif: 'book',
     owner: 'claude',
@@ -197,7 +197,7 @@ export const RELICS: Record<string, RelicDef> = {
   claude_constitution_codex: {
     id: 'claude_constitution_codex',
     name: '宪法总纲典籍',
-    description: '替换「暖橙星芒书签」。每场战斗第 1 回合开始时，获得 8 点护甲，派遣 1 名耐久 2 的「抄书童」，并对生命最高敌人施加匹配其当前意图的「封号」。',
+    description: '替换「暖橙星芒书签」。每场战斗第 1 回合获得 1 张「纯酿原液」并对所有敌人施加匹配其当前意图的「封号」；且每回合开始时，自动蒸馏随机 1 名敌人的意图。',
     rarity: 'boss',
     motif: 'crown',
     owner: 'claude',

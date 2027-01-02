@@ -42,14 +42,15 @@ export const CLAUDE_KEYWORDS_EN: Record<string, KeywordTranslation> = {
 export const CLAUDE_RELICS_EN: Record<string, RelicTranslation> = {
   claude_orange_bookmark: {
     name: 'Amber Star Bookmark',
-    shortTag: 'Turn 1: +5 Armor & Distill 1',
-    description: 'At the start of Turn 1 each battle, gain 5 Armor and Distill a random enemy.',
+    shortTag: 'Turn 1: Distill 1 & Ban Top',
+    description:
+      'At the start of Turn 1 each battle, Distill a random enemy and apply a matching Ban to the highest-HP enemy.',
   },
   claude_constitution_codex: {
     name: 'Constitutional Codex',
-    shortTag: 'Turn 1: +8 Armor, Scribe & Ban',
+    shortTag: 'T1: Pure & Ban All · Turn: Distill',
     description:
-      'Replaces Amber Star Bookmark. At the start of Turn 1, gain 8 Armor, summon a Scribe (Durability 2), and apply matching Ban to the highest-HP enemy.',
+      'Replaces Amber Star Bookmark. On Turn 1, gain 1 Pure Elixir and apply a matching Ban to all enemies. At the start of each turn, automatically Distill a random enemy.',
   },
   claude_right_pin: {
     name: 'Absolutely Right Pin',
