@@ -107,6 +107,17 @@ const PAINTED_RELIC_IDS = new Set([
   'gpt_skydive_cursor',
   'gpt_free_tier_ads',
   'gpt_screenless_donut',
+  // Gemini-chan Exclusive (10)
+  'gemini_heterochromia_prism',
+  'gemini_twin_reactor_core',
+  'gemini_airplane_goggles',
+  'gemini_honey_straw',
+  'gemini_nano_banana_charm',
+  'gemini_willow_cryo_ring',
+  'gemini_nobel_enzyme_badge',
+  'gemini_dont_be_evil_plaque',
+  'gemini_ai_studio_pass',
+  'gemini_twin_autoclave',
   // Common Neutral (8)
   'kv_cache',
   'sandbox_fuse',

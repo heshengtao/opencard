@@ -269,6 +269,91 @@ export const RELICS: Record<string, RelicDef> = {
   },
 
   // =========================================================================
+  // 1D. Gemini 娘专属插件（10 件：1 初始 + 1 升级 Boss + 2 普通 + 4 稀有 + 1 集市 + 1 过载 Boss）
+  // =========================================================================
+  gemini_heterochromia_prism: {
+    id: 'gemini_heterochromia_prism',
+    name: '异色星芒棱镜',
+    description: '每场战斗第 1 回合开始时，将 1 张「双性剂」加入手牌；每场战斗你首次成功触发「引燃」时，抽 1 张牌并获得 4 点护甲。',
+    rarity: 'starter',
+    motif: 'spark',
+    owner: 'gemini',
+  },
+  gemini_twin_reactor_core: {
+    id: 'gemini_twin_reactor_core',
+    name: '双子反应釜核心',
+    description: '替换「异色星芒棱镜」。每场战斗第 1 回合将 1 张「双性剂」与 1 张「稳定剂」加入手牌；每回合你首次成功触发「引燃」时，抽 1 张牌并获得 6 点护甲。',
+    rarity: 'boss',
+    motif: 'crown',
+    owner: 'gemini',
+    replacesRelicId: 'gemini_heterochromia_prism',
+  },
+  gemini_airplane_goggles: {
+    id: 'gemini_airplane_goggles',
+    name: '飞机耳护目镜',
+    description: '每回合你首次打出「氧化」牌或触发「引燃」时，对随机敌人造成 4 点伤害。',
+    rarity: 'common',
+    motif: 'compass',
+    owner: 'gemini',
+  },
+  gemini_honey_straw: {
+    id: 'gemini_honey_straw',
+    name: '蜂蜜特饮吸管',
+    description: '每当你将「试剂」打出或作为底物参与「引燃」时，获得 3 点护甲（每回合至多触发 3 次）。',
+    rarity: 'common',
+    motif: 'ladle',
+    owner: 'gemini',
+  },
+  gemini_nano_banana_charm: {
+    id: 'gemini_nano_banana_charm',
+    name: '纳米香蕉挂件',
+    description: '每场战斗中，每当你累计触发 2 次「引燃」，将 1 张 0 费归档惰性的「纳米香蕉手办」加入手牌（每场战斗至多生成 3 张）。',
+    rarity: 'rare',
+    motif: 'feather',
+    owner: 'gemini',
+  },
+  gemini_willow_cryo_ring: {
+    id: 'gemini_willow_cryo_ring',
+    name: 'Willow 低温超导环',
+    description: '每当手牌中有「惰性」牌免疫化学反应代价时，回复 1 点生命（每场至多 8 点）并获得 3 点护甲（每回合至多 12 点）。',
+    rarity: 'rare',
+    motif: 'shield',
+    owner: 'gemini',
+  },
+  gemini_nobel_enzyme_badge: {
+    id: 'gemini_nobel_enzyme_badge',
+    name: '诺贝尔蛋白酶徽章',
+    description: '你生成的「催化剂」额外令该次「引燃」多产出 1 张随机基础「试剂」；且每场战斗第 1 回合开始时自动获得 1 层「催化活性」。',
+    rarity: 'rare',
+    motif: 'medal',
+    owner: 'gemini',
+  },
+  gemini_dont_be_evil_plaque: {
+    id: 'gemini_dont_be_evil_plaque',
+    name: '不作恶旧铭牌',
+    description: '每场战斗中，每当你因「引燃」累计归档手牌达到 4 张时，回复 1 点算力并对所有敌人造成 10 点伤害（每场至多触发 3 次）。',
+    rarity: 'rare',
+    motif: 'book',
+    owner: 'gemini',
+  },
+  gemini_ai_studio_pass: {
+    id: 'gemini_ai_studio_pass',
+    name: 'AI Studio 免费通行证',
+    description: '进入集市时免费刷新 1 次；每场战斗你首次打出 0 费「试剂」时获得 12 枚金币（每场限 1 次）。',
+    rarity: 'shop',
+    motif: 'key',
+    owner: 'gemini',
+  },
+  gemini_twin_autoclave: {
+    id: 'gemini_twin_autoclave',
+    name: '双子高压釜',
+    description: '每回合最大算力 +1，且每次成功触发「引燃」额外多产出 1 张随机基础「试剂」（每回合至多 2 次）；代价：回合末手牌中每有 1 张未配对的「氧化」或「还原」牌（不含「惰性」），失去 1 点生命（无视护甲，至多 4 点）。',
+    rarity: 'boss',
+    motif: 'circuit',
+    owner: 'gemini',
+  },
+
+  // =========================================================================
   // 2. 通用普通插件（COMMON · 8 件）
   // =========================================================================
   kv_cache: {

@@ -27,6 +27,7 @@ import { applyCoopAction } from './engine/coop';
 import {
   applyShopAffixToCard,
   buyShopCard,
+  refreshShop,
   buyShopGiftCard,
   buyShopRelic,
   campDraftCard,
@@ -710,6 +711,7 @@ function GameApp() {
           onBuyRelic={(id) => setRun((prev) => (prev ? buyShopRelic(prev, id) : prev))}
           onPurgeCard={(uid) => setRun((prev) => (prev ? purgeShopCard(prev, uid) : prev))}
           onApplyAffix={(uid) => setRun((prev) => (prev ? applyShopAffixToCard(prev, uid) : prev))}
+          onRefreshShop={() => setRun((prev) => (prev ? refreshShop(prev) : prev))}
           onLeave={() => setRun((prev) => (prev ? returnToMap(prev) : prev))}
         />
       );

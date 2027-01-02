@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowRight, Trash2, X } from 'lucide-react';
+import { ArrowRight, RefreshCw, Trash2, X } from 'lucide-react';
 import { AFFIXES, canAttachAffixToCard } from '../engine/data/affixes';
 import { RELIC_RARITY_COLOR } from '../engine/data/relics';
 import { getShopItemPrice, isShopNextItemFree } from '../engine/run';
@@ -93,6 +93,7 @@ export function ShopScreen({
   onBuyRelic,
   onPurgeCard,
   onApplyAffix,
+  onRefreshShop,
   onLeave,
 }: {
   run: RunState;
@@ -101,6 +102,7 @@ export function ShopScreen({
   onBuyRelic: (itemId: string) => void;
   onPurgeCard: (cardUid: string) => void;
   onApplyAffix?: (cardUid: string) => void;
+  onRefreshShop?: () => void;
   onLeave: () => void;
 }) {
   const { locale, ui, tCard, tRelic, tKeywords, cardNameToId, tCharacter } = useI18n();
@@ -519,6 +521,33 @@ export function ShopScreen({
   );
 
   const isShortDesktop = !isCompact && (width < 1024 || height < 520);
+  const refreshBtn =
+    shop.freeRefreshAvailable && onRefreshShop ? (
+      <button
+        type="button"
+        onClick={onRefreshShop}
+        aria-label={ui.shop.freeRefreshBtn}
+        className="touch-safe-button flex shrink-0 cursor-pointer items-center justify-center transition-transform hover:-translate-y-0.5"
+      >
+        <ArkFrame
+          chamfer={{ tl: 8, tr: 4, br: 8, bl: 4 }}
+          fill="#7C3AED"
+          stroke="#181A1F"
+          strokeWidth={1.5}
+          cornerAccent="yellow-br"
+          className={isCompact ? 'h-[32px]' : isShortDesktop ? 'h-[28px]' : 'h-[36px]'}
+        >
+          <span
+            className={`flex items-center gap-1 whitespace-nowrap font-black text-[#FFFDF8] ${
+              isCompact || isShortDesktop ? 'px-2 text-[10.5px]' : 'px-3 text-[12px]'
+            }`}
+          >
+            <RefreshCw size={isCompact || isShortDesktop ? 11 : 13} />
+            <span>{ui.shop.freeRefreshBtn}</span>
+          </span>
+        </ArkFrame>
+      </button>
+    ) : null;
   const leaveBtn = (
     <button
       type="button"
@@ -805,7 +834,7 @@ export function ShopScreen({
         className="ark-surface relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden select-none"
       >
         {background}
-        <RunTopBar run={run} title={ui.shop.topTitle} enTitle="PLUGIN MARKET" accentColor="#D97706" rightSlot={leaveBtn} />
+        <RunTopBar run={run} title={ui.shop.topTitle} enTitle="PLUGIN MARKET" accentColor="#D97706" rightSlot={<div className="flex items-center gap-1.5">{refreshBtn}{leaveBtn}</div>} />
         <main className="relative z-20 min-h-0 w-full flex-1 overflow-hidden p-2">
           <FitStage enabled maxWidth={820} className="h-full min-h-0">
             {isCompactLandscape ? (
@@ -878,7 +907,7 @@ export function ShopScreen({
       className="ark-surface relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden select-none"
     >
       {background}
-      <RunTopBar run={run} title={ui.shop.topTitle} enTitle="PLUGIN MARKET" accentColor="#D97706" rightSlot={leaveBtn} />
+      <RunTopBar run={run} title={ui.shop.topTitle} enTitle="PLUGIN MARKET" accentColor="#D97706" rightSlot={<div className="flex items-center gap-1.5">{refreshBtn}{leaveBtn}</div>} />
       <main className="relative z-20 min-h-0 w-full flex-1 overflow-hidden px-4 py-2 md:px-6 md:py-3">
         <FitStage enabled minWidth={1160} maxWidth={1280} className="h-full min-h-0">
           <div className="flex w-full items-end gap-5 px-1 py-2">

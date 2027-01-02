@@ -40,6 +40,7 @@ import {
   getMaxAssistantSlots,
   getTungstenBonus,
 } from '../engine/claudeMechanics';
+import { planGeminiIgnitionPairs } from '../engine/geminiMechanics';
 import type { ArtMotif, BattleState, CardInstance, EnemyState, RunState } from '../engine/types';
 import {
   COOP_QUICK_PINGS,
@@ -1145,6 +1146,117 @@ export function BattleScreen({
         strokeColor: '#9333EA',
         artCardId: 'claude_bliss_spiral_state',
         artMotif: 'knot',
+      });
+    }
+  }
+
+  // Gemini-chan status counters (可配对对数 / 催化活性 / 稳定护膜 / 引燃次数 / 临时状态)
+  if (player.characterId === 'gemini') {
+    const gemPlan = planGeminiIgnitionPairs(player.hand, player);
+    if (gemPlan.pairs.length > 0) {
+      mechanicBadges.push({
+        key: 'gemini_pairs_ready',
+        value: `${gemPlan.pairs.length}`,
+        title: isEn ? 'Ignite Pairs Ready' : '可配对组数',
+        category: isEn ? 'IGNITE' : '引燃',
+        description: isEn
+          ? `${gemPlan.pairs.length} Oxidize/Reduce pair(s) ready in hand.`
+          : `当前手牌可从左往右配对 ${gemPlan.pairs.length} 对氧化/还原。`,
+        accentColor: '#DC2626',
+        strokeColor: '#DC2626',
+        artCardId: 'gemini_twin_spark',
+        artMotif: 'prism',
+      });
+    }
+    if ((player.geminiCatalystStacks ?? 0) > 0) {
+      const mult = player.geminiCatalystMult ?? 2;
+      mechanicBadges.push({
+        key: 'gemini_catalyst',
+        value: `×${mult}·${player.geminiCatalystStacks}`,
+        title: isEn ? 'Catalyst Active' : '催化活性',
+        category: isEn ? 'CATALYST' : '催化',
+        description: isEn
+          ? `Next successful Ignite scales damage, Armor & draw by ×${mult}.`
+          : `下一次成功「引燃」收益倍率 ×${mult}（剩余 ${player.geminiCatalystStacks} 层）。`,
+        accentColor: '#D97706',
+        strokeColor: '#D97706',
+        artCardId: 'gemini_reagent_catalyst',
+        artMotif: 'spark',
+      });
+    }
+    if ((player.geminiStabilizeStacks ?? 0) > 0) {
+      mechanicBadges.push({
+        key: 'gemini_stabilizer',
+        value: `${player.geminiStabilizeStacks}`,
+        title: isEn ? 'Stabilize Membrane' : '稳定护膜',
+        category: isEn ? 'MEMBRANE' : '护膜',
+        description: isEn
+          ? 'Next Ignite ignores all negative reaction costs.'
+          : `下一次成功「引燃」完全免疫全部负面代价（剩余 ${player.geminiStabilizeStacks} 层）。`,
+        accentColor: '#4F46E5',
+        strokeColor: '#4F46E5',
+        artCardId: 'gemini_reagent_stabilizer',
+        artMotif: 'shield',
+      });
+    }
+    if ((player.geminiIgniteCountBattle ?? 0) > 0) {
+      mechanicBadges.push({
+        key: 'gemini_ignite_cnt',
+        value: `${player.geminiIgniteCountBattle}`,
+        title: isEn ? 'Ignites This Battle' : '本场引燃次数',
+        category: isEn ? 'GEMINI' : '炼金',
+        description: isEn
+          ? `Triggered ${player.geminiIgniteCountBattle} successful Ignite(s) this battle.`
+          : `本场战斗已累计成功触发 ${player.geminiIgniteCountBattle} 次「引燃」。`,
+        accentColor: '#7C3AED',
+        strokeColor: '#7C3AED',
+        artCardId: 'gemini_carbon_blade',
+        artMotif: 'zero_core',
+      });
+    }
+    if (player.geminiCarbonSkeletonThisTurn) {
+      mechanicBadges.push({
+        key: 'gemini_carbon_active',
+        value: 'C',
+        title: isEn ? 'Carbon Frame' : '碳基万能骨架',
+        category: isEn ? 'ACTIVE' : '生效',
+        description: isEn
+          ? 'All non-Ignite cards count as Oxidize, Reduce & Inert this turn.'
+          : '本回合所有非引燃牌同时视为氧化、还原与惰性。',
+        accentColor: '#0F766E',
+        strokeColor: '#0F766E',
+        artCardId: 'gemini_carbon_skeleton',
+        artMotif: 'zero_core',
+      });
+    }
+    if ((player.geminiZeroHitObserveLeft ?? 0) > 0) {
+      mechanicBadges.push({
+        key: 'gemini_abs_zero',
+        value: `${player.geminiZeroHitObserveLeft}`,
+        title: isEn ? 'Absolute Zero' : '满壳层绝对零度',
+        category: isEn ? 'OBSERVE' : '受击',
+        description: isEn
+          ? `Next ${player.geminiZeroHitObserveLeft} enemy hit(s) trigger all Observe Inert cards.`
+          : `下 ${player.geminiZeroHitObserveLeft} 次受击触发全部手牌旁观惰性效果。`,
+        accentColor: '#0284C7',
+        strokeColor: '#0284C7',
+        artCardId: 'gemini_absolute_zero',
+        artMotif: 'guardrail_wall',
+      });
+    }
+    if (player.powers.geminiInfiniteContextNoDiscard) {
+      mechanicBadges.push({
+        key: 'gemini_no_discard',
+        value: '12',
+        title: isEn ? 'Infinite Context' : '无限大胃袋',
+        category: isEn ? 'HAND' : '永留',
+        description: isEn
+          ? 'Hand Limit 12; cards are no longer discarded at end of turn.'
+          : '手牌上限 12，回合末不再自动弃置手牌。',
+        accentColor: '#6D28D9',
+        strokeColor: '#6D28D9',
+        artCardId: 'gemini_infinite_stomach',
+        artMotif: 'server_cluster',
       });
     }
   }
@@ -3940,7 +4052,10 @@ export function BattleScreen({
         ) : battle.pendingHandChoice.kind === 'claude_shred_hand' ||
           battle.pendingHandChoice.kind === 'claude_shred_discard' ||
           battle.pendingHandChoice.kind === 'claude_scry_delve' ||
-          battle.pendingHandChoice.kind === 'claude_undercover_cover' ? (
+          battle.pendingHandChoice.kind === 'claude_undercover_cover' ||
+          battle.pendingHandChoice.kind === 'gemini_pin_hand' ||
+          battle.pendingHandChoice.kind === 'gemini_lucky_scry' ||
+          battle.pendingHandChoice.kind === 'gemini_flip_polarity' ? (
           <CardSelectView
             variant="overlay"
             title={
@@ -3950,7 +4065,13 @@ export function BattleScreen({
                   ? (locale === 'en' ? 'Select Discard Cards to Shred' : '从弃牌堆选择拆书')
                   : battle.pendingHandChoice.kind === 'claude_scry_delve'
                     ? (locale === 'en' ? 'Delve: Pick 1 Card to Hand' : '深入剖析：选 1 张加入手牌')
-                    : (locale === 'en' ? 'Choose a Cost >=2 Card to Cover' : '选择 1 张基础费 ≥2 的手牌')
+                    : battle.pendingHandChoice.kind === 'claude_undercover_cover'
+                      ? (locale === 'en' ? 'Choose a Cost >=2 Card to Cover' : '选择 1 张基础费 ≥2 的手牌')
+                      : battle.pendingHandChoice.kind === 'gemini_pin_hand'
+                        ? (locale === 'en' ? 'Pin Hand Cards Until Played' : '选择赋予「常驻」的手牌')
+                        : battle.pendingHandChoice.kind === 'gemini_lucky_scry'
+                          ? (locale === 'en' ? 'Feeling Lucky: Pick 1 Card' : '手气不错：选 1 张加入手牌')
+                          : (locale === 'en' ? 'Flip Polarity (Oxidize ↔ Reduce)' : '选择反转极性的底物（氧化↔还原）')
             }
             enTag={
               battle.pendingHandChoice.kind === 'claude_shred_hand' ||
@@ -3958,19 +4079,31 @@ export function BattleScreen({
                 ? '// SHRED PAGES'
                 : battle.pendingHandChoice.kind === 'claude_scry_delve'
                   ? '// DELVE DEEPLY'
-                  : '// UNDERCOVER COVER'
+                  : battle.pendingHandChoice.kind === 'claude_undercover_cover'
+                    ? '// UNDERCOVER COVER'
+                    : battle.pendingHandChoice.kind === 'gemini_pin_hand'
+                      ? '// NEON LITMUS'
+                      : battle.pendingHandChoice.kind === 'gemini_lucky_scry'
+                        ? '// LUCKY MIX'
+                        : '// SPECTRUM FLIP'
             }
             subtitle={battle.pendingHandChoice.sourceCardName}
             footerNote={ui.cardSelect.battleFooterHint}
             items={(() => {
               const ch = battle.pendingHandChoice!;
               if (ch.kind === 'claude_shred_discard') return player.discardPile;
-              if (ch.kind === 'claude_scry_delve') {
+              if (ch.kind === 'claude_scry_delve' || ch.kind === 'gemini_lucky_scry') {
                 const uids = new Set(ch.scryCandidateUids ?? []);
                 return player.drawPile.filter((c) => uids.has(c.uid));
               }
               if (ch.kind === 'claude_undercover_cover') {
                 return player.hand.filter((c) => resolveCard(c).baseCost >= 2);
+              }
+              if (ch.kind === 'gemini_flip_polarity') {
+                return player.hand.filter((c) => {
+                  const tag = c.geminiTempChemFlip ?? resolveCard(c).chemTag;
+                  return tag === 'oxidize' || tag === 'reduce';
+                });
               }
               return player.hand;
             })().map((c) => ({ id: c.uid, card: c }))}

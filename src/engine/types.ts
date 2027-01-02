@@ -14,7 +14,55 @@ export type CharacterId =
   | 'perplexity'
   | 'jev';
 
-export type PlayableCharacterId = 'deepseek' | 'gpt' | 'claude';
+export type PlayableCharacterId = 'deepseek' | 'gpt' | 'claude' | 'gemini';
+
+// Gemini 娘化学炼金体系（氧化 / 还原 / 惰性 / 引燃 / 试剂）
+export type ChemTag = 'oxidize' | 'reduce' | 'inert' | 'ignite';
+
+export type ReagentKind = 'catalyst' | 'stabilizer' | 'amphoteric' | 'inert_crystal';
+
+export type GeminiIgniteCostKind =
+  | 'none'
+  | 'discard_all'
+  | 'archive_all'
+  | 'archive_rest'
+  | 'discard_rest'
+  | 'surcharge_all'
+  | 'brittle_all'
+  | 'shuffle_all'
+  | 'sandwich_discard'
+  | 'sandwich_archive'
+  | 'archive_left2'
+  | 'discard_right1'
+  | 'archive_pairs_only'
+  | 'archive_pairs_and_surcharge';
+
+export interface GeminiOnReactSpec {
+  kind:
+    | 'dmg_random_left_boost'
+    | 'freeze_all_left_expose'
+    | 'block'
+    | 'energy_capped'
+    | 'aoe_expose'
+    | 'attention_all'
+    | 'nano_banana_morph';
+  value: number;
+  secondaryValue?: number;
+}
+
+export interface GeminiObserveSpec {
+  kind:
+    | 'block'
+    | 'cost_minus1'
+    | 'draw_once'
+    | 'next_atk_sandwich_boost'
+    | 'random_dmg'
+    | 'perm_block'
+    | 'perm_hit';
+  value: number;
+  secondaryValue?: number;
+  cap?: number;
+}
 
 export type AssistantRoleId =
   | 'editor'
@@ -408,7 +456,37 @@ export interface CardEffect {
     | 'claude_full_ban_decree'
     | 'claude_compress_basics'
     | 'claude_summary_execute'
-    | 'claude_power';
+    | 'claude_power'
+    // Gemini 娘 (氧化 / 还原 / 惰性 / 引燃 / 试剂)
+    | 'gemini_ignite'
+    | 'gemini_damage_if_ignited_turn'
+    | 'gemini_damage_if_reduce_in_hand'
+    | 'gemini_pro_to_flash'
+    | 'gemini_polite_freeze'
+    | 'gemini_cleanse_element'
+    | 'gemini_neon_pin'
+    | 'gemini_lucky_scry'
+    | 'gemini_damage_per_ignite_battle'
+    | 'gemini_christmas_counter'
+    | 'gemini_panic_guard'
+    | 'gemini_podcast_draw'
+    | 'gemini_extremely_important'
+    | 'gemini_helium_valve'
+    | 'gemini_sleep_theory_block'
+    | 'gemini_free_airdrop'
+    | 'gemini_nobel_enzyme'
+    | 'gemini_spectrum_rewrite'
+    | 'gemini_clock_calibrate'
+    | 'gemini_awakened_dialogue'
+    | 'gemini_quantum_membrane'
+    | 'gemini_absolute_zero'
+    | 'gemini_choir_attack'
+    | 'gemini_full_cycle_reagent'
+    | 'gemini_carbon_skeleton'
+    | 'gemini_gain_catalyst'
+    | 'gemini_gain_stabilizer'
+    | 'gemini_multihead_strike'
+    | 'gemini_power';
   value: number;
   times?: number;
   secondaryValue?: number;
@@ -434,6 +512,12 @@ export interface CardEffect {
   assistantRole?: AssistantRoleId;
   banClause?: BanClauseType;
   shredMode?: 'block' | 'aoe_dmg' | 'summary' | 'summary_double' | 'redraw_discount' | 'bonus_dmg';
+  /** Gemini 娘：引燃配对上限、手牌级代价模式与试剂产出 */
+  igniteMaxPairs?: number;
+  igniteCostKind?: GeminiIgniteCostKind;
+  igniteMode?: string;
+  reagentKind?: ReagentKind;
+  reagentKind2?: ReagentKind;
   /**
    * 慢思考(X)：若设置，则仅当本回合在此前已打出至少 X 张牌（减去阈值减免）时才生效！
    */
@@ -479,6 +563,12 @@ export interface CardDef {
   /** Claude 娘：是否属于「原液」衍生牌 */
   isDistillElixir?: boolean;
   elixirKind?: ElixirKind;
+  /** Gemini 娘：化学标签、试剂标记、参与反应副效与旁观红利 */
+  chemTag?: ChemTag;
+  isReagent?: boolean;
+  reagentKind?: ReagentKind | 'nano_banana' | 'omni';
+  geminiOnReact?: GeminiOnReactSpec;
+  geminiObserve?: GeminiObserveSpec;
   upgrade?: {
     name?: string;
     cost?: number;
@@ -599,6 +689,17 @@ export interface CardInstance {
     tempCostOverride?: number;
     affixes?: CardAffixId[];
   };
+  /** Gemini 娘：跨回合沉重涨费、不稳定脆化、极性翻转、惰性与成长标记 */
+  geminiSurcharge?: number;
+  geminiBrittleThisTurn?: boolean;
+  geminiTempChemFlip?: 'oxidize' | 'reduce';
+  geminiTempInert?: boolean;
+  geminiPermInert?: boolean;
+  geminiCrystalBonus?: number;
+  geminiBonusBlock?: number;
+  geminiBonusHits?: number;
+  geminiObserveDiscount?: number;
+  geminiObserveDrawnTurn?: boolean;
 }
 
 export interface ResolvedCard {
@@ -643,6 +744,16 @@ export interface ResolvedCard {
   elixirKind?: ElixirKind;
   summaryPages?: number;
   summaryDouble?: boolean;
+  /** Gemini 娘化学状态透传 */
+  chemTag?: ChemTag;
+  effectiveInert?: boolean;
+  isReagent?: boolean;
+  geminiSurcharge?: number;
+  geminiBrittleThisTurn?: boolean;
+  geminiPermInert?: boolean;
+  geminiCrystalBonus?: number;
+  geminiBonusBlock?: number;
+  geminiBonusHits?: number;
 }
 
 export type RelicRarity = 'starter' | 'common' | 'rare' | 'shop' | 'boss' | 'event' | 'virus';
@@ -994,6 +1105,24 @@ export interface PlayerPowers {
   claudeViolationConfiscate: boolean; // 违宪即没收
   claudePanamaMachine: boolean; // 巴拿马永动切书机
   claudeBlissSpiralCap: number; // 极乐螺旋悟道态：每回合上限（1/2）
+  // Gemini 娘持续能力
+  geminiInertShieldBlock: number; // 惰性气体保护层：免疫获甲（3/5）
+  geminiExothermicBase: number; // 放热链式反应：基础全体伤（5/7）
+  geminiExothermicExtra: number; // 放热链式反应：每多1对追加（3/4）
+  geminiCharityWorkshop: boolean; // 慈善试剂车间
+  geminiTpuCatalysis: boolean; // TPU 矩阵催化
+  geminiHeterochromiaOrder: boolean; // 异色双瞳调序
+  geminiInertSpectatorDmg: number; // 惰性围观分红：每张惰性伤（4）
+  geminiCatalystConservation: boolean; // 催化不灭定律
+  geminiPeroxideCatMode: boolean; // 过氧化狂暴猫态
+  geminiMultimodalSolvent: boolean; // 多模态混合溶剂
+  geminiWasteHeatRecovery: boolean; // 反应釜余热回收
+  geminiAbsoluteInertDomain: boolean; // 绝对惰性领域
+  geminiTwinResonance: boolean; // 极其・双子共振炉
+  geminiPerpetualReflux: boolean; // 永续原料回流
+  geminiGnomeMatrix: boolean; // GNoME 百万晶体矩阵
+  geminiAutoBalance: boolean; // 双子星芒全自动配平
+  geminiInfiniteContextNoDiscard: boolean; // 无限手牌大胃袋：上限 12 且永不弃牌
 }
 
 export interface PlayerState {
@@ -1225,6 +1354,43 @@ export interface PlayerState {
   pendingMeditationMirror?: boolean;
   pendingNextTurnMirrorCard?: { defId: string; upgraded: boolean } | null;
   lastNonExhaustPlayedCardThisTurn?: { defId: string; upgraded: boolean } | null;
+  // ===== Gemini 娘专属状态 =====
+  geminiCatalystStacks?: number;
+  geminiCatalystMult?: number;
+  geminiStabilizeStacks?: number;
+  geminiIgniteCountBattle?: number;
+  geminiIgniteCountThisTurn?: number;
+  geminiFirstIgniteRelicUsedBattle?: boolean;
+  geminiFirstIgniteRelicUsedThisTurn?: boolean;
+  geminiGogglesUsedThisTurn?: boolean;
+  geminiStrawTriggersThisTurn?: number;
+  geminiBananaRelicCountBattle?: number;
+  geminiWillowHealedBattle?: number;
+  geminiWillowBlockThisTurn?: number;
+  geminiNoEvilArchivedBattle?: number;
+  geminiNoEvilTriggersBattle?: number;
+  geminiStudioGoldUsedBattle?: boolean;
+  geminiAutoclaveTriggersThisTurn?: number;
+  geminiMungBeanEnergyThisTurn?: number;
+  geminiEmotionalHealedBattle?: number;
+  geminiReagentPlayedThisTurn?: boolean;
+  geminiNextAttackBonusThisTurn?: number;
+  geminiInertShieldTriggersThisTurn?: number;
+  geminiTpuTriggeredThisTurn?: boolean;
+  geminiCatalystConservedThisTurn?: boolean;
+  geminiPeroxideOverclockThisTurn?: number;
+  geminiSolventTriggersThisTurn?: number;
+  geminiWasteHeatOverheatThisTurn?: number;
+  geminiTwinResonanceUsedThisTurn?: boolean;
+  geminiRefluxPendingUids?: string[];
+  geminiGnomeCrystallizedBattle?: number;
+  geminiAutoBalancePendingReagent?: ReagentKind | null;
+  geminiCarbonSkeletonThisTurn?: boolean;
+  geminiBorrowSubstrateThisTurn?: boolean;
+  geminiQuantumSuppressThisTurn?: boolean;
+  geminiZeroHitObserveLeft?: number;
+  geminiSupernovaStunnedEnemyUids?: string[];
+  geminiOrderLastFetched?: 'oxidize' | 'reduce';
   /** Extensible numeric state bag reserved for future AI characters & community mods */
   counters: Record<string, number>;
   drawPile: CardInstance[];
@@ -1282,7 +1448,10 @@ export interface PendingHandChoice {
     | 'claude_shred_discard'
     | 'claude_scry_delve'
     | 'claude_undercover_cover'
-    | 'claude_choose_assistant';
+    | 'claude_choose_assistant'
+    | 'gemini_pin_hand'
+    | 'gemini_lucky_scry'
+    | 'gemini_flip_polarity';
   sourceCardName: string;
   min: number;
   max: number;
@@ -1302,6 +1471,8 @@ export interface PendingHandChoice {
   assistantActionKind?: 'overtime' | 'command_two';
   assistantEnergy?: number;
   assistantDraw?: number;
+  /** Gemini 娘选择弹窗元数据 */
+  luckyScryBlock?: number;
 }
 
 export type ActNumber = 1 | 2 | 3;
@@ -1411,6 +1582,7 @@ export interface ShopState {
   giftCards?: ShopItemCard[];
   purgePrice: number;
   purgeUsed: boolean;
+  freeRefreshAvailable?: boolean;
   vipRefineUsed?: boolean;
   purchasesThisVisit?: number;
   affixOffer?: { affixId: CardAffixId; price: number; used: boolean };

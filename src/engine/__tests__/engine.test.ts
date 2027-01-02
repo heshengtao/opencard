@@ -84,7 +84,9 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     expect(CHARACTERS.deepseek.playable).toBe(true);
     expect(CHARACTERS.gpt.playable).toBe(true);
     expect(CHARACTERS.claude.playable).toBe(true);
-    expect(CHARACTER_ORDER.filter((id) => !CHARACTERS[id].playable).length).toBe(11);
+    expect(CHARACTERS.gemini.playable).toBe(true);
+    expect(CHARACTER_ORDER.indexOf('gemini')).toBeLessThan(CHARACTER_ORDER.indexOf('grok'));
+    expect(CHARACTER_ORDER.filter((id) => !CHARACTERS[id].playable).length).toBe(10);
     expect(RELICS.deep_weights.name).toBe('开源权重');
     expect(Object.values(RELICS).some((r) => r.name.includes('幻方') || r.description.includes('幻方'))).toBe(false);
     expect(Object.values(CHARACTERS).some((c) => c.name.includes('文心') || c.bio.join('').includes('幻方'))).toBe(false);
@@ -109,7 +111,7 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     for (const required of ['深思', '开源', '繁忙', '白饭', '护栏', '反击', '归档', '常驻', '禁用', '系统', '手牌上限', '过载', '暴露', '眩晕', '注意力', '梯度', '镜像', '元素']) {
       expect(terms).toContain(required);
     }
-    expect(KEYWORDS.length).toBe(37);
+    expect(KEYWORDS.length).toBe(42);
     expect(terms).toContain('词条');
     for (const forbidden of ['力量', '虚弱', '易伤', '能力', '算力', '护甲', '消耗', '保留', '慢思考', '不可执行']) {
       expect(terms).not.toContain(forbidden);
@@ -2023,19 +2025,20 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
 
   it('Tiered 99-Plugin Overhaul (48 standard + 43 checkpoint overclock + 8 virus): verifies rarity tiers, starter balance, deduplicated plugins, one-time UPS exhaustion, and zero forced downsides', () => {
     const allRelics = Object.values(RELICS);
-    expect(allRelics.length).toBe(109);
+    expect(allRelics.length).toBe(119);
     const standardRelics = allRelics.filter((r) => !r.checkpointOnly);
-    expect(standardRelics.length).toBe(58);
+    expect(standardRelics.length).toBe(68);
     expect(standardRelics.filter((r) => r.owner === 'deepseek').length).toBe(10);
     expect(standardRelics.filter((r) => r.owner === 'gpt').length).toBe(10);
     expect(standardRelics.filter((r) => r.owner === 'claude').length).toBe(10);
+    expect(standardRelics.filter((r) => r.owner === 'gemini').length).toBe(10);
     expect(standardRelics.filter((r) => !r.owner).length).toBe(28);
-    expect(allRelics.filter((r) => r.rarity === 'starter').length).toBe(3);
-    expect(allRelics.filter((r) => r.rarity === 'common').length).toBe(14);
-    expect(allRelics.filter((r) => r.rarity === 'rare').length).toBe(20);
-    expect(allRelics.filter((r) => r.rarity === 'shop').length).toBe(8);
-    expect(allRelics.filter((r) => r.rarity === 'boss').length).toBe(53);
-    expect(standardRelics.filter((r) => r.rarity === 'boss').length).toBe(10);
+    expect(allRelics.filter((r) => r.rarity === 'starter').length).toBe(4);
+    expect(allRelics.filter((r) => r.rarity === 'common').length).toBe(16);
+    expect(allRelics.filter((r) => r.rarity === 'rare').length).toBe(24);
+    expect(allRelics.filter((r) => r.rarity === 'shop').length).toBe(9);
+    expect(allRelics.filter((r) => r.rarity === 'boss').length).toBe(55);
+    expect(standardRelics.filter((r) => r.rarity === 'boss').length).toBe(12);
     expect(allRelics.filter((r) => r.rarity === 'event').length).toBe(3);
     expect(allRelics.filter((r) => r.rarity === 'virus').length).toBe(8);
     // Random boss pool excludes checkpointOnly Overclock plugins!

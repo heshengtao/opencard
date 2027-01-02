@@ -5,6 +5,7 @@ import { X } from 'lucide-react';
 import { AFFIXES } from '../engine/data/affixes';
 import { extractReferencedCards, getCardDef, resolveCard } from '../engine/data/cards';
 import { CUSTOM_CARD_ART_IDS } from '../engine/data/customCardArt';
+import { formatChemTagBadge } from '../engine/geminiMechanics';
 import { extractCardKeywords, tokenizeDescription, type KeywordDef } from '../engine/data/keywords';
 import type { ArtMotif, CardDef, CardInstance, CardKind, CardRarity, ResolvedCard } from '../engine/types';
 import { useI18n } from '../i18n';
@@ -589,6 +590,42 @@ export function buildCardStatusBadges({
       title: uiCard.stickerSurchargeTitle,
       accent: '#E04832',
       description: uiCard.stickerSurchargeDesc(resolved.baseCost, displayCost),
+    });
+  }
+  const chemBadge = formatChemTagBadge(
+    resolved.chemTag,
+    Boolean(resolved.effectiveInert),
+    isEn ? 'en' : 'zh-CN'
+  );
+  if (chemBadge) {
+    cardStatuses.push({
+      id: `chem_${resolved.chemTag ?? 'inert'}`,
+      badge: chemBadge.badge,
+      title: chemBadge.title,
+      accent: chemBadge.accent,
+      description: chemBadge.description,
+    });
+  }
+  if (resolved.geminiPermInert && resolved.chemTag !== 'inert') {
+    cardStatuses.push({
+      id: 'gemini_crystallized',
+      badge: isEn ? 'CRYS' : '晶化',
+      title: isEn ? 'Crystallized Inert' : '晶化・惰性',
+      accent: '#6366F1',
+      description: isEn
+        ? `Permanently Inert this battle (+${resolved.geminiCrystalBonus ?? 3}).`
+        : `本场战斗永久附加「惰性」且数值 +${resolved.geminiCrystalBonus ?? 3}。`,
+    });
+  }
+  if (resolved.geminiBrittleThisTurn) {
+    cardStatuses.push({
+      id: 'gemini_brittle',
+      badge: isEn ? 'BRTL' : '脆化',
+      title: isEn ? 'Unstable Brittle' : '不稳定脆化',
+      accent: '#991B1B',
+      description: isEn
+        ? 'Disabled this turn; Archives if left in hand at end of turn.'
+        : '本回合临时禁用；回合末仍在手牌中时直接归档。',
     });
   }
 

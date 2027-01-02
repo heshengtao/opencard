@@ -810,6 +810,9 @@ function generateShop(run: RunState): { shop: ShopState; state: number } {
               : purgeBase
           ),
       purgeUsed: false,
+      freeRefreshAvailable:
+        run.relics.includes('gemini_ai_studio_pass') &&
+        !run.exhaustedRelics.includes('gemini_ai_studio_pass'),
       purchasesThisVisit: 0,
       affixOffer,
     },
@@ -1899,6 +1902,23 @@ export function isShopNextItemFree(run: RunState): boolean {
 
 export function getShopItemPrice(run: RunState, basePrice: number): number {
   return isShopNextItemFree(run) ? 0 : basePrice;
+}
+
+export function refreshShop(run: RunState): RunState {
+  if (run.phase !== 'shop' || !run.shop || !run.shop.freeRefreshAvailable) return run;
+  const rolled = generateShop(run);
+  return {
+    ...run,
+    rngState: rolled.state,
+    shop: {
+      ...rolled.shop,
+      purgeUsed: run.shop.purgeUsed,
+      vipRefineUsed: run.shop.vipRefineUsed,
+      purchasesThisVisit: run.shop.purchasesThisVisit,
+      affixOffer: run.shop.affixOffer,
+      freeRefreshAvailable: false,
+    },
+  };
 }
 
 export function buyShopCard(run: RunState, itemId: string): RunState {

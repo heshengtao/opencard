@@ -410,6 +410,7 @@ export interface UIMessages {
     purgeTitle: string;
     purgeDesc: string;
     purgeBtnTitle: string;
+    freeRefreshBtn: string;
     purgeUsedSub: string;
     purgeLockedByBox: string;
     purgeLockedByVirus: string;
@@ -1159,6 +1160,7 @@ export const UI_PACKS: Partial<Record<Locale, UIMessages>> = {
       purgeTitle: '权重清理站',
       purgeDesc: '永久移除牌库中 1 张冗余提示词，显著提升核心体系抽牌效率与运转节奏。',
       purgeBtnTitle: '移除 1 张提示词',
+    freeRefreshBtn: '免费刷新',
       purgeUsedSub: '本次集市已清理',
       purgeLockedByBox: '黑箱白嫖代理池已锁定清理',
       purgeLockedByVirus: '公理残缺已禁用清理',

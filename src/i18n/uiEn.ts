@@ -509,6 +509,7 @@ export const UI_EN: UIMessages = {
       purgeDesc:
         'Permanently remove 1 redundant card from your deck to sharpen draw consistency and combo cadence.',
       purgeBtnTitle: 'Purge 1 Prompt Card',
+    freeRefreshBtn: 'Free Refresh',
       purgeUsedSub: 'Already purged in this market',
       purgeLockedByBox: 'Locked by Black-Box Proxy Pool',
       purgeLockedByVirus: 'Locked by Axiom Gap Worm',

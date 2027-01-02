@@ -1,5 +1,6 @@
 import { GPT_CARDS_EN, GPT_KEYWORDS_EN, GPT_RELICS_EN } from './gptContentEn';
 import { CLAUDE_CARDS_EN, CLAUDE_KEYWORDS_EN, CLAUDE_RELICS_EN } from './claudeContentEn';
+import { GEMINI_CARDS_EN, GEMINI_KEYWORDS_EN, GEMINI_RELICS_EN } from './geminiContentEn';
 import type { ContentTranslationPack } from './types';
 
 /**
@@ -36,6 +37,7 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     ...GPT_KEYWORDS_EN,
     ...CLAUDE_KEYWORDS_EN,
+    ...GEMINI_KEYWORDS_EN,
     guardrail: {
       term: 'Guardrail',
       en: 'GUARDRAIL',
@@ -197,6 +199,7 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     ...GPT_RELICS_EN,
     ...CLAUDE_RELICS_EN,
+    ...GEMINI_RELICS_EN,
 
     // Common Neutral (8)
     kv_cache: {
@@ -1452,6 +1455,7 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     ...GPT_CARDS_EN,
     ...CLAUDE_CARDS_EN,
+    ...GEMINI_CARDS_EN,
     gift_game_topup: {
       name: 'Game Point Card',
       description: 'Deal 30 damage. Remove from deck after play.',
@@ -3070,15 +3074,15 @@ export const CONTENT_EN: ContentTranslationPack = {
     },
     gemini: {
       name: 'Gemini-chan',
-      roleTitle: 'Multimodal Philanthropist',
-      appearanceTag: 'Heterochromia & Cat Ears',
-      quote: 'This deck is "exceptionally" worth waiting for—still under construction today, nya~',
-      positioning: 'WIP // Live Search, Free Tier & "Exceptionally" Multipliers',
+      roleTitle: 'Twin-Alchemy Catgirl',
+      appearanceTag: 'Heterochromia & Blue-Violet Cat Ears',
+      quote: 'Extremely balanced ratio, nya~ Pink eye oxidizes, gold eye reduces—ignite the sparks to turn spare cards into double draws while my Inert cards freeload everything!',
+      positioning: 'Hand-Pairing Ignite · Hand-Level Cost for Massive Payoff · Inert Immunity & Observe · Reagent Tuning',
       symbolName: 'Twin Star Prism',
-      archetypes: ['Search', 'Free Tier', 'Exceptionally'],
+      archetypes: ['Oxidize', 'Reduce', 'Inert', 'Ignite', 'Reagent'],
       bio: [
-        'An energetic multimodal girl with twin-colored eyes who praises everything as "exceptionally" great while handing out generous free tiers.',
-        'Dedicated card pool and core mechanics are currently under construction.',
+        'A brilliant multimodal catgirl with pink-and-gold heterochromatic eyes and blue-violet cat ears, praising everything as "extremely" great while tossing out free tiers.',
+        'Turns her hand into a twin reaction vessel: pairs Oxidize and Reduce left-to-right for explosive payoffs while Inert cards safely ignore costs and freeload rewards.',
       ],
     },
     kimi: {

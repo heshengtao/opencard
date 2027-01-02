@@ -7,7 +7,8 @@ import {
 } from './gptCards';
 import { buildHardcoverSummaryMeta } from '../claudeMechanics';
 import { CLAUDE_CARDS, CLAUDE_ELIXIR_IDS } from './claudeCards';
-export { GLIMMER_TOKEN_IDS, CLAUDE_ELIXIR_IDS };
+import { GEMINI_BASE_REAGENT_IDS, GEMINI_CARDS } from './geminiCards';
+export { GLIMMER_TOKEN_IDS, CLAUDE_ELIXIR_IDS, GEMINI_BASE_REAGENT_IDS };
 import type {
   AncientPioneerId,
   CardDef,
@@ -3296,6 +3297,7 @@ export const CARDS: Record<string, CardDef> = {
   },
   ...GPT_CARDS,
   ...CLAUDE_CARDS,
+  ...GEMINI_CARDS,
   ...GIFT_CARD_DEFS,
 };
 
@@ -3433,6 +3435,30 @@ export function resolveCard(inst: CardInstance): ResolvedCard {
   if (inst.tempPolyastra && !baseStarTags.includes('polyastra')) {
     baseStarTags.push('polyastra');
   }
+  const effectiveChemTag = inst.geminiTempChemFlip ?? def.chemTag;
+  const effectiveInert = Boolean(
+    inst.geminiPermInert ||
+      inst.geminiTempInert ||
+      def.chemTag === 'inert' ||
+      def.reagentKind === 'stabilizer' ||
+      def.reagentKind === 'inert_crystal' ||
+      def.reagentKind === 'nano_banana' ||
+      def.reagentKind === 'omni'
+  );
+  let resolvedDesc = summaryMeta ? summaryMeta.description : rawDesc;
+  if (def.id === 'gemini_big_sleep_theory' && (inst.geminiBonusBlock ?? 0) > 0) {
+    const baseB = inst.upgraded ? 13 : 10;
+    resolvedDesc = `${resolvedDesc}（当前 ${baseB + (inst.geminiBonusBlock ?? 0)} 甲）`;
+  }
+  if (def.id === 'gemini_hajimi_choir' && (inst.geminiBonusHits ?? 0) > 0) {
+    resolvedDesc = `${resolvedDesc}（当前 ${1 + (inst.geminiBonusHits ?? 0)} 段）`;
+  }
+  if (inst.geminiPermInert && !def.chemTag?.includes('inert')) {
+    resolvedDesc = `晶化・惰性（+${inst.geminiCrystalBonus ?? 3}）。${resolvedDesc}`;
+  }
+  if (inst.geminiBrittleThisTurn) {
+    resolvedDesc = `[脆化] ${resolvedDesc}`;
+  }
 
   return {
     uid: inst.uid,
@@ -3445,7 +3471,7 @@ export function resolveCard(inst: CardInstance): ResolvedCard {
     target: def.target,
     owner: def.owner,
     artMotif: def.artMotif,
-    description: formatCardDescriptionWithAffixes(summaryMeta ? summaryMeta.description : rawDesc, {
+    description: formatCardDescriptionWithAffixes(resolvedDesc, {
       affixes,
       effects,
       locale: 'zh-CN',
@@ -3476,6 +3502,15 @@ export function resolveCard(inst: CardInstance): ResolvedCard {
     elixirKind: def.elixirKind,
     summaryPages: inst.summaryPages,
     summaryDouble: inst.summaryDouble,
+    chemTag: effectiveChemTag,
+    effectiveInert,
+    isReagent: Boolean(def.isReagent),
+    geminiSurcharge: inst.geminiSurcharge,
+    geminiBrittleThisTurn: inst.geminiBrittleThisTurn,
+    geminiPermInert: inst.geminiPermInert,
+    geminiCrystalBonus: inst.geminiCrystalBonus,
+    geminiBonusBlock: inst.geminiBonusBlock,
+    geminiBonusHits: inst.geminiBonusHits,
   };
 }
 
@@ -3538,9 +3573,20 @@ export function extractReferencedCards(
   if (card.description.includes('微光星象') || card.description.includes('Glimmer Star')) {
     for (const gid of GLIMMER_TOKEN_IDS) pushById(gid);
   }
+  if (
+    card.description.includes('基础「试剂」') ||
+    card.description.includes('base Reagent')
+  ) {
+    for (const rid of GEMINI_BASE_REAGENT_IDS) pushById(rid);
+  }
   for (const eff of card.effects) {
     if (eff.type === 'busy_top') pushById('ds_busy_token');
     if (eff.type === 'generate_card' && eff.cardId) pushById(eff.cardId);
+    if (eff.type === 'gemini_ignite') {
+      if (eff.reagentKind) pushById(`gemini_reagent_${eff.reagentKind}`);
+      if (eff.reagentKind2) pushById(`gemini_reagent_${eff.reagentKind2}`);
+    }
+    if (eff.type === 'gemini_full_cycle_reagent') pushById('gemini_full_cycle_omni');
   }
 
   return result;

@@ -35,6 +35,44 @@ export function buildDevSandboxRun(): RunState | null {
       firstNode.id
     );
   }
+  if (mode === 'gemini') {
+    const fresh = createInitialRun('gemini', 2028);
+    const firstNode = fresh.map.find((n) => n.floor === 1);
+    const originNode = fresh.map.find((n) => n.floor === 0);
+    if (!firstNode) return null;
+    const originNextIds = originNode?.nextIds ?? [];
+    const targetNodeId =
+      originNode && originNextIds.includes(firstNode.id) ? firstNode.id : originNextIds[0];
+    if (!targetNodeId) return null;
+    const inBattle = enterMapNode(
+      originNode ? { ...fresh, currentNodeId: originNode.id } : fresh,
+      targetNodeId
+    );
+    if (!inBattle.battle) return inBattle;
+    const sandboxHand = [
+      { uid: 'gsb_1', defId: 'gemini_airplane_ears', upgraded: false },
+      { uid: 'gsb_2', defId: 'gemini_neon_cat_ears', upgraded: false },
+      { uid: 'gsb_3', defId: 'gemini_mung_bean_drink', upgraded: false },
+      { uid: 'gsb_4', defId: 'gemini_sandwich_blast', upgraded: false },
+      { uid: 'gsb_5', defId: 'gemini_reagent_catalyst', upgraded: false },
+    ];
+    return {
+      ...inBattle,
+      relics: ['gemini_heterochromia_prism', 'gemini_airplane_goggles', 'gemini_willow_cryo_ring'],
+      battle: {
+        ...inBattle.battle,
+        players: [
+          {
+            ...inBattle.battle.players[0],
+            relics: ['gemini_heterochromia_prism', 'gemini_airplane_goggles', 'gemini_willow_cryo_ring'],
+            energy: 3,
+            maxEnergy: 3,
+            hand: sandboxHand,
+          },
+        ],
+      },
+    };
+  }
   if (mode === 'claude') {
     const fresh = createInitialRun('claude', 2027);
     const firstNode = fresh.map.find((n) => n.floor === 1);
