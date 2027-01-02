@@ -24,6 +24,16 @@ import {
 } from '../engine/battle';
 import { getActDef, getEndlessLoopScaling, getGlobalActNumber, TOTAL_ACTS } from '../engine/data/acts';
 import { resolveCard } from '../engine/data/cards';
+import {
+  CUSTOM_GPT_BASES,
+  CUSTOM_GPT_MODULES,
+  CUSTOM_GPT_TRAITS,
+} from '../engine/data/gptCards';
+import {
+  evaluateHandAspects,
+  formatFutureSummary,
+  getCardAspectMatch,
+} from '../engine/gptMechanics';
 import type { ArtMotif, BattleState, CardInstance, EnemyState, RunState } from '../engine/types';
 import {
   COOP_QUICK_PINGS,
@@ -1056,6 +1066,26 @@ export function BattleScreen({
       artMotif: 'spark',
     });
   }
+
+  if ((player.overclock ?? 0) > 0) {
+    mechanicBadges.push({
+      key: 'oc',
+      value: `+${player.overclock}`,
+      title: locale === 'en' ? 'Overclock' : '过载',
+      category: locale === 'en' ? 'Offense' : '攻击增益',
+      description:
+        locale === 'en'
+          ? `All attacks deal +${player.overclock} damage.`
+          : `所有攻击牌伤害固定 +${player.overclock}。`,
+      accentColor: '#EA580C',
+      artMotif: 'spark',
+    });
+  }
+
+  // GPT-chan real-time Star Aspects & Futures queue (evaluated cleanly on current hand)
+  const handAspectStatus = evaluateHandAspects(player, getCardEffectiveCost);
+  const futuresQueue = player.futuresQueue ?? [];
+  const showGptHud = player.characterId === 'gpt' || futuresQueue.length > 0;
 
   // Collect ALL active Power cards currently running on the ally for iconic hoverable badges
   const activePowers = getActivePlayerPowers(player, locale);
@@ -2772,6 +2802,10 @@ export function BattleScreen({
                   scale={fanLayout.scale}
                   playable={playable}
                   thinkReady={playable && isCardThinkReady(player, resolved)}
+                  starReady={
+                    playable &&
+                    getCardAspectMatch(player, resolved, inst, handAspectStatus).anyCondTriggered
+                  }
                   disabled={!playable}
                   selected={selected || (isDraggingSource && activeCardRaw?.target === 'enemy')}
                   showKeywords={false}
@@ -3161,8 +3195,156 @@ export function BattleScreen({
         </div>
       )}
 
+      {/* GPT-chan compact live Star Aspects & Futures Queue strip */}
+      {showGptHud && (
+        <div
+          data-gpt-hud="true"
+          className="pointer-events-auto fixed left-1/2 z-[28] flex max-w-[92vw] -translate-x-1/2 flex-wrap items-center justify-center gap-1.5"
+          style={{
+            top: isCompact
+              ? `calc(${compactLandscape ? 42 : 48}px + env(safe-area-inset-top, 0px))`
+              : `${isShortDesktop ? 44 : 54}px`,
+          }}
+        >
+          <div className="flex items-center gap-1 border border-[#181A1F]/40 bg-[#FFFDF8]/92 px-2 py-0.5 font-mono-ui text-[10px] font-black shadow-sm backdrop-blur-sm">
+            {[
+              { id: 'luna', label: locale === 'en' ? 'L' : '月', count: `${handAspectStatus.distinctRarities}/${handAspectStatus.threshold}`, active: handAspectStatus.lunaReady, color: '#4338CA' },
+              { id: 'terra', label: locale === 'en' ? 'T' : '地', count: `${handAspectStatus.distinctKinds}/${handAspectStatus.threshold}`, active: handAspectStatus.terraReady, color: '#15803D' },
+              { id: 'sol', label: locale === 'en' ? 'S' : '日', count: `${handAspectStatus.distinctCosts}/${handAspectStatus.threshold}`, active: handAspectStatus.solReady, color: '#D97706' },
+              { id: 'astra', label: locale === 'en' ? 'A' : '星', count: handAspectStatus.astraReady ? '✓' : '·', active: handAspectStatus.astraReady, color: '#7C3AED' },
+            ].map((item) => (
+              <span
+                key={item.id}
+                className="flex items-center gap-0.5 px-1.5 py-[1px]"
+                style={{
+                  backgroundColor: item.active ? item.color : 'rgba(24,26,31,0.08)',
+                  color: item.active ? '#FFFDF8' : '#475569',
+                }}
+              >
+                <span>{item.label}</span>
+                <span className="text-[9px] opacity-90">{item.count}</span>
+              </span>
+            ))}
+          </div>
+          {futuresQueue.length > 0 && (
+            <div className="flex items-center gap-1 border border-[#B45309]/50 bg-[#FEF3C7]/94 px-2 py-0.5 font-mono-ui text-[10px] font-black text-[#92400E] shadow-sm backdrop-blur-sm">
+              <span>{locale === 'en' ? `FUT ${futuresQueue.length}/6` : `期货 ${futuresQueue.length}/6`}</span>
+              {futuresQueue.map((fc) => (
+                <span
+                  key={fc.id}
+                  title={`${fc.sourceName} · ${formatFutureSummary(fc, locale === 'en' ? 'en' : 'zh-CN')}`}
+                  className="bg-[#92400E] px-1 py-[1px] text-[9px] text-[#FEF3C7]"
+                >
+                  T-{fc.countdown}
+                  {fc.resolveTwice ? '×2' : ''}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {battle.pendingHandChoice && onResolveHandChoice && (
-        battle.pendingHandChoice.kind === 'retrieve_exhaust_to_draw' ? (
+        battle.pendingHandChoice.kind === 'custom_gpt_stage' && battle.pendingHandChoice.customGptFlow ? (
+          <div className="fixed inset-0 z-[80] flex items-center justify-center bg-[#181A1F]/70 p-4 backdrop-blur-sm">
+            <ArkFrame
+              chamfer={{ tl: 16, tr: 6, br: 16, bl: 6 }}
+              fill="#F5EFE0"
+              stroke="#181A1F"
+              strokeWidth={2}
+              className="w-full max-w-[680px]"
+            >
+              <div className="p-5">
+                <div className="font-mono-ui text-[10px] font-black tracking-[0.14em] text-[#7C3AED]">
+                  // CUSTOM GPT FUSION · STAGE {battle.pendingHandChoice.customGptFlow.stage}/3
+                </div>
+                <h2 className="mt-1 text-[20px] font-black text-[#181A1F]">
+                  {battle.pendingHandChoice.sourceCardName}
+                </h2>
+                <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                  {battle.pendingHandChoice.customGptFlow.options.map((optId) => {
+                    const flow = battle.pendingHandChoice!.customGptFlow!;
+                    const meta =
+                      flow.stage === 1
+                        ? CUSTOM_GPT_BASES[optId as keyof typeof CUSTOM_GPT_BASES]
+                        : flow.stage === 2
+                          ? CUSTOM_GPT_MODULES[optId as keyof typeof CUSTOM_GPT_MODULES]
+                          : CUSTOM_GPT_TRAITS[optId as keyof typeof CUSTOM_GPT_TRAITS];
+                    if (!meta) return null;
+                    return (
+                      <button
+                        key={optId}
+                        type="button"
+                        onClick={() => onResolveHandChoice([optId])}
+                        className="cursor-pointer border-2 border-[#181A1F] bg-[#FFFDF8] p-3 text-left transition-transform hover:-translate-y-0.5 hover:border-[#7C3AED]"
+                      >
+                        <div className="text-[14px] font-black text-[#181A1F]">
+                          {locale === 'en' ? meta.enName : meta.zhName}
+                        </div>
+                        <div className="mt-1.5 text-[12px] leading-snug text-[#475569]">
+                          {locale === 'en' ? meta.enDesc : meta.zhDesc}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </ArkFrame>
+          </div>
+        ) : battle.pendingHandChoice.kind === 'discover_glimmer' ? (
+          <CardSelectView
+            variant="overlay"
+            title={locale === 'en' ? 'Discover Glimmer Star' : '选择微光星象'}
+            enTag="// DISCOVER GLIMMER"
+            subtitle={battle.pendingHandChoice.sourceCardName}
+            footerNote={ui.cardSelect.battleFooterHint}
+            items={(battle.pendingHandChoice.candidateDefIds ?? []).map((id) => ({
+              id,
+              card: { uid: `cand_${id}`, defId: id, upgraded: false },
+            }))}
+            min={1}
+            max={1}
+            resetToken={battle.pendingHandChoice}
+            onCancel={() => onResolveHandChoice([])}
+            onConfirm={(ids) => onResolveHandChoice(ids)}
+          />
+        ) : battle.pendingHandChoice.kind === 'retain_hand_one' ||
+          battle.pendingHandChoice.kind === 'discount_hand_one' ||
+          battle.pendingHandChoice.kind === 'codex_pack_futures' ||
+          battle.pendingHandChoice.kind === 'sky_mirror_hand' ? (
+          <CardSelectView
+            variant="overlay"
+            title={
+              battle.pendingHandChoice.kind === 'retain_hand_one'
+                ? locale === 'en' ? 'Pin 1 Hand Card' : '赋予 1 张手牌「常驻」'
+                : battle.pendingHandChoice.kind === 'discount_hand_one'
+                  ? locale === 'en' ? 'Discount 1 Hand Card (-1)' : '令 1 张手牌本回合费用 -1'
+                  : battle.pendingHandChoice.kind === 'codex_pack_futures'
+                    ? locale === 'en' ? 'Pack Non-Archive Cards into Futures' : '选择非归档牌托管入期货 (1)'
+                    : locale === 'en' ? 'Copy 1 Card as Polyastra Mirror' : '选择 1 张牌生成全星相镜像'
+            }
+            enTag="// SELECT HAND"
+            subtitle={battle.pendingHandChoice.sourceCardName}
+            footerNote={ui.cardSelect.battleFooterHint}
+            items={player.hand
+              .filter((c) => {
+                if (battle.pendingHandChoice?.kind === 'codex_pack_futures') {
+                  return !resolveCard(c).exhaust && !resolveCard(c).unplayable;
+                }
+                if (battle.pendingHandChoice?.kind === 'sky_mirror_hand') {
+                  return c.defId !== 'gpt_sky_mimic';
+                }
+                return true;
+              })
+              .map((c) => ({ id: c.uid, card: c }))}
+            min={battle.pendingHandChoice.min}
+            max={battle.pendingHandChoice.max}
+            resetToken={battle.pendingHandChoice}
+            getEffectiveCost={(card) => getCardEffectiveCost(player, resolveCard(card))}
+            onCancel={() => onResolveHandChoice([])}
+            onConfirm={(ids) => onResolveHandChoice(ids)}
+          />
+        ) : battle.pendingHandChoice.kind === 'retrieve_exhaust_to_draw' ? (
           <CardSelectView
             variant="overlay"
             title={ui.battle.exhaustChoiceTitle}

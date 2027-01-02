@@ -53,6 +53,80 @@ export const KEYWORDS: KeywordDef[] = [
     description: '白饭牌是一个系列的 0 费归档衍生牌。',
   },
 
+  // ===== GPT 娘（期货 · 重置 · 星象）=====
+  {
+    id: 'futures',
+    term: '期货',
+    en: 'FUTURES',
+    owner: 'gpt',
+    colorLight: '#B45309',
+    colorDark: '#FCD34D',
+    description: '期货(N)：挂起倒计时 N 的合约，回合开始倒计时 -1，归 0 兑现；最多 6 份。',
+  },
+  {
+    id: 'reset',
+    term: '重置',
+    en: 'RESET',
+    owner: 'gpt',
+    colorLight: '#0F766E',
+    colorDark: '#5EEAD4',
+    description: '将手牌恢复为回合初快照（禁捞归档，触发牌不回手），并令全体期货倒计时 -1。',
+  },
+  {
+    id: 'luna',
+    term: '月亮',
+    en: 'LUNA',
+    owner: 'gpt',
+    colorLight: '#4338CA',
+    colorDark: '#A5B4FC',
+    description: '手牌含 ≥3 种不同稀有度的牌时点亮，条件收益固定为防御方向。',
+  },
+  {
+    id: 'terra',
+    term: '地球',
+    en: 'TERRA',
+    owner: 'gpt',
+    colorLight: '#15803D',
+    colorDark: '#86EFAC',
+    description: '手牌含 ≥3 种不同类型的牌时点亮，条件收益固定为过牌与调费方向。',
+  },
+  {
+    id: 'sol',
+    term: '太阳',
+    en: 'SOL',
+    owner: 'gpt',
+    colorLight: '#D97706',
+    colorDark: '#FDE047',
+    description: '手牌含 ≥3 种不同当前费用的牌时点亮，条件收益固定为攻击方向。',
+  },
+  {
+    id: 'astra',
+    term: '群星',
+    en: 'ASTRA',
+    owner: 'gpt',
+    colorLight: '#7C3AED',
+    colorDark: '#DDD6FE',
+    description: '手牌中同时存在 3 张不同牌，其星象词条合计覆盖月亮、地球与太阳。',
+  },
+  {
+    id: 'polyastra',
+    term: '全星相',
+    en: 'POLYASTRA',
+    owner: 'gpt',
+    colorLight: '#9333EA',
+    colorDark: '#E9D5FF',
+    description: '仅用于判定群星时填补 1 种缺失的月/地/日词条，全部手牌至多 1 张生效。',
+  },
+  {
+    id: 'star_aspect',
+    term: '星象',
+    en: 'STAR ASPECT',
+    owner: 'gpt',
+    colorLight: '#6D28D9',
+    colorDark: '#C4B5FD',
+    description: '带月亮、地球、太阳、群星、全星相或星象标记的牌统称星象牌。',
+  },
+
   // ===== 通用 AI 防御与规则关键词 =====
   {
     id: 'guardrail',
@@ -314,6 +388,12 @@ export function extractCardKeywords(
 
   for (const seg of tokenizeDescription(card.description, keywords, useWordBoundary)) {
     if (seg.keyword) push(seg.keyword.id);
+  }
+  if (card.starTags) {
+    for (const tag of card.starTags) {
+      if (tag === 'star') push('star_aspect');
+      else push(tag);
+    }
   }
   if (card.exhaust) push('archive');
   if (card.retain) push('pinned');

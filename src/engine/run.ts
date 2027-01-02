@@ -26,6 +26,7 @@ import {
   MYTHIC_CARD_IDS,
   MYTHIC_CARDS_BY_PIONEER,
 } from './data/cards';
+import { isFuturesCardDef, isStarAspectCardDef } from './gptMechanics';
 import { getCharacterDef } from './data/characters';
 import {
   ANCIENT_PIONEER_ORDER,
@@ -884,6 +885,28 @@ export function buildRewardForCoopPlayer(
   };
 }
 
+function ensureFreeTierAdOffer(
+  run: RunState,
+  choices: string[],
+  rngState: number
+): { choices: string[]; state: number } {
+  if (
+    !run.relics.includes('gpt_free_tier_ads') ||
+    choices.length === 0 ||
+    choices.some((id) => isStarAspectCardDef(id) || isFuturesCardDef(id))
+  ) {
+    return { choices, state: rngState };
+  }
+  const pool = getRewardPoolForCharacter(run.characterId).filter(
+    (id) => !choices.includes(id) && (isStarAspectCardDef(id) || isFuturesCardDef(id))
+  );
+  if (pool.length === 0) return { choices, state: rngState };
+  const picked = pickOneDeterministic(pool, rngState);
+  const next = [...choices];
+  next[next.length - 1] = picked.item;
+  return { choices: next, state: picked.state };
+}
+
 function buildReward(
   run: RunState,
   nodeType: 'battle' | 'elite' | 'boss',
@@ -915,8 +938,10 @@ function buildReward(
         ? 'elite'
         : 'normal';
   const cardRoll = rollCardChoices(run.characterId, s, choiceCount, rollTier);
-  s = cardRoll.state;
-  const affixMapRoll = rollRewardCardAffixes(cardRoll.choices, nodeType, s);
+  const ensured = ensureFreeTierAdOffer(run, cardRoll.choices, cardRoll.state);
+  const finalChoices = ensured.choices;
+  s = ensured.state;
+  const affixMapRoll = rollRewardCardAffixes(finalChoices, nodeType, s);
   s = affixMapRoll.state;
 
   let relicId: string | undefined;
@@ -985,8 +1010,8 @@ function buildReward(
     reward: {
       gold: finalGold,
       goldClaimed: false,
-      cardChoices: cardRoll.choices,
-      upgradedChoiceIds: computeUpgradedChoiceIds(run, cardRoll.choices),
+      cardChoices: finalChoices,
+      upgradedChoiceIds: computeUpgradedChoiceIds(run, finalChoices),
       cardChoiceAffixes: Object.keys(affixMapRoll.map).length > 0
         ? (affixMapRoll.map as RewardState['cardChoiceAffixes'])
         : undefined,
@@ -1747,8 +1772,9 @@ export function rerollRewardCards(run: RunState): RunState {
   const rollTier =
     run.reward.isBossReward || hasComputeTithe ? 'boss' : 'normal';
   const rolled = rollCardChoices(run.characterId, run.rngState, choiceCount, rollTier);
+  const ensured = ensureFreeTierAdOffer(run, rolled.choices, rolled.state);
   const affixRollTier = run.reward.isBossReward || hasComputeTithe ? 'boss' : 'battle';
-  const affixMapRoll = rollRewardCardAffixes(rolled.choices, affixRollTier, rolled.state);
+  const affixMapRoll = rollRewardCardAffixes(ensured.choices, affixRollTier, ensured.state);
   const nextRemaining = remaining - 1;
   return {
     ...run,
@@ -1756,8 +1782,8 @@ export function rerollRewardCards(run: RunState): RunState {
     rngState: affixMapRoll.state,
     reward: {
       ...run.reward,
-      cardChoices: rolled.choices,
-      upgradedChoiceIds: computeUpgradedChoiceIds(run, rolled.choices),
+      cardChoices: ensured.choices,
+      upgradedChoiceIds: computeUpgradedChoiceIds(run, ensured.choices),
       cardChoiceAffixes: Object.keys(affixMapRoll.map).length > 0
         ? (affixMapRoll.map as RewardState['cardChoiceAffixes'])
         : undefined,

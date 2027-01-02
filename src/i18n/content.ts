@@ -1,5 +1,6 @@
 import { formatCardDescriptionWithAffixes } from '../engine/data/affixes';
 import { CARDS, getCardDef } from '../engine/data/cards';
+import { buildCustomGptCardText } from '../engine/data/gptCards';
 import { getAncientPioneerDef, getCheckpointOptionDef } from '../engine/data/checkpoints';
 import { ENEMIES, SUMMON_ENEMIES } from '../engine/data/enemies';
 import { getEventDef } from '../engine/data/events';
@@ -31,6 +32,18 @@ import { registerContentRuntime } from './contentRuntime';
  */
 
 export function localizeResolvedCard(card: ResolvedCard, locale: Locale): ResolvedCard {
+  if (card.customGpt) {
+    const customText = buildCustomGptCardText(card.customGpt, locale === 'en' ? 'en' : 'zh-CN');
+    return {
+      ...card,
+      name: customText.name,
+      description: formatCardDescriptionWithAffixes(customText.description, {
+        affixes: card.affixes,
+        effects: card.effects,
+        locale,
+      }),
+    };
+  }
   const pack = getContentPack(locale);
   const tr = pack?.cards[card.defId];
   if (!tr) return card;

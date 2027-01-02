@@ -99,6 +99,91 @@ export const RELICS: Record<string, RelicDef> = {
   },
 
   // =========================================================================
+  // 1B. GPT 娘专属插件（10 件：1 初始 + 1 升级 Boss + 2 普通 + 4 稀有 + 1 集市 + 1 过载 Boss）
+  // =========================================================================
+  gpt_futures_whitepaper: {
+    id: 'gpt_futures_whitepaper',
+    name: '期货白皮书',
+    description: '每场战斗第 1 回合开始时，获得 6 点护甲，并挂起 1 份「期货 (2)：获得 1 点算力并抽 2 张牌」。',
+    rarity: 'starter',
+    motif: 'book',
+    owner: 'gpt',
+  },
+  gpt_stargate_blueprint: {
+    id: 'gpt_stargate_blueprint',
+    name: '星门落成蓝图',
+    description: '替换「期货白皮书」。每场战斗第 1 回合开始时，获得 10 点护甲，并挂起 1 份「期货 (1)：获得 2 点算力并抽 2 张牌」。',
+    rarity: 'boss',
+    motif: 'crown',
+    owner: 'gpt',
+    replacesRelicId: 'gpt_futures_whitepaper',
+  },
+  gpt_dash_eraser: {
+    id: 'gpt_dash_eraser',
+    name: '破折号橡皮擦',
+    description: '每回合你首次满足第 2 种不同的星象牌型时，抽 1 张牌并获得 2 点护甲。',
+    rarity: 'common',
+    motif: 'feather',
+    owner: 'gpt',
+  },
+  gpt_4o_pendant: {
+    id: 'gpt_4o_pendant',
+    name: '4o 白月光吊坠',
+    description: '每场战斗第 1 回合开始时，从牌库检索 1 张稀有度最高的牌加入手牌；每当你触发「月亮」时，回复 1 点生命（每场至多 4 点）。',
+    rarity: 'common',
+    motif: 'medal',
+    owner: 'gpt',
+  },
+  gpt_giant_reset_btn: {
+    id: 'gpt_giant_reset_btn',
+    name: '巨大重置按钮',
+    description: '每当你触发「重置」时，回复 1 点算力（每回合限 1 次）并获得 6 点护甲。',
+    rarity: 'rare',
+    motif: 'terminal',
+    owner: 'gpt',
+  },
+  gpt_gpu_heatsink: {
+    id: 'gpt_gpu_heatsink',
+    name: '烤机生图散热器',
+    description: '每当一份「期货」兑现时，对所有敌人造成 4 点伤害并获得 2 点护甲。',
+    rarity: 'rare',
+    motif: 'fan',
+    owner: 'gpt',
+  },
+  gpt_96h_restoration: {
+    id: 'gpt_96h_restoration',
+    name: '96 小时复辟令',
+    description: '每场战斗首次生命即将跌破 35% 时，获得 1 层护栏；并在下个己方回合开始时免费触发 1 次「重置」。',
+    rarity: 'rare',
+    motif: 'hourglass',
+    owner: 'gpt',
+  },
+  gpt_skydive_cursor: {
+    id: 'gpt_skydive_cursor',
+    name: 'Skydive 悬浮标',
+    description: '每回合你打出的第 1 张满足触发条件的星象牌，其星象特效触发两次（「综上所述」的校准结算除外）。',
+    rarity: 'rare',
+    motif: 'compass',
+    owner: 'gpt',
+  },
+  gpt_free_tier_ads: {
+    id: 'gpt_free_tier_ads',
+    name: '免费版广告位',
+    description: '每场战斗你首次挂起「期货」时获得 12 枚金币；战后选牌奖励中至少包含 1 张「星象牌」或带「期货」关键词的牌。',
+    rarity: 'shop',
+    motif: 'key',
+    owner: 'gpt',
+  },
+  gpt_screenless_donut: {
+    id: 'gpt_screenless_donut',
+    name: '无屏甜甜圈原型',
+    description: '每回合最大算力 +1，所有新挂起「期货」的伤害与护甲数值收益 +50%（向下取整）；代价：所有新挂起「期货」初始倒计时 +1，且每回合开始时失去 2 点生命。',
+    rarity: 'boss',
+    motif: 'circuit',
+    owner: 'gpt',
+  },
+
+  // =========================================================================
   // 2. 通用普通插件（COMMON · 8 件）
   // =========================================================================
   kv_cache: {

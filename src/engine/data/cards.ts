@@ -1,4 +1,11 @@
 import { formatCardDescriptionWithAffixes, getEffectiveCardAffixes } from './affixes';
+import {
+  buildCustomGptCardText,
+  getCustomGptEffectiveMeta,
+  GLIMMER_TOKEN_IDS,
+  GPT_CARDS,
+} from './gptCards';
+export { GLIMMER_TOKEN_IDS };
 import type {
   AncientPioneerId,
   CardDef,
@@ -3285,6 +3292,7 @@ export const CARDS: Record<string, CardDef> = {
     unplayable: true,
     isToken: true,
   },
+  ...GPT_CARDS,
   ...GIFT_CARD_DEFS,
 };
 
@@ -3353,6 +3361,57 @@ export function getCardDef(id: string): CardDef {
 
 export function resolveCard(inst: CardInstance): ResolvedCard {
   const def = getCardDef(inst.defId);
+  if (inst.customGpt) {
+    const meta = getCustomGptEffectiveMeta(inst.customGpt);
+    const text = buildCustomGptCardText(inst.customGpt, 'zh-CN');
+    const affixes = getEffectiveCardAffixes(inst);
+    const baseCost = affixes.includes('affix_zero_cost')
+      ? 0
+      : Math.max(0, meta.cost + (inst.costDelta ?? 0) - (affixes.includes('affix_energy_save') ? 1 : 0));
+    const cost = inst.tempCostOverride !== undefined ? inst.tempCostOverride : baseCost;
+    const starTags = inst.tempPolyastra && !meta.starTags.includes('polyastra')
+      ? [...meta.starTags, 'polyastra' as const]
+      : meta.starTags;
+    return {
+      uid: inst.uid,
+      defId: def.id,
+      name: text.name,
+      cost: Math.max(0, cost),
+      baseCost,
+      kind: meta.kind,
+      rarity: 'special',
+      target: meta.target,
+      owner: 'gpt',
+      artMotif: 'knot',
+      description: formatCardDescriptionWithAffixes(text.description, {
+        affixes,
+        effects: [{ type: 'gpt_custom_execute', value: 1 }],
+        locale: 'zh-CN',
+      }),
+      effects: [{ type: 'gpt_custom_execute', value: 1 }],
+      exhaust: Boolean(inst.tempExhaust || meta.exhaust),
+      retain: Boolean(inst.tempRetain || affixes.includes('affix_retain') || meta.retain),
+      innate: Boolean(inst.forceInnate || affixes.includes('affix_system')),
+      unplayable: false,
+      upgraded: false,
+      isToken: true,
+      coopOnly: false,
+      giftCard: false,
+      openSourced: Boolean(inst.openSourced || inst.permanentOpenSourced),
+      permanentOpenSourced: Boolean(inst.permanentOpenSourced),
+      tempDiscounted: inst.tempCostOverride !== undefined && inst.tempCostOverride < baseCost,
+      doubleEffect: Boolean(inst.doubleEffect || affixes.includes('affix_double')),
+      forceInnate: Boolean(inst.forceInnate || affixes.includes('affix_system')),
+      gplFreeFinisher: Boolean(inst.gplFreeFinisher),
+      isLiveMirror: Boolean(inst.isLiveMirror),
+      tempExhaust: Boolean(inst.tempExhaust),
+      affixes,
+      starTags,
+      customGpt: inst.customGpt,
+      noResetClear: Boolean(inst.noResetClear ?? true),
+      tempPolyastra: Boolean(inst.tempPolyastra),
+    };
+  }
   const up = inst.upgraded && def.upgrade ? def.upgrade : null;
   const affixes = getEffectiveCardAffixes(inst);
   const rawBase = up?.cost ?? def.cost;
@@ -3363,6 +3422,10 @@ export function resolveCard(inst: CardInstance): ResolvedCard {
 
   const rawDesc = up?.description ?? def.description;
   const effects = up?.effects ?? def.effects;
+  const baseStarTags = def.starTags ? [...def.starTags] : [];
+  if (inst.tempPolyastra && !baseStarTags.includes('polyastra')) {
+    baseStarTags.push('polyastra');
+  }
 
   return {
     uid: inst.uid,
@@ -3382,7 +3445,7 @@ export function resolveCard(inst: CardInstance): ResolvedCard {
     }),
     effects,
     exhaust: Boolean(inst.tempExhaust || (up?.exhaust ?? def.exhaust ?? false)),
-    retain: Boolean(affixes.includes('affix_retain') || (up?.retain ?? def.retain ?? false)),
+    retain: Boolean(inst.tempRetain || affixes.includes('affix_retain') || (up?.retain ?? def.retain ?? false)),
     innate: Boolean(inst.forceInnate || affixes.includes('affix_system') || up?.innate || def.innate),
     unplayable: def.unplayable ?? false,
     upgraded: inst.upgraded,
@@ -3398,6 +3461,9 @@ export function resolveCard(inst: CardInstance): ResolvedCard {
     isLiveMirror: Boolean(inst.isLiveMirror),
     tempExhaust: Boolean(inst.tempExhaust),
     affixes,
+    starTags: baseStarTags.length > 0 ? baseStarTags : undefined,
+    noResetClear: inst.noResetClear,
+    tempPolyastra: inst.tempPolyastra,
   };
 }
 
@@ -3453,9 +3519,12 @@ export function extractReferencedCards(
     if (matched) pushById(matched.id);
   }
 
-  // 2. Scan description for 繁忙 / Busy keyword or effects for busy_top / generate_card
+  // 2. Scan description for 繁忙 / Busy keyword or effects for busy_top / generate_card / Glimmer tokens
   if (card.description.includes('繁忙') || /\bBusy\b/.test(card.description)) {
     pushById('ds_busy_token');
+  }
+  if (card.description.includes('微光星象') || card.description.includes('Glimmer Star')) {
+    for (const gid of GLIMMER_TOKEN_IDS) pushById(gid);
   }
   for (const eff of card.effects) {
     if (eff.type === 'busy_top') pushById('ds_busy_token');

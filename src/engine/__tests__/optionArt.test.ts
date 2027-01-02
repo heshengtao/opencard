@@ -122,4 +122,18 @@ describe('checkpoint and event option artwork coverage', () => {
       }
     }
   });
+
+  it('provides bespoke Token Match event tile artwork for desktop and mobile', () => {
+    for (const kind of ['locked', 'gold', 'heal', 'trap']) {
+      const name = `ev_token_match__${kind}.webp`;
+      expect(
+        fs.existsSync(path.resolve(process.cwd(), 'public/assets/options', name)),
+        `missing desktop token tile icon ${name}`
+      ).toBe(true);
+      expect(
+        fs.existsSync(path.resolve(process.cwd(), 'public/assets-m/options', name)),
+        `missing mobile token tile icon ${name}`
+      ).toBe(true);
+    }
+  });
 });

@@ -95,6 +95,17 @@ const PAINTED_RELIC_IDS = new Set([
   'github_sponsor',
   'r1_full_weights',
   'peak_hour_cluster',
+  // GPT-chan Exclusive (10)
+  'gpt_futures_whitepaper',
+  'gpt_stargate_blueprint',
+  'gpt_dash_eraser',
+  'gpt_4o_pendant',
+  'gpt_giant_reset_btn',
+  'gpt_gpu_heatsink',
+  'gpt_96h_restoration',
+  'gpt_skydive_cursor',
+  'gpt_free_tier_ads',
+  'gpt_screenless_donut',
   // Common Neutral (8)
   'kv_cache',
   'sandbox_fuse',
@@ -2296,6 +2307,249 @@ export function getActivePlayerPowers(
       liveNote: isEn
         ? `${player.cardsPlayedThisTurn} card(s) played this turn`
         : `本回合已打出 ${player.cardsPlayedThisTurn} 张牌`,
+    });
+  }
+  // GPT 娘专属持续能力展示
+  if (p.gptNestRetainPerFuture > 0) {
+    list.push({
+      id: 'gpt_nest_quota',
+      artMotif: 'shield',
+      name: isEn ? 'Dragon Nest Quota' : '龙巢留鳞配额',
+      en: 'NEST QUOTA',
+      badgeValue: `${p.gptNestRetainPerFuture}`,
+      accentColor: '#D8A300',
+      icon: 'shield',
+      description: isEn
+        ? `+${p.gptNestBlockOnFuture} Armor on enqueue; retain ${p.gptNestRetainPerFuture} Armor per pending Futures (max ${p.gptNestRetainCap}).`
+        : `挂起期货获 ${p.gptNestBlockOnFuture} 甲；回合末每份保留 ${p.gptNestRetainPerFuture} 甲（上限 ${p.gptNestRetainCap}）。`,
+    });
+  }
+  if (p.gptLunaArmor > 0) {
+    list.push({
+      id: 'gpt_luna_scales',
+      artMotif: 'shield',
+      name: isEn ? 'Luna Silver Scales' : 'Luna 映月龙鳞',
+      en: 'LUNA SCALES',
+      badgeValue: `${p.gptLunaArmor}`,
+      accentColor: '#6366F1',
+      icon: 'shield',
+      description: isEn
+        ? `Whenever Luna triggers, gain ${p.gptLunaArmor} Armor.`
+        : `每当你触发「月亮」时，获得 ${p.gptLunaArmor} 点护甲。`,
+    });
+  }
+  if (p.gptTerraDiscountCount > 0) {
+    list.push({
+      id: 'gpt_terra_bus',
+      artMotif: 'circuit',
+      name: isEn ? 'Terra Delve Engine' : 'Terra 拆解引擎',
+      en: 'TERRA ENGINE',
+      badgeValue: `-${p.gptTerraDiscountCount}`,
+      accentColor: '#16A34A',
+      icon: 'cpu',
+      description: isEn
+        ? `Whenever Terra triggers, reduce ${p.gptTerraDiscountCount} random hand card(s) cost by 1 this turn.`
+        : `每当你触发「地球」时，随机令 ${p.gptTerraDiscountCount} 张手牌本回合费用 -1。`,
+    });
+  }
+  if (p.gptSolAoeDmg > 0) {
+    list.push({
+      id: 'gpt_sol_eye',
+      artMotif: 'spark',
+      name: isEn ? 'Sol Blazing Iris' : 'Sol 炽阳龙瞳',
+      en: 'SOL IRIS',
+      badgeValue: `${p.gptSolAoeDmg}`,
+      accentColor: '#EA580C',
+      icon: 'zap',
+      description: isEn
+        ? `Whenever Sol triggers, deal ${p.gptSolAoeDmg} AoE damage; first Sol/turn grants +${p.gptSolFirstOverclock} Overclock.`
+        : `每当你触发「太阳」时全体造成 ${p.gptSolAoeDmg} 伤；每回合首次获得 ${p.gptSolFirstOverclock} 层过载。`,
+    });
+  }
+  if (p.gptFuturesCompoundBlock > 0 || p.gptFuturesCompoundDmg > 0) {
+    list.push({
+      id: 'gpt_futures_compound',
+      artMotif: 'hourglass',
+      name: isEn ? 'Roadmap Compounding' : '画饼复利循环',
+      en: 'COMPOUND',
+      badgeValue: `${p.gptFuturesCompoundDmg}`,
+      accentColor: '#B45309',
+      icon: 'orbit',
+      description: isEn
+        ? `Turn end / Reset: per pending Futures (max 4), +${p.gptFuturesCompoundBlock} Armor & ${p.gptFuturesCompoundDmg} AoE.`
+        : `回合末 / 重置：每份待兑现期货（至多 4）+${p.gptFuturesCompoundBlock} 甲与全体 ${p.gptFuturesCompoundDmg} 伤。`,
+    });
+  }
+  if (p.gptReverseAuditPct > 0) {
+    list.push({
+      id: 'gpt_reverse_audit',
+      artMotif: 'counter_prism',
+      name: isEn ? 'Counter-Compliance' : '反手合规回敬',
+      en: 'AUDIT',
+      badgeValue: `${p.gptReverseAuditPct}%`,
+      accentColor: '#E11D48',
+      icon: 'shield',
+      description: isEn
+        ? `Absorbed Armor damage pools ${p.gptReverseAuditPct}% into Futures (1) piercing AoE (cap ${p.gptReverseAuditCap}).`
+        : `护甲抵挡伤害的 ${p.gptReverseAuditPct}% 汇总转期货 (1) 穿甲全体伤（上限 ${p.gptReverseAuditCap}）。`,
+    });
+  }
+  if (p.gptOpenaiWeeks) {
+    list.push({
+      id: 'gpt_openai_weeks',
+      artMotif: 'hourglass',
+      name: isEn ? 'OpenAI Weeks' : 'OpenAI 星期制',
+      en: '2X WEEKS',
+      badgeValue: '×2',
+      accentColor: '#D97706',
+      icon: 'orbit',
+      description: isEn
+        ? 'New Futures start with +1 countdown and resolve twice (non-stacking).'
+        : '新挂起的「期货」初始倒计时 +1，兑现时效果触发两次（不叠加）。',
+    });
+  }
+  if (p.gptSkydiveSupplyMode > 0) {
+    list.push({
+      id: 'gpt_skydive_takeover',
+      artMotif: 'compass',
+      name: isEn ? 'Skydive Vision' : 'Skydive 视觉接管',
+      en: 'SKYDIVE',
+      badgeValue: p.gptSkydiveSupplyMode >= 2 ? '3选1' : '+1',
+      accentColor: '#7C3AED',
+      icon: 'globe',
+      description: isEn
+        ? p.gptSkydiveSupplyMode >= 2
+          ? 'Turn start: discover 1 of 3 Glimmer Star cards.'
+          : 'Turn start: add 1 random Glimmer Star card.'
+        : p.gptSkydiveSupplyMode >= 2
+          ? '每回合开始时三选一获得「微光星象」。'
+          : '每回合开始时随机获得 1 张「微光星象」。',
+    });
+  }
+  if (p.gptPoliteEnergyBillBlock > 0) {
+    list.push({
+      id: 'gpt_polite_power_bill',
+      artMotif: 'circuit',
+      name: isEn ? 'Polite Power Bill' : '礼貌电费账单',
+      en: 'ENERGY BILL',
+      badgeValue: `${p.gptPoliteEnergyBillBlock}`,
+      accentColor: '#0284C7',
+      icon: 'cpu',
+      description: isEn
+        ? `Turn end: per unspent Compute (max 2), enqueue Futures (1): +${p.gptPoliteEnergyBillBlock} Armor & +1 Compute.`
+        : `回合末每点未用算力（至多 2）挂期货 (1)：+${p.gptPoliteEnergyBillBlock} 甲与 +1 算力。`,
+    });
+  }
+  if (p.gptModelNamingChaos) {
+    list.push({
+      id: 'gpt_model_naming_chaos',
+      artMotif: 'quant_matrix',
+      name: isEn ? 'Naming Scheme Chaos' : '型号命名大乱斗',
+      en: 'WILD 1ST',
+      badgeValue: '★1',
+      accentColor: '#9333EA',
+      icon: 'orbit',
+      description: isEn
+        ? '1st card each turn auto-satisfies Luna, Terra, and Sol (excludes Astra).'
+        : '每回合打出的第 1 张牌自动满足月 / 地 / 日条件（不含群星）。',
+    });
+  }
+  if (p.gptFirstBlockDouble) {
+    list.push({
+      id: 'gpt_white_dragon_scales',
+      artMotif: 'shield',
+      name: isEn ? 'Saintly White Scales' : '白龙圣鳞・双倍壁垒',
+      en: '2X FIRST ARMOR',
+      badgeValue: '×2',
+      accentColor: '#D8A300',
+      icon: 'shield',
+      description: isEn
+        ? 'First Armor gain each turn is doubled (non-stacking).'
+        : '每回合首次获得的护甲翻倍（不叠加）。',
+    });
+  }
+  if (p.gptBarricade) {
+    list.push({
+      id: 'gpt_eternal_vault',
+      artMotif: 'guardrail_wall',
+      name: isEn ? 'Eternal Dragon Vault' : '星门永固・巨龙金库',
+      en: 'BARRICADE',
+      badgeValue: '∞',
+      accentColor: '#0F766E',
+      icon: 'lock',
+      description: isEn
+        ? 'Your Armor no longer clears at turn start.'
+        : '护甲在回合开始时不再清空。',
+    });
+  }
+  if (p.gptPerpetualFutures) {
+    list.push({
+      id: 'gpt_perpetual_exchange',
+      artMotif: 'server_cluster',
+      name: isEn ? 'Perpetual Roadmap' : '永续画饼交易所',
+      en: 'EXCHANGE',
+      badgeValue: `${player.perpetualFuturesCountThisTurn ?? 0}/2`,
+      accentColor: '#B45309',
+      icon: 'orbit',
+      description: isEn
+        ? 'Resolving Futures enqueues 1 random basic Futures (2) (max 2/turn).'
+        : '兑现期货时自动挂起 1 份随机基础期货 (2)（每回合至多 2 次）。',
+    });
+  }
+  if (p.gptQuotaAmnesty) {
+    list.push({
+      id: 'gpt_quota_amnesty',
+      artMotif: 'hourglass',
+      name: isEn ? 'Global Quota Amnesty' : '全员额度重置令',
+      en: 'AMNESTY',
+      badgeValue: 'KEEP',
+      accentColor: '#0D9488',
+      icon: 'lock',
+      description: isEn
+        ? 'Resets keep cards drawn this turn in hand (subject to Hand Limit).'
+        : '重置保留本回合新抽到的牌（仍受手牌上限约束）。',
+    });
+  }
+  if (p.gptAstraAlign) {
+    list.push({
+      id: 'gpt_astra_align',
+      artMotif: 'sota_crown',
+      name: isEn ? 'Stars Aligned · Astra' : '众星归位・Astra',
+      en: 'ALIGNED',
+      badgeValue: '-1',
+      accentColor: '#7C3AED',
+      icon: 'orbit',
+      description: isEn
+        ? 'Luna/Terra/Sol thresholds -1 (to 2), and Astra gets 1 built-in Polyastra fill.'
+        : '月 / 地 / 日门槛 -1（各只需 2 种），且群星自带 1 次全星相补位。',
+    });
+  }
+  if (p.gptDotsEmpireCount > 0) {
+    list.push({
+      id: 'gpt_dots_empire',
+      artMotif: 'root_terminal',
+      name: isEn ? 'Dots Autonomous Empire' : 'Dots 自治帝国',
+      en: 'DOTS',
+      badgeValue: `${p.gptDotsEmpireCount}`,
+      accentColor: '#2563EB',
+      icon: 'cpu',
+      description: isEn
+        ? `Turn end: enqueue free Archived Futures (1) copy of your ${p.gptDotsEmpireCount} highest-cost non-Archive hand card(s).`
+        : `回合末将费用最高的 ${p.gptDotsEmpireCount} 张非归档手牌免费归档副本挂入期货 (1)。`,
+    });
+  }
+  if (p.turnStartDrawBonus > 0) {
+    list.push({
+      id: 'gpt_glimmer_terra',
+      artMotif: 'compass',
+      name: isEn ? 'Glimmer Terra' : '微光地相',
+      en: 'DRAW+',
+      badgeValue: `+${p.turnStartDrawBonus}`,
+      accentColor: '#15803D',
+      icon: 'globe',
+      description: isEn
+        ? `Draw ${p.turnStartDrawBonus} extra card(s) at the start of each turn.`
+        : `每回合开始时额外抽 ${p.turnStartDrawBonus} 张牌。`,
     });
   }
   if (p.agiSingularityThreshold > 0) {

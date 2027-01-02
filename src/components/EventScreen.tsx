@@ -624,41 +624,38 @@ function MiniCardFace({ defId, compact = false }: { defId: string; compact?: boo
   );
 }
 
-function TokenLockEmblem({ color, size }: { color: string; size: number }) {
+function TokenTileArt({
+  kind,
+  size,
+  borderColor = '#181A1F',
+  className = '',
+}: {
+  kind: 'locked' | 'gold' | 'heal' | 'trap';
+  size: number;
+  borderColor?: string;
+  className?: string;
+}) {
+  const cut = size <= 14 ? 2 : size <= 24 ? 4 : 6;
   return (
-    <svg width={size} height={size} viewBox="0 0 28 28" fill="none" aria-hidden="true">
-      <polygon points="14,2 25,14 14,26 3,14" stroke={color} strokeWidth="1.8" opacity="0.92" />
-      <polygon points="14,7.5 20,14 14,20.5 8,14" fill={color} opacity="0.22" />
-      <circle cx="14" cy="14" r="2.6" fill={color} />
-    </svg>
-  );
-}
-
-function TokenGoldPrism({ size }: { size: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 28 28" fill="none" aria-hidden="true">
-      <polygon points="14,3 24,10 20,24 8,24 4,10" fill="#F0BE00" stroke="#181A1F" strokeWidth="1.8" />
-      <polygon points="14,3 24,10 14,13 4,10" fill="#FFE27A" />
-      <line x1="14" y1="13" x2="14" y2="24" stroke="#181A1F" strokeWidth="1.4" />
-    </svg>
-  );
-}
-
-function TokenHealCross({ size }: { size: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path d="M6 2h4v4h4v4h-4v4H6v-4H2V6h4V2z" fill="#0D9488" stroke="#181A1F" strokeWidth="1.2" />
-    </svg>
-  );
-}
-
-function TokenTrapDiamond({ size }: { size: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <polygon points="8,1 15,8 8,15 1,8" fill="#E04832" stroke="#181A1F" strokeWidth="1.2" />
-      <line x1="8" y1="4.8" x2="8" y2="9.2" stroke="#FFFDF8" strokeWidth="1.8" />
-      <rect x="7.1" y="10.4" width="1.8" height="1.8" fill="#FFFDF8" />
-    </svg>
+    <span
+      data-token-tile-icon={kind}
+      className={`relative inline-flex shrink-0 items-center justify-center overflow-hidden bg-[#181A1F] ${className}`}
+      style={{
+        width: size,
+        height: size,
+        border: `${size <= 14 ? 1 : 1.5}px solid ${borderColor}`,
+        clipPath: `polygon(${cut}px 0, 100% 0, 100% calc(100% - ${cut}px), calc(100% - ${cut}px) 100%, 0 100%, 0 ${cut}px)`,
+      }}
+    >
+      <img
+        src={assetUrl(`/assets/options/ev_token_match__${kind}.webp`)}
+        alt=""
+        aria-hidden="true"
+        draggable={false}
+        decoding="async"
+        className="h-full w-full object-cover"
+      />
+    </span>
   );
 }
 
@@ -892,9 +889,10 @@ function TokenMatchBoard({
                           SCAN
                         </span>
                       )}
-                      <TokenLockEmblem
-                        color={isFocused ? '#F0BE00' : 'rgba(240,190,0,0.82)'}
-                        size={compact ? 22 : 30}
+                      <TokenTileArt
+                        kind="locked"
+                        borderColor={isFocused ? '#F0BE00' : 'rgba(240,190,0,0.82)'}
+                        size={compact ? 26 : 36}
                       />
                       <span
                         className={`mt-1 font-mono-ui font-extrabold tracking-[0.14em] ${
@@ -963,7 +961,7 @@ function TokenMatchBoard({
                           </>
                         ) : isTrap ? (
                           <>
-                            <TokenTrapDiamond size={compact ? 16 : 22} />
+                            <TokenTileArt kind="trap" borderColor="#E04832" size={compact ? 22 : 30} />
                             <span
                               className={`font-black text-[#B91C1C] ${compact ? 'text-[9.5px]' : 'text-[12.5px]'}`}
                             >
@@ -972,7 +970,7 @@ function TokenMatchBoard({
                           </>
                         ) : tile.rewardKind === 'heal' ? (
                           <>
-                            <TokenHealCross size={compact ? 16 : 22} />
+                            <TokenTileArt kind="heal" borderColor="#0D9488" size={compact ? 22 : 30} />
                             <span
                               className={`font-black text-[#0F766E] ${compact ? 'text-[9.5px]' : 'text-[12.5px]'}`}
                             >
@@ -981,7 +979,7 @@ function TokenMatchBoard({
                           </>
                         ) : (
                           <>
-                            <TokenGoldPrism size={compact ? 18 : 25} />
+                            <TokenTileArt kind="gold" borderColor="#D97706" size={compact ? 24 : 32} />
                             <span
                               className={`font-black text-[#181A1F] ${compact ? 'text-[9.5px]' : 'text-[12.5px]'}`}
                             >
@@ -1050,7 +1048,7 @@ function TokenMatchBoard({
                           </>
                         ) : isTrap ? (
                           <>
-                            <TokenTrapDiamond size={compact ? 17 : 22} />
+                            <TokenTileArt kind="trap" borderColor="#E04832" size={compact ? 24 : 32} />
                             <span
                               className={`font-black text-[#B91C1C] ${compact ? 'text-[9.5px]' : 'text-[12.5px]'}`}
                             >
@@ -1059,7 +1057,7 @@ function TokenMatchBoard({
                           </>
                         ) : tile.rewardKind === 'heal' ? (
                           <>
-                            <TokenHealCross size={compact ? 17 : 22} />
+                            <TokenTileArt kind="heal" borderColor="#0D9488" size={compact ? 24 : 32} />
                             <span
                               className={`font-black text-[#0F766E] ${compact ? 'text-[9.5px]' : 'text-[12.5px]'}`}
                             >
@@ -1068,7 +1066,7 @@ function TokenMatchBoard({
                           </>
                         ) : (
                           <>
-                            <TokenGoldPrism size={compact ? 19 : 26} />
+                            <TokenTileArt kind="gold" borderColor="#D97706" size={compact ? 26 : 34} />
                             <span
                               className={`font-black text-[#181A1F] ${compact ? 'text-[9.5px]' : 'text-[12.5px]'}`}
                             >
@@ -1105,11 +1103,11 @@ function TokenMatchBoard({
           {compact ? '金币×1' : isEn ? 'Gold ×1' : '金币 ×1'}
         </span>
         <span className="inline-flex items-center gap-1">
-          <TokenHealCross size={compact ? 10 : 12} />
+          <TokenTileArt kind="heal" borderColor="#0D9488" size={compact ? 11 : 13} />
           {compact ? '治×1' : isEn ? 'Heal ×1' : '治疗 ×1'}
         </span>
         <span className="inline-flex items-center gap-1 text-[#9F1239]">
-          <TokenTrapDiamond size={compact ? 10 : 12} />
+          <TokenTileArt kind="trap" borderColor="#E04832" size={compact ? 11 : 13} />
           {compact ? '陷阱×1' : isEn ? 'Trap ×1 (-8 HP)' : '过热陷阱 ×1（-8 生命）'}
         </span>
       </div>

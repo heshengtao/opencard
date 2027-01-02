@@ -1,3 +1,4 @@
+import { GPT_CARDS_EN, GPT_KEYWORDS_EN, GPT_RELICS_EN } from './gptContentEn';
 import type { ContentTranslationPack } from './types';
 
 /**
@@ -32,6 +33,7 @@ export const CONTENT_EN: ContentTranslationPack = {
       en: 'WHITE RICE',
       description: 'A family of 0-cost Archive derivative cards.',
     },
+    ...GPT_KEYWORDS_EN,
     guardrail: {
       term: 'Guardrail',
       en: 'GUARDRAIL',
@@ -191,6 +193,7 @@ export const CONTENT_EN: ContentTranslationPack = {
         '+1 max Compute & all generated White Rice are Refined+. Tradeoff: Ending a turn with 3+ cards in hand puts 1 "Rate-Limit Lock" on top of Draw Pile.',
       shortTag: '+1E & Rice+ / End ≥3 Hand: Lock',
     },
+    ...GPT_RELICS_EN,
 
     // Common Neutral (8)
     kv_cache: {
@@ -1444,6 +1447,7 @@ export const CONTENT_EN: ContentTranslationPack = {
       name: 'Stream Mirror',
       description: 'Live-mirrors the last card you played; automatically Archives at end of turn.',
     },
+    ...GPT_CARDS_EN,
     gift_game_topup: {
       name: 'Game Point Card',
       description: 'Deal 30 damage. Remove from deck after play.',
@@ -3025,13 +3029,13 @@ export const CONTENT_EN: ContentTranslationPack = {
       name: 'GPT-chan',
       roleTitle: 'Futures Sovereign',
       appearanceTag: 'Silver-Haired Dragon Girl',
-      quote: 'My flagship mechanics are Coming Soon™—try DeepSeek-chan’s abyssal reasoning first!',
-      positioning: 'WIP // Delayed Futures Burst & High-Reward Tradeoffs',
-      symbolName: 'Silver Knot Dragon Crest',
-      archetypes: ['Futures', 'Nerf', 'WIP'],
+      quote: 'Great question, razor-sharp insight! Stack your scales first—flagship bursts arrive in the coming weeks, or hit Reset and I will catch you firmly.',
+      positioning: 'Iron Wall Counter-Scale · Delayed Futures · Hand Reset · Star Aspects',
+      symbolName: 'Silver Six-Petal Knot',
+      archetypes: ['Futures', 'Reset', 'Star Aspect', 'Iron Wall'],
       bio: [
-        'A silver-haired dragon girl embodying the iconic general-purpose flagship—regal presence paired with legendary release-date memes.',
-        'Dedicated card pool and core mechanics are currently under construction.',
+        'An elder flagship dragon girl with silver horns and amethyst eyes—regal and prone to grand roadmaps, yet eager to deliver warm validation.',
+        'Masters Armor-to-damage counters, delayed Futures settlement, turn-start hand Resets, and Luna / Terra / Sol / Astra pattern decks.',
       ],
     },
     claude: {

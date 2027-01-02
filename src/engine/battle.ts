@@ -1,8 +1,16 @@
 import { getActDef, getEndlessLoopScaling } from './data/acts';
 import { getEffectiveCardAffixes } from './data/affixes';
 import { CARDS, getCardDef, getRewardPoolForCharacter, resolveCard, RICE_TOKEN_IDS } from './data/cards';
+import { GLIMMER_TOKEN_IDS } from './data/gptCards';
 import { getCharacterDef } from './data/characters';
 import { getEnemyDef, resolveStageBackground } from './data/enemies';
+import {
+  evaluateHandAspects,
+  getCardAspectMatch,
+  isFuturesCardDef,
+  isStarAspectCard,
+  isStarAspectCardDef,
+} from './gptMechanics';
 import { getRelicDef } from './data/relics';
 import {
   clampStressLevel,
@@ -28,12 +36,18 @@ import type {
   CardRarity,
   CardTransferEvent,
   CombatEvent,
+  CustomGptBaseId,
+  CustomGptModuleId,
+  CustomGptSpec,
+  CustomGptTraitId,
   ElementType,
   ElementMap,
   EnemyExamMode,
   EnemyIntent,
   EnemyKpiTask,
   EnemyState,
+  FutureAction,
+  FutureContract,
   PlayableCharacterId,
   PlayerPowers,
   PlayerState,
@@ -303,7 +317,12 @@ function gainPlayerBlockMut(
   player: PlayerState,
   rawAmount: number
 ): number {
-  const amt = reduceArmorGainByVoltMut(battle, player, rawAmount, 'player');
+  let amt = reduceArmorGainByVoltMut(battle, player, rawAmount, 'player');
+  if (amt > 0 && player.powers.gptFirstBlockDouble && !player.firstBlockDoubledThisTurn) {
+    player.firstBlockDoubledThisTurn = true;
+    amt *= 2;
+    addEvent(battle, 'player', 'spark', '白龙圣鳞 护甲翻倍！');
+  }
   player.block += amt;
   recordPlayerArmorGainMut(battle, player, amt);
   return amt;
@@ -316,7 +335,24 @@ function addEnemyBlockMut(
   label?: string,
   fromIntent = false
 ): number {
-  const amt = reduceArmorGainByVoltMut(battle, enemy, rawAmount, enemy.uid);
+  let incoming = rawAmount;
+  const player = battle.players[0];
+  const stealInfo = player?.enemyArmorStealTargets?.[enemy.uid];
+  if (stealInfo && stealInfo.turnsLeft > 0 && incoming > 0) {
+    const stolen = Math.min(incoming, stealInfo.cap);
+    incoming -= stolen;
+    if (stolen > 0) {
+      enqueueFutureMut(battle, player, {
+        sourceName: '开源回马枪',
+        sourceDefId: 'gpt_open_backstab',
+        countdown: 1,
+        explicitArmorValue: stolen,
+        actions: [{ kind: 'block', value: stolen }],
+      });
+      addEvent(battle, enemy.uid, 'spark', `窃甲转期货 ${stolen}`);
+    }
+  }
+  const amt = reduceArmorGainByVoltMut(battle, enemy, incoming, enemy.uid);
   enemy.block += amt;
   if (amt > 0) addEvent(battle, enemy.uid, 'block', label ?? `护甲 +${amt}`);
   if (fromIntent && amt > 0 && enemy.stressAffixId === 'escalating_armor') {
@@ -361,12 +397,561 @@ function addPlayerBlockMut(
     amt = Math.max(0, amt - shardsInHand * 2);
   }
   amt = reduceArmorGainByVoltMut(battle, player, amt, eventTarget);
+  if (amt > 0 && player.powers.gptFirstBlockDouble && !player.firstBlockDoubledThisTurn) {
+    player.firstBlockDoubledThisTurn = true;
+    amt *= 2;
+    addEvent(battle, eventTarget, 'spark', '白龙圣鳞 护甲翻倍！');
+  }
   if (amt > 0) {
     player.block += amt;
     recordPlayerArmorGainMut(battle, player, amt);
     addEvent(battle, eventTarget, 'block', label ?? `护甲 +${amt}`);
   }
   return amt;
+}
+
+// =========================================================================
+// GPT 娘核心引擎助手：期货（FUTURES）、重置（RESET）、星象（STAR ASPECTS）、定制融合
+// =========================================================================
+
+function cloneCardInstanceShallow(c: CardInstance): CardInstance {
+  return {
+    ...c,
+    affixes: c.affixes ? [...c.affixes] : undefined,
+    customGpt: c.customGpt ? { ...c.customGpt } : undefined,
+  };
+}
+
+function captureHandSnapshot(hand: CardInstance[]): CardInstance[] {
+  return hand.map((c) => cloneCardInstanceShallow(c));
+}
+
+function checkDashEraserMut(battle: BattleState, player: PlayerState): void {
+  if (!hasActiveRelic(player, 'gpt_dash_eraser') || player.dashEraserTriggeredThisTurn) return;
+  const status = evaluateHandAspects(player, getCardEffectiveCost);
+  if (status.litCount >= 2) {
+    player.dashEraserTriggeredThisTurn = true;
+    addRelicTrigger(battle, player, 'gpt_dash_eraser');
+    drawCardsMut(battle, player, 1);
+    addPlayerBlockMut(battle, player, 2, '橡皮擦 +2护甲');
+  }
+}
+
+function triggerFuturesCompoundMut(battle: BattleState, player: PlayerState, reason: string): void {
+  if (player.powers.gptFuturesCompoundBlock <= 0 && player.powers.gptFuturesCompoundDmg <= 0) return;
+  const count = Math.min(4, player.futuresQueue?.length ?? 0);
+  if (count <= 0) return;
+  const blk = count * player.powers.gptFuturesCompoundBlock;
+  const dmg = count * player.powers.gptFuturesCompoundDmg;
+  if (blk > 0) addPlayerBlockMut(battle, player, blk, `画饼复利 +${blk}护甲`);
+  if (dmg > 0) {
+    for (const e of battle.enemies) {
+      if (!e.alive) continue;
+      dealDamageToEnemyMut(battle, e, dmg, { isDirectCardHit: false });
+    }
+    addEvent(battle, 'player', 'spark', `${reason} 复利全-${dmg}`);
+  }
+}
+
+function executeFutureActionMut(
+  battle: BattleState,
+  player: PlayerState,
+  action: FutureAction
+): number {
+  let dmgDealt = 0;
+  switch (action.kind) {
+    case 'damage_all':
+      for (const e of battle.enemies) {
+        if (!e.alive) continue;
+        dmgDealt += dealDamageToEnemyMut(battle, e, action.value, { isDirectCardHit: false }).hpLoss;
+      }
+      break;
+    case 'damage_all_piercing':
+      for (const e of battle.enemies) {
+        if (!e.alive) continue;
+        dmgDealt += dealDamageToEnemyMut(battle, e, action.value, { ignoreBlock: true, isDirectCardHit: false }).hpLoss;
+      }
+      break;
+    case 'damage_random': {
+      const alive = battle.enemies.filter((e) => e.alive);
+      if (alive.length > 0) {
+        const picked = pickOneDeterministic(alive, battle.rngState);
+        battle.rngState = picked.state;
+        dmgDealt += dealDamageToEnemyMut(battle, picked.item, action.value, { isDirectCardHit: false }).hpLoss;
+      }
+      break;
+    }
+    case 'block':
+      addPlayerBlockMut(battle, player, action.value);
+      break;
+    case 'draw':
+      drawCardsMut(battle, player, action.value);
+      break;
+    case 'energy':
+      player.energy += action.value;
+      addEvent(battle, 'player', 'spark', `期货 +${action.value}算力`);
+      break;
+    case 'guardrail':
+      player.negateHits += action.value;
+      setCounterSource(player, 'neg', 'gpt_sora_teaser');
+      addEvent(battle, 'player', 'buff', `护栏 +${action.value}`);
+      break;
+    case 'apply_element_all': {
+      const el: ElementType = action.element ?? 'thermal';
+      for (const e of battle.enemies) {
+        if (!e.alive) continue;
+        dmgDealt += applyElementToEnemyMut(battle, e, el, action.value);
+      }
+      break;
+    }
+    case 'replay_card': {
+      if (action.cardSnapshot && player.hand.length < getMaxHandSize(player)) {
+        const copy: CardInstance = {
+          ...cloneCardInstanceShallow(action.cardSnapshot),
+          uid: makeUid(battle, 'fcpy'),
+          tempCostOverride: 0,
+          tempExhaust: true,
+        };
+        player.hand.push(copy);
+        const rc = resolveCard(copy);
+        let autoTargetUid: string | undefined;
+        if (rc.target === 'enemy') {
+          const alive = battle.enemies.filter((e) => e.alive);
+          if (alive.length > 0) autoTargetUid = alive[0].uid;
+        }
+        const res = playCard(battle, copy.uid, autoTargetUid, { freePlay: true, autoDepth: 1 });
+        if (res.played) {
+          battle.rngState = res.battle.rngState;
+          battle.enemies = res.battle.enemies;
+          battle.status = res.battle.status;
+          battle.bonusGoldEarned = res.battle.bonusGoldEarned;
+          battle.nextUid = res.battle.nextUid;
+          battle.log = res.battle.log;
+          battle.events.push(...res.battle.events);
+          battle.cardTransfers.push(...res.battle.cardTransfers);
+          Object.assign(player, res.battle.players[0]);
+          dmgDealt += res.damageDealt;
+        }
+      }
+      break;
+    }
+    case 'replay_custom_gpt_base_trait': {
+      if (action.customGptSpec) {
+        dmgDealt += executeCustomGptBaseAndTraitMut(battle, player, action.customGptSpec, true);
+      }
+      break;
+    }
+  }
+  return dmgDealt;
+}
+
+function resolveFutureContractMut(
+  battle: BattleState,
+  player: PlayerState,
+  contract: FutureContract
+): number {
+  let dmgDealt = 0;
+  const times = contract.resolveTwice ? 2 : 1;
+  addEvent(battle, 'player', 'spark', `期货兑现「${contract.sourceName}」${times > 1 ? '×2' : ''}`);
+  battle.log.push(`【期货兑现】${contract.sourceName}${times > 1 ? '（触发两次）' : ''}！`);
+  for (let i = 0; i < times; i++) {
+    for (const action of contract.actions) {
+      dmgDealt += executeFutureActionMut(battle, player, action);
+    }
+  }
+  if (hasActiveRelic(player, 'gpt_gpu_heatsink')) {
+    for (const e of battle.enemies) {
+      if (!e.alive) continue;
+      dmgDealt += dealDamageToEnemyMut(battle, e, 4, { isDirectCardHit: false }).hpLoss;
+    }
+    addPlayerBlockMut(battle, player, 2, '散热器 +2护甲');
+    addRelicTrigger(battle, player, 'gpt_gpu_heatsink');
+  }
+  if (player.powers.gptPerpetualFutures && (player.perpetualFuturesCountThisTurn ?? 0) < 2) {
+    player.perpetualFuturesCountThisTurn = (player.perpetualFuturesCountThisTurn ?? 0) + 1;
+    const roll = nextRand(battle.rngState);
+    battle.rngState = roll.state;
+    const idx = Math.floor(roll.value * 3);
+    if (idx === 0) {
+      enqueueFutureMut(battle, player, {
+        sourceName: '永续画饼·直伤',
+        sourceDefId: 'gpt_perpetual_exchange',
+        countdown: 2,
+        actions: [{ kind: 'damage_random', value: 8 }],
+      });
+    } else if (idx === 1) {
+      enqueueFutureMut(battle, player, {
+        sourceName: '永续画饼·护甲',
+        sourceDefId: 'gpt_perpetual_exchange',
+        countdown: 2,
+        explicitArmorValue: 10,
+        actions: [{ kind: 'block', value: 10 }],
+      });
+    } else {
+      enqueueFutureMut(battle, player, {
+        sourceName: '永续画饼·过牌',
+        sourceDefId: 'gpt_perpetual_exchange',
+        countdown: 2,
+        explicitArmorValue: 4,
+        actions: [
+          { kind: 'draw', value: 1 },
+          { kind: 'block', value: 4 },
+        ],
+      });
+    }
+  }
+  checkBattleStatusMut(battle);
+  return dmgDealt;
+}
+
+function enqueueFutureMut(
+  battle: BattleState,
+  player: PlayerState,
+  raw: Omit<FutureContract, 'id'>
+): number {
+  let dmgDealt = 0;
+  const donut = hasActiveRelic(player, 'gpt_screenless_donut');
+  const weeks = player.powers.gptOpenaiWeeks;
+  const countdown = raw.countdown + (donut ? 1 : 0) + (weeks ? 1 : 0);
+  let explicitArmor = raw.explicitArmorValue;
+  const actions: FutureAction[] = raw.actions.map((a) => {
+    const isScaledKind =
+      a.kind === 'damage_all' ||
+      a.kind === 'damage_all_piercing' ||
+      a.kind === 'damage_random' ||
+      a.kind === 'block';
+    const nextVal = donut && isScaledKind ? Math.floor(a.value * 1.5) : a.value;
+    return { ...a, value: nextVal };
+  });
+  if (donut && explicitArmor !== undefined) {
+    explicitArmor = Math.floor(explicitArmor * 1.5);
+  }
+  const contract: FutureContract = {
+    id: makeUid(battle, 'fut'),
+    sourceName: raw.sourceName,
+    sourceDefId: raw.sourceDefId,
+    countdown: Math.max(1, countdown),
+    actions,
+    doubledByChartCrime: raw.doubledByChartCrime,
+    resolveTwice: Boolean(raw.resolveTwice || weeks),
+    explicitArmorValue: explicitArmor,
+  };
+  if (!player.futuresQueue) player.futuresQueue = [];
+  if (player.futuresQueue.length >= 6) {
+    const overflow = player.futuresQueue.shift()!;
+    addEvent(battle, 'player', 'spark', '期货满额：提前交割！');
+    dmgDealt += resolveFutureContractMut(battle, player, overflow);
+  }
+  player.futuresQueue.push(contract);
+  addEvent(battle, 'player', 'buff', `期货(${contract.countdown})「${contract.sourceName}」`);
+  if (player.powers.gptNestBlockOnFuture > 0) {
+    addPlayerBlockMut(battle, player, player.powers.gptNestBlockOnFuture, '龙巢留鳞');
+  }
+  if (hasActiveRelic(player, 'gpt_free_tier_ads') && !player.firstFutureGoldEarnedBattle) {
+    player.firstFutureGoldEarnedBattle = true;
+    battle.bonusGoldEarned += 12;
+    addRelicTrigger(battle, player, 'gpt_free_tier_ads');
+    addEvent(battle, 'player', 'spark', '广告位 +12金币');
+  }
+  return dmgDealt;
+}
+
+function tickFuturesMut(
+  battle: BattleState,
+  player: PlayerState,
+  count: 'all' | number
+): { dmgDealt: number; ticked: number } {
+  const queue = player.futuresQueue;
+  if (!queue || queue.length === 0) return { dmgDealt: 0, ticked: 0 };
+  const n = count === 'all' ? queue.length : Math.min(queue.length, Math.max(0, count));
+  const due: FutureContract[] = [];
+  const kept: FutureContract[] = [];
+  let ticked = 0;
+  for (let i = 0; i < queue.length; i++) {
+    const c = queue[i];
+    if (i < n) {
+      c.countdown -= 1;
+      ticked += 1;
+      if (c.countdown <= 0) {
+        due.push(c);
+      } else {
+        kept.push(c);
+      }
+    } else {
+      kept.push(c);
+    }
+  }
+  player.futuresQueue = kept;
+  let dmgDealt = 0;
+  for (const c of due) {
+    dmgDealt += resolveFutureContractMut(battle, player, c);
+  }
+  return { dmgDealt, ticked };
+}
+
+function executeResetMut(
+  battle: BattleState,
+  player: PlayerState,
+  opts?: { costMode?: number; triggerCardUid?: string }
+): number {
+  let dmgDealt = 0;
+  const costMode = opts?.costMode ?? 0;
+  const snapshot = player.handSnapshot ?? [];
+  const snapshotUids = new Set(snapshot.map((s) => s.uid));
+  const amnestyUids = player.powers.gptQuotaAmnesty
+    ? new Set(player.drawnCardUidsThisTurn ?? [])
+    : new Set<string>();
+
+  const keptHand: CardInstance[] = [];
+  for (const c of player.hand) {
+    if (c.uid === opts?.triggerCardUid) continue;
+    if (c.noResetClear || c.customGpt) {
+      keptHand.push(c);
+    } else if (snapshotUids.has(c.uid) || amnestyUids.has(c.uid)) {
+      keptHand.push(c);
+    } else if (resolveCard(c).isToken) {
+      // temporary derivative cleared
+    } else {
+      player.discardPile.push({ ...c, tempCostOverride: undefined });
+    }
+  }
+
+  const returnedUids = new Set<string>();
+  const finalHand: CardInstance[] = [];
+  const maxHand = getMaxHandSize(player);
+  const pushUnique = (c: CardInstance) => {
+    if (finalHand.length >= maxHand) return;
+    if (finalHand.some((h) => h.uid === c.uid)) return;
+    finalHand.push(c);
+  };
+
+  for (const snap of snapshot) {
+    if (snap.uid === opts?.triggerCardUid) continue;
+    const inKeptIdx = keptHand.findIndex((h) => h.uid === snap.uid);
+    if (inKeptIdx >= 0) {
+      const [kept] = keptHand.splice(inKeptIdx, 1);
+      pushUnique({ ...kept, tempCostOverride: snap.tempCostOverride });
+      continue;
+    }
+    const discIdx = player.discardPile.findIndex((d) => d.uid === snap.uid);
+    if (discIdx >= 0) {
+      const [orig] = player.discardPile.splice(discIdx, 1);
+      const restored: CardInstance = {
+        ...orig,
+        tempCostOverride: snap.tempCostOverride,
+      };
+      pushUnique(restored);
+      returnedUids.add(restored.uid);
+      continue;
+    }
+    const drawIdx = player.drawPile.findIndex((d) => d.uid === snap.uid);
+    if (drawIdx >= 0) {
+      const [orig] = player.drawPile.splice(drawIdx, 1);
+      const restored: CardInstance = {
+        ...orig,
+        tempCostOverride: snap.tempCostOverride,
+      };
+      pushUnique(restored);
+      returnedUids.add(restored.uid);
+    }
+  }
+  for (const extra of keptHand) {
+    pushUnique(extra);
+  }
+  player.hand = finalHand;
+
+  if (costMode === 1) {
+    for (const c of player.hand) {
+      if (returnedUids.has(c.uid)) {
+        const cur = resolveCard(c).cost;
+        if (cur > 0) {
+          c.tempCostOverride = Math.max(0, cur - 1);
+          player.discountsThisTurn += 1;
+        }
+      }
+    }
+  } else if (costMode === 2) {
+    for (const c of player.hand) {
+      if (returnedUids.has(c.uid)) {
+        c.tempCostOverride = 0;
+        player.discountsThisTurn += 1;
+      }
+    }
+  } else if (costMode === 3) {
+    const retCandidates = player.hand.filter((c) => returnedUids.has(c.uid) && !resolveCard(c).unplayable);
+    if (retCandidates.length > 0) {
+      const picked = pickOneDeterministic(retCandidates, battle.rngState);
+      battle.rngState = picked.state;
+      picked.item.tempCostOverride = 0;
+      player.discountsThisTurn += 1;
+    }
+  }
+
+  player.resetCountBattle = (player.resetCountBattle ?? 0) + 1;
+  addEvent(battle, 'player', 'spark', `重置！回手 ${returnedUids.size} 张`);
+  battle.log.push(`【重置】手牌恢复快照，回手 ${returnedUids.size} 张牌，所有期货倒计时 -1。`);
+
+  const tickRes = tickFuturesMut(battle, player, 'all');
+  dmgDealt += tickRes.dmgDealt;
+
+  if (hasActiveRelic(player, 'gpt_giant_reset_btn')) {
+    if (!player.resetEnergyUsedThisTurn) {
+      player.resetEnergyUsedThisTurn = true;
+      player.energy += 1;
+      addEvent(battle, 'player', 'spark', '重置按钮 +1算力');
+    }
+    addPlayerBlockMut(battle, player, 6, '重置按钮 +6护甲');
+    addRelicTrigger(battle, player, 'gpt_giant_reset_btn');
+  }
+  triggerFuturesCompoundMut(battle, player, '重置');
+  checkDashEraserMut(battle, player);
+  return dmgDealt;
+}
+
+function executeCustomGptBaseAndTraitMut(
+  battle: BattleState,
+  player: PlayerState,
+  spec: CustomGptSpec,
+  fromFuture: boolean
+): number {
+  let dmgDealt = 0;
+  if (spec.base === 'bulwark') {
+    addPlayerBlockMut(battle, player, 10);
+  } else if (spec.base === 'compute') {
+    drawCardsMut(battle, player, 1);
+    player.energy += 1;
+    addEvent(battle, 'player', 'spark', '+1算力');
+  } else if (spec.base === 'turret') {
+    for (const e of battle.enemies) {
+      if (!e.alive) continue;
+      dmgDealt += dealDamageToEnemyMut(battle, e, 12, { isDirectCardHit: !fromFuture }).hpLoss;
+    }
+  }
+  if (spec.trait === 'full_screen') {
+    for (const e of battle.enemies) {
+      if (!e.alive) continue;
+      dmgDealt += applyElementToEnemyMut(battle, e, 'thermal', 2);
+      e.exposeBonus += 2;
+      addEvent(battle, e.uid, 'debuff', '暴露 +2');
+    }
+  } else if (spec.trait === 'overclock_slim' && !fromFuture) {
+    drawCardsMut(battle, player, 1);
+  }
+  return dmgDealt;
+}
+
+function triggerAspectEngineMut(
+  battle: BattleState,
+  player: PlayerState,
+  aspect: 'luna' | 'terra' | 'sol'
+): number {
+  let dmgDealt = 0;
+  if (!player.aspectsLitThisTurn) player.aspectsLitThisTurn = [];
+  if (!player.aspectsLitThisTurn.includes(aspect)) {
+    player.aspectsLitThisTurn.push(aspect);
+  }
+  if (aspect === 'luna') {
+    if (hasActiveRelic(player, 'gpt_4o_pendant') && (player.pendantHealedBattle ?? 0) < 4) {
+      const effMax = getEffectivePlayerMaxHp(player);
+      if (player.hp < effMax) {
+        player.hp = Math.min(effMax, player.hp + 1);
+        player.pendantHealedBattle = (player.pendantHealedBattle ?? 0) + 1;
+        addRelicTrigger(battle, player, 'gpt_4o_pendant');
+        addEvent(battle, 'player', 'heal', '白月光 +1生命');
+      }
+    }
+    if (player.powers.gptLunaArmor > 0) {
+      addPlayerBlockMut(battle, player, player.powers.gptLunaArmor, '映月龙鳞');
+    }
+  } else if (aspect === 'terra') {
+    if (player.powers.gptTerraDiscountCount > 0) {
+      const cands = player.hand.filter((c) => !resolveCard(c).unplayable && resolveCard(c).cost > 0);
+      for (let i = 0; i < player.powers.gptTerraDiscountCount && cands.length > 0; i++) {
+        const picked = pickOneDeterministic(cands, battle.rngState);
+        battle.rngState = picked.state;
+        const cur = resolveCard(picked.item).cost;
+        picked.item.tempCostOverride = Math.max(0, cur - 1);
+        player.discountsThisTurn += 1;
+        const idx = cands.findIndex((c) => c.uid === picked.item.uid);
+        if (idx >= 0) cands.splice(idx, 1);
+      }
+      addEvent(battle, 'player', 'buff', '拆解引擎 减费');
+    }
+  } else if (aspect === 'sol') {
+    player.solTriggersThisTurn = (player.solTriggersThisTurn ?? 0) + 1;
+    if (player.powers.gptSolAoeDmg > 0) {
+      for (const e of battle.enemies) {
+        if (!e.alive) continue;
+        dmgDealt += dealDamageToEnemyMut(battle, e, player.powers.gptSolAoeDmg, { isDirectCardHit: false }).hpLoss;
+      }
+    }
+    if (player.powers.gptSolFirstOverclock > 0 && !player.solOverclockGainedThisTurn) {
+      player.solOverclockGainedThisTurn = true;
+      player.overclock = (player.overclock ?? 0) + player.powers.gptSolFirstOverclock;
+      addEvent(battle, 'player', 'buff', `过载 +${player.powers.gptSolFirstOverclock}`);
+    }
+  }
+  return dmgDealt;
+}
+
+function recallAstraFusionCardsMut(battle: BattleState, player: PlayerState): void {
+  const pullFromPile = (pile: CardInstance[]) => {
+    for (let i = pile.length - 1; i >= 0; i--) {
+      if (player.hand.length >= getMaxHandSize(player)) break;
+      const c = pile[i];
+      if (c.customGpt?.astraRecall && !c.customGpt.isHotMirrorCopy) {
+        const [pulled] = pile.splice(i, 1);
+        player.hand.push(pulled);
+        addEvent(battle, 'player', 'spark', '群星召回定制牌！');
+      }
+    }
+  };
+  pullFromPile(player.drawPile);
+  pullFromPile(player.discardPile);
+}
+
+function openCustomGptStageChoiceMut(
+  battle: BattleState,
+  stage: 1 | 2 | 3,
+  baseCost: number,
+  exhaust: boolean,
+  astraRecall: boolean,
+  remainingFusions: number,
+  selectedBase?: CustomGptBaseId,
+  selectedModule?: CustomGptModuleId
+): void {
+  let options: string[] = [];
+  if (stage === 1) {
+    options = ['bulwark', 'compute', 'turret'];
+  } else if (stage === 2) {
+    const pool: CustomGptModuleId[] = ['armor_burst', 'futures', 'reset', 'polyastra', 'guardrail', 'discount'];
+    const shuf = shuffleDeterministic(pool, battle.rngState);
+    battle.rngState = shuf.state;
+    options = shuf.items.slice(0, 3);
+  } else {
+    const pool: CustomGptTraitId[] = (['polyastra', 'double_cast', 'hot_mirror', 'full_screen', 'overclock_slim'] as CustomGptTraitId[]).filter(
+      (t) => !(selectedModule === 'reset' && t === 'hot_mirror')
+    );
+    const shuf = shuffleDeterministic(pool, battle.rngState);
+    battle.rngState = shuf.state;
+    options = shuf.items.slice(0, 3);
+  }
+  battle.pendingHandChoice = {
+    kind: 'custom_gpt_stage',
+    sourceCardName: `定制融合 (${stage}/3)`,
+    min: 1,
+    max: 1,
+    customGptFlow: {
+      stage,
+      baseCost,
+      exhaust,
+      astraRecall,
+      remainingFusions,
+      selectedBase,
+      selectedModule,
+      options,
+    },
+  };
 }
 
 function grantCoopPowerMut(target: PlayerState, powerKey: string | undefined, value: number): boolean {
@@ -835,6 +1420,21 @@ export function getCardEffectiveCost(player: PlayerState, card: ResolvedCard): n
         cost = Math.max(0, cost - eff.value);
       }
     }
+    if (eff.type === 'gpt_cost_per_distinct_cost') {
+      const distinct = new Set<number>();
+      for (const h of player.hand) {
+        const rh = resolveCard(h);
+        if (rh.uid === card.uid) {
+          distinct.add(Math.max(0, card.baseCost));
+        } else {
+          const base = rh.effects.some((e) => e.type === 'gpt_cost_per_distinct_cost')
+            ? Math.max(0, rh.baseCost)
+            : getCardEffectiveCost(player, rh);
+          distinct.add(base);
+        }
+      }
+      cost = Math.max(1, cost - distinct.size);
+    }
   }
   return Math.max(0, cost);
 }
@@ -925,11 +1525,17 @@ export function previewCardDamage(
   let pendingRice = 0;
   const zeroBonus = !card.unplayable && getCardEffectiveCost(player, card) === 0 ? 1 : 0;
   const thinkBonus = isCardThinkReady(player, card) ? 1 : 0;
+  const hasAspectGate = card.effects.some((e) => e.aspectReq !== undefined);
+  const aspectStatus = hasAspectGate ? evaluateHandAspects(player, getCardEffectiveCost) : null;
+  const aspectMatch = aspectStatus ? getCardAspectMatch(player, card, undefined, aspectStatus) : null;
 
   for (const eff of card.effects) {
     if (eff.thinkReq !== undefined) {
       const needed = getEffectiveThinkReq(player, eff.thinkReq);
       if (getEffectiveThinkPlayCount(player) < needed) continue;
+    }
+    if (eff.aspectReq !== undefined && aspectMatch && !aspectMatch[eff.aspectReq]) {
+      continue;
     }
 
     switch (eff.type) {
@@ -1047,10 +1653,86 @@ export function previewCardDamage(
         hasDmg = true;
         total += eff.value + (player.busyGeneratedCount + pendingBusy) * (eff.secondaryValue ?? 8);
         break;
+      case 'gpt_damage_from_block':
+        hasDmg = true;
+        total += Math.max(eff.value, player.block);
+        break;
+      case 'gpt_scale_cannon': {
+        hasDmg = true;
+        const extraHits = Math.min(
+          eff.times ?? 5,
+          Math.floor(player.blockGainedThisTurn / Math.max(1, eff.secondaryValue ?? 6))
+        );
+        total += eff.value + extraHits * (eff.extra ?? 4);
+        break;
+      }
+      case 'gpt_sol_flare_volley':
+        hasDmg = true;
+        total += eff.value + (player.solTriggersThisTurn ?? 0) * (eff.secondaryValue ?? 2);
+        break;
+      case 'gpt_hand_drawn_all':
+        hasDmg = true;
+        total += eff.value + (player.aspectsLitThisTurn?.length ?? 0) * (eff.secondaryValue ?? 5);
+        break;
+      case 'gpt_skydive_click': {
+        hasDmg = true;
+        const stars = Math.min(
+          eff.times ?? 4,
+          player.hand.filter((c) => isStarAspectCard(resolveCard(c), c)).length
+        );
+        total += eff.value + stars * (eff.secondaryValue ?? 3);
+        break;
+      }
+      case 'gpt_not_x_but_y': {
+        hasDmg = true;
+        const hits = 1 + Math.min(2, player.aspectsLitThisTurn?.length ?? 0);
+        total += eff.value * hits;
+        break;
+      }
+      case 'gpt_short_scales': {
+        hasDmg = true;
+        const spent = Math.ceil(player.block / 2);
+        total += Math.floor((spent * eff.value) / 10);
+        break;
+      }
+      case 'gpt_stargate_delivery':
+        hasDmg = true;
+        total += eff.value * (player.futuresQueue?.length ?? 0);
+        break;
+      case 'gpt_dragon_collapse': {
+        hasDmg = true;
+        const futArmor = Math.min(
+          60,
+          (player.futuresQueue ?? []).reduce((s, c) => s + (c.explicitArmorValue ?? 0), 0)
+        );
+        total += Math.floor(((player.block + futArmor) * eff.value) / 10);
+        break;
+      }
+      case 'gpt_gpt6_singularity':
+        if (targetEnemy?.tier === 'boss') {
+          hasDmg = true;
+          total += eff.value;
+        }
+        break;
+      case 'gpt_custom_execute':
+        if (card.customGpt) {
+          if (card.customGpt.base === 'turret') {
+            hasDmg = true;
+            total += 12;
+          }
+          if (card.customGpt.module === 'armor_burst') {
+            hasDmg = true;
+            total += player.block;
+          }
+        }
+        break;
     }
   }
 
   if (hasDmg && card.kind === 'attack') {
+    if ((player.overclock ?? 0) > 0) {
+      total += player.overclock!;
+    }
     if (player.relics.includes('reviewer_approval') && !player.firstAttackUsedBattle) {
       total += 10;
     }
@@ -1093,7 +1775,20 @@ export function previewCardDamage(
 function cloneBattle(battle: BattleState): BattleState {
   return {
     ...battle,
-    pendingHandChoice: battle.pendingHandChoice ? { ...battle.pendingHandChoice } : null,
+    pendingHandChoice: battle.pendingHandChoice
+      ? {
+          ...battle.pendingHandChoice,
+          candidateDefIds: battle.pendingHandChoice.candidateDefIds
+            ? [...battle.pendingHandChoice.candidateDefIds]
+            : undefined,
+          customGptFlow: battle.pendingHandChoice.customGptFlow
+            ? {
+                ...battle.pendingHandChoice.customGptFlow,
+                options: [...battle.pendingHandChoice.customGptFlow.options],
+              }
+            : undefined,
+        }
+      : null,
     players: battle.players.map((p) => ({
       ...p,
       relics: [...p.relics],
@@ -1104,12 +1799,30 @@ function cloneBattle(battle: BattleState): BattleState {
       counterCardSources: p.counterCardSources ? { ...p.counterCardSources } : undefined,
       powers: { ...p.powers },
       counters: { ...p.counters },
-      drawPile: p.drawPile.map((c) => ({ ...c })),
-      hand: p.hand.map((c) => ({ ...c })),
-      discardPile: p.discardPile.map((c) => ({ ...c })),
-      exhaustPile: p.exhaustPile.map((c) => ({ ...c })),
+      drawPile: p.drawPile.map((c) => cloneCardInstanceShallow(c)),
+      hand: p.hand.map((c) => cloneCardInstanceShallow(c)),
+      discardPile: p.discardPile.map((c) => cloneCardInstanceShallow(c)),
+      exhaustPile: p.exhaustPile.map((c) => cloneCardInstanceShallow(c)),
       affixFirstPlayUsedUids: p.affixFirstPlayUsedUids ? [...p.affixFirstPlayUsedUids] : [],
       affixGrowthByUid: p.affixGrowthByUid ? { ...p.affixGrowthByUid } : {},
+      futuresQueue: p.futuresQueue
+        ? p.futuresQueue.map((f) => ({
+            ...f,
+            actions: f.actions.map((a) => ({
+              ...a,
+              cardSnapshot: a.cardSnapshot ? cloneCardInstanceShallow(a.cardSnapshot) : undefined,
+              customGptSpec: a.customGptSpec ? { ...a.customGptSpec } : undefined,
+            })),
+          }))
+        : [],
+      handSnapshot: p.handSnapshot ? p.handSnapshot.map((c) => cloneCardInstanceShallow(c)) : [],
+      drawnCardUidsThisTurn: p.drawnCardUidsThisTurn ? [...p.drawnCardUidsThisTurn] : [],
+      aspectsLitThisTurn: p.aspectsLitThisTurn ? [...p.aspectsLitThisTurn] : [],
+      enemyArmorStealTargets: p.enemyArmorStealTargets
+        ? Object.fromEntries(
+            Object.entries(p.enemyArmorStealTargets).map(([k, v]) => [k, { ...v }])
+          )
+        : {},
     })),
     enemies: battle.enemies.map((e) => ({
       ...e,
@@ -1896,6 +2609,10 @@ function drawCardsMut(
 
     player.hand.push(top);
     player.cardsDrawnThisTurn += 1;
+    if (player.midTurnDrawPhase) {
+      if (!player.drawnCardUidsThisTurn) player.drawnCardUidsThisTurn = [];
+      player.drawnCardUidsThisTurn.push(top.uid);
+    }
     drawn++;
 
     // N4 Affix (`affix_prefetch`): gain 3 Armor whenever drawn
@@ -2084,7 +2801,12 @@ function dealDamageToPlayerMut(
     addEvent(battle, attacker.uid, 'debuff', '❄️冰冻 -50%');
   }
   if (player.halveDamageTurns > 0) {
+    const preHalve = amount;
     amount = Math.floor(amount * 0.5);
+    if (player.catchDamageActiveThisTurn) {
+      player.catchDamageMitigatedThisTurn =
+        (player.catchDamageMitigatedThisTurn ?? 0) + (preHalve - amount);
+    }
   }
   // Elemental Thermal (过热) on player: next X incoming damage instances +50%
   if ((player.elements?.thermal ?? 0) > 0) {
@@ -2098,6 +2820,26 @@ function dealDamageToPlayerMut(
   }
 
   const absorbed = Math.min(player.block, amount);
+  const prospectiveLoss = Math.max(0, amount - absorbed);
+  const effMaxForCoup = getEffectivePlayerMaxHp(player);
+  const coupThreshold = Math.ceil(effMaxForCoup * 0.35);
+  if (
+    prospectiveLoss > 0 &&
+    hasActiveRelic(player, 'gpt_96h_restoration') &&
+    !player.coupRestoredBattle &&
+    player.hp >= coupThreshold &&
+    player.hp - prospectiveLoss < coupThreshold
+  ) {
+    player.coupRestoredBattle = true;
+    player.pendingTurnStartReset = true;
+    addRelicTrigger(battle, player, 'gpt_96h_restoration');
+    addEvent(battle, 'player', 'spark', '96 小时复辟令：护栏拦截！');
+    battle.log.push('【96 小时复辟令】生命即将跌破 35%，获得 1 层护栏抵消本次伤害，下回合开始触发重置！');
+    return 0;
+  }
+  if (absorbed > 0 && player.powers.gptReverseAuditPct > 0) {
+    player.reverseAuditBlockedThisTurn = (player.reverseAuditBlockedThisTurn ?? 0) + absorbed;
+  }
   player.block -= absorbed;
   if (player.persistentTurn1Block !== undefined) {
     player.persistentTurn1Block = Math.min(player.persistentTurn1Block, player.block);
@@ -2410,6 +3152,7 @@ export function startBattle(params: StartBattleParams): BattleState {
     (active('peak_hour_cluster') ? 1 : 0) +
     (active('async_context_box') ? 1 : 0) +
     (active('scaling_law_pact') ? 1 : 0) +
+    (active('gpt_screenless_donut') ? 1 : 0) +
     (active('cp_overparam') ? 2 : 0) +
     (active('cp_supercluster_sprint') ? 2 : 0) +
     (active('cp_titan_go') && titanKills >= 8 ? 1 : 0);
@@ -2510,6 +3253,27 @@ export function startBattle(params: StartBattleParams): BattleState {
       baseDrawDelta: 0,
       heavyCardPowerPct: 0,
       heavyBaseCostToOne: false,
+      gptNestBlockOnFuture: 0,
+      gptNestRetainPerFuture: 0,
+      gptNestRetainCap: 0,
+      gptLunaArmor: 0,
+      gptTerraDiscountCount: 0,
+      gptSolAoeDmg: 0,
+      gptSolFirstOverclock: 0,
+      gptFuturesCompoundBlock: 0,
+      gptFuturesCompoundDmg: 0,
+      gptReverseAuditPct: 0,
+      gptReverseAuditCap: 0,
+      gptOpenaiWeeks: false,
+      gptSkydiveSupplyMode: 0,
+      gptPoliteEnergyBillBlock: 0,
+      gptModelNamingChaos: false,
+      gptFirstBlockDouble: false,
+      gptBarricade: false,
+      gptPerpetualFutures: false,
+      gptQuotaAmnesty: false,
+      gptAstraAlign: false,
+      gptDotsEmpireCount: 0,
     },
     cardsPlayedThisTurn: 0,
     carriedThinkPlaysFromPrevTurn: 0,
@@ -2641,6 +3405,31 @@ export function startBattle(params: StartBattleParams): BattleState {
     affixTopDeckUsedThisTurn: false,
     affixGrowthByUid: {},
     counterCardSources: {},
+    overclock: 0,
+    futuresQueue: [],
+    handSnapshot: [],
+    drawnCardUidsThisTurn: [],
+    resetCountBattle: 0,
+    resetEnergyUsedThisTurn: false,
+    firstBlockDoubledThisTurn: false,
+    retainBlockThisTurn: false,
+    aspectsLitThisTurn: [],
+    solTriggersThisTurn: 0,
+    solOverclockGainedThisTurn: false,
+    skydiveDoubledThisTurn: false,
+    dashEraserTriggeredThisTurn: false,
+    firstCardStarWildUsedThisTurn: false,
+    perpetualFuturesCountThisTurn: 0,
+    pendantHealedBattle: 0,
+    rollbackHealedBattle: 0,
+    firstFutureGoldEarnedBattle: false,
+    coupRestoredBattle: false,
+    pendingTurnStartReset: false,
+    pendingSkydiveDiscover: false,
+    catchDamageActiveThisTurn: false,
+    catchDamageMitigatedThisTurn: 0,
+    reverseAuditBlockedThisTurn: 0,
+    enemyArmorStealTargets: {},
     counters: { isTurnOne: 1 },
     drawPile: orderedDrawPile,
     hand: [],
@@ -2843,6 +3632,64 @@ export function startBattle(params: StartBattleParams): BattleState {
     battle.log.push('插件【开源权重】生效：首回合开源 1 张手牌并获得 1 张白饭牌。');
   }
 
+  // GPT 娘开局遗物钩子（严格按 §2.0 顺序）
+  if (hasActiveRelic(player, 'gpt_stargate_blueprint')) {
+    addPlayerBlockMut(battle, player, 10, '星门蓝图 +10护甲');
+    enqueueFutureMut(battle, player, {
+      sourceName: '星门落成蓝图',
+      sourceDefId: 'gpt_stargate_blueprint',
+      countdown: 1,
+      actions: [
+        { kind: 'energy', value: 2 },
+        { kind: 'draw', value: 2 },
+      ],
+    });
+    addRelicTrigger(battle, player, 'gpt_stargate_blueprint');
+  } else if (hasActiveRelic(player, 'gpt_futures_whitepaper')) {
+    addPlayerBlockMut(battle, player, 6, '白皮书 +6护甲');
+    enqueueFutureMut(battle, player, {
+      sourceName: '期货白皮书',
+      sourceDefId: 'gpt_futures_whitepaper',
+      countdown: 2,
+      actions: [
+        { kind: 'energy', value: 1 },
+        { kind: 'draw', value: 2 },
+      ],
+    });
+    addRelicTrigger(battle, player, 'gpt_futures_whitepaper');
+  }
+  if (hasActiveRelic(player, 'gpt_4o_pendant') && player.drawPile.length > 0 && player.hand.length < getMaxHandSize(player)) {
+    const rarRank: Record<CardRarity, number> = {
+      mythic: 6,
+      legendary: 5,
+      epic: 4,
+      rare: 3,
+      common: 2,
+      special: 2,
+      basic: 1,
+      status: 0,
+    };
+    let bestIdx = 0;
+    let bestScore = -1;
+    for (let i = 0; i < player.drawPile.length; i++) {
+      const sc = rarRank[resolveCard(player.drawPile[i]).rarity] ?? 0;
+      if (sc > bestScore) {
+        bestScore = sc;
+        bestIdx = i;
+      }
+    }
+    const [tutored] = player.drawPile.splice(bestIdx, 1);
+    player.hand.push(tutored);
+    addCardTransfer(battle, 'draw', 'hand', tutored.defId, 'normal', tutored.upgraded);
+    addRelicTrigger(battle, player, 'gpt_4o_pendant');
+    addEvent(battle, 'player', 'spark', `白月光检索「${resolveCard(tutored).name}」`);
+  }
+  if (hasActiveRelic(player, 'gpt_screenless_donut')) {
+    dealPiercingToPlayerMut(battle, player, 2, '甜甜圈代价');
+    addRelicTrigger(battle, player, 'gpt_screenless_donut');
+  }
+  checkDashEraserMut(battle, player);
+
   // Save Ko Takeback snapshot at end of Turn 1 setup (after opening draw, relics & ambushes)
 
   // Initialize enemy battle-start disruptions (relic mute, power steal, gold bandit ambush)
@@ -2871,6 +3718,7 @@ export function startBattle(params: StartBattleParams): BattleState {
   // Apply Turn-1 boss hand tags (CloseAI Paid Trial & HAL-9000 Chip 1 Door Lock)
   applyTurnStartBossHandTagsMut(battle, player);
 
+  player.handSnapshot = captureHandSnapshot(player.hand);
   player.turnStartSnapshot = {
     hp: player.hp,
     energy: player.energy,
@@ -2945,7 +3793,9 @@ function executeEffectsPassMut(
   effects: CardEffect[],
   cardsPlayedBefore: number,
   initialTarget?: EnemyState,
-  targetAllyId?: string
+  targetAllyId?: string,
+  aspectMatch?: { luna: boolean; terra: boolean; sol: boolean; astra: boolean } | null,
+  triggeredAspectsOut?: Set<'luna' | 'terra' | 'sol' | 'astra'>
 ): { dmgDealt: number; triggeredThink: boolean } {
   let targetEnemy = initialTarget;
   let dmgDealt = 0;
@@ -2974,9 +3824,18 @@ function executeEffectsPassMut(
       triggeredThink = true;
     }
 
+    // ===== GPT 星象条件门控（月亮 / 地球 / 太阳 / 群星）=====
+    if (eff.aspectReq !== undefined) {
+      if (!aspectMatch || !aspectMatch[eff.aspectReq]) {
+        continue;
+      }
+      if (triggeredAspectsOut) triggeredAspectsOut.add(eff.aspectReq);
+    }
+
     // ===== 病毒(X)：下 X 次造成的任意效果有 50% 概率丢失（每个具体效果独立判定并消耗 1 次） =====
     if (
       eff.type !== 'think_self_discount' &&
+      eff.type !== 'gpt_cost_per_distinct_cost' &&
       rollVirusFizzleMut(next, player, teamTarget(player), '你', card.name)
     ) {
       continue;
@@ -2988,6 +3847,7 @@ function executeEffectsPassMut(
     const revErrorBonus = Number(player.counters.activeErrorBonus ?? 0);
     const flatAtkBonus = Number(player.counters.activeFlatAtkBonus ?? 0);
     const flatBlkBonus = Number(player.counters.activeFlatBlockBonus ?? 0);
+    const playerOc = card.kind === 'attack' ? (player.overclock ?? 0) : 0;
 
     switch (eff.type) {
     case 'damage': {
@@ -3002,7 +3862,7 @@ function executeEffectsPassMut(
           const flat = i === 0 && flatAtkBonus > 0 ? flatAtkBonus : 0;
           if (i === 0 && revErrorBonus > 0) player.counters.activeErrorBonus = 0;
           if (i === 0 && flatAtkBonus > 0) player.counters.activeFlatAtkBonus = 0;
-          dmgDealt += dealDamageToEnemyMut(next, targetEnemy, Math.floor((eff.value + flat) * scaleMult * atkMult) + bonus, {
+          dmgDealt += dealDamageToEnemyMut(next, targetEnemy, Math.floor((eff.value + flat + playerOc) * scaleMult * atkMult) + bonus, {
             ignoreBlock: Boolean(player.counters.reviewerPierceActive || player.counters.affixPierceActive),
           }).hpLoss;
         }
@@ -3015,7 +3875,7 @@ function executeEffectsPassMut(
         if (flatAtkBonus > 0) player.counters.activeFlatAtkBonus = 0;
         for (const e of next.enemies) {
           if (!e.alive) continue;
-          dmgDealt += dealDamageToEnemyMut(next, e, Math.floor((eff.value + flat) * scaleMult * atkMult) + bonus, {
+          dmgDealt += dealDamageToEnemyMut(next, e, Math.floor((eff.value + flat + playerOc) * scaleMult * atkMult) + bonus, {
             ignoreBlock: Boolean(player.counters.affixPierceActive),
           }).hpLoss;
         }
@@ -3032,7 +3892,7 @@ function executeEffectsPassMut(
           if (aliveR.length === 0) break;
           const pickR = pickOneDeterministic(aliveR, next.rngState);
           next.rngState = pickR.state;
-          dmgDealt += dealDamageToEnemyMut(next, pickR.item, Math.floor((eff.value + flat) * scaleMult * atkMult) + bonus, {
+          dmgDealt += dealDamageToEnemyMut(next, pickR.item, Math.floor((eff.value + flat + playerOc) * scaleMult * atkMult) + bonus, {
             ignoreBlock: Boolean(player.counters.affixPierceActive),
           }).hpLoss;
         }
@@ -4633,6 +5493,621 @@ function executeEffectsPassMut(
         addEvent(next, 'player', 'spark', '开源分叉宇宙激活！');
         break;
       }
+      // =========================================================================
+      // GPT 娘专属效果原语
+      // =========================================================================
+      case 'apply_expose': {
+        if (!targetEnemy || !targetEnemy.alive) targetEnemy = next.enemies.find((e) => e.alive);
+        if (!targetEnemy) break;
+        targetEnemy.exposeBonus += eff.value;
+        addEvent(next, targetEnemy.uid, 'debuff', `暴露 +${eff.value}`);
+        break;
+      }
+      case 'gain_overclock': {
+        player.overclock = (player.overclock ?? 0) + eff.value;
+        addEvent(next, 'player', 'buff', `过载 +${eff.value}`);
+        break;
+      }
+      case 'gpt_cost_per_distinct_cost':
+        break;
+      case 'gpt_enqueue_future': {
+        if (eff.futureActions && eff.futureCountdown) {
+          dmgDealt += enqueueFutureMut(next, player, {
+            sourceName: card.name,
+            sourceDefId: card.defId,
+            countdown: eff.futureCountdown,
+            explicitArmorValue: eff.futureExplicitArmor,
+            actions: eff.futureActions.map((a) => ({ ...a })),
+          });
+        }
+        break;
+      }
+      case 'gpt_thorns_aspect': {
+        const gain = aspectMatch?.luna ? (eff.secondaryValue ?? eff.value) : eff.value;
+        if (aspectMatch?.luna && triggeredAspectsOut) triggeredAspectsOut.add('luna');
+        player.thornsThisTurn += gain;
+        setCounterSource(player, 'th', card.defId);
+        addEvent(next, 'player', 'buff', `反击 +${gain}`);
+        break;
+      }
+      case 'gpt_damage_from_block': {
+        if (!targetEnemy || !targetEnemy.alive) targetEnemy = next.enemies.find((e) => e.alive);
+        if (!targetEnemy) break;
+        const dmg = Math.max(eff.value, player.block) + playerOc;
+        dmgDealt += dealDamageToEnemyMut(next, targetEnemy, dmg, {
+          ignoreBlock: Boolean(player.counters.reviewerPierceActive || player.counters.affixPierceActive),
+        }).hpLoss;
+        break;
+      }
+      case 'gpt_future_block_pct_dmg': {
+        const dmg = Math.floor((player.block * eff.value) / 100);
+        if (dmg > 0) {
+          dmgDealt += enqueueFutureMut(next, player, {
+            sourceName: card.name,
+            sourceDefId: card.defId,
+            countdown: 1,
+            actions: [{ kind: 'damage_random', value: dmg }],
+          });
+        }
+        break;
+      }
+      case 'gpt_lecture_if_futures': {
+        if ((player.futuresQueue?.length ?? 0) > 0) {
+          addPlayerBlockMut(next, player, eff.value);
+          const tr = tickFuturesMut(next, player, eff.secondaryValue ?? 1);
+          dmgDealt += tr.dmgDealt;
+        }
+        break;
+      }
+      case 'gpt_advance_earliest_futures': {
+        const tr = tickFuturesMut(next, player, eff.value);
+        dmgDealt += tr.dmgDealt;
+        break;
+      }
+      case 'gpt_advance_all_futures_dmg': {
+        const tr = tickFuturesMut(next, player, 'all');
+        dmgDealt += tr.dmgDealt;
+        if (tr.ticked > 0) {
+          if (!targetEnemy || !targetEnemy.alive) targetEnemy = next.enemies.find((e) => e.alive);
+          if (targetEnemy) {
+            dmgDealt += dealDamageToEnemyMut(next, targetEnemy, tr.ticked * eff.value + playerOc).hpLoss;
+          }
+        }
+        break;
+      }
+      case 'gpt_discover_glimmer': {
+        const shuf = shuffleDeterministic(GLIMMER_TOKEN_IDS, next.rngState);
+        next.rngState = shuf.state;
+        const cands = shuf.items.slice(0, 3);
+        next.pendingHandChoice = {
+          kind: 'discover_glimmer',
+          sourceCardName: card.name,
+          min: 1,
+          max: 1,
+          candidateDefIds: cands,
+          discountGenerated: Boolean(eff.secondaryValue),
+        };
+        break;
+      }
+      case 'gpt_retain_hand_one': {
+        if (player.hand.length > 0) {
+          next.pendingHandChoice = {
+            kind: 'retain_hand_one',
+            sourceCardName: card.name,
+            min: 0,
+            max: 1,
+          };
+        }
+        break;
+      }
+      case 'gpt_discount_hand_one': {
+        if (player.hand.length > 0) {
+          next.pendingHandChoice = {
+            kind: 'discount_hand_one',
+            sourceCardName: card.name,
+            min: 0,
+            max: 1,
+          };
+        }
+        break;
+      }
+      case 'gpt_retain_block_this_turn': {
+        player.retainBlockThisTurn = true;
+        addEvent(next, 'player', 'buff', '本回合护甲保留！');
+        break;
+      }
+      case 'gpt_reset_hand': {
+        const count = eff.value || 1;
+        for (let i = 0; i < count; i++) {
+          // For 2x reset (12 天连发盛典), only apply cost mode after final reset!
+          const mode = i === count - 1 ? (eff.secondaryValue ?? 0) : 0;
+          dmgDealt += executeResetMut(next, player, {
+            costMode: mode,
+            triggerCardUid: card.uid,
+          });
+        }
+        break;
+      }
+      case 'gpt_scale_cannon': {
+        if (!targetEnemy || !targetEnemy.alive) targetEnemy = next.enemies.find((e) => e.alive);
+        if (!targetEnemy) break;
+        dmgDealt += dealDamageToEnemyMut(next, targetEnemy, eff.value + playerOc, {
+          ignoreBlock: Boolean(player.counters.reviewerPierceActive || player.counters.affixPierceActive),
+        }).hpLoss;
+        const extraHits = Math.min(
+          eff.times ?? 5,
+          Math.floor(player.blockGainedThisTurn / Math.max(1, eff.secondaryValue ?? 6))
+        );
+        for (let i = 0; i < extraHits; i++) {
+          if (!targetEnemy.alive) targetEnemy = next.enemies.find((e) => e.alive);
+          if (!targetEnemy) break;
+          dmgDealt += dealDamageToEnemyMut(next, targetEnemy, (eff.extra ?? 4) + playerOc, {
+            ignoreBlock: Boolean(player.counters.affixPierceActive),
+          }).hpLoss;
+        }
+        break;
+      }
+      case 'gpt_sol_flare_volley': {
+        const priorSol = player.solTriggersThisTurn ?? 0;
+        const dmg = eff.value + priorSol * (eff.secondaryValue ?? 2) + playerOc;
+        for (const e of next.enemies) {
+          if (!e.alive) continue;
+          dmgDealt += dealDamageToEnemyMut(next, e, dmg, {
+            ignoreBlock: Boolean(player.counters.affixPierceActive),
+          }).hpLoss;
+        }
+        break;
+      }
+      case 'gpt_hand_drawn_all': {
+        const lit = player.aspectsLitThisTurn?.length ?? 0;
+        const dmg = eff.value + lit * (eff.secondaryValue ?? 5) + playerOc;
+        for (const e of next.enemies) {
+          if (!e.alive) continue;
+          dmgDealt += dealDamageToEnemyMut(next, e, dmg, {
+            ignoreBlock: Boolean(player.counters.affixPierceActive),
+          }).hpLoss;
+        }
+        if (lit >= 2) {
+          const elPick = pickOneDeterministic(ALL_ELEMENTS, next.rngState);
+          next.rngState = elPick.state;
+          for (const e of next.enemies) {
+            if (!e.alive) continue;
+            dmgDealt += applyElementToEnemyMut(next, e, elPick.item, eff.extra ?? 1);
+          }
+        }
+        break;
+      }
+      case 'gpt_skydive_click': {
+        if (!targetEnemy || !targetEnemy.alive) targetEnemy = next.enemies.find((e) => e.alive);
+        if (!targetEnemy) break;
+        const stars = Math.min(
+          eff.times ?? 4,
+          player.hand.filter((c) => isStarAspectCard(resolveCard(c), c)).length
+        );
+        const dmg = eff.value + stars * (eff.secondaryValue ?? 3) + playerOc;
+        dmgDealt += dealDamageToEnemyMut(next, targetEnemy, dmg, {
+          ignoreBlock: Boolean(player.counters.reviewerPierceActive || player.counters.affixPierceActive),
+        }).hpLoss;
+        break;
+      }
+      case 'gpt_4o_moonlight': {
+        const rarities = new Set<string>();
+        for (const h of player.hand) rarities.add(resolveCard(h).rarity);
+        const bonus = Math.min(eff.extra ?? 8, rarities.size * (eff.secondaryValue ?? 2));
+        addPlayerBlockMut(next, player, eff.value + bonus);
+        break;
+      }
+      case 'gpt_tutor_star_or_future': {
+        const eligibleIdx: number[] = [];
+        for (let i = 0; i < player.drawPile.length; i++) {
+          const c = player.drawPile[i];
+          if (isStarAspectCardDef(c.defId) || isFuturesCardDef(c.defId)) {
+            eligibleIdx.push(i);
+          }
+        }
+        if (eligibleIdx.length > 0 && player.hand.length < getMaxHandSize(player)) {
+          const pick = pickOneDeterministic(eligibleIdx, next.rngState);
+          next.rngState = pick.state;
+          const [tutored] = player.drawPile.splice(pick.item, 1);
+          if (aspectMatch?.terra) {
+            tutored.tempCostOverride = 0;
+            player.discountsThisTurn += 1;
+            if (triggeredAspectsOut) triggeredAspectsOut.add('terra');
+          }
+          player.hand.push(tutored);
+          if (player.midTurnDrawPhase) {
+            if (!player.drawnCardUidsThisTurn) player.drawnCardUidsThisTurn = [];
+            player.drawnCardUidsThisTurn.push(tutored.uid);
+          }
+          addCardTransfer(next, 'draw', 'hand', tutored.defId, 'normal', tutored.upgraded);
+          addEvent(next, 'player', 'spark', `记忆检索「${resolveCard(tutored).name}」`);
+        }
+        break;
+      }
+      case 'gpt_instant_rollback': {
+        const resets = Math.min(eff.rollbackCap ?? 3, player.resetCountBattle ?? 0);
+        addPlayerBlockMut(next, player, eff.value + resets * (eff.times ?? 5));
+        const maxHeal = eff.extra ?? 6;
+        const already = player.rollbackHealedBattle ?? 0;
+        const canHeal = Math.min(eff.secondaryValue ?? 2, Math.max(0, maxHeal - already));
+        if (canHeal > 0) {
+          const effMax = getEffectivePlayerMaxHp(player);
+          const actual = Math.min(canHeal, Math.max(0, effMax - player.hp));
+          player.hp += actual;
+          player.rollbackHealedBattle = already + actual;
+          if (actual > 0) addEvent(next, 'player', 'heal', `回复 +${actual}`);
+        }
+        break;
+      }
+      case 'gpt_trigger_custom_fusion': {
+        openCustomGptStageChoiceMut(
+          next,
+          1,
+          eff.fusionCost ?? 0,
+          Boolean(eff.fusionExhaust),
+          Boolean(eff.fusionAstraRecall),
+          eff.fusionCount ?? 1
+        );
+        break;
+      }
+      case 'gpt_dots_queue': {
+        drawCardsMut(next, player, 1);
+        const fCount = Math.min(eff.secondaryValue ?? 3, player.futuresQueue?.length ?? 0);
+        if (fCount > 0) addPlayerBlockMut(next, player, fCount * eff.value);
+        if ((player.futuresQueue?.length ?? 0) >= 2) {
+          drawCardsMut(next, player, 1);
+        }
+        break;
+      }
+      case 'gpt_in_summary': {
+        const lit = player.aspectsLitThisTurn ?? [];
+        if (lit.includes('luna')) addPlayerBlockMut(next, player, eff.value, '综上所述 +护甲');
+        if (lit.includes('terra')) {
+          drawCardsMut(next, player, 1);
+          if (eff.secondaryValue) {
+            const cands = player.hand.filter((c) => !resolveCard(c).unplayable && resolveCard(c).cost > 0);
+            if (cands.length > 0) {
+              const p = pickOneDeterministic(cands, next.rngState);
+              next.rngState = p.state;
+              p.item.tempCostOverride = Math.max(0, resolveCard(p.item).cost - 1);
+              player.discountsThisTurn += 1;
+            }
+          }
+        }
+        if (lit.includes('sol')) {
+          dmgDealt += dealDamageToRandomEnemyMut(next, eff.value);
+        }
+        break;
+      }
+      case 'gpt_hp_loss_self': {
+        dealPiercingToPlayerMut(next, player, eff.value, card.name);
+        break;
+      }
+      case 'gpt_block_pct_capped': {
+        const bonus = Math.min(eff.secondaryValue ?? 20, Math.floor((player.block * eff.value) / 100));
+        if (bonus > 0) addPlayerBlockMut(next, player, bonus, '闭源护城河');
+        break;
+      }
+      case 'gpt_chart_crime': {
+        const q = player.futuresQueue ?? [];
+        let changed = 0;
+        for (const c of q) {
+          if (c.doubledByChartCrime) continue;
+          c.doubledByChartCrime = true;
+          c.countdown += 1;
+          c.actions = c.actions.map((a) => {
+            if (a.kind === 'replay_card' || a.kind === 'replay_custom_gpt_base_trait') return a;
+            return { ...a, value: a.value * 2 };
+          });
+          if (c.explicitArmorValue !== undefined) {
+            c.explicitArmorValue *= 2;
+          }
+          changed += 1;
+        }
+        if (changed > 0) addEvent(next, 'player', 'spark', `柱状图犯罪：${changed}份翻倍！`);
+        break;
+      }
+      case 'gpt_short_scales': {
+        const spent = Math.ceil(player.block / 2);
+        player.block = Math.max(0, player.block - spent);
+        const dmg = Math.floor((spent * eff.value) / 10) + playerOc;
+        if (dmg > 0) {
+          for (const e of next.enemies) {
+            if (!e.alive) continue;
+            dmgDealt += dealDamageToEnemyMut(next, e, dmg, { ignoreBlock: true }).hpLoss;
+          }
+        }
+        if (spent > 0) {
+          enqueueFutureMut(next, player, {
+            sourceName: card.name,
+            sourceDefId: card.defId,
+            countdown: 1,
+            explicitArmorValue: spent,
+            actions: [{ kind: 'block', value: spent }],
+          });
+        }
+        break;
+      }
+      case 'gpt_not_x_but_y': {
+        const hits = 1 + Math.min(2, player.aspectsLitThisTurn?.length ?? 0);
+        for (let i = 0; i < hits; i++) {
+          if (!targetEnemy || !targetEnemy.alive) targetEnemy = next.enemies.find((e) => e.alive);
+          if (!targetEnemy) break;
+          dmgDealt += dealDamageToEnemyMut(next, targetEnemy, eff.value + playerOc, {
+            ignoreBlock: Boolean(player.counters.reviewerPierceActive || player.counters.affixPierceActive),
+          }).hpLoss;
+        }
+        break;
+      }
+      case 'gpt_steal_enemy_armor_future': {
+        if (!targetEnemy || !targetEnemy.alive) targetEnemy = next.enemies.find((e) => e.alive);
+        if (!targetEnemy) break;
+        if (!player.enemyArmorStealTargets) player.enemyArmorStealTargets = {};
+        player.enemyArmorStealTargets[targetEnemy.uid] = { cap: eff.value, turnsLeft: 2 };
+        addEvent(next, targetEnemy.uid, 'debuff', `护甲窃取(≤${eff.value})`);
+        break;
+      }
+      case 'gpt_codex_host': {
+        const cands = player.hand.filter((c) => !resolveCard(c).exhaust && !resolveCard(c).unplayable);
+        if (cands.length > 0) {
+          next.pendingHandChoice = {
+            kind: 'codex_pack_futures',
+            sourceCardName: card.name,
+            min: 0,
+            max: Math.min(eff.value, cands.length),
+          };
+        }
+        break;
+      }
+      case 'gpt_seahorse_loop': {
+        const hand = player.hand;
+        if (hand.length > 0) {
+          const indices = hand.map((_, i) => i);
+          const shuf = shuffleDeterministic(indices, next.rngState);
+          next.rngState = shuf.state;
+          const fixedCosts = [0, 1, 2];
+          for (let i = 0; i < shuf.items.length; i++) {
+            const c = hand[shuf.items[i]];
+            if (i < 3) {
+              c.tempCostOverride = fixedCosts[i];
+            } else {
+              const r = nextRand(next.rngState);
+              next.rngState = r.state;
+              c.tempCostOverride = Math.floor(r.value * 3);
+            }
+          }
+          addEvent(next, 'player', 'spark', '海马乱码：费用重排 0/1/2！');
+        }
+        drawCardsMut(next, player, eff.value);
+        break;
+      }
+      case 'gpt_catch_you_firmly': {
+        player.halveDamageTurns = Math.max(player.halveDamageTurns, 1);
+        player.catchDamageActiveThisTurn = true;
+        setCounterSource(player, 'half', card.defId);
+        addEvent(next, 'player', 'buff', '稳稳接住你：本回合伤减半转甲');
+        break;
+      }
+      case 'gpt_rewrite_snapshot': {
+        player.handSnapshot = captureHandSnapshot(player.hand);
+        addEvent(next, 'player', 'spark', '重置快照已更新！');
+        break;
+      }
+      case 'gpt_free_ad_energy': {
+        player.energy += eff.value;
+        if (aspectMatch?.luna) {
+          if (triggeredAspectsOut) triggeredAspectsOut.add('luna');
+          addPlayerBlockMut(next, player, eff.secondaryValue ?? 3, '免广告 +护甲');
+        } else {
+          player.drawPile.push({
+            uid: makeUid(next, 'pad'),
+            defId: 'popup_ad_token',
+            upgraded: false,
+          });
+          const mix = shuffleDeterministic(player.drawPile, next.rngState);
+          next.rngState = mix.state;
+          player.drawPile = mix.items;
+          addCardTransfer(next, 'player', 'draw', 'popup_ad_token', 'status');
+          onStatusCardInjectedMut(next, player, 1);
+        }
+        break;
+      }
+      case 'gpt_sky_mimic': {
+        const cands = player.hand.filter((c) => c.defId !== 'gpt_sky_mimic');
+        if (cands.length > 0) {
+          next.pendingHandChoice = {
+            kind: 'sky_mirror_hand',
+            sourceCardName: card.name,
+            min: 0,
+            max: 1,
+          };
+        }
+        break;
+      }
+      case 'gpt_stargate_delivery': {
+        const queue = player.futuresQueue ?? [];
+        player.futuresQueue = [];
+        const resolvedCount = queue.length;
+        for (const c of queue) {
+          dmgDealt += resolveFutureContractMut(next, player, c);
+        }
+        if (resolvedCount > 0) {
+          const aoedmg = resolvedCount * eff.value + playerOc;
+          for (const e of next.enemies) {
+            if (!e.alive) continue;
+            dmgDealt += dealDamageToEnemyMut(next, e, aoedmg, { ignoreBlock: true }).hpLoss;
+          }
+          addEvent(next, 'player', 'spark', `终极交割 ×${resolvedCount} 份！`);
+        }
+        break;
+      }
+      case 'gpt_dragon_collapse': {
+        const futArmor = Math.min(
+          60,
+          (player.futuresQueue ?? []).reduce((s, c) => s + (c.explicitArmorValue ?? 0), 0)
+        );
+        const dmg = Math.floor(((player.block + futArmor) * eff.value) / 10) + playerOc;
+        if (dmg > 0) {
+          for (const e of next.enemies) {
+            if (!e.alive) continue;
+            dmgDealt += dealDamageToEnemyMut(next, e, dmg, { ignoreBlock: true }).hpLoss;
+          }
+        }
+        break;
+      }
+      case 'gpt_gpt6_singularity': {
+        if (!targetEnemy || !targetEnemy.alive) targetEnemy = next.enemies.find((e) => e.alive);
+        if (!targetEnemy) break;
+        if (targetEnemy.tier === 'boss') {
+          dmgDealt += dealDamageToEnemyMut(next, targetEnemy, eff.value + playerOc, {
+            ignoreBlock: true,
+          }).hpLoss;
+        } else {
+          const killDmg = targetEnemy.hp;
+          targetEnemy.hp = 0;
+          targetEnemy.alive = false;
+          targetEnemy.hpBarsRemaining = 0;
+          dmgDealt += killDmg;
+          addEvent(next, targetEnemy.uid, 'spark', '奇点裁决：抹除！');
+          checkBattleStatusMut(next);
+        }
+        break;
+      }
+      case 'gpt_custom_execute': {
+        const spec = card.customGpt;
+        if (!spec) break;
+        const casts = spec.trait === 'double_cast' ? 2 : 1;
+        for (let ci = 0; ci < casts; ci++) {
+          dmgDealt += executeCustomGptBaseAndTraitMut(next, player, spec, false);
+          if (spec.module === 'armor_burst') {
+            for (const e of next.enemies) {
+              if (!e.alive) continue;
+              dmgDealt += dealDamageToEnemyMut(next, e, player.block).hpLoss;
+            }
+          } else if (spec.module === 'futures') {
+            enqueueFutureMut(next, player, {
+              sourceName: card.name,
+              sourceDefId: card.defId,
+              countdown: 1,
+              actions: [{ kind: 'replay_custom_gpt_base_trait', value: 1, customGptSpec: { ...spec } }],
+            });
+          } else if (spec.module === 'reset') {
+            dmgDealt += executeResetMut(next, player, { costMode: 0, triggerCardUid: card.uid });
+          } else if (spec.module === 'polyastra') {
+            addPlayerBlockMut(next, player, 6);
+            drawCardsMut(next, player, 1);
+            if (player.hand.length < getMaxHandSize(player)) {
+              player.hand.push({
+                uid: makeUid(next, 'pstd'),
+                defId: 'gpt_glimmer_polyastra',
+                upgraded: false,
+              });
+              addCardTransfer(next, 'player', 'hand', 'gpt_glimmer_polyastra', 'normal');
+            }
+          } else if (spec.module === 'guardrail') {
+            player.negateHits += 1;
+            addPlayerBlockMut(next, player, 6);
+            if (!spec.guardrailHealUsed && !spec.isHotMirrorCopy) {
+              spec.guardrailHealUsed = true;
+              const effMax = getEffectivePlayerMaxHp(player);
+              const healed = Math.min(6, Math.max(0, effMax - player.hp));
+              player.hp += healed;
+              if (healed > 0) addEvent(next, 'player', 'heal', `护栏模块 +${healed}生命`);
+            }
+          } else if (spec.module === 'discount') {
+            const cands = player.hand.filter((c) => !resolveCard(c).unplayable && resolveCard(c).cost > 0);
+            for (let di = 0; di < 2 && cands.length > 0; di++) {
+              const p = pickOneDeterministic(cands, next.rngState);
+              next.rngState = p.state;
+              p.item.tempCostOverride = 0;
+              player.discountsThisTurn += 1;
+              const idx = cands.findIndex((c) => c.uid === p.item.uid);
+              if (idx >= 0) cands.splice(idx, 1);
+            }
+          }
+        }
+        // 热部署镜像：每场首次打出洗入 1 张 0 费归档镜像（镜像不再触发）
+        if (spec.trait === 'hot_mirror' && !spec.isHotMirrorCopy && !spec.hotMirrorUsed) {
+          spec.hotMirrorUsed = true;
+          const mirrorSpec: CustomGptSpec = { ...spec, isHotMirrorCopy: true, exhaust: true };
+          player.drawPile.push({
+            uid: makeUid(next, 'cgm'),
+            defId: 'gpt_custom_fusion',
+            upgraded: false,
+            customGpt: mirrorSpec,
+            tempExhaust: true,
+            noResetClear: true,
+          });
+          const sh = shuffleDeterministic(player.drawPile, next.rngState);
+          next.rngState = sh.state;
+          player.drawPile = sh.items;
+          addCardTransfer(next, 'player', 'draw', 'gpt_custom_fusion', 'normal');
+          addEvent(next, 'player', 'spark', '洗入 0费归档镜像');
+        }
+        break;
+      }
+      case 'gpt_power': {
+        switch (eff.powerKey) {
+          case 'turnStartDrawBonus':
+            player.powers.turnStartDrawBonus += eff.value;
+            break;
+          case 'nestQuota':
+            player.powers.gptNestBlockOnFuture += eff.value;
+            player.powers.gptNestRetainPerFuture += eff.secondaryValue ?? 4;
+            player.powers.gptNestRetainCap = Math.max(player.powers.gptNestRetainCap, eff.extra ?? 12);
+            break;
+          case 'lunaArmor':
+            player.powers.gptLunaArmor += eff.value;
+            break;
+          case 'terraDiscount':
+            player.powers.gptTerraDiscountCount += eff.value;
+            break;
+          case 'solEye':
+            player.powers.gptSolAoeDmg += eff.value;
+            player.powers.gptSolFirstOverclock += eff.secondaryValue ?? 1;
+            break;
+          case 'futuresCompound':
+            player.powers.gptFuturesCompoundBlock += eff.value;
+            player.powers.gptFuturesCompoundDmg += eff.secondaryValue ?? 2;
+            break;
+          case 'reverseAudit':
+            player.powers.gptReverseAuditPct = Math.max(player.powers.gptReverseAuditPct, eff.value);
+            player.powers.gptReverseAuditCap = Math.max(player.powers.gptReverseAuditCap, eff.secondaryValue ?? 20);
+            break;
+          case 'openaiWeeks':
+            player.powers.gptOpenaiWeeks = true;
+            break;
+          case 'skydiveSupply':
+            player.powers.gptSkydiveSupplyMode = Math.max(player.powers.gptSkydiveSupplyMode, eff.value);
+            break;
+          case 'politeEnergyBill':
+            player.powers.gptPoliteEnergyBillBlock = Math.max(player.powers.gptPoliteEnergyBillBlock, eff.value);
+            break;
+          case 'modelNamingChaos':
+            player.powers.gptModelNamingChaos = true;
+            break;
+          case 'firstBlockDouble':
+            player.powers.gptFirstBlockDouble = true;
+            break;
+          case 'barricade':
+            player.powers.gptBarricade = true;
+            break;
+          case 'perpetualFutures':
+            player.powers.gptPerpetualFutures = true;
+            break;
+          case 'quotaAmnesty':
+            player.powers.gptQuotaAmnesty = true;
+            break;
+          case 'astraAlign':
+            player.powers.gptAstraAlign = true;
+            break;
+          case 'dotsEmpire':
+            player.powers.gptDotsEmpireCount = Math.max(player.powers.gptDotsEmpireCount, eff.value);
+            break;
+        }
+        addEvent(next, 'player', 'buff', `${card.name} 已启动`);
+        break;
+      }
     }
   }
 
@@ -4752,6 +6227,15 @@ export function playCard(
   if (player.firstCardKindThisTurn === null && card.kind !== 'status' && card.kind !== 'gift') {
     player.firstCardKindThisTurn = card.kind;
   }
+
+  // Evaluate GPT Star Aspect patterns BEFORE removing played card from hand!
+  const aspectStatusBeforePlay = evaluateHandAspects(player, getCardEffectiveCost);
+  const aspectMatch = getCardAspectMatch(player, card, inst, aspectStatusBeforePlay);
+  if (aspectMatch.usedWildFirstCard) {
+    player.firstCardStarWildUsedThisTurn = true;
+    addEvent(next, 'player', 'spark', '命名乱斗：首张全亮！');
+  }
+  const triggeredAspects = new Set<'luna' | 'terra' | 'sol' | 'astra'>();
 
   player.hand.splice(handIdx, 1);
   player.cardsPlayedThisTurn += 1;
@@ -5075,10 +6559,41 @@ export function playCard(
       card.effects,
       cardsPlayedBefore,
       targetEnemy,
-      targetAlly?.id
+      targetAlly?.id,
+      aspectMatch,
+      triggeredAspects
     );
     totalDamageDealt += res.dmgDealt;
     if (res.triggeredThink) anyThinkTriggered = true;
+    // Skydive 悬浮标: 1st Star Aspect card played each turn with met condition repeats its aspect bonus (excludes 综上所述)
+    if (
+      p === 0 &&
+      hasActiveRelic(player, 'gpt_skydive_cursor') &&
+      !player.skydiveDoubledThisTurn &&
+      card.defId !== 'gpt_in_summary' &&
+      triggeredAspects.size > 0
+    ) {
+      const bonusEffects = card.effects.filter(
+        (e) => e.aspectReq !== undefined && triggeredAspects.has(e.aspectReq)
+      );
+      if (bonusEffects.length > 0) {
+        player.skydiveDoubledThisTurn = true;
+        addRelicTrigger(next, player, 'gpt_skydive_cursor');
+        addEvent(next, 'player', 'spark', 'Skydive 双倍星象！');
+        const dupRes = executeEffectsPassMut(
+          next,
+          player,
+          card,
+          bonusEffects,
+          cardsPlayedBefore,
+          targetEnemy,
+          targetAlly?.id,
+          aspectMatch,
+          triggeredAspects
+        );
+        totalDamageDealt += dupRes.dmgDealt;
+      }
+    }
     // P14 RNG Temp = 2.0 (`overclock_bus`): Attack cards dealing HP damage apply 2 stacks of a random element
     if (preEnemyHp) {
       for (const snap of preEnemyHp) {
@@ -5833,6 +7348,18 @@ export function playCard(
     syncLiveMirrorsInHandMut(player);
   }
 
+  // Trigger GPT Star Aspect engines once per played card (excludes 综上所述 calibration)
+  if (card.defId !== 'gpt_in_summary') {
+    for (const asp of triggeredAspects) {
+      if (asp === 'luna' || asp === 'terra' || asp === 'sol') {
+        totalDamageDealt += triggerAspectEngineMut(next, player, asp);
+      } else if (asp === 'astra') {
+        recallAstraFusionCardsMut(next, player);
+      }
+    }
+  }
+  checkDashEraserMut(next, player);
+
   // Settle played card: single-use 开源 disappears after use UNLESS permanent (e.g. 开源宣言) or 开源奇点 active this turn!
   const keepOpen = Boolean(
     inst.permanentOpenSourced ||
@@ -5842,6 +7369,7 @@ export function playCard(
   const settledCard: CardInstance = {
     ...inst,
     tempCostOverride: undefined,
+    tempRetain: undefined,
     gplFreeFinisher: undefined,
     drawnMidTurn: undefined,
     openSourced: keepOpen,
@@ -5991,6 +7519,138 @@ export function resolvePendingHandChoice(
         next.log.push(`【${choice.sourceCardName}】从归档区回收了「${getCardDef(recovered.defId).name}」并洗入抽牌堆。`);
       }
     }
+  } else if (choice.kind === 'discover_glimmer') {
+    const pickedId = selectedUids[0] ?? choice.candidateDefIds?.[0];
+    if (pickedId && player.hand.length < getMaxHandSize(player)) {
+      const def = getCardDef(pickedId);
+      const gen: CardInstance = {
+        uid: makeUid(next, 'glm'),
+        defId: pickedId,
+        upgraded: false,
+        tempCostOverride: choice.discountGenerated ? Math.max(0, def.cost - 1) : undefined,
+      };
+      player.hand.push(gen);
+      if (player.midTurnDrawPhase) {
+        if (!player.drawnCardUidsThisTurn) player.drawnCardUidsThisTurn = [];
+        player.drawnCardUidsThisTurn.push(gen.uid);
+      }
+      addCardTransfer(next, 'player', 'hand', pickedId, 'normal');
+      addEvent(next, 'player', 'spark', `获得「${def.name}」`);
+      checkDashEraserMut(next, player);
+    }
+  } else if (choice.kind === 'retain_hand_one') {
+    const uid = selectedUids[0];
+    const target = uid ? player.hand.find((c) => c.uid === uid) : undefined;
+    if (target) {
+      target.tempRetain = true;
+      addEvent(next, 'player', 'buff', `「${resolveCard(target).name}」常驻`);
+    }
+  } else if (choice.kind === 'discount_hand_one') {
+    const uid = selectedUids[0];
+    const target = uid ? player.hand.find((c) => c.uid === uid) : undefined;
+    if (target) {
+      const cur = resolveCard(target).cost;
+      target.tempCostOverride = Math.max(0, cur - 1);
+      player.discountsThisTurn += 1;
+      addEvent(next, 'player', 'buff', `「${resolveCard(target).name}」费用 -1`);
+    }
+  } else if (choice.kind === 'codex_pack_futures') {
+    const capped = choice.max > 0 ? selectedUids.slice(0, choice.max) : selectedUids;
+    const pickedSet = new Set(capped);
+    const kept: CardInstance[] = [];
+    let packed = 0;
+    for (const c of player.hand) {
+      if (pickedSet.has(c.uid) && !resolveCard(c).exhaust && !resolveCard(c).unplayable) {
+        player.discardPile.push({ ...c, tempCostOverride: undefined });
+        enqueueFutureMut(next, player, {
+          sourceName: `Codex·${resolveCard(c).name}`,
+          sourceDefId: 'gpt_codex_host',
+          countdown: 1,
+          actions: [{ kind: 'replay_card', value: 1, cardSnapshot: cloneCardInstanceShallow(c) }],
+        });
+        packed += 1;
+      } else {
+        kept.push(c);
+      }
+    }
+    player.hand = kept;
+    if (packed > 0) addEvent(next, 'player', 'spark', `Codex 托管 ${packed} 张`);
+  } else if (choice.kind === 'sky_mirror_hand') {
+    const uid = selectedUids[0];
+    const target = uid
+      ? player.hand.find((c) => c.uid === uid && c.defId !== 'gpt_sky_mimic')
+      : undefined;
+    if (target && player.hand.length < getMaxHandSize(player)) {
+      const mirror: CardInstance = {
+        ...cloneCardInstanceShallow(target),
+        uid: makeUid(next, 'skym'),
+        tempCostOverride: 0,
+        tempExhaust: true,
+        tempPolyastra: true,
+      };
+      player.hand.push(mirror);
+      addCardTransfer(next, 'player', 'hand', mirror.defId, 'normal', mirror.upgraded);
+      addEvent(next, 'player', 'spark', `拟态镜像「${resolveCard(mirror).name}」`);
+      checkDashEraserMut(next, player);
+    }
+  } else if (choice.kind === 'custom_gpt_stage' && choice.customGptFlow) {
+    const flow = choice.customGptFlow;
+    const pickedOpt = selectedUids[0] && flow.options.includes(selectedUids[0])
+      ? selectedUids[0]
+      : flow.options[0];
+    if (flow.stage === 1) {
+      openCustomGptStageChoiceMut(
+        next,
+        2,
+        flow.baseCost,
+        flow.exhaust,
+        flow.astraRecall,
+        flow.remainingFusions,
+        pickedOpt as CustomGptBaseId
+      );
+    } else if (flow.stage === 2) {
+      openCustomGptStageChoiceMut(
+        next,
+        3,
+        flow.baseCost,
+        flow.exhaust,
+        flow.astraRecall,
+        flow.remainingFusions,
+        flow.selectedBase,
+        pickedOpt as CustomGptModuleId
+      );
+    } else {
+      const spec: CustomGptSpec = {
+        base: flow.selectedBase ?? 'bulwark',
+        module: flow.selectedModule ?? 'armor_burst',
+        trait: (pickedOpt as CustomGptTraitId) ?? 'polyastra',
+        baseCost: flow.baseCost,
+        exhaust: Boolean(flow.exhaust || flow.selectedModule === 'reset'),
+        astraRecall: flow.astraRecall,
+      };
+      if (player.hand.length < getMaxHandSize(player)) {
+        const forged: CardInstance = {
+          uid: makeUid(next, 'cgpt'),
+          defId: 'gpt_custom_fusion',
+          upgraded: false,
+          customGpt: spec,
+          noResetClear: true,
+        };
+        player.hand.push(forged);
+        addCardTransfer(next, 'player', 'hand', 'gpt_custom_fusion', 'normal');
+        addEvent(next, 'player', 'spark', `铸造「${resolveCard(forged).name}」`);
+      }
+      if (flow.remainingFusions > 1) {
+        openCustomGptStageChoiceMut(
+          next,
+          1,
+          flow.baseCost,
+          flow.exhaust,
+          flow.astraRecall,
+          flow.remainingFusions - 1
+        );
+      }
+    }
   }
 
   checkBattleStatusMut(next);
@@ -6027,6 +7687,38 @@ export function beginEndPlayerTurnPhase(battle: BattleState): BattleState {
     addEvent(next, 'player', 'spark', `蒙特卡洛 护甲轰击 -${dmg}`);
     checkBattleStatusMut(next);
     if (next.status !== 'ongoing') return next;
+  }
+
+  // GPT 回合结束能力：画饼复利循环 / 礼貌电费账单 / Dots 自治帝国
+  triggerFuturesCompoundMut(next, player, '回合末');
+  if (player.powers.gptPoliteEnergyBillBlock > 0 && player.energy > 0) {
+    const bills = Math.min(2, player.energy);
+    for (let i = 0; i < bills; i++) {
+      enqueueFutureMut(next, player, {
+        sourceName: '礼貌电费账单',
+        sourceDefId: 'gpt_polite_power_bill',
+        countdown: 1,
+        explicitArmorValue: player.powers.gptPoliteEnergyBillBlock,
+        actions: [
+          { kind: 'block', value: player.powers.gptPoliteEnergyBillBlock },
+          { kind: 'energy', value: 1 },
+        ],
+      });
+    }
+  }
+  if (player.powers.gptDotsEmpireCount > 0) {
+    const candidates = player.hand
+      .filter((c) => !resolveCard(c).exhaust && !resolveCard(c).unplayable && !c.isLiveMirror)
+      .sort((a, b) => getCardEffectiveCost(player, resolveCard(b)) - getCardEffectiveCost(player, resolveCard(a)));
+    const picks = candidates.slice(0, player.powers.gptDotsEmpireCount);
+    for (const c of picks) {
+      enqueueFutureMut(next, player, {
+        sourceName: `Dots·${resolveCard(c).name}`,
+        sourceDefId: 'gpt_dots_empire',
+        countdown: 1,
+        actions: [{ kind: 'replay_card', value: 1, cardSnapshot: cloneCardInstanceShallow(c) }],
+      });
+    }
   }
 
   // Record leftover hand count BEFORE discarding (used by Autoregressive Decoder `cp_autoregressive`)
@@ -6907,13 +8599,43 @@ export function startNextPlayerTurn(battle: BattleState): BattleState {
         : player.powers.retainBlockMax > 0
           ? Math.min(player.block, player.powers.retainBlockMax)
           : 0;
+  const nestRetain =
+    player.powers.gptNestRetainPerFuture > 0
+      ? Math.min(
+          player.block,
+          Math.min(
+            player.powers.gptNestRetainCap || 12,
+            (player.futuresQueue?.length ?? 0) * player.powers.gptNestRetainPerFuture
+          )
+        )
+      : 0;
+  const gptRetainBlock =
+    player.powers.gptBarricade || player.retainBlockThisTurn ? player.block : nestRetain;
   const turingBonusBlock = player.turingAbsorbedDmg;
   const thickShapeRetain = hasActiveRelic(player, 'cp_thick_shape')
     ? Math.min(player.block, player.persistentTurn1Block ?? 0)
     : 0;
-  player.block = Math.max(powerRetainBlock, thickShapeRetain) + turingBonusBlock;
+  player.block = Math.max(powerRetainBlock, thickShapeRetain, gptRetainBlock) + turingBonusBlock;
   if (turingBonusBlock > 0) {
     addEvent(next, 'player', 'block', `停机转甲 +${turingBonusBlock}`);
+  }
+  // GPT 每回合开始状态重置
+  player.firstBlockDoubledThisTurn = false;
+  player.retainBlockThisTurn = false;
+  player.aspectsLitThisTurn = [];
+  player.solTriggersThisTurn = 0;
+  player.solOverclockGainedThisTurn = false;
+  player.skydiveDoubledThisTurn = false;
+  player.dashEraserTriggeredThisTurn = false;
+  player.resetEnergyUsedThisTurn = false;
+  player.perpetualFuturesCountThisTurn = 0;
+  player.firstCardStarWildUsedThisTurn = false;
+  player.drawnCardUidsThisTurn = [];
+  if (player.enemyArmorStealTargets) {
+    for (const [eid, info] of Object.entries(player.enemyArmorStealTargets)) {
+      info.turnsLeft -= 1;
+      if (info.turnsLeft <= 0) delete player.enemyArmorStealTargets[eid];
+    }
   }
   player.bankedSkillEnergy = 0;
   player.pendingBankedSkillEnergy = 0;
@@ -7211,6 +8933,75 @@ export function startNextPlayerTurn(battle: BattleState): BattleState {
   if (player.relics.includes('r1_full_weights')) {
     openSourceHandMut(next, player, 1);
     addRelicTrigger(next, player, 'r1_full_weights');
+  }
+
+  // ===== GPT 娘回合开始顺序 ③⑤⑥（严格对齐设计稿 §2.0）=====
+  // ③ 回合开始效果：无屏甜甜圈代价 / 稳稳接住你 & 反手合规回敬转期货 / Skydive 视觉接管
+  if (hasActiveRelic(player, 'gpt_screenless_donut')) {
+    dealPiercingToPlayerMut(next, player, 2, '甜甜圈代价');
+    addRelicTrigger(next, player, 'gpt_screenless_donut');
+  }
+  if (player.catchDamageActiveThisTurn) {
+    const mitigated = player.catchDamageMitigatedThisTurn ?? 0;
+    player.catchDamageActiveThisTurn = false;
+    player.catchDamageMitigatedThisTurn = 0;
+    if (mitigated > 0) {
+      enqueueFutureMut(next, player, {
+        sourceName: '我会稳稳地接住你',
+        sourceDefId: 'gpt_catch_you_firmly',
+        countdown: 1,
+        explicitArmorValue: mitigated,
+        actions: [{ kind: 'block', value: mitigated }],
+      });
+    }
+  }
+  if ((player.reverseAuditBlockedThisTurn ?? 0) > 0 && player.powers.gptReverseAuditPct > 0) {
+    const rawPool = Math.floor(
+      ((player.reverseAuditBlockedThisTurn ?? 0) * player.powers.gptReverseAuditPct) / 100
+    );
+    const dmg = Math.min(player.powers.gptReverseAuditCap || 20, rawPool);
+    player.reverseAuditBlockedThisTurn = 0;
+    if (dmg > 0) {
+      enqueueFutureMut(next, player, {
+        sourceName: '反手合规回敬',
+        sourceDefId: 'gpt_reverse_audit',
+        countdown: 1,
+        actions: [{ kind: 'damage_all_piercing', value: dmg }],
+      });
+    }
+  } else {
+    player.reverseAuditBlockedThisTurn = 0;
+  }
+  if (player.powers.gptSkydiveSupplyMode === 1 && player.hand.length < getMaxHandSize(player)) {
+    const pick = pickOneDeterministic(GLIMMER_TOKEN_IDS, next.rngState);
+    next.rngState = pick.state;
+    player.hand.push({ uid: makeUid(next, 'skyg'), defId: pick.item, upgraded: false });
+    addCardTransfer(next, 'player', 'hand', pick.item, 'normal');
+  } else if (player.powers.gptSkydiveSupplyMode >= 2) {
+    player.pendingSkydiveDiscover = true;
+  }
+
+  // ⑤ 所有待兑现期货倒计时 -1，归 0 立即按挂起顺序兑现（护甲期货在护甲清零后结算！）
+  tickFuturesMut(next, player, 'all');
+
+  // ⑥ 记录回合初手牌快照 + 顺延执行 96 小时复辟令重置 + 破折号橡皮擦检测
+  player.handSnapshot = captureHandSnapshot(player.hand);
+  if (player.pendingTurnStartReset) {
+    player.pendingTurnStartReset = false;
+    executeResetMut(next, player, { costMode: 0 });
+  }
+  checkDashEraserMut(next, player);
+  if (player.pendingSkydiveDiscover && !next.pendingHandChoice) {
+    player.pendingSkydiveDiscover = false;
+    const shuf = shuffleDeterministic(GLIMMER_TOKEN_IDS, next.rngState);
+    next.rngState = shuf.state;
+    next.pendingHandChoice = {
+      kind: 'discover_glimmer',
+      sourceCardName: 'Skydive 视觉接管+',
+      min: 1,
+      max: 1,
+      candidateDefIds: shuf.items.slice(0, 3),
+    };
   }
 
   // Apply Turn-1 boss hand tags (CloseAI Paid Trial & HAL-9000 Chip 1 Door Lock)

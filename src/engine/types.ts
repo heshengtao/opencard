@@ -14,7 +14,81 @@ export type CharacterId =
   | 'perplexity'
   | 'jev';
 
-export type PlayableCharacterId = 'deepseek';
+export type PlayableCharacterId = 'deepseek' | 'gpt';
+
+export type StarAspectTag = 'luna' | 'terra' | 'sol' | 'astra' | 'polyastra' | 'star';
+
+export type CustomGptBaseId = 'bulwark' | 'compute' | 'turret';
+
+export type CustomGptModuleId =
+  | 'armor_burst'
+  | 'futures'
+  | 'reset'
+  | 'polyastra'
+  | 'guardrail'
+  | 'discount';
+
+export type CustomGptTraitId =
+  | 'polyastra'
+  | 'double_cast'
+  | 'hot_mirror'
+  | 'full_screen'
+  | 'overclock_slim';
+
+export interface CustomGptSpec {
+  base: CustomGptBaseId;
+  module: CustomGptModuleId;
+  trait: CustomGptTraitId;
+  baseCost: number;
+  exhaust: boolean;
+  astraRecall?: boolean;
+  isHotMirrorCopy?: boolean;
+  hotMirrorUsed?: boolean;
+  guardrailHealUsed?: boolean;
+}
+
+export type FutureActionKind =
+  | 'damage_all'
+  | 'damage_random'
+  | 'damage_all_piercing'
+  | 'block'
+  | 'draw'
+  | 'energy'
+  | 'guardrail'
+  | 'apply_element_all'
+  | 'replay_card'
+  | 'replay_custom_gpt_base_trait';
+
+export interface FutureAction {
+  kind: FutureActionKind;
+  value: number;
+  element?: ElementType;
+  cardSnapshot?: CardInstance;
+  customGptSpec?: CustomGptSpec;
+}
+
+export interface FutureContract {
+  id: string;
+  sourceName: string;
+  sourceDefId?: string;
+  countdown: number;
+  actions: FutureAction[];
+  doubledByChartCrime?: boolean;
+  resolveTwice?: boolean;
+  explicitArmorValue?: number;
+}
+
+export interface HandAspectStatus {
+  lunaReady: boolean;
+  terraReady: boolean;
+  solReady: boolean;
+  astraReady: boolean;
+  distinctRarities: number;
+  distinctKinds: number;
+  distinctCosts: number;
+  threshold: number;
+  litCount: number;
+}
 
 export type CardKind = 'attack' | 'skill' | 'power' | 'status' | 'gift';
 
@@ -219,13 +293,71 @@ export interface CardEffect {
     | 'coop_heal_ally' // 指定队友回复 value 点生命
     | 'coop_guardrail_ally' // 指定队友获得 value 层护栏
     | 'coop_grant_power_ally' // 指定队友获得由 cardId 标识的持续能力（value 为其层数）
-    | 'coop_grant_power_all'; // 所有存活友方获得由 cardId 标识的持续能力
+    | 'coop_grant_power_all' // 所有存活友方获得由 cardId 标识的持续能力
+    // GPT 娘 (Futures / Reset / Star Aspects / Iron Wall Armor-Burst / Custom GPT)
+    | 'gpt_enqueue_future'
+    | 'gpt_damage_from_block'
+    | 'gpt_future_block_pct_dmg'
+    | 'gpt_lecture_if_futures'
+    | 'gpt_advance_earliest_futures'
+    | 'gpt_advance_all_futures_dmg'
+    | 'gpt_discover_glimmer'
+    | 'gpt_retain_hand_one'
+    | 'gpt_discount_hand_one'
+    | 'gpt_retain_block_this_turn'
+    | 'gpt_reset_hand'
+    | 'gpt_scale_cannon'
+    | 'gpt_sol_flare_volley'
+    | 'gpt_hand_drawn_all'
+    | 'gpt_skydive_click'
+    | 'gpt_cost_per_distinct_cost'
+    | 'gpt_4o_moonlight'
+    | 'gpt_tutor_star_or_future'
+    | 'gpt_instant_rollback'
+    | 'gpt_trigger_custom_fusion'
+    | 'gpt_dots_queue'
+    | 'gpt_in_summary'
+    | 'gpt_hp_loss_self'
+    | 'gpt_block_pct_capped'
+    | 'gpt_chart_crime'
+    | 'gpt_short_scales'
+    | 'gpt_not_x_but_y'
+    | 'gpt_steal_enemy_armor_future'
+    | 'gpt_codex_host'
+    | 'gpt_seahorse_loop'
+    | 'gpt_catch_you_firmly'
+    | 'gpt_rewrite_snapshot'
+    | 'gpt_free_ad_energy'
+    | 'gpt_sky_mimic'
+    | 'gpt_stargate_delivery'
+    | 'gpt_dragon_collapse'
+    | 'gpt_gpt6_singularity'
+    | 'gpt_custom_execute'
+    | 'gpt_power'
+    | 'gpt_thorns_aspect'
+    | 'apply_expose'
+    | 'gain_overclock';
   value: number;
   times?: number;
   secondaryValue?: number;
   extra?: number;
   cardId?: string;
   element?: ElementType;
+  /** GPT 星象门控：仅在对应星象条件满足时触发（配合 Skydive 悬浮标与型号命名大乱斗）。 */
+  aspectReq?: 'luna' | 'terra' | 'sol' | 'astra';
+  /** Declarative future contract metadata for `gpt_enqueue_future`. */
+  futureCountdown?: number;
+  futureActions?: FutureAction[];
+  futureExplicitArmor?: number;
+  /** Custom GPT fusion trigger metadata for `gpt_trigger_custom_fusion`. */
+  fusionCost?: number;
+  fusionExhaust?: boolean;
+  fusionAstraRecall?: boolean;
+  fusionCount?: number;
+  /** Power identifier for `gpt_power`. */
+  powerKey?: string;
+  /** Rollback max bonus reset stacks for `gpt_instant_rollback`. */
+  rollbackCap?: number;
   /**
    * 慢思考(X)：若设置，则仅当本回合在此前已打出至少 X 张牌（减去阈值减免）时才生效！
    */
@@ -260,6 +392,12 @@ export interface CardDef {
   giftCard?: boolean;
   /** 礼品卡在商店的基础售价（金币） */
   shopPrice?: number;
+  /** GPT 娘星象词条 / 联动标记 */
+  starTags?: StarAspectTag[];
+  /** 是否属于「期货」关键词牌（供定向检索与免费版广告位筛选） */
+  isFuturesCard?: boolean;
+  /** 是否属于触发型「重置」牌（必带归档） */
+  isResetTrigger?: boolean;
   upgrade?: {
     name?: string;
     cost?: number;
@@ -361,6 +499,14 @@ export interface CardInstance {
   halLocked?: boolean;
   /** 礼品卡已打出消耗标记：不可从归档区回收，并在结算/打出时从 run.deck 移除 */
   consumed?: boolean;
+  /** GPT 娘：临时「常驻」直到打出 */
+  tempRetain?: boolean;
+  /** GPT 娘：临时「全星相」标记（Sky 声线拟态） */
+  tempPolyastra?: boolean;
+  /** GPT 娘：不受「重置」清除（定制融合牌） */
+  noResetClear?: boolean;
+  /** GPT 娘：定制模型动态规格 */
+  customGpt?: CustomGptSpec;
 }
 
 export interface ResolvedCard {
@@ -395,6 +541,10 @@ export interface ResolvedCard {
   isLiveMirror?: boolean;
   tempExhaust?: boolean;
   affixes: CardAffixId[];
+  starTags?: StarAspectTag[];
+  customGpt?: CustomGptSpec;
+  noResetClear?: boolean;
+  tempPolyastra?: boolean;
 }
 
 export type RelicRarity = 'starter' | 'common' | 'rare' | 'shop' | 'boss' | 'event' | 'virus';
@@ -702,6 +852,28 @@ export interface PlayerPowers {
   baseDrawDelta: number; // 每回合基础抽牌数偏移（可正可负）
   heavyCardPowerPct: number; // 原始基础费用 ≥2 的牌伤害/护甲加成百分比（如 35）
   heavyBaseCostToOne: boolean; // INT4 极限量化：原始基础费用 ≥2 的牌基础费压缩为 1
+  // GPT 娘持续能力
+  gptNestBlockOnFuture: number; // 龙巢留鳞配额：挂起期货时获甲
+  gptNestRetainPerFuture: number; // 龙巢留鳞配额：每份期货保留护甲
+  gptNestRetainCap: number; // 龙巢留鳞配额：保留上限（12/15）
+  gptLunaArmor: number; // Luna 映月龙鳞：每次触发月亮获甲
+  gptTerraDiscountCount: number; // Terra 拆解引擎：每次触发地球随机减费张数
+  gptSolAoeDmg: number; // Sol 炽阳龙瞳：每次触发太阳全体伤
+  gptSolFirstOverclock: number; // Sol 炽阳龙瞳：每回合首次触发太阳获过载
+  gptFuturesCompoundBlock: number; // 画饼复利循环：每份期货甲
+  gptFuturesCompoundDmg: number; // 画饼复利循环：每份期货全体伤
+  gptReverseAuditPct: number; // 反手合规回敬：格挡转期货百分比（50/75）
+  gptReverseAuditCap: number; // 反手合规回敬：单份上限（20/30）
+  gptOpenaiWeeks: boolean; // OpenAI 星期制：新期货倒计时+1、兑现两次（不叠加）
+  gptSkydiveSupplyMode: number; // Skydive 视觉接管：0=无 1=随机1张 2=三选一
+  gptPoliteEnergyBillBlock: number; // 礼貌电费账单：未使用算力转期货护甲（8/12）
+  gptModelNamingChaos: boolean; // 型号命名大乱斗：每回合首张自动满足月/地/日（不含群星）
+  gptFirstBlockDouble: boolean; // 白龙圣鳞・双倍壁垒：每回合首次获甲翻倍（不叠加）
+  gptBarricade: boolean; // 星门永固・巨龙金库：护甲不再清空
+  gptPerpetualFutures: boolean; // 永续画饼交易所：兑现期货时随机挂新期货（每回合至多2次）
+  gptQuotaAmnesty: boolean; // 全员额度重置令：重置保留本回合新抽牌
+  gptAstraAlign: boolean; // 众星归位・Astra：三象门槛-1 + 群星1次全星相补位
+  gptDotsEmpireCount: number; // Dots 自治帝国：回合末复制最高费非归档牌张数（1/2）
 }
 
 export interface PlayerState {
@@ -878,6 +1050,32 @@ export interface PlayerState {
   pendingNextTurnDrawBonus?: number;
   /** Last card defId that applied each turn/status counter (for card-art counter badges). */
   counterCardSources?: Record<string, string>;
+  // ===== GPT 娘专属状态 =====
+  overclock?: number;
+  futuresQueue?: FutureContract[];
+  handSnapshot?: CardInstance[];
+  drawnCardUidsThisTurn?: string[];
+  resetCountBattle?: number;
+  resetEnergyUsedThisTurn?: boolean;
+  firstBlockDoubledThisTurn?: boolean;
+  retainBlockThisTurn?: boolean;
+  aspectsLitThisTurn?: Array<'luna' | 'terra' | 'sol'>;
+  solTriggersThisTurn?: number;
+  solOverclockGainedThisTurn?: boolean;
+  skydiveDoubledThisTurn?: boolean;
+  dashEraserTriggeredThisTurn?: boolean;
+  firstCardStarWildUsedThisTurn?: boolean;
+  perpetualFuturesCountThisTurn?: number;
+  pendantHealedBattle?: number;
+  rollbackHealedBattle?: number;
+  firstFutureGoldEarnedBattle?: boolean;
+  coupRestoredBattle?: boolean;
+  pendingTurnStartReset?: boolean;
+  pendingSkydiveDiscover?: boolean;
+  catchDamageActiveThisTurn?: boolean;
+  catchDamageMitigatedThisTurn?: number;
+  reverseAuditBlockedThisTurn?: number;
+  enemyArmorStealTargets?: Record<string, { cap: number; turnsLeft: number }>;
   /** Extensible numeric state bag reserved for future AI characters & community mods */
   counters: Record<string, number>;
   drawPile: CardInstance[];
@@ -910,14 +1108,36 @@ export interface CardTransferEvent {
   style?: 'busy' | 'status' | 'shuffle' | 'rice' | 'normal';
 }
 
+export interface PendingCustomGptFlow {
+  stage: 1 | 2 | 3;
+  baseCost: number;
+  exhaust: boolean;
+  astraRecall: boolean;
+  remainingFusions: number;
+  selectedBase?: CustomGptBaseId;
+  selectedModule?: CustomGptModuleId;
+  options: string[];
+}
+
 export interface PendingHandChoice {
-  kind: 'archive_any' | 'retrieve_exhaust_to_draw';
+  kind:
+    | 'archive_any'
+    | 'retrieve_exhaust_to_draw'
+    | 'discover_glimmer'
+    | 'retain_hand_one'
+    | 'discount_hand_one'
+    | 'codex_pack_futures'
+    | 'sky_mirror_hand'
+    | 'custom_gpt_stage';
   sourceCardName: string;
   min: number;
   max: number;
   reward?: 'none' | 'block_per_archived' | 'rice_and_open_per_archived';
   rewardValue?: number;
   upgradedRice?: boolean;
+  candidateDefIds?: string[];
+  discountGenerated?: boolean;
+  customGptFlow?: PendingCustomGptFlow;
 }
 
 export type ActNumber = 1 | 2 | 3;
