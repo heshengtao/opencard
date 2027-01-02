@@ -2,11 +2,11 @@ import { getCardDef } from './data/cards';
 import type { CardInstance, ChemTag, PlayerState, ReagentKind } from './types';
 
 /**
- * Pure shared helpers for Gemini-chan's hand-alchemy mechanisms:
- * 氧化 (Oxidize) · 还原 (Reduce) · 惰性 (Inert) · 引燃 (Ignite) · 试剂 (Reagent).
+ * Pure shared helpers for Gemini-chan's hand-alchemy mechanisms (v2.0):
+ * 氧化 (Oxidize) · 还原 (Reduce) · 惰性 (Inert) · 引燃 (Ignite) · 激发 (Excitation) · 试剂 (Reagent).
  *
  * Kept free of battle-state mutations so UI counters, tooltips, and tests share
- * identical deterministic pairing and ordering logic.
+ * identical deterministic closest-pair interval pairing logic.
  */
 
 export const BASE_REAGENT_DEF_IDS = [
@@ -100,13 +100,22 @@ export interface GeminiIgnitePair {
   redIdx: number;
   oxUid: string;
   redUid: string;
+  lo: number;
+  hi: number;
 }
 
 export interface GeminiIgnitePlan {
   pairs: GeminiIgnitePair[];
   pairedIndices: number[];
   pairedUids: string[];
+  /** Inclusive reaction interval [lo..hi], length S >= 2 when a pair exists. */
+  intervalIndices: number[];
+  intervalUids: string[];
+  /** Strictly between pair endpoints (lo..hi), length W >= 0. */
   sandwichIndices: number[];
+  sandwichUids: string[];
+  /** Count of effectively Inert cards seated inside [lo..hi]. */
+  intervalInertCount: number;
   totalHandCount: number;
   inertUids: string[];
   hasOxAttackInPairs: boolean;
@@ -114,138 +123,198 @@ export interface GeminiIgnitePlan {
 }
 
 /**
- * Left-to-right deterministic pairing planner for Gemini「引燃」.
+ * Closest-pair deterministic planner for Gemini「引燃」.
+ * Always chooses at most ONE pair (lo, hi) minimizing distance (hi - lo).
+ * Tie-breaker on equal distance:
+ *   1. Fewer wildcard / borrowed substitutions (0 < 1 < 2)
+ *   2. Smaller lo (leftmost)
+ *   3. Smaller hi
  * Assumes `hand` already excludes the Ignite card currently being played.
  */
 export function planGeminiIgnitionPairs(
   hand: CardInstance[],
-  player: PlayerState,
-  maxPairs?: number
+  player: PlayerState
 ): GeminiIgnitePlan {
-  const pureOx: number[] = [];
-  const pureRed: number[] = [];
-  const wilds: number[] = [];
-  const borrowed: number[] = [];
+  const pols: ChemPolarityFlags[] = [];
   const inertUids: string[] = [];
+  const inertFlags: boolean[] = [];
 
   for (let i = 0; i < hand.length; i++) {
     const inst = hand[i];
-    if (isCardEffectivelyInert(inst, player)) {
-      inertUids.push(inst.uid);
-    }
-    const p = getEffectiveChemPolarities(inst, player);
-    if (p.isWildcard) {
-      wilds.push(i);
-    } else if (p.oxidize) {
-      pureOx.push(i);
-    } else if (p.reduce) {
-      pureRed.push(i);
-    } else if (p.isBorrowedCandidate) {
-      borrowed.push(i);
-    }
+    const inert = isCardEffectivelyInert(inst, player);
+    inertFlags.push(inert);
+    if (inert) inertUids.push(inst.uid);
+    pols.push(getEffectiveChemPolarities(inst, player));
   }
 
-  const pairs: GeminiIgnitePair[] = [];
-  const cap = maxPairs !== undefined && maxPairs > 0 ? maxPairs : Number.MAX_SAFE_INTEGER;
-  const used = new Set<number>();
+  let best: {
+    lo: number;
+    hi: number;
+    oxIdx: number;
+    redIdx: number;
+    dist: number;
+    penalty: number;
+  } | null = null;
 
-  // 1. Pair pure oxidize & pure reduce strictly left-to-right
-  const directCount = Math.min(pureOx.length, pureRed.length);
-  for (let k = 0; k < directCount && pairs.length < cap; k++) {
-    const oxIdx = pureOx[k];
-    const redIdx = pureRed[k];
-    pairs.push({ oxIdx, redIdx, oxUid: hand[oxIdx].uid, redUid: hand[redIdx].uid });
-    used.add(oxIdx);
-    used.add(redIdx);
-  }
+  for (let lo = 0; lo < hand.length; lo++) {
+    const a = pols[lo];
+    const aPureOx = !a.isWildcard && a.oxidize && !a.reduce;
+    const aPureRed = !a.isWildcard && a.reduce && !a.oxidize;
+    const aCanAny = a.isWildcard || a.isBorrowedCandidate;
+    if (!aPureOx && !aPureRed && !aCanAny) continue;
 
-  // 2. Wildcards (双性剂 / 全周期原剂 / 碳基万能骨架) fill remaining pure substrates left-to-right
-  const remainingPureOx = pureOx.filter((i) => !used.has(i));
-  const remainingPureRed = pureRed.filter((i) => !used.has(i));
-  let wildPtr = 0;
+    for (let hi = lo + 1; hi < hand.length; hi++) {
+      const b = pols[hi];
+      const bPureOx = !b.isWildcard && b.oxidize && !b.reduce;
+      const bPureRed = !b.isWildcard && b.reduce && !b.oxidize;
+      const bCanAny = b.isWildcard || b.isBorrowedCandidate;
+      if (!bPureOx && !bPureRed && !bCanAny) continue;
 
-  while (pairs.length < cap && wildPtr < wilds.length && remainingPureOx.length > 0) {
-    const oxIdx = remainingPureOx.shift()!;
-    const redIdx = wilds[wildPtr++];
-    pairs.push({ oxIdx, redIdx, oxUid: hand[oxIdx].uid, redUid: hand[redIdx].uid });
-    used.add(oxIdx);
-    used.add(redIdx);
-  }
-  while (pairs.length < cap && wildPtr < wilds.length && remainingPureRed.length > 0) {
-    const oxIdx = wilds[wildPtr++];
-    const redIdx = remainingPureRed.shift()!;
-    pairs.push({ oxIdx, redIdx, oxUid: hand[oxIdx].uid, redUid: hand[redIdx].uid });
-    used.add(oxIdx);
-    used.add(redIdx);
-  }
+      let oxIdx = -1;
+      let redIdx = -1;
+      let penalty = 0;
 
-  // 3. Optional 1 borrowed non-inert card (自我意识觉醒对话) fills 1 missing side
-  if (pairs.length < cap && borrowed.length > 0) {
-    if (remainingPureOx.length > 0) {
-      const oxIdx = remainingPureOx.shift()!;
-      const redIdx = borrowed[0];
-      pairs.push({ oxIdx, redIdx, oxUid: hand[oxIdx].uid, redUid: hand[redIdx].uid });
-      used.add(oxIdx);
-      used.add(redIdx);
-    } else if (remainingPureRed.length > 0) {
-      const oxIdx = borrowed[0];
-      const redIdx = remainingPureRed.shift()!;
-      pairs.push({ oxIdx, redIdx, oxUid: hand[oxIdx].uid, redUid: hand[redIdx].uid });
-      used.add(oxIdx);
-      used.add(redIdx);
-    }
-  }
+      if (aPureOx && bPureRed) {
+        oxIdx = lo;
+        redIdx = hi;
+        penalty = 0;
+      } else if (aPureRed && bPureOx) {
+        oxIdx = hi;
+        redIdx = lo;
+        penalty = 0;
+      } else if (aPureOx && b.isWildcard) {
+        oxIdx = lo;
+        redIdx = hi;
+        penalty = 1;
+      } else if (a.isWildcard && bPureOx) {
+        oxIdx = hi;
+        redIdx = lo;
+        penalty = 1;
+      } else if (aPureRed && b.isWildcard) {
+        oxIdx = hi;
+        redIdx = lo;
+        penalty = 1;
+      } else if (a.isWildcard && bPureRed) {
+        oxIdx = lo;
+        redIdx = hi;
+        penalty = 1;
+      } else if (aPureOx && b.isBorrowedCandidate) {
+        oxIdx = lo;
+        redIdx = hi;
+        penalty = 2;
+      } else if (a.isBorrowedCandidate && bPureOx) {
+        oxIdx = hi;
+        redIdx = lo;
+        penalty = 2;
+      } else if (aPureRed && b.isBorrowedCandidate) {
+        oxIdx = hi;
+        redIdx = lo;
+        penalty = 2;
+      } else if (a.isBorrowedCandidate && bPureRed) {
+        oxIdx = lo;
+        redIdx = hi;
+        penalty = 2;
+      } else if (a.isWildcard && b.isWildcard) {
+        oxIdx = lo;
+        redIdx = hi;
+        penalty = 2;
+      } else {
+        continue;
+      }
 
-  // 4. Remaining wildcards pair with each other left-to-right
-  while (pairs.length < cap && wildPtr + 1 < wilds.length) {
-    const oxIdx = wilds[wildPtr++];
-    const redIdx = wilds[wildPtr++];
-    pairs.push({ oxIdx, redIdx, oxUid: hand[oxIdx].uid, redUid: hand[redIdx].uid });
-    used.add(oxIdx);
-    used.add(redIdx);
-  }
-
-  const pairedIndices = Array.from(used).sort((a, b) => a - b);
-  const pairedUids = pairedIndices.map((i) => hand[i].uid);
-
-  // Sandwich indices: strictly between min(oxIdx, redIdx) and max(oxIdx, redIdx), excluding paired indices
-  const sandwichSet = new Set<number>();
-  for (const pair of pairs) {
-    const lo = Math.min(pair.oxIdx, pair.redIdx);
-    const hi = Math.max(pair.oxIdx, pair.redIdx);
-    for (let i = lo + 1; i < hi; i++) {
-      if (!used.has(i)) sandwichSet.add(i);
-    }
-  }
-  const sandwichIndices = Array.from(sandwichSet).sort((a, b) => a - b);
-
-  let hasOxAttackInPairs = false;
-  let hasReagentInPairs = false;
-  for (const pair of pairs) {
-    const oxDef = getCardDef(hand[pair.oxIdx].defId);
-    const redDef = getCardDef(hand[pair.redIdx].defId);
-    if (oxDef.kind === 'attack' || redDef.kind === 'attack') {
-      const oxPol = getEffectiveChemPolarities(hand[pair.oxIdx], player);
-      const redPol = getEffectiveChemPolarities(hand[pair.redIdx], player);
-      if ((oxPol.oxidize && oxDef.kind === 'attack') || (redPol.oxidize && redDef.kind === 'attack')) {
-        hasOxAttackInPairs = true;
+      const dist = hi - lo;
+      if (
+        !best ||
+        dist < best.dist ||
+        (dist === best.dist &&
+          (penalty < best.penalty ||
+            (penalty === best.penalty &&
+              (lo < best.lo || (lo === best.lo && hi < best.hi)))))
+      ) {
+        best = { lo, hi, oxIdx, redIdx, dist, penalty };
       }
     }
-    if (isReagentDefId(oxDef.id) || isReagentDefId(redDef.id)) {
-      hasReagentInPairs = true;
+  }
+
+  if (!best) {
+    return {
+      pairs: [],
+      pairedIndices: [],
+      pairedUids: [],
+      intervalIndices: [],
+      intervalUids: [],
+      sandwichIndices: [],
+      sandwichUids: [],
+      intervalInertCount: 0,
+      totalHandCount: hand.length,
+      inertUids,
+      hasOxAttackInPairs: false,
+      hasReagentInPairs: false,
+    };
+  }
+
+  const pair: GeminiIgnitePair = {
+    oxIdx: best.oxIdx,
+    redIdx: best.redIdx,
+    oxUid: hand[best.oxIdx].uid,
+    redUid: hand[best.redIdx].uid,
+    lo: best.lo,
+    hi: best.hi,
+  };
+  const pairedIndices = [best.lo, best.hi];
+  const pairedUids = [hand[best.lo].uid, hand[best.hi].uid];
+
+  const intervalIndices: number[] = [];
+  const intervalUids: string[] = [];
+  const sandwichIndices: number[] = [];
+  const sandwichUids: string[] = [];
+  let intervalInertCount = 0;
+
+  for (let i = best.lo; i <= best.hi; i++) {
+    intervalIndices.push(i);
+    intervalUids.push(hand[i].uid);
+    if (inertFlags[i]) intervalInertCount += 1;
+    if (i > best.lo && i < best.hi) {
+      sandwichIndices.push(i);
+      sandwichUids.push(hand[i].uid);
     }
   }
 
+  const oxDef = getCardDef(hand[best.oxIdx].defId);
+  const redDef = getCardDef(hand[best.redIdx].defId);
+  const oxPol = pols[best.oxIdx];
+  const redPol = pols[best.redIdx];
+  const hasOxAttackInPairs =
+    (oxPol.oxidize && oxDef.kind === 'attack') ||
+    (redPol.oxidize && redDef.kind === 'attack');
+  const hasReagentInPairs = isReagentDefId(oxDef.id) || isReagentDefId(redDef.id);
+
   return {
-    pairs,
+    pairs: [pair],
     pairedIndices,
     pairedUids,
+    intervalIndices,
+    intervalUids,
     sandwichIndices,
+    sandwichUids,
+    intervalInertCount,
     totalHandCount: hand.length,
     inertUids,
     hasOxAttackInPairs,
     hasReagentInPairs,
   };
+}
+
+/**
+ * Returns true iff the remaining hand (excluding `cardUid`) contains a valid Oxidize+Reduce pair.
+ */
+export function isGeminiCardIgniteReady(
+  hand: CardInstance[],
+  cardUid: string,
+  player: PlayerState
+): boolean {
+  const remaining = hand.filter((c) => c.uid !== cardUid);
+  return planGeminiIgnitionPairs(remaining, player).pairs.length > 0;
 }
 
 /**
@@ -276,47 +345,77 @@ export function reorderHandForClockCalibration(
 export function formatChemTagBadge(
   tag: ChemTag | undefined,
   effectiveInert: boolean,
-  locale: 'zh-CN' | 'en' = 'zh-CN'
-): { badge: string; title: string; accent: string; description: string } | null {
+  locale: 'zh-CN' | 'en' = 'zh-CN',
+  igniteReady = false
+): {
+  id: string;
+  badge: string;
+  title: string;
+  accent: string;
+  description: string;
+  gradient?: string;
+  borderColor?: string;
+  textColor?: string;
+  barcodeColor?: string;
+} | null {
   const isEn = locale === 'en';
   if (tag === 'oxidize') {
     return {
+      id: 'chem_oxidize',
       badge: isEn ? 'OX' : '氧化',
       title: isEn ? 'Oxidize' : '氧化底物',
       accent: '#DB2777',
       description: isEn
-        ? 'Pairs with Reduce left-to-right when Ignited.'
-        : '阳极底物：留手牌与「还原」从左往右配对引燃。',
+        ? 'Pairs with the closest Reduce card when Ignited.'
+        : '阳极底物：留手牌与最近的「还原」配对引燃。',
     };
   }
   if (tag === 'reduce') {
     return {
+      id: 'chem_reduce',
       badge: isEn ? 'RED' : '还原',
       title: isEn ? 'Reduce' : '还原底物',
       accent: '#D97706',
       description: isEn
-        ? 'Pairs with Oxidize left-to-right when Ignited.'
-        : '阴极底物：留手牌与「氧化」从左往右配对引燃。',
+        ? 'Pairs with the closest Oxidize card when Ignited.'
+        : '阴极底物：留手牌与最近的「氧化」配对引燃。',
     };
   }
   if (tag === 'ignite') {
+    if (igniteReady) {
+      return {
+        id: 'chem_ignite_ready',
+        badge: isEn ? 'IGNITE!' : '可引燃',
+        title: isEn ? 'Ignite Ready' : '可引燃就绪',
+        accent: '#EA580C',
+        description: isEn
+          ? 'Ready! Pairs the closest Oxidize & Reduce cards in hand.'
+          : '手牌存在可配对的氧化与还原，打出即引燃最近的一对！',
+        gradient: 'linear-gradient(125deg, #FEF08A 0%, #FDBA74 42%, #FCA5A5 82%, #FDE047 100%)',
+        borderColor: '#EA580C',
+        textColor: '#7C2D12',
+        barcodeColor: '#C2410C',
+      };
+    }
     return {
+      id: 'chem_ignite',
       badge: isEn ? 'IGN' : '引燃',
       title: isEn ? 'Ignite' : '引燃触发',
       accent: '#DC2626',
       description: isEn
-        ? 'Pairs Oxidize & Reduce in hand left-to-right.'
-        : '从左往右配对氧化与还原，付手牌代价换高额收益。',
+        ? 'Needs an Oxidize & Reduce card in hand; pairs the closest two.'
+        : '默认弃置最接近的一对氧化/还原及其间非惰性牌，触发反应。',
     };
   }
   if (tag === 'inert' || effectiveInert) {
     return {
+      id: 'chem_inert',
       badge: isEn ? 'INERT' : '惰性',
       title: isEn ? 'Inert' : '惰性免疫',
       accent: '#4F46E5',
       description: isEn
-        ? 'Immune to all hand-level reaction costs; counts & observes.'
-        : '免疫全部手牌级反应代价，照常计份并触发旁观。',
+        ? 'Immune to all hand-level reaction costs; counts & triggers Excitation.'
+        : '不受化学反应代价影响，照常计入区间并可触发「激发」。',
     };
   }
   return null;

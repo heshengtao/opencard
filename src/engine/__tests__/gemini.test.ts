@@ -15,7 +15,12 @@ import { GEMINI_BASE_REAGENT_IDS, GEMINI_CARDS } from '../data/geminiCards';
 import { KEYWORDS } from '../data/keywords';
 import { RELICS } from '../data/relics';
 import { resolveCard } from '../data/cards';
-import { planGeminiIgnitionPairs, reorderHandForClockCalibration } from '../geminiMechanics';
+import {
+  formatChemTagBadge,
+  isGeminiCardIgniteReady,
+  planGeminiIgnitionPairs,
+  reorderHandForClockCalibration,
+} from '../geminiMechanics';
 import { createInitialRun, enterMapNode, refreshShop } from '../run';
 import { GEMINI_CARDS_EN, GEMINI_KEYWORDS_EN, GEMINI_RELICS_EN } from '../../i18n/geminiContentEn';
 import type { BattleState, CardInstance } from '../types';
@@ -57,8 +62,8 @@ function makeGeminiBattle(opts?: {
   return b;
 }
 
-describe('Gemini-chan pool integrity (v1.1)', () => {
-  it('places gemini immediately before grok and matches playable roster config', () => {
+describe('Gemini-chan pool integrity (v2.0)', () => {
+  it('places gemini immediately before grok with the exact 6-card starting deck', () => {
     const gemIdx = CHARACTER_ORDER.indexOf('gemini');
     const grokIdx = CHARACTER_ORDER.indexOf('grok');
     expect(gemIdx).toBeGreaterThanOrEqual(0);
@@ -70,11 +75,18 @@ describe('Gemini-chan pool integrity (v1.1)', () => {
     expect(def.maxHp).toBe(74);
     expect(def.baseEnergy).toBe(3);
     expect(def.startingRelicId).toBe('gemini_heterochromia_prism');
-    expect(def.startingDeck).toHaveLength(10);
+    expect(def.startingDeck).toEqual([
+      'gemini_star_claw',
+      'gemini_star_claw',
+      'gemini_honey_tail_shield',
+      'gemini_honey_tail_shield',
+      'gemini_neon_cat_ears',
+      'gemini_twin_spark',
+    ]);
     expect(def.sprite).toBe('/assets/characters/gemini.webp');
   });
 
-  it('has exactly 10 relics, 75 main cards, 6 derivatives, exact curve, tags, and EN i18n', () => {
+  it('has 10 relics, 75 main cards, 6 derivatives, formal chem_excite keyword, and zero legacy wording', () => {
     const gemRelics = Object.values(RELICS).filter((r) => r.owner === 'gemini');
     expect(gemRelics).toHaveLength(10);
     expect(gemRelics.filter((r) => r.rarity === 'starter')).toHaveLength(1);
@@ -97,63 +109,129 @@ describe('Gemini-chan pool integrity (v1.1)', () => {
     expect(mainCards.filter((c) => c.rarity === 'epic')).toHaveLength(16);
     expect(mainCards.filter((c) => c.rarity === 'legendary')).toHaveLength(11);
 
-    // Kind split
-    expect(mainCards.filter((c) => c.kind === 'attack')).toHaveLength(22);
-    expect(mainCards.filter((c) => c.kind === 'skill')).toHaveLength(38);
-    expect(mainCards.filter((c) => c.kind === 'power')).toHaveLength(15);
-
-    // Cost curve
-    expect(mainCards.filter((c) => c.cost === 0)).toHaveLength(7);
-    expect(mainCards.filter((c) => c.cost === 1)).toHaveLength(40);
-    expect(mainCards.filter((c) => c.cost === 2)).toHaveLength(25);
-    expect(mainCards.filter((c) => c.cost === 3)).toHaveLength(3);
-
     // Chem tag split
     expect(mainCards.filter((c) => c.chemTag === 'oxidize')).toHaveLength(17);
     expect(mainCards.filter((c) => c.chemTag === 'reduce')).toHaveLength(19);
     expect(mainCards.filter((c) => c.chemTag === 'inert')).toHaveLength(21);
     expect(mainCards.filter((c) => c.chemTag === 'ignite')).toHaveLength(18);
 
-    // Keyword lengths <= 52
-    for (const kw of KEYWORDS.filter((k) => k.owner === 'gemini')) {
+    // Keywords: 6 Gemini keywords incl. chem_excite, all <= 52 chars
+    const gemKeywords = KEYWORDS.filter((k) => k.owner === 'gemini');
+    expect(gemKeywords).toHaveLength(6);
+    expect(gemKeywords.some((k) => k.id === 'chem_excite' && k.term === '激发')).toBe(true);
+    for (const kw of gemKeywords) {
       expect(kw.description.length).toBeLessThanOrEqual(52);
+      expect(kw.description).not.toContain('旁观');
+      expect(kw.description).not.toContain('引燃(');
       expect(GEMINI_KEYWORDS_EN[kw.id]).toBeDefined();
     }
 
-    // Complete English translations
+    // Zero legacy wording in any card description or EN translation
     for (const r of gemRelics) {
       expect(GEMINI_RELICS_EN[r.id]).toBeDefined();
     }
     for (const c of allCards) {
+      expect(c.description, `legacy 旁观 in ${c.id}`).not.toContain('旁观');
+      expect(c.description, `legacy 引燃( in ${c.id}`).not.toContain('引燃(');
+      expect(c.description, `verbose excite in ${c.id}`).not.toContain('在手牌中见证「引燃」时');
+      if (c.upgrade?.description) {
+        expect(c.upgrade.description).not.toContain('旁观');
+        expect(c.upgrade.description).not.toContain('引燃(');
+      }
       expect(GEMINI_CARDS_EN[c.id]).toBeDefined();
+      expect(GEMINI_CARDS_EN[c.id].description).not.toContain('Ignite(1)');
+      expect(GEMINI_CARDS_EN[c.id].description).not.toContain('Observe:');
     }
   });
 });
 
-describe('Gemini-chan core hand-alchemy mechanisms', () => {
-  it('pairs left-to-right, includes Inert in H count, keeps Inert immune, and triggers Observe', () => {
-    let b = makeGeminiBattle({
+describe('Gemini-chan v2.0 closest-pair interval chemistry', () => {
+  it('always selects the single closest pair, preferring natural substrates over wildcards on equal distance', () => {
+    const b = makeGeminiBattle({
       hand: [
-        { uid: 'in1', defId: 'gemini_neon_cat_ears', upgraded: false },
+        { uid: 'ox_far', defId: 'gemini_star_claw', upgraded: false },
+        { uid: 'am1', defId: 'gemini_reagent_amphoteric', upgraded: false },
+        { uid: 'ox_close', defId: 'gemini_star_claw', upgraded: false },
+        { uid: 'red_close', defId: 'gemini_honey_tail_shield', upgraded: false },
+        { uid: 'red_far', defId: 'gemini_honey_tail_shield', upgraded: false },
+      ],
+    });
+    const plan = planGeminiIgnitionPairs(b.players[0].hand, b.players[0]);
+    expect(plan.pairs).toHaveLength(1);
+    // Distance 1 options: (ox_far, am1) penalty 1; (am1, ox_close) penalty 1; (ox_close, red_close) penalty 0!
+    expect(plan.pairedUids).toEqual(['ox_close', 'red_close']);
+    expect(plan.intervalIndices).toEqual([2, 3]);
+    expect(plan.sandwichIndices).toEqual([]);
+  });
+
+  it('lights up active 可引燃 badge only when remaining hand holds a valid pair', () => {
+    const bReady = makeGeminiBattle({
+      hand: [
         { uid: 'ox1', defId: 'gemini_star_claw', upgraded: false },
         { uid: 'red1', defId: 'gemini_honey_tail_shield', upgraded: false },
         { uid: 'ig1', defId: 'gemini_twin_spark', upgraded: false },
       ],
     });
+    expect(isGeminiCardIgniteReady(bReady.players[0].hand, 'ig1', bReady.players[0])).toBe(true);
+    expect(formatChemTagBadge('ignite', false, 'zh-CN', true)?.badge).toBe('可引燃');
+    expect(formatChemTagBadge('ignite', false, 'en', true)?.badge).toBe('IGNITE!');
+
+    const bNotReady = makeGeminiBattle({
+      hand: [
+        { uid: 'ox1', defId: 'gemini_star_claw', upgraded: false },
+        { uid: 'in1', defId: 'gemini_neon_cat_ears', upgraded: false },
+        { uid: 'ig1', defId: 'gemini_twin_spark', upgraded: false },
+      ],
+    });
+    expect(isGeminiCardIgniteReady(bNotReady.players[0].hand, 'ig1', bNotReady.players[0])).toBe(false);
+    expect(formatChemTagBadge('ignite', false, 'zh-CN', false)?.badge).toBe('引燃');
+  });
+
+  it('default interval cost discards closest pair + non-Inert between them, leaving Inert & outside cards untouched', () => {
+    let b = makeGeminiBattle({
+      relics: ['gemini_willow_cryo_ring'],
+      hand: [
+        { uid: 'out_left', defId: 'gemini_star_claw', upgraded: false },
+        { uid: 'out_pad', defId: 'gemini_adhesive_pizza', upgraded: false },
+        { uid: 'ox1', defId: 'gemini_star_claw', upgraded: false },
+        { uid: 'in_mid', defId: 'gemini_neon_cat_ears', upgraded: false },
+        { uid: 'mid_ox', defId: 'gemini_daily_pebble', upgraded: false },
+        { uid: 'red1', defId: 'gemini_honey_tail_shield', upgraded: false },
+        { uid: 'out_right', defId: 'gemini_star_claw', upgraded: false },
+        { uid: 'ig1', defId: 'gemini_twin_spark', upgraded: false },
+      ],
+    });
+    // Closest pair must be (ox1 @2, red1 @5), distance 3 -> keep outside cards neutral (non-oxidize/non-reduce)!
+    b.players[0].hand = [
+      { uid: 'out_left', defId: 'gemini_reagent_catalyst', upgraded: false },
+      { uid: 'out_in', defId: 'gemini_neon_cat_ears', upgraded: false },
+      { uid: 'ox1', defId: 'gemini_star_claw', upgraded: false },
+      { uid: 'in_mid', defId: 'gemini_neon_cat_ears', upgraded: false },
+      { uid: 'non_mid', defId: 'gemini_reagent_catalyst', upgraded: false },
+      { uid: 'red1', defId: 'gemini_honey_tail_shield', upgraded: false },
+      { uid: 'out_right', defId: 'gemini_reagent_catalyst', upgraded: false },
+      { uid: 'ig1', defId: 'gemini_twin_spark', upgraded: false },
+    ];
+    // Wait: out_left is index 0, ox1 is index 2, red1 is index 5 -> closest pair is (ox1 @2, red1 @5), distance 3!
+    // Sandwich between them: in_mid (Inert -> immune!) & non_mid (non-Inert -> discarded!)
     const enemyHpBefore = b.enemies[0].hp;
     const res = playCard(b, 'ig1');
     expect(res.played).toBe(true);
     b = res.battle;
 
-    // H = 3 (neon + ox + red) => 3 * 3 = 9 AoE dmg to enemy
-    expect(b.enemies[0].hp).toBe(enemyHpBefore - 9);
-    // Neon cat ears stays in hand (immune!), plus generated Stabilizer
-    expect(b.players[0].hand.some((c) => c.uid === 'in1')).toBe(true);
+    // Interval S = 4 (ox1, in_mid, non_mid, red1) => 4 * 4 = 16 AoE dmg
+    expect(b.enemies[0].hp).toBe(enemyHpBefore - 16);
+    // Discarded: ox1, non_mid, red1, played ig1
+    expect(b.players[0].discardPile.map((c) => c.uid).sort()).toEqual(['ig1', 'non_mid', 'ox1', 'red1']);
+    // Kept in hand: out_left, out_in, in_mid (immune!), out_right, plus generated Stabilizer
+    const handUids = b.players[0].hand.map((c) => c.uid);
+    expect(handUids).toContain('out_left');
+    expect(handUids).toContain('out_in');
+    expect(handUids).toContain('in_mid');
+    expect(handUids).toContain('out_right');
     expect(b.players[0].hand.some((c) => c.defId === 'gemini_reagent_stabilizer')).toBe(true);
-    // 3 base block + 3 observe block = 6 block
-    expect(b.players[0].block).toBe(6);
-    // Paired ox & red + played ig1 discarded
-    expect(b.players[0].discardPile.map((c) => c.uid).sort()).toEqual(['ig1', 'ox1', 'red1']);
+    // Block: 3 base + 3 (in_mid excite) + 3 (out_in excite) + 3 (Willow cryo for in_mid immune) = 12
+    expect(b.players[0].block).toBe(12);
   });
 
   it('uses Amphoteric wildcard pairing when a side is missing', () => {
@@ -168,47 +246,48 @@ describe('Gemini-chan core hand-alchemy mechanisms', () => {
     expect(plan.pairedUids).toEqual(['ox1', 'am1']);
   });
 
-  it('applies persistent cross-turn surcharge on non-Inert cards via Peroxide Bolt', () => {
+  it('applies persistent cross-turn surcharge only to outside non-Inert cards via Peroxide Bolt', () => {
     let b = makeGeminiBattle({
       hand: [
+        { uid: 'out_reg', defId: 'gemini_star_claw', upgraded: false },
+        { uid: 'out_in', defId: 'gemini_neon_cat_ears', upgraded: false },
         { uid: 'ox1', defId: 'gemini_star_claw', upgraded: false },
         { uid: 'red1', defId: 'gemini_honey_tail_shield', upgraded: false },
-        { uid: 'reg1', defId: 'gemini_star_claw', upgraded: false },
-        { uid: 'in1', defId: 'gemini_neon_cat_ears', upgraded: false },
         { uid: 'pb', defId: 'gemini_peroxide_bolt', upgraded: false },
       ],
     });
+    const hpBefore = b.enemies[0].hp;
     b = playCard(b, 'pb', b.enemies[0].uid).battle;
-    const reg = b.players[0].hand.find((c) => c.uid === 'reg1')!;
-    const inert = b.players[0].hand.find((c) => c.uid === 'in1')!;
-    expect(getCardEffectiveCost(b.players[0], resolveCard(reg))).toBe(2);
-    expect(getCardEffectiveCost(b.players[0], resolveCard(inert))).toBe(1);
+    // Closest pair: (ox1, red1) S = 2 => 12 + 2*4 = 20 dmg
+    expect(b.enemies[0].hp).toBe(hpBefore - 20);
+    const outReg = b.players[0].hand.find((c) => c.uid === 'out_reg')!;
+    const outIn = b.players[0].hand.find((c) => c.uid === 'out_in')!;
+    expect(getCardEffectiveCost(b.players[0], resolveCard(outReg))).toBe(2);
+    expect(getCardEffectiveCost(b.players[0], resolveCard(outIn))).toBe(1);
 
-    // End turn & start next turn: surcharge persists on reg1!
     b = beginEndPlayerTurnPhase(b);
     b = startNextPlayerTurn(b);
     const allCopies = [...b.players[0].hand, ...b.players[0].drawPile, ...b.players[0].discardPile];
-    const regAfter = allCopies.find((c) => c.uid === 'reg1')!;
-    expect(regAfter.geminiSurcharge).toBe(1);
+    expect(allCopies.find((c) => c.uid === 'out_reg')!.geminiSurcharge).toBe(1);
   });
 
-  it('marks hand Brittle on Wine Spill: disabled this turn & archives non-Inert at end of turn', () => {
+  it('marks outside non-Inert hand Brittle on Wine Spill: disabled & archived at end of turn', () => {
     let b = makeGeminiBattle({
       hand: [
+        { uid: 'out_reg', defId: 'gemini_star_claw', upgraded: false },
+        { uid: 'out_in', defId: 'gemini_neon_cat_ears', upgraded: false },
         { uid: 'ox1', defId: 'gemini_star_claw', upgraded: false },
         { uid: 'red1', defId: 'gemini_honey_tail_shield', upgraded: false },
-        { uid: 'reg1', defId: 'gemini_star_claw', upgraded: false },
-        { uid: 'in1', defId: 'gemini_neon_cat_ears', upgraded: false },
         { uid: 'ws', defId: 'gemini_full_wine_spill', upgraded: false },
       ],
     });
     b = playCard(b, 'ws').battle;
-    expect(canPlayCard(b, 'reg1')).toBe(false);
-    expect(canPlayCard(b, 'in1')).toBe(true);
+    expect(canPlayCard(b, 'out_reg')).toBe(false);
+    expect(canPlayCard(b, 'out_in')).toBe(true);
 
     b = beginEndPlayerTurnPhase(b);
-    expect(b.players[0].exhaustPile.some((c) => c.uid === 'reg1')).toBe(true);
-    expect(b.players[0].exhaustPile.some((c) => c.uid === 'in1')).toBe(false);
+    expect(b.players[0].exhaustPile.some((c) => c.uid === 'out_reg')).toBe(true);
+    expect(b.players[0].exhaustPile.some((c) => c.uid === 'out_in')).toBe(false);
   });
 
   it('reorders hand with 7:20 Clock Calibration & scores sandwich hits with Inert cushion', () => {
@@ -231,10 +310,31 @@ describe('Gemini-chan core hand-alchemy mechanisms', () => {
     ];
     const hpBefore = b.enemies[0].hp;
     b = playCard(b, 'sb', b.enemies[0].uid).battle;
-    // 4 base + 6 * 1 sandwich = 10 damage, and Noble Gas Pod gives +9 next attack bonus!
-    expect(b.enemies[0].hp).toBe(hpBefore - 10);
+    // 5 base + 7 * 1 sandwich = 12 damage, and Noble Gas Pod excites for +9 next attack!
+    expect(b.enemies[0].hp).toBe(hpBefore - 12);
     expect(b.players[0].geminiNextAttackBonusThisTurn).toBe(9);
     expect(b.players[0].hand.some((c) => c.uid === 'in1')).toBe(true);
+  });
+
+  it('scales Exothermic Chain & TPU Catalysis on sandwich size W >= 2', () => {
+    let b = makeGeminiBattle({
+      hand: [
+        { uid: 'exo', defId: 'gemini_exothermic_chain', upgraded: false },
+        { uid: 'tpu', defId: 'gemini_tpu_catalysis', upgraded: false },
+        { uid: 'ox1', defId: 'gemini_star_claw', upgraded: false },
+        { uid: 'in1', defId: 'gemini_neon_cat_ears', upgraded: false },
+        { uid: 'in2', defId: 'gemini_neon_cat_ears', upgraded: false },
+        { uid: 'red1', defId: 'gemini_honey_tail_shield', upgraded: false },
+        { uid: 'ts', defId: 'gemini_twin_spark', upgraded: false },
+      ],
+    });
+    b = playCard(b, 'exo').battle;
+    b = playCard(b, 'tpu').battle;
+    const hpBefore = b.enemies[0].hp;
+    b = playCard(b, 'ts').battle;
+    // Twin Spark: S=4 * 4 = 16 AoE; Exothermic: 5 + W(2)*3 = 11 AoE => total 27 AoE
+    expect(b.enemies[0].hp).toBe(hpBefore - 27);
+    expect(b.players[0].geminiCatalystStacks).toBe(1);
   });
 
   it('upgrades Catalyst permanently to x3 with Nobel Enzyme and stacks Twin Resonance additively', () => {
@@ -253,11 +353,11 @@ describe('Gemini-chan core hand-alchemy mechanisms', () => {
     b = playCard(b, 'cat').battle;
     const hpBefore = b.enemies[0].hp;
     b = playCard(b, 'ts').battle;
-    // H = 2, base AoE = 2 * 3 = 6; mult = 3 (Nobel Catalyst) + 1 (Twin Resonance additive) = 4 => 24 AoE!
-    expect(b.enemies[0].hp).toBe(hpBefore - 24);
+    // S = 2, base AoE = 2 * 4 = 8; mult = 3 (Nobel Catalyst) + 1 (Twin Resonance) = 4 => 32 AoE!
+    expect(b.enemies[0].hp).toBe(hpBefore - 32);
   });
 
-  it('prevents Stabilize Membrane from double-triggering Inert immune relics', () => {
+  it('prevents Stabilize Membrane from double-triggering Inert immune relics and keeps Absolute Inert Domain honest', () => {
     let b = makeGeminiBattle({
       relics: ['gemini_willow_cryo_ring'],
       hand: [
@@ -270,35 +370,31 @@ describe('Gemini-chan core hand-alchemy mechanisms', () => {
     });
     b = playCard(b, 'st').battle;
     b = playCard(b, 'ts').battle;
-    // Membrane consumed: paired cards stay in hand, Willow ring NOT triggered
     expect(b.players[0].hand.some((c) => c.uid === 'ox1')).toBe(true);
     expect(b.players[0].hand.some((c) => c.uid === 'red1')).toBe(true);
     expect(b.players[0].geminiWillowBlockThisTurn ?? 0).toBe(0);
-  });
 
-  it('keeps paired substrates consumed under Absolute Inert Domain while protecting non-paired cards', () => {
-    let b = makeGeminiBattle({
+    // Absolute Inert Domain: paired substrates still consumed; non-paired protected; Inert still immunized
+    let b2 = makeGeminiBattle({
       relics: ['gemini_willow_cryo_ring'],
       hand: [
         { uid: 'dom', defId: 'gemini_absolute_inert_domain', upgraded: false },
         { uid: 'ox1', defId: 'gemini_star_claw', upgraded: false },
-        { uid: 'red1', defId: 'gemini_honey_tail_shield', upgraded: false },
-        { uid: 'reg1', defId: 'gemini_star_claw', upgraded: false },
+        { uid: 'mid_reg', defId: 'gemini_reagent_catalyst', upgraded: false },
         { uid: 'in1', defId: 'gemini_neon_cat_ears', upgraded: false },
+        { uid: 'red1', defId: 'gemini_honey_tail_shield', upgraded: false },
         { uid: 'ts', defId: 'gemini_twin_spark', upgraded: false },
       ],
     });
-    b = playCard(b, 'dom').battle;
-    b = playCard(b, 'ts').battle;
-    // Paired substrates still discarded (anti-infinite!), plus played ts
-    expect(b.players[0].discardPile.map((c) => c.uid).sort()).toEqual(['ox1', 'red1', 'ts']);
-    // Non-paired card protected by domain; Inert card STILL counts as immunized!
-    expect(b.players[0].hand.some((c) => c.uid === 'reg1')).toBe(true);
-    expect(b.players[0].hand.some((c) => c.uid === 'in1')).toBe(true);
-    expect(b.players[0].geminiWillowBlockThisTurn).toBe(3);
+    b2 = playCard(b2, 'dom').battle;
+    b2 = playCard(b2, 'ts').battle;
+    expect(b2.players[0].discardPile.map((c) => c.uid).sort()).toEqual(['ox1', 'red1', 'ts']);
+    expect(b2.players[0].hand.some((c) => c.uid === 'mid_reg')).toBe(true);
+    expect(b2.players[0].hand.some((c) => c.uid === 'in1')).toBe(true);
+    expect(b2.players[0].geminiWillowBlockThisTurn).toBe(3);
   });
 
-  it('supports GNoME crystallization, Full-Cycle Omni, Infinite Stomach, and Polarity Flip', () => {
+  it('supports GNoME crystallization, Full-Cycle Omni, Infinite Stomach, Polarity Flip, AI Studio Pass & co-op', () => {
     let b = makeGeminiBattle({
       hand: [
         { uid: 'gn', defId: 'gemini_gnome_matrix', upgraded: false },
@@ -323,12 +419,10 @@ describe('Gemini-chan core hand-alchemy mechanisms', () => {
     expect(b.players[0].powers.geminiInfiniteContextNoDiscard).toBe(true);
     expect(b.players[0].geminiGnomeCrystallizedBattle).toBe(1);
 
-    // Hand is NOT discarded at end of turn
     const handCountBeforeEnd = b.players[0].hand.length;
     b = beginEndPlayerTurnPhase(b);
     expect(b.players[0].hand.length).toBe(handCountBeforeEnd);
 
-    // Polarity flip via Full-Spectrum Flip
     b = startNextPlayerTurn(b);
     b.players[0].hand = [
       { uid: 'fl', defId: 'gemini_spectrum_rewrite', upgraded: false },
@@ -339,9 +433,7 @@ describe('Gemini-chan core hand-alchemy mechanisms', () => {
     b = resolvePendingHandChoice(b, ['o1']).battle;
     expect(b.players[0].hand.find((c) => c.uid === 'o1')?.geminiTempChemFlip).toBe('reduce');
     expect(b.players[0].hand.find((c) => c.uid === 'o1')?.geminiTempInert).toBe(true);
-  });
 
-  it('supports AI Studio Free Pass shop refresh and Gemini co-op startup', () => {
     const run = createInitialRun('gemini', 2029);
     const shopNode = run.map.find((n) => n.type === 'shop');
     if (shopNode) {

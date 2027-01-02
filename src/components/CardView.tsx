@@ -442,12 +442,14 @@ export function buildCardStatusBadges({
   resolved,
   displayCost,
   thinkReady,
+  igniteReady = false,
   isEn,
   uiCard,
 }: {
   resolved: ResolvedCard;
   displayCost: number;
   thinkReady: boolean;
+  igniteReady?: boolean;
   isEn: boolean;
   uiCard: {
     stickerDouble: string;
@@ -595,15 +597,20 @@ export function buildCardStatusBadges({
   const chemBadge = formatChemTagBadge(
     resolved.chemTag,
     Boolean(resolved.effectiveInert),
-    isEn ? 'en' : 'zh-CN'
+    isEn ? 'en' : 'zh-CN',
+    igniteReady
   );
   if (chemBadge) {
     cardStatuses.push({
-      id: `chem_${resolved.chemTag ?? 'inert'}`,
+      id: chemBadge.id,
       badge: chemBadge.badge,
       title: chemBadge.title,
       accent: chemBadge.accent,
       description: chemBadge.description,
+      gradient: chemBadge.gradient,
+      borderColor: chemBadge.borderColor,
+      textColor: chemBadge.textColor,
+      barcodeColor: chemBadge.barcodeColor,
     });
   }
   if (resolved.geminiPermInert && resolved.chemTag !== 'inert') {
@@ -955,6 +962,7 @@ export function CardView({
   selected = false,
   thinkReady = false,
   starReady = false,
+  igniteReady = false,
   disabled = false,
   showKeywords = true,
   compact = false,
@@ -974,6 +982,7 @@ export function CardView({
   selected?: boolean;
   thinkReady?: boolean;
   starReady?: boolean;
+  igniteReady?: boolean;
   disabled?: boolean;
   showKeywords?: boolean;
   compact?: boolean;
@@ -1086,6 +1095,7 @@ export function CardView({
     resolved,
     displayCost,
     thinkReady,
+    igniteReady,
     isEn,
     uiCard: ui.card,
   });
@@ -1162,22 +1172,26 @@ export function CardView({
     ? '#E04832'
     : resolved.openSourced
       ? '#0284C7'
-      : starReady
-        ? '#8B5CF6'
-        : thinkReady
-          ? '#F0BE00'
-          : theme.borderColor;
+      : igniteReady
+        ? '#EA580C'
+        : starReady
+          ? '#8B5CF6'
+          : thinkReady
+            ? '#F0BE00'
+            : theme.borderColor;
   const filterStyle = selected
     ? 'drop-shadow(0 16px 28px rgba(224,72,50,0.4))'
     : resolved.openSourced && thinkReady
       ? 'drop-shadow(0 0 13px rgba(6,182,212,0.85)) drop-shadow(0 0 10px rgba(240,190,0,0.75))'
       : resolved.openSourced
         ? 'drop-shadow(0 0 14px rgba(2,132,199,0.75)) drop-shadow(0 10px 22px rgba(2,132,199,0.28))'
-        : starReady
-          ? 'drop-shadow(0 0 12px rgba(139,92,246,0.82)) drop-shadow(0 10px 22px rgba(240,190,0,0.34))'
-          : thinkReady
-            ? 'drop-shadow(0 0 12px rgba(240,190,0,0.75)) drop-shadow(0 10px 22px rgba(29,78,216,0.3))'
-            : theme.shadow;
+        : igniteReady
+          ? 'drop-shadow(0 0 13px rgba(234,88,12,0.88)) drop-shadow(0 10px 22px rgba(240,190,0,0.42))'
+          : starReady
+            ? 'drop-shadow(0 0 12px rgba(139,92,246,0.82)) drop-shadow(0 10px 22px rgba(240,190,0,0.34))'
+            : thinkReady
+              ? 'drop-shadow(0 0 12px rgba(240,190,0,0.75)) drop-shadow(0 10px 22px rgba(29,78,216,0.3))'
+              : theme.shadow;
 
   const costBg = isDiscounted
     ? '#047857'

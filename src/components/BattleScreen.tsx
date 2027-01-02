@@ -40,7 +40,10 @@ import {
   getMaxAssistantSlots,
   getTungstenBonus,
 } from '../engine/claudeMechanics';
-import { planGeminiIgnitionPairs } from '../engine/geminiMechanics';
+import {
+  isGeminiCardIgniteReady,
+  planGeminiIgnitionPairs,
+} from '../engine/geminiMechanics';
 import type { ArtMotif, BattleState, CardInstance, EnemyState, RunState } from '../engine/types';
 import {
   COOP_QUICK_PINGS,
@@ -1154,16 +1157,18 @@ export function BattleScreen({
   if (player.characterId === 'gemini') {
     const gemPlan = planGeminiIgnitionPairs(player.hand, player);
     if (gemPlan.pairs.length > 0) {
+      const span = gemPlan.intervalIndices.length;
+      const mid = gemPlan.sandwichIndices.length;
       mechanicBadges.push({
         key: 'gemini_pairs_ready',
-        value: `${gemPlan.pairs.length}`,
-        title: isEn ? 'Ignite Pairs Ready' : '可配对组数',
-        category: isEn ? 'IGNITE' : '引燃',
+        value: `${span}`,
+        title: isEn ? 'Ignite Ready' : '可引燃区间',
+        category: isEn ? 'IGNITE' : '可引燃',
         description: isEn
-          ? `${gemPlan.pairs.length} Oxidize/Reduce pair(s) ready in hand.`
-          : `当前手牌可从左往右配对 ${gemPlan.pairs.length} 对氧化/还原。`,
-        accentColor: '#DC2626',
-        strokeColor: '#DC2626',
+          ? `Closest pair span: ${span} card(s) (${mid} sandwiched).`
+          : `最近可引燃区间 ${span} 张（含夹心区 ${mid} 张，惰性牌不受影响）。`,
+        accentColor: '#EA580C',
+        strokeColor: '#EA580C',
         artCardId: 'gemini_twin_spark',
         artMotif: 'prism',
       });
@@ -1236,8 +1241,8 @@ export function BattleScreen({
         title: isEn ? 'Absolute Zero' : '满壳层绝对零度',
         category: isEn ? 'OBSERVE' : '受击',
         description: isEn
-          ? `Next ${player.geminiZeroHitObserveLeft} enemy hit(s) trigger all Observe Inert cards.`
-          : `下 ${player.geminiZeroHitObserveLeft} 次受击触发全部手牌旁观惰性效果。`,
+          ? `Next ${player.geminiZeroHitObserveLeft} enemy hit(s) trigger all Excitation Inert cards.`
+          : `下 ${player.geminiZeroHitObserveLeft} 次受击触发全部手牌「激发」。`,
         accentColor: '#0284C7',
         strokeColor: '#0284C7',
         artCardId: 'gemini_absolute_zero',
@@ -3568,6 +3573,11 @@ export function BattleScreen({
                   starReady={
                     playable &&
                     getCardAspectMatch(player, resolved, inst, handAspectStatus).anyCondTriggered
+                  }
+                  igniteReady={
+                    playable &&
+                    resolved.chemTag === 'ignite' &&
+                    isGeminiCardIgniteReady(player.hand, inst.uid, player)
                   }
                   disabled={!playable}
                   selected={selected || (isDraggingSource && activeCardRaw?.target === 'enemy')}

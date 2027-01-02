@@ -111,7 +111,7 @@ describe('OpenCard v4 — 慢思考(X) · 开源 · 繁忙 · 0费联动 Engine'
     for (const required of ['深思', '开源', '繁忙', '白饭', '护栏', '反击', '归档', '常驻', '禁用', '系统', '手牌上限', '过载', '暴露', '眩晕', '注意力', '梯度', '镜像', '元素']) {
       expect(terms).toContain(required);
     }
-    expect(KEYWORDS.length).toBe(42);
+    expect(KEYWORDS.length).toBe(43);
     expect(terms).toContain('词条');
     for (const forbidden of ['力量', '虚弱', '易伤', '能力', '算力', '护甲', '消耗', '保留', '慢思考', '不可执行']) {
       expect(terms).not.toContain(forbidden);

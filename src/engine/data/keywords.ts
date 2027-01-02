@@ -183,7 +183,7 @@ export const KEYWORDS: KeywordDef[] = [
     description: '蒸馏产出的 0 费归档常驻衍生牌（锋刃/坚壁/秘术/纯酿），可直打或投喂「书童」，拆书时计 2 份书页。',
   },
 
-  // ===== Gemini 娘（氧化 · 还原 · 惰性 · 引燃 · 试剂）=====
+  // ===== Gemini 娘（氧化 · 还原 · 惰性 · 引燃 · 激发 · 试剂）=====
   {
     id: 'chem_oxidize',
     term: '氧化',
@@ -191,7 +191,7 @@ export const KEYWORDS: KeywordDef[] = [
     owner: 'gemini',
     colorLight: '#DB2777',
     colorDark: '#F9A8D4',
-    description: '反应底物（阳极）。可打出，或留手牌与「还原」配对引燃。',
+    description: '反应底物（阳极）。留手牌可与最近的「还原」配对引燃。',
   },
   {
     id: 'chem_reduce',
@@ -200,7 +200,7 @@ export const KEYWORDS: KeywordDef[] = [
     owner: 'gemini',
     colorLight: '#D97706',
     colorDark: '#FDE68A',
-    description: '反应底物（阴极）。可打出，或留手牌与「氧化」配对引燃。',
+    description: '反应底物（阴极）。留手牌可与最近的「氧化」配对引燃。',
   },
   {
     id: 'chem_inert',
@@ -209,7 +209,7 @@ export const KEYWORDS: KeywordDef[] = [
     owner: 'gemini',
     colorLight: '#4F46E5',
     colorDark: '#A5B4FC',
-    description: '免疫一切手牌级化学反应代价，照常计份并可触发旁观红利。',
+    description: '不受一切手牌级化学反应代价影响，照常计入区间并可触发「激发」。',
   },
   {
     id: 'chem_ignite',
@@ -218,7 +218,16 @@ export const KEYWORDS: KeywordDef[] = [
     owner: 'gemini',
     colorLight: '#DC2626',
     colorDark: '#FCA5A5',
-    description: '将手牌氧化与还原从左往右两两配对，付代价换收益并产试剂。',
+    description: '手牌同时有氧化与还原时可引燃：默认弃置最接近的一对及其间非惰性牌。',
+  },
+  {
+    id: 'chem_excite',
+    term: '激发',
+    en: 'EXCITATION',
+    owner: 'gemini',
+    colorLight: '#0284C7',
+    colorDark: '#7DD3FC',
+    description: '留在手牌中见证「引燃」成功时自动生效，不消耗本牌。',
   },
   {
     id: 'chem_reagent',

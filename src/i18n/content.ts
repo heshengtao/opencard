@@ -208,7 +208,7 @@ export function localizeCombatPopup(text: string, locale: Locale): string {
     '全手牌临时惰性': 'Hand Temp Inert',
     '7:20 时钟排阵！': '7:20 Sorted!',
     '觉醒对话：借用底物就绪': 'Borrow Substrate Ready',
-    '绝对零度：受击旁观': 'Zero: Hit-Observe ON',
+    '绝对零度：受击激发': 'Zero: Hit-Excite ON',
     '碳基万能骨架激活！': 'Carbon Frame ON!',
     '无限大胃袋：永不弃牌': 'No End-Turn Discard!',
     '自动配平 全10伤': 'Auto-Balance 10 AoE',

@@ -16,26 +16,20 @@ export type CharacterId =
 
 export type PlayableCharacterId = 'deepseek' | 'gpt' | 'claude' | 'gemini';
 
-// Gemini 娘化学炼金体系（氧化 / 还原 / 惰性 / 引燃 / 试剂）
+// Gemini 娘化学炼金体系（氧化 / 还原 / 惰性 / 引燃 / 激发 / 试剂）
 export type ChemTag = 'oxidize' | 'reduce' | 'inert' | 'ignite';
 
 export type ReagentKind = 'catalyst' | 'stabilizer' | 'amphoteric' | 'inert_crystal';
 
 export type GeminiIgniteCostKind =
-  | 'none'
-  | 'discard_all'
-  | 'archive_all'
+  | 'default_interval'
+  | 'interval_archive'
+  | 'interval_surcharge_rest'
+  | 'interval_brittle_rest'
+  | 'interval_archive_surcharge_rest'
   | 'archive_rest'
-  | 'discard_rest'
-  | 'surcharge_all'
-  | 'brittle_all'
-  | 'shuffle_all'
-  | 'sandwich_discard'
-  | 'sandwich_archive'
-  | 'archive_left2'
-  | 'discard_right1'
-  | 'archive_pairs_only'
-  | 'archive_pairs_and_surcharge';
+  | 'archive_all'
+  | 'shuffle_all';
 
 export interface GeminiOnReactSpec {
   kind:
@@ -512,8 +506,7 @@ export interface CardEffect {
   assistantRole?: AssistantRoleId;
   banClause?: BanClauseType;
   shredMode?: 'block' | 'aoe_dmg' | 'summary' | 'summary_double' | 'redraw_discount' | 'bonus_dmg';
-  /** Gemini 娘：引燃配对上限、手牌级代价模式与试剂产出 */
-  igniteMaxPairs?: number;
+  /** Gemini 娘：手牌级区间代价模式与试剂产出 */
   igniteCostKind?: GeminiIgniteCostKind;
   igniteMode?: string;
   reagentKind?: ReagentKind;
@@ -563,7 +556,7 @@ export interface CardDef {
   /** Claude 娘：是否属于「原液」衍生牌 */
   isDistillElixir?: boolean;
   elixirKind?: ElixirKind;
-  /** Gemini 娘：化学标签、试剂标记、参与反应副效与旁观红利 */
+  /** Gemini 娘：化学标签、试剂标记、参与反应副效与激发红利 */
   chemTag?: ChemTag;
   isReagent?: boolean;
   reagentKind?: ReagentKind | 'nano_banana' | 'omni';
