@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowRight, Trash2, X } from 'lucide-react';
 import { AFFIXES, canAttachAffixToCard } from '../engine/data/affixes';
@@ -12,7 +12,14 @@ import { assetUrl } from '../ui/assetUrl';
 import { isFinePointer } from '../ui/pointerEnv';
 import { useViewportSize } from '../ui/useViewportSize';
 import { ArkFrame } from './ArkShapes';
-import { buildCardStatusBadges, CardDetailPanels, CardView, VinylHoloSticker } from './CardView';
+import {
+  buildCardStatusBadges,
+  canPreviewCardUpgrade,
+  CardDetailPanels,
+  CardView,
+  RefinePreviewToggle,
+  VinylHoloSticker,
+} from './CardView';
 import { CardSelectView } from './CardSelectView';
 import { ShardIcon, V2FloorRings, V2GeometricBackdrop } from './EditorialDecor';
 import { FitStage } from './FitStage';
@@ -102,7 +109,12 @@ export function ShopScreen({
   const [purging, setPurging] = useState(false);
   const [affixing, setAffixing] = useState(false);
   const [inspect, setInspect] = useState<Inspect>(null);
+  const [inspectPreviewUpgraded, setInspectPreviewUpgraded] = useState(false);
   const [tip, setTip] = useState<{ relicId: string; left: number; top: number } | null>(null);
+
+  useEffect(() => {
+    setInspectPreviewUpgraded(false);
+  }, [inspect]);
 
   if (!run.shop) return null;
   const shop = run.shop;
@@ -550,9 +562,10 @@ export function ShopScreen({
       keywords: KeywordDef[];
       referencedCards: ReturnType<typeof extractReferencedCards>;
     } | null = null;
+    let inspectRefineToggle: ReactNode = null;
     const modalScale = isLandscapeModal
-      ? Math.min(0.8, (height - 76) / 356, (width * 0.4) / 240)
-      : Math.min(0.78, (height * 0.44) / 356, (width - 64) / 240);
+      ? Math.min(0.8, (height - 108) / 356, (width * 0.4) / 240)
+      : Math.min(0.78, (height * 0.42 - 14) / 356, (width - 64) / 240);
     if (inspect.kind === 'relic') {
       const item = shop.relics.find((x) => x.id === inspect.id);
       if (item) {
@@ -578,7 +591,16 @@ export function ShopScreen({
       if (item) {
         const displayPrice = getShopItemPrice(run, item.price);
         const affordable = !cardsLockedByAxiom && run.gold >= displayPrice && !item.sold;
-        const resolved = tCard(resolveCard({ uid: `shop_insp_${item.id}`, defId: item.defId, upgraded: false }));
+        const canToggleUpgrade =
+          inspect.kind === 'card' && canPreviewCardUpgrade({ defId: item.defId });
+        const displayUpgraded = canToggleUpgrade ? inspectPreviewUpgraded : false;
+        const resolved = tCard(
+          resolveCard({
+            uid: `shop_insp_${item.id}`,
+            defId: item.defId,
+            upgraded: displayUpgraded,
+          })
+        );
         const cardStatuses = buildCardStatusBadges({
           resolved,
           displayCost: resolved.cost,
@@ -590,6 +612,16 @@ export function ShopScreen({
         const referencedCards = extractReferencedCards(resolved, cardNameToId);
         if (cardStatuses.length > 0 || keywords.length > 0 || referencedCards.length > 0) {
           inspectDetails = { cardStatuses, keywords, referencedCards };
+        }
+        if (canToggleUpgrade) {
+          inspectRefineToggle = (
+            <RefinePreviewToggle
+              compact
+              checked={displayUpgraded}
+              onToggle={() => setInspectPreviewUpgraded((v) => !v)}
+              dataAttr={{ 'data-shop-refine-toggle': 'true' }}
+            />
+          );
         }
         body = (
           <CardView
@@ -655,7 +687,10 @@ export function ShopScreen({
               className="flex max-h-[calc(100dvh-24px)] w-full max-w-[660px] flex-row items-stretch gap-3 border-2 border-[#181A1F] bg-[#FAF6EC] p-3 shadow-2xl"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex shrink-0 items-center justify-center">{body}</div>
+              <div className="flex shrink-0 flex-col items-center justify-center gap-2">
+                {body}
+                {inspectRefineToggle}
+              </div>
               <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
                 <div className="flex shrink-0 items-center justify-between border-b border-[#181A1F]/16 pb-1.5">
                   <span className="flex items-center gap-1.5 font-mono-ui text-[10px] font-black tracking-[0.12em] text-[#181A1F]">
@@ -696,7 +731,10 @@ export function ShopScreen({
               >
                 <X size={16} strokeWidth={2.5} />
               </button>
-              <div className="shrink-0">{body}</div>
+              <div className="flex shrink-0 flex-col items-center gap-1.5">
+                {body}
+                {inspectRefineToggle}
+              </div>
               {inspectDetails && (
                 <div className="game-scroll min-h-0 w-full flex-1 overflow-y-auto pr-0.5">
                   <CardDetailPanels {...inspectDetails} compact />

@@ -295,6 +295,8 @@ export interface UIMessages {
     stickerTempArchive: string;
     stickerTempArchiveTitle: string;
     stickerTempArchiveDesc: string;
+    refinePreview: string;
+    refinePreviewShort: string;
   };
   knowledge: {
     title: string;
@@ -1018,6 +1020,8 @@ export const UI_PACKS: Partial<Record<Locale, UIMessages>> = {
       stickerTempArchive: '临时',
       stickerTempArchiveTitle: '临时归档',
       stickerTempArchiveDesc: '临时复制品：使用后或按规则进入归档区，不会加入本局永久牌库。',
+      refinePreview: '查看精炼版',
+      refinePreviewShort: '精炼版 +',
     },
     knowledge: {
       title: '知识库',

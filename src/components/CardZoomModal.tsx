@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { getEffectiveCardAffixes } from '../engine/data/affixes';
@@ -10,6 +10,7 @@ import { useViewportSize } from '../ui/useViewportSize';
 import { ArkFrame } from './ArkShapes';
 import {
   buildCardStatusBadges,
+  canPreviewCardUpgrade,
   CARD_BASE_H,
   CARD_BASE_W,
   CARD_STICKER_RIGHT_BLEED_SIDE,
@@ -17,6 +18,8 @@ import {
   CARD_STICKER_TOP_BLEED,
   CardDetailPanels,
   CardView,
+  RefinePreviewToggle,
+  resolveCardForRefinePreview,
 } from './CardView';
 
 export function CardZoomModal({
@@ -29,6 +32,11 @@ export function CardZoomModal({
   const { locale, ui, cardNameToId, tCard, tKeywords } = useI18n();
   const isEn = locale === 'en';
   const { width: viewportW, height: viewportH } = useViewportSize();
+  const [previewUpgraded, setPreviewUpgraded] = useState(Boolean(card.upgraded));
+
+  useEffect(() => {
+    setPreviewUpgraded(Boolean(card.upgraded));
+  }, [card.uid, card.defId, card.upgraded]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -42,7 +50,12 @@ export function CardZoomModal({
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [onClose]);
 
-  const resolved = tCard(resolveCard(card));
+  const canToggleUpgrade = canPreviewCardUpgrade(card);
+  const displayCard = canToggleUpgrade
+    ? resolveCardForRefinePreview(card, previewUpgraded)
+    : card;
+
+  const resolved = tCard(resolveCard(displayCard));
   const cardStatuses = buildCardStatusBadges({
     resolved,
     displayCost: resolved.cost,
@@ -57,7 +70,7 @@ export function CardZoomModal({
 
   if (typeof document === 'undefined') return null;
 
-  const affixCount = getEffectiveCardAffixes(card).length;
+  const affixCount = getEffectiveCardAffixes(displayCard).length;
   const effW =
     CARD_BASE_W +
     (affixCount > 3
@@ -66,11 +79,21 @@ export function CardZoomModal({
         ? CARD_STICKER_RIGHT_BLEED_TOP
         : 0);
   const effH = CARD_BASE_H + (affixCount > 0 ? CARD_STICKER_TOP_BLEED : 0);
+  const toggleReserve = canToggleUpgrade ? 48 : 0;
   const scale = hasDetails
     ? isWide
-      ? Math.min(0.94, (viewportW * 0.48) / effW, (viewportH - 120) / effH)
-      : Math.min(0.84, (viewportW - 64) / effW, (viewportH * 0.44) / effH)
-    : Math.min(0.96, (viewportW * 0.72) / effW, (viewportH * 0.62) / effH);
+      ? Math.min(0.94, (viewportW * 0.48) / effW, (viewportH - 120 - toggleReserve) / effH)
+      : Math.min(0.84, (viewportW - 64) / effW, (viewportH * 0.44 - toggleReserve * 0.5) / effH)
+    : Math.min(0.96, (viewportW * 0.72) / effW, (viewportH * 0.62 - toggleReserve * 0.6) / effH);
+
+  const refineToggle = canToggleUpgrade ? (
+    <RefinePreviewToggle
+      dark
+      checked={previewUpgraded}
+      onToggle={() => setPreviewUpgraded((v) => !v)}
+      dataAttr={{ 'data-card-zoom-refine-toggle': 'true' }}
+    />
+  ) : null;
 
   const closeButton = (
     <button
@@ -118,12 +141,13 @@ export function CardZoomModal({
         >
           <div className="flex shrink-0 flex-col items-center gap-3">
             <CardView
-              instance={card}
+              instance={displayCard}
               scale={scale}
               playable
               showKeywords={false}
               nativeTitle={false}
             />
+            {refineToggle}
             {closeButton}
           </div>
           <div
@@ -144,12 +168,13 @@ export function CardZoomModal({
           onClick={(e) => e.stopPropagation()}
         >
           <CardView
-            instance={card}
+            instance={displayCard}
             scale={scale}
             playable
             showKeywords={false}
             nativeTitle={false}
           />
+          {refineToggle}
           {hasDetails && (
             <div
               className="game-scroll max-h-[34dvh] w-full max-w-[330px] overflow-y-auto pr-0.5"

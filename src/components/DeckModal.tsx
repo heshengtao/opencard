@@ -7,10 +7,13 @@ import type { CardInstance, CardKind } from '../engine/types';
 import { useI18n } from '../i18n';
 import { CardZoomModal } from './CardZoomModal';
 import {
+  canPreviewCardUpgrade,
   CARD_BASE_W,
   CARD_STICKER_RIGHT_BLEED_SIDE,
   CARD_STICKER_RIGHT_BLEED_TOP,
   CardView,
+  RefinePreviewToggle,
+  resolveCardForRefinePreview,
 } from './CardView';
 import { OrnateModalShell } from './GameArtUI';
 
@@ -35,11 +38,13 @@ export function DeckModal({
 }) {
   const { ui } = useI18n();
   const [kindFilter, setKindFilter] = useState<'all' | CardKind>('all');
+  const [previewAllUpgraded, setPreviewAllUpgraded] = useState(false);
   const [zoomCard, setZoomCard] = useState<CardInstance | null>(null);
   const gridRef = useRef<HTMLDivElement | null>(null);
   const [gridWidth, setGridWidth] = useState(720);
 
   const baseList = filterFn ? cards.filter(filterFn) : cards;
+  const hasAnyUpgradable = baseList.some((c) => canPreviewCardUpgrade(c));
   const list = baseList.filter((c) =>
     kindFilter === 'all' ? true : getCardDef(c.defId).kind === kindFilter
   );
@@ -142,6 +147,15 @@ export function DeckModal({
                     </button>
                   );
                 })}
+                {hasAnyUpgradable && (
+                  <RefinePreviewToggle
+                    compact
+                    checked={previewAllUpgraded}
+                    onToggle={() => setPreviewAllUpgraded((v) => !v)}
+                    dataAttr={{ 'data-deck-refine-toggle': 'true' }}
+                    className="ml-auto"
+                  />
+                )}
               </div>
 
               <div
@@ -161,7 +175,13 @@ export function DeckModal({
                       gap: `${gap}px`,
                     }}
                   >
-                    {displayList.map((c) => (
+                    {displayList.map((c) => {
+                      const canUpgrade = canPreviewCardUpgrade(c);
+                      const displayCard =
+                        canUpgrade && previewAllUpgraded
+                          ? resolveCardForRefinePreview(c, true)
+                          : c;
+                      return (
                       <div
                         key={c.uid}
                         data-deck-card={c.uid}
@@ -169,26 +189,27 @@ export function DeckModal({
                         tabIndex={0}
                         onClick={() => {
                           if (onSelectCard) onSelectCard(c.uid);
-                          else setZoomCard(c);
+                          else setZoomCard(displayCard);
                         }}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter' || e.key === ' ') {
                             e.preventDefault();
                             if (onSelectCard) onSelectCard(c.uid);
-                            else setZoomCard(c);
+                            else setZoomCard(displayCard);
                           }
                         }}
                         className="flex w-full min-w-0 cursor-pointer touch-manipulation justify-center transition-transform duration-150 hover:-translate-y-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E04832]"
                       >
                         <CardView
-                          instance={c}
+                          instance={displayCard}
                           scale={scale}
                           playable
                           showKeywords
                           nativeTitle={false}
                         />
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>

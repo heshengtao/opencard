@@ -3,7 +3,7 @@ import type { PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { AFFIXES } from '../engine/data/affixes';
-import { extractReferencedCards, resolveCard } from '../engine/data/cards';
+import { extractReferencedCards, getCardDef, resolveCard } from '../engine/data/cards';
 import { CUSTOM_CARD_ART_IDS } from '../engine/data/customCardArt';
 import { extractCardKeywords, tokenizeDescription, type KeywordDef } from '../engine/data/keywords';
 import type { ArtMotif, CardDef, CardInstance, CardKind, CardRarity, ResolvedCard } from '../engine/types';
@@ -356,6 +356,85 @@ export interface CardStatusBadgeInfo {
   borderColor?: string;
   textColor?: string;
   barcodeColor?: string;
+}
+
+export function canPreviewCardUpgrade(
+  card: Pick<CardInstance, 'defId' | 'customGpt'>
+): boolean {
+  return !card.customGpt && Boolean(getCardDef(card.defId).upgrade);
+}
+
+export function resolveCardForRefinePreview(
+  card: CardInstance,
+  previewUpgraded: boolean
+): CardInstance {
+  if (previewUpgraded === Boolean(card.upgraded)) return card;
+  return { ...card, upgraded: previewUpgraded };
+}
+
+export function RefinePreviewToggle({
+  checked,
+  onToggle,
+  label,
+  compact = false,
+  dark = false,
+  dataAttr,
+  className = '',
+}: {
+  checked: boolean;
+  onToggle: () => void;
+  label?: string;
+  compact?: boolean;
+  dark?: boolean;
+  dataAttr?: Record<string, string>;
+  className?: string;
+}) {
+  const { ui } = useI18n();
+  const displayLabel = label ?? ui.card.refinePreview;
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      {...dataAttr}
+      onClick={(e) => {
+        e.stopPropagation();
+        onToggle();
+      }}
+      className={`touch-safe-button inline-flex shrink-0 cursor-pointer items-center border font-black tracking-[0.04em] transition-colors ${
+        compact ? 'gap-1.5 px-2 py-0.5 text-[10.5px]' : 'gap-2 px-2.5 py-1 text-[11.5px]'
+      } ${
+        dark
+          ? checked
+            ? 'border-[#F0BE00] bg-[#F0BE00]/18 text-[#FDE68A]'
+            : 'border-[#FFFDF8]/30 bg-[#181A1F]/80 text-[#FFFDF8]/90 hover:border-[#F0BE00]/70'
+          : checked
+            ? 'border-[#181A1F] bg-[#FEF3C7] text-[#181A1F]'
+            : 'border-[#181A1F]/28 bg-[#FFFDF8] text-[#181A1F]/85 hover:border-[#181A1F]'
+      } ${className}`}
+    >
+      <span className="whitespace-nowrap">{displayLabel}</span>
+      <span
+        className={`relative inline-flex shrink-0 items-center rounded-full border border-[#181A1F]/25 transition-colors ${
+          compact ? 'h-[16px] w-[30px]' : 'h-[18px] w-[34px]'
+        }`}
+        style={{ backgroundColor: checked ? '#F0BE00' : dark ? '#475569' : '#DED9CC' }}
+      >
+        <span
+          className={`inline-block rounded-full bg-[#FFFFFF] shadow-sm transition-transform ${
+            compact ? 'h-[11px] w-[11px]' : 'h-[13px] w-[13px]'
+          }`}
+          style={{
+            transform: checked
+              ? compact
+                ? 'translateX(15px)'
+                : 'translateX(17px)'
+              : 'translateX(2px)',
+          }}
+        />
+      </span>
+    </button>
+  );
 }
 
 export function buildCardStatusBadges({
@@ -988,6 +1067,7 @@ export function CardView({
   const pressOriginRef = useRef<{ x: number; y: number } | null>(null);
   const suppressClickUntilRef = useRef(0);
   const [touchInspectOpen, setTouchInspectOpen] = useState(false);
+  const [touchInspectUpgraded, setTouchInspectUpgraded] = useState(false);
   const [tooltipPos, setTooltipPos] = useState<{
     left: number;
     top: number;
@@ -1029,6 +1109,7 @@ export function CardView({
 
   useEffect(() => {
     if (!touchInspectOpen) return;
+    setTouchInspectUpgraded(Boolean(resolved.upgraded));
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
@@ -1038,7 +1119,7 @@ export function CardView({
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [touchInspectOpen]);
+  }, [touchInspectOpen, resolved.uid, resolved.defId, resolved.upgraded]);
 
   const strokeColor = selected
     ? '#E04832'
@@ -1745,7 +1826,50 @@ export function CardView({
           const vw = window.innerWidth;
           const vh = window.innerHeight;
           const isLandscapeModal = vw > vh;
-          const affixCount = resolved.affixes.length;
+          const canUpgradeInspect = canPreviewCardUpgrade({
+            defId: resolved.defId,
+            customGpt: resolved.customGpt,
+          });
+          const usePreviewVariant =
+            canUpgradeInspect && touchInspectUpgraded !== Boolean(resolved.upgraded);
+          const inspectCardInstance: CardInstance = usePreviewVariant
+            ? {
+                ...(instance ?? { uid: resolved.uid, defId: resolved.defId, upgraded: false }),
+                defId: resolved.defId,
+                upgraded: touchInspectUpgraded,
+                affixes: instance?.affixes ?? resolved.affixes,
+                forceInnate: instance?.forceInnate ?? resolved.forceInnate,
+                doubleEffect: instance?.doubleEffect ?? resolved.doubleEffect,
+                tempCostOverride: undefined,
+              }
+            : {
+                uid: resolved.uid,
+                defId: resolved.defId,
+                upgraded: resolved.upgraded,
+              };
+          const inspectResolved = usePreviewVariant
+            ? tCard(resolveCard(inspectCardInstance))
+            : resolved;
+          const inspectStatuses = usePreviewVariant
+            ? buildCardStatusBadges({
+                resolved: inspectResolved,
+                displayCost: inspectResolved.cost,
+                thinkReady: false,
+                isEn,
+                uiCard: ui.card,
+              })
+            : cardStatuses;
+          const inspectKeywords = usePreviewVariant
+            ? extractCardKeywords(inspectResolved, localizedKeywords, isEn)
+            : keywords;
+          const inspectReferencedCards = usePreviewVariant
+            ? extractReferencedCards(inspectResolved, cardNameToId)
+            : referencedCards;
+          const inspectHasPopover =
+            inspectStatuses.length > 0 ||
+            inspectKeywords.length > 0 ||
+            inspectReferencedCards.length > 0;
+          const affixCount = inspectResolved.affixes.length;
           const effW =
             CARD_BASE_W +
             (affixCount > 3
@@ -1754,9 +1878,18 @@ export function CardView({
                 ? CARD_STICKER_RIGHT_BLEED_TOP
                 : 0);
           const effH = CARD_BASE_H + (affixCount > 0 ? CARD_STICKER_TOP_BLEED : 0);
+          const toggleReserve = canUpgradeInspect ? 34 : 0;
           const inspScale = isLandscapeModal
-            ? Math.min(0.84, (vh - 56) / effH, (vw * 0.4) / effW)
-            : Math.min(0.86, (vh * 0.44) / effH, (vw - 64) / effW);
+            ? Math.min(0.84, (vh - 56 - toggleReserve) / effH, (vw * 0.4) / effW)
+            : Math.min(0.86, (vh * 0.42 - toggleReserve * 0.4) / effH, (vw - 64) / effW);
+          const refineToggleNode = canUpgradeInspect ? (
+            <RefinePreviewToggle
+              compact
+              checked={touchInspectUpgraded}
+              onToggle={() => setTouchInspectUpgraded((v) => !v)}
+              dataAttr={{ 'data-card-touch-refine-toggle': 'true' }}
+            />
+          ) : null;
           return createPortal(
             <div
               data-card-touch-inspect="true"
@@ -1778,15 +1911,16 @@ export function CardView({
               >
                 {isLandscapeModal ? (
                   <>
-                    <div className="flex shrink-0 items-center justify-center">
+                    <div className="flex shrink-0 flex-col items-center justify-center gap-2">
                       <CardView
-                        card={resolved}
+                        card={inspectResolved}
                         scale={inspScale}
                         playable
                         disabled={false}
                         showKeywords={false}
                         nativeTitle={false}
                       />
+                      {refineToggleNode}
                     </div>
                     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
                       <div className="flex shrink-0 items-center justify-between border-b border-[#181A1F]/16 pb-1.5">
@@ -1804,11 +1938,11 @@ export function CardView({
                         </button>
                       </div>
                       <div className="game-scroll min-h-0 flex-1 overflow-y-auto pr-1">
-                        {hasPopover ? (
+                        {inspectHasPopover ? (
                           <CardDetailPanels
-                            cardStatuses={cardStatuses}
-                            keywords={keywords}
-                            referencedCards={referencedCards}
+                            cardStatuses={inspectStatuses}
+                            keywords={inspectKeywords}
+                            referencedCards={inspectReferencedCards}
                             compact
                           />
                         ) : (
@@ -1835,22 +1969,23 @@ export function CardView({
                         <X size={15} strokeWidth={2.5} />
                       </button>
                     </div>
-                    <div className="shrink-0">
+                    <div className="flex shrink-0 flex-col items-center gap-1.5">
                       <CardView
-                        card={resolved}
+                        card={inspectResolved}
                         scale={inspScale}
                         playable
                         disabled={false}
                         showKeywords={false}
                         nativeTitle={false}
                       />
+                      {refineToggleNode}
                     </div>
-                    {hasPopover && (
+                    {inspectHasPopover && (
                       <div className="game-scroll min-h-0 w-full flex-1 overflow-y-auto pr-0.5">
                         <CardDetailPanels
-                          cardStatuses={cardStatuses}
-                          keywords={keywords}
-                          referencedCards={referencedCards}
+                          cardStatuses={inspectStatuses}
+                          keywords={inspectKeywords}
+                          referencedCards={inspectReferencedCards}
                           compact
                         />
                       </div>

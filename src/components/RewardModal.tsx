@@ -13,6 +13,7 @@ import { useViewportSize } from '../ui/useViewportSize';
 import { ArkFrame } from './ArkShapes';
 import {
   buildCardStatusBadges,
+  canPreviewCardUpgrade,
   CARD_BASE_H,
   CARD_BASE_W,
   CARD_STICKER_RIGHT_BLEED_SIDE,
@@ -20,6 +21,7 @@ import {
   CARD_STICKER_TOP_BLEED,
   CardDetailPanels,
   CardView,
+  RefinePreviewToggle,
 } from './CardView';
 import { ShardIcon } from './EditorialDecor';
 import { FitStage } from './FitStage';
@@ -129,10 +131,16 @@ export function RewardModal({
   const isShortDesktop = !isCompact && (width < 1024 || height < 520);
   const [hoveredCardId, setHoveredCardId] = useState<string | null>(null);
   const [inspectCardId, setInspectCardId] = useState<string | null>(null);
+  const [inspectPreviewUpgraded, setInspectPreviewUpgraded] = useState(false);
   const [inspectRelicId, setInspectRelicId] = useState<string | null>(null);
   useEffect(() => {
     setHoveredCardId(null);
   }, [reward.cardChoices]);
+  useEffect(() => {
+    setInspectPreviewUpgraded(
+      Boolean(inspectCardId && reward.upgradedChoiceIds?.includes(inspectCardId))
+    );
+  }, [inspectCardId, reward.upgradedChoiceIds]);
   const isEn = locale === 'en';
   const relic = reward.relicId ? tRelic(reward.relicId) : null;
   const relicPal = relic ? RELIC_RARITY_COLOR[relic.rarity] : null;
@@ -714,7 +722,10 @@ export function RewardModal({
     inspectCardId &&
     typeof document !== 'undefined' &&
     (() => {
-      const upgraded = Boolean(reward.upgradedChoiceIds?.includes(inspectCardId));
+      const canToggleUpgrade = canPreviewCardUpgrade({ defId: inspectCardId });
+      const upgraded = canToggleUpgrade
+        ? inspectPreviewUpgraded
+        : Boolean(reward.upgradedChoiceIds?.includes(inspectCardId));
       const affixes = reward.cardChoiceAffixes?.[inspectCardId];
       const rawCard = resolveCard({
         uid: `rew_insp_${inspectCardId}`,
@@ -743,9 +754,18 @@ export function RewardModal({
             ? CARD_STICKER_RIGHT_BLEED_TOP
             : 0);
       const effH = CARD_BASE_H + (inspectAffixCount > 0 ? CARD_STICKER_TOP_BLEED : 0);
+      const toggleReserve = canToggleUpgrade ? 34 : 0;
       const modalScale = isLandscapeModal
-        ? Math.min(0.84, (height - 56) / effH, (width * 0.42) / effW)
-        : Math.min(0.9, (height * 0.44) / effH, (width - 56) / effW);
+        ? Math.min(0.84, (height - 56 - toggleReserve) / effH, (width * 0.42) / effW)
+        : Math.min(0.9, (height * 0.44 - toggleReserve * 0.4) / effH, (width - 56) / effW);
+      const refineToggleNode = canToggleUpgrade ? (
+        <RefinePreviewToggle
+          compact
+          checked={upgraded}
+          onToggle={() => setInspectPreviewUpgraded((v) => !v)}
+          dataAttr={{ 'data-reward-refine-toggle': 'true' }}
+        />
+      ) : null;
 
       const actionButtons = (
         <div className="flex w-full shrink-0 items-center gap-2">
@@ -782,7 +802,7 @@ export function RewardModal({
               className="flex max-h-[calc(100dvh-20px)] w-full max-w-[680px] flex-row items-stretch gap-3 border-2 border-[#181A1F] bg-[#FAF6EC] p-3 shadow-2xl"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex shrink-0 items-center justify-center">
+              <div className="flex shrink-0 flex-col items-center justify-center gap-2">
                 <CardView
                   instance={{ uid: `rew_insp_${inspectCardId}`, defId: inspectCardId, upgraded, affixes }}
                   scale={modalScale}
@@ -791,6 +811,7 @@ export function RewardModal({
                   showKeywords={false}
                   nativeTitle={false}
                 />
+                {refineToggleNode}
               </div>
               <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
                 <div className="flex shrink-0 items-center justify-between border-b border-[#181A1F]/16 pb-1.5">
@@ -843,7 +864,7 @@ export function RewardModal({
                   <X size={16} strokeWidth={2.5} />
                 </button>
               </div>
-              <div className="shrink-0">
+              <div className="flex shrink-0 flex-col items-center gap-1.5">
                 <CardView
                   instance={{ uid: `rew_insp_${inspectCardId}`, defId: inspectCardId, upgraded, affixes }}
                   scale={modalScale}
@@ -852,6 +873,7 @@ export function RewardModal({
                   showKeywords={false}
                   nativeTitle={false}
                 />
+                {refineToggleNode}
               </div>
               {hasDetails && (
                 <div className="game-scroll min-h-0 w-full flex-1 overflow-y-auto pr-0.5">

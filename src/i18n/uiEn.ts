@@ -369,6 +369,8 @@ export const UI_EN: UIMessages = {
       stickerTempArchive: 'TEMP',
       stickerTempArchiveTitle: 'Temporary Archive',
       stickerTempArchiveDesc: 'Temporary copy: Archives after use and never enters your permanent deck.',
+      refinePreview: 'Refined +',
+      refinePreviewShort: 'Refined +',
     },
     knowledge: {
       title: 'Compendium',

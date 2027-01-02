@@ -15,10 +15,13 @@ import {
 import { useViewportSize } from '../ui/useViewportSize';
 import { ArkFrame } from './ArkShapes';
 import {
+  canPreviewCardUpgrade,
   CARD_BASE_W,
   CARD_STICKER_RIGHT_BLEED_SIDE,
   CARD_STICKER_RIGHT_BLEED_TOP,
   CardView,
+  RefinePreviewToggle,
+  resolveCardForRefinePreview,
 } from './CardView';
 import { SettingsButton } from './SettingsButton';
 
@@ -142,12 +145,16 @@ export function CardSelectView({
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [kindFilter, setKindFilter] = useState<'all' | CardKind>('all');
+  const [globalRefinePreview, setGlobalRefinePreview] = useState(false);
+  const [cardRefineOverrides, setCardRefineOverrides] = useState<Record<string, boolean>>({});
   const [regionSize, setRegionSize] = useState({ w: 960, h: 460 });
   const regionRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setSelectedIds([]);
     setKindFilter('all');
+    setGlobalRefinePreview(false);
+    setCardRefineOverrides({});
   }, [resetToken]);
 
   // Escape acts as Cancel unless the global Settings modal is currently open on top.
@@ -192,8 +199,18 @@ export function CardSelectView({
     return FILTER_IDS.filter((fid) => fid === 'all' || set.has(fid));
   }, [items]);
 
+  const hasAnyUpgradable = useMemo(
+    () => items.some((it) => canPreviewCardUpgrade(it.card)),
+    [items]
+  );
+
   const displayItems =
     kindFilter === 'all' ? items : items.filter((it) => getCardDef(it.card.defId).kind === kindFilter);
+
+  const toggleGlobalRefine = () => {
+    setGlobalRefinePreview((prev) => !prev);
+    setCardRefineOverrides({});
+  };
 
   // Balanced explicit card rows: zero accidental CSS wrapping, clean 2x2 / 3+2 / 3+3 / 3+2+2 / 3+3+2
   // on portrait phones and wide single/balanced rows on desktop and mobile landscape.
@@ -215,7 +232,7 @@ export function CardSelectView({
     isShortLandscape,
     maxColsPortrait: 3,
     maxColsWide: isPage ? 5 : 6,
-    extraRowHeight: hasAnyStickers ? 24 : 0,
+    extraRowHeight: (hasAnyStickers ? 24 : 0) + (isPage && hasAnyUpgradable ? 30 : 0),
     minScale: 0.24,
     maxScale: isPage
       ? isHeroOffer
@@ -283,6 +300,15 @@ export function CardSelectView({
         </p>
       </div>
       <div className="flex shrink-0 items-center gap-2">
+        {!showFilters && hasAnyUpgradable && (
+          <RefinePreviewToggle
+            dark={!isPage}
+            compact
+            checked={globalRefinePreview}
+            onToggle={toggleGlobalRefine}
+            dataAttr={{ 'data-card-select-refine-all': 'true' }}
+          />
+        )}
         <ArkFrame
           chamfer={{ tl: 7, tr: 7, br: 7, bl: 7 }}
           fill="#F0BE00"
@@ -335,6 +361,15 @@ export function CardSelectView({
           </button>
         );
       })}
+      {hasAnyUpgradable && (
+        <RefinePreviewToggle
+          compact={isCompact}
+          checked={globalRefinePreview}
+          onToggle={toggleGlobalRefine}
+          dataAttr={{ 'data-card-select-refine-all': 'true' }}
+          className="ml-auto"
+        />
+      )}
     </div>
   );
 
@@ -372,44 +407,74 @@ export function CardSelectView({
             >
               {rowItems.map((item) => {
                 const isSelected = effectiveSelected.includes(item.id);
+                const canUpgrade = canPreviewCardUpgrade(item.card);
+                const isPreviewUpgraded = canUpgrade
+                  ? (cardRefineOverrides[item.id] ??
+                    (globalRefinePreview ? true : Boolean(item.card.upgraded)))
+                  : Boolean(item.card.upgraded);
+                const displayCard = canUpgrade
+                  ? resolveCardForRefinePreview(item.card, isPreviewUpgraded)
+                  : item.card;
+                const effectiveCostVal =
+                  getEffectiveCost && isPreviewUpgraded === Boolean(item.card.upgraded)
+                    ? getEffectiveCost(item.card)
+                    : undefined;
                 return (
-                  <button
-                    type="button"
+                  <div
                     key={item.id}
-                    data-card-select-item={item.id}
-                    data-card-def-id={item.card.defId}
-                    data-selected={isSelected ? 'true' : 'false'}
-                    aria-pressed={isSelected}
-                    onClick={() => handleToggle(item.id)}
-                    className="touch-safe-button relative flex shrink-0 cursor-pointer items-end justify-center touch-manipulation focus:outline-none"
+                    className="flex shrink-0 flex-col items-center gap-1.5"
                     style={{ minWidth: cardW }}
                   >
-                    <div
-                      className="relative transition-transform duration-150"
-                      style={{
-                        transform: isSelected ? 'translateY(-8px)' : 'translateY(0px)',
-                      }}
+                    <button
+                      type="button"
+                      data-card-select-item={item.id}
+                      data-card-def-id={item.card.defId}
+                      data-selected={isSelected ? 'true' : 'false'}
+                      aria-pressed={isSelected}
+                      onClick={() => handleToggle(item.id)}
+                      className="touch-safe-button relative flex shrink-0 cursor-pointer items-end justify-center touch-manipulation focus:outline-none"
                     >
-                      <FocusCornerTriangles active={isSelected} size={isShortLandscape ? 11 : 15} />
-                      <CardView
-                        instance={item.card}
-                        scale={scale}
-                        effectiveCost={getEffectiveCost ? getEffectiveCost(item.card) : undefined}
-                        playable
-                        selected={isSelected}
-                        showKeywords
-                        nativeTitle={false}
+                      <div
+                        className="relative transition-transform duration-150"
+                        style={{
+                          transform: isSelected ? 'translateY(-8px)' : 'translateY(0px)',
+                        }}
+                      >
+                        <FocusCornerTriangles active={isSelected} size={isShortLandscape ? 11 : 15} />
+                        <CardView
+                          instance={displayCard}
+                          scale={scale}
+                          effectiveCost={effectiveCostVal}
+                          playable
+                          selected={isSelected}
+                          showKeywords
+                          nativeTitle={false}
+                        />
+                        {isSelected && (
+                          <span
+                            data-card-select-check="true"
+                            className="pointer-events-none absolute -right-2 -top-2 z-30 flex h-6 w-6 items-center justify-center border-2 border-[#181A1F] bg-[#1D2026] shadow-md"
+                          >
+                            <Check size={14} strokeWidth={3} className="text-[#F0BE00]" />
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                    {isPage && canUpgrade && (
+                      <RefinePreviewToggle
+                        compact
+                        label={ui.card.refinePreviewShort}
+                        checked={isPreviewUpgraded}
+                        onToggle={() =>
+                          setCardRefineOverrides((prev) => ({
+                            ...prev,
+                            [item.id]: !isPreviewUpgraded,
+                          }))
+                        }
+                        dataAttr={{ 'data-card-refine-toggle': item.id }}
                       />
-                      {isSelected && (
-                        <span
-                          data-card-select-check="true"
-                          className="pointer-events-none absolute -right-2 -top-2 z-30 flex h-6 w-6 items-center justify-center border-2 border-[#181A1F] bg-[#1D2026] shadow-md"
-                        >
-                          <Check size={14} strokeWidth={3} className="text-[#F0BE00]" />
-                        </span>
-                      )}
-                    </div>
-                  </button>
+                    )}
+                  </div>
                 );
               })}
             </div>
